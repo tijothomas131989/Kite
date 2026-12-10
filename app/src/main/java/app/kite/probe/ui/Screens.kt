@@ -18,6 +18,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -67,6 +69,14 @@ fun ProbeApp(buildLabel: String) {
     val open = { s: Screen -> stack = "$stack,${s.name}" }
     val back = { stack = stack.substringBeforeLast(',', Screen.DASHBOARD.name) }
     StartupPermissions()
+    // Keep the screen on while cameras record: Android takes the camera away
+    // when the screen locks (the phone report lost camera 0 after 200 s).
+    val view = LocalView.current
+    val keepOn = StressRunner.running || CameraRunner.running
+    DisposableEffect(keepOn) {
+        view.keepScreenOn = keepOn
+        onDispose { view.keepScreenOn = false }
+    }
     BackHandler(enabled = screen != Screen.DASHBOARD) { back() }
     when (screen) {
         Screen.DASHBOARD -> DashboardScreen(

@@ -72,10 +72,13 @@ object Exporter {
         val sensors = ProbeRunner.sensors?.let { s ->
             s.copy(list = s.list.map { info -> info.copy(file = info.file ?: SensorLogger.files[info.typeId]) })
         }
-        val cameras = CameraRunner.section?.let { c ->
+        val allCameras = CameraRunner.section
+        val cameras = allCameras?.let { c ->
             if (!options.omitMedia) c else c.copy(list = c.list.map { it.copy(stillFile = null, clipFile = null) })
         }
-        val answers = ReportAnswers.compute(ProbeRunner.device, ProbeRunner.graphics, cameras, location, sensors, obd, StressRunner.liveSection())
+        // Judge from what happened, not from what the zip includes: leaving
+        // photos out must not turn "stills taken" into "no still".
+        val answers = ReportAnswers.compute(ProbeRunner.device, ProbeRunner.graphics, allCameras, location, sensors, obd, StressRunner.liveSection())
         val crossCheck = if (options.omitMedia) CrossCheckStore.entries.map { it.copy(photo = null) } else CrossCheckStore.entries
         return ProbeReport(
             createdAt = OffsetDateTime.now().truncatedTo(ChronoUnit.SECONDS).toString(),

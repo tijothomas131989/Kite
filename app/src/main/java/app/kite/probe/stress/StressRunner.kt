@@ -248,6 +248,8 @@ object StressRunner {
             for (d in docs) runCatching { DocumentsContract.deleteDocument(app.contentResolver, d) }
         }
         problems.forEach { (id, why) -> cams += StressCamera(id, null, null, 0, 0, null, 0, why) }
+        val lost = cams.filter { it.size != null && it.problem?.startsWith("camera lost") == true }
+        lost.forEach { notes += "Camera ${it.id}: ${it.problem}. Its frame rate and dropped frames count the time after that too." }
         notes += "Recordings were deleted after measuring, to save space."
         notes += "CPU is this app only: the camera and video encoder work in system processes and is not counted."
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) notes += "Thermal status needs Android 10 or newer."
@@ -256,10 +258,10 @@ object StressRunner {
         val speed = StressMath.writeSpeed(bytes, count)
         progress = "Done."
         return StressSection(
-            status = StressMath.status(ids.size, recorders.size, stopReason != null && stopReason != "stopped by hand"),
+            status = StressMath.status(ids.size, recorders.size, (stopReason != null && stopReason != "stopped by hand") || lost.isNotEmpty()),
             notes = notes.joinToString("\n"),
             durationSec = elapsed.toInt(),
-            stoppedEarlyReason = stopReason,
+            stoppedEarlyReason = stopReason ?: lost.firstOrNull()?.let { "camera ${it.id}: ${it.problem}" },
             camerasRecorded = recorders.size,
             droppedFrames = recorded.sumOf { StressMath.droppedFrames(it.targetFps ?: 30, elapsed, it.frames, it.failedFrames) },
             avgFps = recorded.mapNotNull { it.avgFps },

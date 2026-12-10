@@ -72,7 +72,18 @@ object CameraSizes {
 
 /** Opens a camera device on [handler], suspending until it is open or fails. */
 @SuppressLint("MissingPermission")
-suspend fun openCamera(context: Context, cm: CameraManager, id: String, handler: Handler): CameraDevice =
+/**
+ * Opens camera [id], suspending until it is open. [onLost] is called if the
+ * camera is taken away later (another app, an error, or the app leaving the
+ * screen), so a recording can say why it stopped.
+ */
+suspend fun openCamera(
+    context: Context,
+    cm: CameraManager,
+    id: String,
+    handler: Handler,
+    onLost: ((String) -> Unit)? = null,
+): CameraDevice =
     suspendCancellableCoroutine { cont ->
         try {
             cm.openCamera(
@@ -86,7 +97,7 @@ suspend fun openCamera(context: Context, cm: CameraManager, id: String, handler:
                     override fun onDisconnected(camera: CameraDevice) {
                         CameraEvents.log(context, id, "disconnected")
                         camera.close()
-                        if (cont.isActive) cont.resumeWithException(CameraException("camera $id disconnected (in use by another app?)"))
+                        if (cont.isActive) cont.resumeWithException(CameraException("camera $id disconnected (in use by another app?)")) else onLost?.invoke("disconnected")
                     }
 
                     override fun onError(camera: CameraDevice, error: Int) {
@@ -100,7 +111,7 @@ suspend fun openCamera(context: Context, cm: CameraManager, id: String, handler:
                         }
                         CameraEvents.log(context, id, "error", why)
                         camera.close()
-                        if (cont.isActive) cont.resumeWithException(CameraException("camera $id: $why"))
+                        if (cont.isActive) cont.resumeWithException(CameraException("camera $id: $why")) else onLost?.invoke(why)
                     }
                 },
                 handler,
@@ -174,7 +185,7 @@ class PreviewCamera(private val context: Context, val id: String) {
         val still = CameraSizes.pick(cm, id, ImageFormat.JPEG, 1920, 1080)
         val r = still?.let { ImageReader.newInstance(it.width, it.height, ImageFormat.JPEG, 2) }
         reader = r
-        val dev = openCamera(context, cm, id, handler).also { device = it }
+        val dev = openCamera(context, cm, id, handler) { why -> lost = lostText(why) }.also { device = it }
         val s = createSession(dev, listOfNotNull(surface, r?.surface), handler).also { session = it }
         val req = dev.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(surface) }
         s.setRepeatingRequest(req.build(), null, handler)
@@ -287,6 +298,14 @@ class RecordingCamera(private val context: Context, val id: String, private val 
     private var startNs = 0L
     private var recording = false
 
+    /** Why the camera was taken away mid-recording, if it was. */
+    @Volatile private var lost: String? = null
+
+    private fun lostText(why: String): String {
+        val hint = if (why == "disabled by policy") " (Android takes the camera away when the app leaves the screen or the screen locks)" else ""
+        return "camera lost after ${elapsedSec().toInt()} s: $why$hint"
+    }
+
     @Suppress("DEPRECATION")
     suspend fun start() {
         val s = CameraSizes.forRecorder(cm, id, maxW, maxH) ?: throw CameraException("camera $id offers no video size")
@@ -309,7 +328,7 @@ class RecordingCamera(private val context: Context, val id: String, private val 
         rec.setVideoEncodingBitRate(if (s.width * s.height >= 1920 * 1080) 8_000_000 else 4_000_000)
         rec.prepare()
         val surface = rec.surface
-        val dev = openCamera(context, cm, id, handler).also { device = it }
+        val dev = openCamera(context, cm, id, handler) { why -> lost = lostText(why) }.also { device = it }
         val ses = createSession(dev, listOf(surface), handler).also { session = it }
         val req = dev.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
             addTarget(surface)
@@ -351,7 +370,8 @@ class RecordingCamera(private val context: Context, val id: String, private val 
         runCatching { device?.close() }
         target.close()
         thread.quitSafely()
-        CameraEvents.log(context, id, "stopped", "$frames frames, $failedFrames failed, ${bytesWritten()} bytes" + (problem?.let { ", $it" } ?: ""))
-        return problem
+        val result = lost ?: problem
+        CameraEvents.log(context, id, "stopped", "$frames frames, $failedFrames failed, ${bytesWritten()} bytes" + (result?.let { ", $it" } ?: ""))
+        return result
     }
 }

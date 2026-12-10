@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import app.kite.probe.log.AppLog
 import app.kite.probe.ui.ProbeApp
 import app.kite.probe.ui.ProbeRunner
 
@@ -19,6 +20,18 @@ class MainActivity : ComponentActivity() {
                 ProbeApp(BuildInfo.label(BuildConfig.VERSION_NAME, BuildConfig.COMMIT))
             }
         }
+    }
+
+    // Logged so a report explains gaps: Android stops cameras (and may slow
+    // sensors) while the app is off screen.
+    override fun onStart() {
+        super.onStart()
+        AppLog.i("app", "On screen")
+    }
+
+    override fun onStop() {
+        AppLog.i("app", "Left the screen (another app, home, or screen off)")
+        super.onStop()
     }
 
     /**
