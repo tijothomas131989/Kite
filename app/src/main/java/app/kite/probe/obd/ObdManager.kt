@@ -110,7 +110,7 @@ object ObdManager {
         rows = emptyList()
     }
 
-    fun setMultiPid(on: Boolean) {
+    fun changeMultiPid(on: Boolean) {
         multiPid = on
         poller?.useMultiPid = on
     }

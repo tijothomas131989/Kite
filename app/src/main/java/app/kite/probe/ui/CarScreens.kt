@@ -100,7 +100,7 @@ fun ObdScreen(onBack: () -> Unit, onDashboard: () -> Unit) {
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
                 Text("Ask for several values at once (CAN cars)", fontSize = 16.sp, modifier = Modifier.weight(1f))
-                Switch(checked = m.multiPid, onCheckedChange = { m.setMultiPid(it) })
+                Switch(checked = m.multiPid, onCheckedChange = { m.changeMultiPid(it) })
             }
             m.multiPidResult?.let { PlainText(if (it) "Several-at-once requests work on this car." else "This car refused several-at-once requests; using one at a time.", muted = true) }
         }
