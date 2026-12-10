@@ -48,8 +48,22 @@ jobs:
       - uses: actions/cache@v4
         if: steps.project.outputs.exists == 'true'
         with:
-          path: ~/.android/debug.keystore
-          key: kite-debug-keystore-v1
+          path: ~/.kite-ci/debug.keystore
+          key: kite-debug-keystore-v2
+
+      - name: Debug signing key (made once, then reused from the cache)
+        if: steps.project.outputs.exists == 'true'
+        run: |
+          KS="$HOME/.kite-ci/debug.keystore"
+          if [ ! -f "$KS" ]; then
+            mkdir -p "$(dirname "$KS")"
+            keytool -genkeypair -keystore "$KS" -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            echo "Made a new debug key."
+          else
+            echo "Reusing the cached debug key."
+          fi
+          echo "KITE_DEBUG_KEYSTORE=$KS" >> "$GITHUB_ENV"
 
       - name: Make sure the Gradle wrapper exists
         if: steps.project.outputs.exists == 'true'
