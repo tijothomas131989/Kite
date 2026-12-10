@@ -48,7 +48,7 @@ Add one row for every library, model or asset before using it.
 
 Indirect libraries pulled in by these (AndroidX lifecycle, coroutines and so on) are listed, with the licence from their POM, in `licences.txt` in the CI `reports` artifact. CI runs `./gradlew :app:licenceReport` and fails if any shipped library has a forbidden licence. Rows marked ASK or CHECK in that file need a person to read them.
 
-Last report (2026-12-10, R0 skeleton): 81 shipped libraries, all Apache-2.0, none to review.
+Last report (2026-12-10, P2 Device and Graphics): 84 shipped libraries, all Apache-2.0, none to review.
 
 ## Sources used for these notes
 
