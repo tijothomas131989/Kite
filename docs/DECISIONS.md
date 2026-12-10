@@ -18,6 +18,7 @@ Newest at the bottom of each list. Add a line when you decide something. State t
 | D10 | Depth model: Depth Anything V2 **Small** only (Apache-2.0). | Base, Large and Giant are non-commercial. |
 | D11 | Maps are OpenStreetMap based. Free, no account, credit shown. | Owner asked for free and efficient. See `docs/LICENCES-AND-LEGAL.md`. |
 | D12 | The OBD-II connection is read-only. | Safety. |
+| D13 | The car tablet is a separate aftermarket unit fitted in the car (an extra fitting), not the car maker's built-in screen. The MoCo cameras connect to it. | Owner answer, 2026-12-10. |
 
 ## Open
 
