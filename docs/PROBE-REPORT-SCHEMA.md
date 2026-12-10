@@ -12,19 +12,23 @@ Keep the field names stable. Later phases read these files. Unknown values are `
     "status": "ok", "notes": "",
     "manufacturer": "", "model": "", "soc": "", "board": "", "abis": [],
     "android": { "release": "", "sdk": 0, "securityPatch": "" },
+    "cpu": { "cores": 0, "maxFreqMhz": [] },
     "ramTotalMb": 0, "ramAvailableMb": 0, "memoryClassMb": 0,
     "storage": { "totalMb": 0, "freeMb": 0 },
     "display": { "widthPx": 0, "heightPx": 0, "densityDpi": 0, "refreshRates": [] },
-    "battery": { "percent": 0, "charging": false },
-    "usbHost": true
+    "battery": { "present": true, "percent": 0, "charging": false },
+    "usbHost": true,
+    "thermalStatus": "none | light | moderate | severe | critical | emergency | shutdown"
   },
   "graphics": {
     "status": "ok", "notes": "",
-    "gles": { "version": "", "renderer": "", "vendor": "" },
+    "gles": { "version": "", "renderer": "", "vendor": "", "maxSupported": "3.2" },
     "vulkan": { "version": "", "features": [] },
     "codecs": [
       { "name": "", "mime": "", "encoder": true, "hardware": true,
-        "maxWidth": 0, "maxHeight": 0, "maxFps": 0, "maxInstances": 0 }
+        "maxWidth": 0, "maxHeight": 0, "maxFps": 0, "maxInstances": 0,
+        "maxFps1080p": null,
+        "instancesOpened": null, "instancesTestSize": null, "instancesStopReason": null }
     ]
   },
   "cameras": {
@@ -85,6 +89,19 @@ Keep the field names stable. Later phases read these files. Unknown values are `
   }
 }
 ```
+
+## Field notes
+
+- `notes`: plain words, one finding per line (`\n`). Each line says which reading is missing and why.
+- `device.soc`: from Android on 12 and newer, otherwise the `Hardware` line of `/proc/cpuinfo`, otherwise `Build.HARDWARE`. `notes` says which.
+- `device.cpu.maxFreqMhz`: the distinct maximum clock of each core cluster, lowest first.
+- `device.battery.present`: `false` on units with no battery, such as car head units.
+- `device.thermalStatus`: `null` below Android 10.
+- `graphics.gles.version`: the `GL_VERSION` string from a real context. `maxSupported`: what the system declares.
+- `graphics.vulkan.features`: every Vulkan system feature as `name=version`.
+- `graphics.codecs`: video codecs only, aliases left out. `hardware` is guessed from the name below Android 10 (`notes` says so). `maxInstances` is what the codec claims. `instancesOpened` is measured by the concurrency test, at `instancesTestSize`, and `instancesStopReason` says why it stopped. All three stay `null` if the test was not run.
+
+Fields added before the first field report (`cpu`, `thermalStatus`, `battery.present`, `gles.maxSupported`, `maxFps1080p`, `instances*`) keep `schema` at 1, because no version-1 report existed before them.
 
 ## CSV conventions
 

@@ -24,6 +24,9 @@ Newest at the bottom of each list. Add a line when you decide something. State t
 | D16 | `allowBackup="false"`. | Data stays on the device. Android's automatic backup would copy it to a Google account. |
 | D17 | CI runs a licence report over every library in the APK (licence read from its POM) and fails on a forbidden licence. | The sandbox cannot reach Google's Maven, and this also covers indirect libraries. |
 | D18 | `versionCode` = the CI run number. `versionName` is set by hand (0.1.0). The Start screen shows the version and the short commit. | Every APK is newer than the last one and can be traced to its commit. |
+| D19 | New report fields (`cpu`, `thermalStatus`, `battery.present`, `gles.maxSupported`, codec `maxFps1080p` and `instances*`) are added without bumping `schema`. | No version-1 report exists yet. From the first field report on, any change bumps it. |
+| D20 | The codec concurrency test is a separate button, not part of "Run all". It tests only hardware AVC, HEVC and AV1, at 1080p (720p if the codec can't do 1080p), with at most 16 instances and 3 s per step. | Opening codecs until one fails can stall a cheap tablet. It must be a deliberate tap, and it is bounded. |
+| D21 | Probe screens use a simple screen switch, not a navigation library. Results live in one in-memory holder (`ProbeRunner`). | Few libraries. The Probe has about 11 flat screens. |
 
 ## Open
 
