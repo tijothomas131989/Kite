@@ -22,7 +22,7 @@ The report answers these questions:
 
 | # | Screen | Content |
 |---|--------|---------|
-| 1 | **Start** | Checklist of all checks with status (not run, ok, partial, failed). A "Run all" button and a permission helper that asks for each permission with a plain explanation. |
+| 1 | **Settings** (was Start) | Checklist of all checks with status (not run, ok, partial, failed), car settings, OBD and cross-check. Permissions are asked once at app start; checks run by themselves (D27). The car dashboard (8) is the home screen. |
 | 2 | **Device** | Chip/SoC, CPU core types and clocks, board, ABIs (32/64-bit), Android version, patch, build and kernel, RAM total and available, low-RAM flag, storage total and free, display (size, density, refresh rates), battery, thermal state. |
 | 3 | **Graphics and codecs** | OpenGL ES version and renderer string, Vulkan version and features, every hardware video encoder and decoder (AVC, HEVC, AV1), max sizes and fps, concurrent codec instances (test by opening instances until one fails). |
 | 4 | **Cameras** | Camera2 list including physical and external cameras. USB device list with vendor and product ids, interface classes and raw descriptors. A live preview per camera and a still. |
@@ -76,11 +76,11 @@ One session folder with these files, all timestamped with both the monotonic clo
 ## Acceptance (R0 is done when)
 
 - [ ] CI is green, the APK installs on a budget Android tablet, and the manifest has no INTERNET permission. *(CI green and the offline check passes since the skeleton. Still to confirm: install on the tablet.)*
-- [ ] Device, graphics and codec screens show real values. *(Built in P2: Device, Graphics and codecs, codec concurrency test. Still to confirm: real values on the tablet.)*
-- [ ] Camera screen lists every camera or USB device, previews it, and saves a still.
-- [ ] GPS and sensors log for 10 minutes without a crash and with flat memory. *(Sensor list, rate test, live motion, inputs and the Location screen with `gps.csv` built. Still to do: sensor CSV logging, the 10-minute run on the tablet.)*
+- [ ] Device, graphics and codec screens show real values. *(Built: Device, Graphics and codecs, codec concurrency test; run automatically at start. Still to confirm: real values on the tablet.)*
+- [ ] Camera screen lists every camera or USB device, previews it, and saves a still. *(Built: Camera2 list with physical lenses, lens data and FOV, concurrent sets, USB devices with UVC formats, preview, stills, 10 s clips. Still to confirm: the car cameras on the tablet.)*
+- [ ] GPS and sensors log for 10 minutes without a crash and with flat memory. *(Built: sensor list, rate test, live motion, inputs, Location screen, `gps.csv` and `sensors_<type>.csv` at 20 Hz. Still to confirm: the 10-minute run on the tablet.)*
 - [ ] OBD connects to an ELM327, shows live speed and rpm, and logs round-trip times. *(Built: Bluetooth connection, start-up, polling, reconnect, `obd.csv` and `obd_raw.log`, demo car. Still to confirm: the real adapter in the car.)*
-- [ ] Cross-check flow works and shows differences between app and car cluster. *(Built: Take reading, car values, saved list with differences. Still to do: photo, which comes with the camera screen.)*
-- [ ] Stress test runs and records its charts.
-- [ ] The report exports to a zip, the share sheet and a USB drive, and `report.html` opens on a phone.
+- [ ] Cross-check flow works and shows differences between app and car cluster. *(Built: Take reading, car values, saved list with differences, in the report. Still to do: photo of the car dashboard inside the cross-check.)*
+- [ ] Stress test runs and records its charts. *(Built: all cameras at once, thermal.csv, live charts, stops when too hot, USB drive target. Still to confirm on the tablet.)*
+- [ ] The report exports to a zip, the share sheet and a USB drive, and `report.html` opens on a phone. *(Built: zip with report.html, report.json, summary.md, tablet report, manifest SHA-256, all logs by run; share, Save to, Documents/Kite copy; location and VIN redaction on by default. Still to confirm on the tablet.)*
 - [ ] A helper in India has run `docs/FIELD-TEST-GUIDE.md` once and sent the zip back.

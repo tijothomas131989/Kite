@@ -43,6 +43,7 @@ Add one row for every library, model or asset before using it.
 | Jetpack Compose BOM: `ui`, `material3` (`androidx.compose:compose-bom`) | 2024.12.01 | Apache-2.0 (POM, CI licence report) | maven.google.com, group `androidx.compose` | 2026-12-10 | Yes |
 | kotlinx-serialization JSON (`org.jetbrains.kotlinx:kotlinx-serialization-json`) | 1.7.3 | Apache-2.0 | repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json/1.7.3/kotlinx-serialization-json-1.7.3.pom | 2026-12-10 | Yes |
 | kotlinx-coroutines Android (`org.jetbrains.kotlinx:kotlinx-coroutines-android`) | 1.8.1 | Apache-2.0 | repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-android/1.8.1/kotlinx-coroutines-android-1.8.1.pom | 2026-12-10 | Yes |
+| AndroidX Core (`androidx.core:core`), used directly for `FileProvider` (report sharing). Already in the APK through Activity; no new library | from Activity 1.9.3 | Apache-2.0 (POM, CI licence report) | maven.google.com, group `androidx.core` | 2026-12-10 | Yes |
 | JUnit 4 (`junit:junit`), unit tests only | 4.13.2 | EPL-1.0 | repo.maven.apache.org/maven2/junit/junit/4.13.2/junit-4.13.2.pom | 2026-12-10 | Not shipped (test only) |
 | Android Gradle Plugin, Kotlin Gradle plugins, Gradle 8.10.2 | see `gradle/libs.versions.toml` | Apache-2.0 | build tools, not in the APK | 2026-12-10 | Not shipped (build only) |
 

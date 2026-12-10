@@ -122,7 +122,16 @@ Keep the field names stable. Later phases read these files. Unknown values are `
 - `sensors.list[].achievedHz`: measured by the rate test (every continuous sensor at its fastest rate for `rateTestSec` seconds). `null` if the test was not run.
 - `inputs`: input devices from Android's InputDevice list. `maxTouchPointsSeen` and `keysPressed` come from the live test on the Sensors screen (button names and the device that sent them, never typed text).
 
-Fields added before the first field report (`cpu`, `abis64`, `abis32`, `os`, `lowRamDevice`, `features`, `thermalStatus`, `battery.present`, `gles.maxSupported`, `maxFps1080p`, `instances*`, the extra sensor fields and the `inputs` section) keep `schema` at 1, because no version-1 report existed before them.
+- A section whose check never ran is `null` (for example `stress` before the stress test).
+- `cameras.list[]` also has `capabilities`, `physical` (a lens behind a logical camera), `notes`, `sensor.activeArray`, `sensor.orientation`, `lens.hyperfocalDistance`, `lens.fovVerticalDegrees`, `lens.fovDiagonalDegrees`; streams have `maxFps`. `fovDegrees` is horizontal, for the shortest focal length, across the active array. Focus distances are in dioptres (0 = fixed focus).
+- `cameras.usbDevices[]` also has `manufacturer`, `product` and `videoFormats` (from UVC descriptors, for example "MJPEG 1280x720 @30"). `descriptorHex` is null until the user allows access.
+- `cameras.externalCameraFeature`: whether the tablet declares `android.hardware.camera.external`.
+- `obd.adapter` also has `elmVersion`, `protocolNumber`, `multiPidWorks`; `obd.pids[]` has `noDataCount`; `obd.demo` is true when the values came from the demo car (then `q3Obd` is red).
+- `stress` also has `plannedSec`, `target` (internal or usb), `cameras[]` (per camera: size, target fps, frames, failed frames, average fps, bytes, problem), `cpuPeakPercent` (this app only), `batteryTempPeakC`, `thermalHeadroomPeak`. `thermal.csv` columns: thermal_status, thermal_headroom, battery_c, cpu_percent, pss_mb, avail_mb, free_mb, write_mbps, fps_per_camera (`;`-separated).
+- `answers.why`: one plain sentence per question. `crashes`: crash files from earlier runs. `carProfile`: car settings as entered.
+- Zip layout: `<root>/report.html`, `report.json`, `summary.md`, `tablet-report.html`, `manifest.json`, `logs/<run>/…`, `media/<run>/…`.
+
+Fields added before the first field report (`cpu`, `abis64`, `abis32`, `os`, `lowRamDevice`, `features`, `thermalStatus`, `battery.present`, `gles.maxSupported`, `maxFps1080p`, `instances*`, the extra sensor fields and the `inputs` section, and everything listed above) keep `schema` at 1, because no version-1 report existed before them.
 
 ## CSV conventions
 
