@@ -1,0 +1,32 @@
+package app.kite.probe.trip
+
+import kotlinx.serialization.Serializable
+
+/**
+ * What the owner tells Kite about the car: things OBD-II cannot report.
+ * Stored on the device only (car_profile.json in the app's private files).
+ */
+@Serializable
+data class CarProfile(
+    val name: String = "My car",
+    /** petrol, diesel, cng, lpg */
+    val fuelType: String = "petrol",
+    val tankLitres: Double = 35.0,
+    /** Engine size, used to estimate air flow on cars with no MAF sensor. */
+    val displacementLitres: Double = 1.2,
+    val volumetricEfficiency: Double = 0.85,
+    val redlineRpm: Int = 6000,
+    /** Used for range until the current trip is long enough to measure. */
+    val typicalKmPerLitre: Double = 15.0,
+    /** Odometer reading the owner typed in, and Kite's own distance counter at that moment. */
+    val odometerKm: Double? = null,
+    val odometerSetAtAppKm: Double = 0.0,
+    /** Every km Kite has measured since install (OBD speed, or GPS when there is no OBD). */
+    val appDistanceKm: Double = 0.0,
+    val engineHours: Double = 0.0,
+    val lastOilChangeKm: Double? = null,
+    /** ISO date, for example "2026-11-02". */
+    val lastOilChangeDate: String? = null,
+    val oilIntervalKm: Double = 10_000.0,
+    val oilIntervalMonths: Int = 12,
+)

@@ -27,25 +27,49 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kite.probe.core.CodecNames
 import app.kite.probe.core.Show
+import app.kite.probe.location.GpsMonitor
+import app.kite.probe.obd.ObdManager
+import app.kite.probe.obd.ObdState
 import app.kite.probe.report.Codec
 import app.kite.probe.report.Status
+import app.kite.probe.trip.CrossCheckStore
+import app.kite.probe.trip.Drive
 
-enum class Screen { START, DEVICE, GRAPHICS, SENSORS }
+enum class Screen { START, DEVICE, GRAPHICS, SENSORS, LOCATION, OBD, DASHBOARD, CAR_PROFILE, CROSS_CHECK }
 
+/**
+ * Routing: a small back stack kept as "START,OBD,DASHBOARD" so it survives
+ * rotation and process death. Back pops one screen.
+ */
 @Composable
 fun ProbeApp(buildLabel: String) {
-    var screen by rememberSaveable { mutableStateOf(Screen.START) }
-    BackHandler(enabled = screen != Screen.START) { screen = Screen.START }
-    val back = { screen = Screen.START }
+    var stack by rememberSaveable { mutableStateOf(Screen.START.name) }
+    val screen = Screen.valueOf(stack.substringAfterLast(','))
+    val open = { s: Screen -> stack = "$stack,${s.name}" }
+    val back = { stack = stack.substringBeforeLast(',', Screen.START.name) }
+    BackHandler(enabled = screen != Screen.START) { back() }
     when (screen) {
-        Screen.START -> StartScreen(buildLabel) { screen = it }
+        Screen.START -> StartScreen(buildLabel, open)
         Screen.DEVICE -> DeviceScreen(back)
         Screen.GRAPHICS -> GraphicsScreen(back)
         Screen.SENSORS -> SensorsScreen(back)
+        Screen.LOCATION -> LocationScreen(back)
+        Screen.OBD -> ObdScreen(back) { open(Screen.DASHBOARD) }
+        Screen.DASHBOARD -> DashboardScreen(back, onSettings = { open(Screen.CAR_PROFILE) }, onObd = { open(Screen.OBD) })
+        Screen.CAR_PROFILE -> CarProfileScreen(back)
+        Screen.CROSS_CHECK -> CrossCheckScreen(back)
     }
 }
 
-private class Check(val title: String, val screen: Screen?, val status: Status?, val running: Boolean)
+/** One row of the Start checklist. [note] replaces the status chip for screens that are tools, not tests. */
+private class Check(val title: String, val screen: Screen?, val status: Status?, val running: Boolean, val note: String? = null)
+
+private fun locationStatus(): Status? = when {
+    GpsMonitor.fix != null -> Status.OK
+    GpsMonitor.problem != null -> Status.FAILED
+    GpsMonitor.running -> Status.PARTIAL
+    else -> null
+}
 
 @Composable
 fun StartScreen(buildLabel: String, onOpen: (Screen) -> Unit) {
@@ -56,10 +80,11 @@ fun StartScreen(buildLabel: String, onOpen: (Screen) -> Unit) {
         Check("Graphics and codecs", Screen.GRAPHICS, r.graphics?.status, r.graphicsRunning),
         Check("Cameras", null, null, false),
         Check("Sensors and inputs", Screen.SENSORS, r.sensorsAndInputsStatus, r.sensorsRunning),
-        Check("Location", null, null, false),
-        Check("OBD-II", null, null, false),
-        Check("Car dashboard", null, null, false),
-        Check("Cross-check", null, null, false),
+        Check("Location", Screen.LOCATION, locationStatus(), false),
+        Check("OBD-II", Screen.OBD, obdStatus(), ObdManager.state == ObdState.CONNECTING || ObdManager.state == ObdState.STARTING),
+        Check("Car dashboard", Screen.DASHBOARD, null, false, note = "open"),
+        Check("Car settings", Screen.CAR_PROFILE, null, false, note = Drive.profile.name),
+        Check("Cross-check", Screen.CROSS_CHECK, null, false, note = "${CrossCheckStore.entries.size} saved"),
         Check("Stress test", null, null, false),
         Check("Report", null, null, false),
     )
@@ -91,7 +116,9 @@ private fun CheckRow(check: Check, onClick: () -> Unit) {
                 fontSize = 20.sp,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (enabled) {
+            if (enabled && check.note != null) {
+                Text(check.note, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (enabled) {
                 StatusChip(check.status, check.running)
             } else {
                 Text("not built yet", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

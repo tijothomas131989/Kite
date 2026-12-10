@@ -201,3 +201,33 @@ data class InputsSection(
     /** Distinct buttons pressed during the live test, for example "KEYCODE_VOLUME_UP (gpio-keys)". */
     val keysPressed: List<String> = emptyList(),
 )
+
+/** What the app showed when "Take reading" was tapped. */
+@Serializable
+data class CrossCheckApp(
+    val speedObd: Double?,
+    val speedGps: Double?,
+    val rpm: Double?,
+    val coolantC: Double?,
+    val fuelPercent: Double?,
+)
+
+/** What the helper read off the car's own cluster. */
+@Serializable
+data class CrossCheckCar(
+    val speed: Double?,
+    val rpm: Double?,
+    /** cold, middle, hot, no_gauge */
+    val coolantPosition: String?,
+    val fuelBars: Int?,
+    val fuelBarsTotal: Int? = null,
+)
+
+@Serializable
+data class CrossCheckEntry(
+    val at: String,
+    val app: CrossCheckApp,
+    val car: CrossCheckCar,
+    val photo: String? = null,
+    val differenceNotes: String,
+)
