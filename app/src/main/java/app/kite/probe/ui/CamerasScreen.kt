@@ -21,7 +21,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -231,8 +230,9 @@ private fun transform(w: Float, h: Float, rotDeg: Int): Matrix {
 
 @Composable
 private fun StillThumb(file: File) {
-    val bitmap by produceState<ImageBitmap?>(null, file.path, file.lastModified()) {
-        value = withContext(Dispatchers.IO) {
+    var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(file.path, file.lastModified()) {
+        bitmap = withContext(Dispatchers.IO) {
             runCatching {
                 BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap()
             }.getOrNull()
