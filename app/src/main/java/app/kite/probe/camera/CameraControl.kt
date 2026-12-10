@@ -185,7 +185,7 @@ class PreviewCamera(private val context: Context, val id: String) {
         val still = CameraSizes.pick(cm, id, ImageFormat.JPEG, 1920, 1080)
         val r = still?.let { ImageReader.newInstance(it.width, it.height, ImageFormat.JPEG, 2) }
         reader = r
-        val dev = openCamera(context, cm, id, handler) { why -> lost = lostText(why) }.also { device = it }
+        val dev = openCamera(context, cm, id, handler).also { device = it }
         val s = createSession(dev, listOfNotNull(surface, r?.surface), handler).also { session = it }
         val req = dev.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(surface) }
         s.setRepeatingRequest(req.build(), null, handler)
