@@ -3,6 +3,7 @@ package app.kite.probe.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
@@ -25,10 +27,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kite.probe.AutoStart
+import app.kite.probe.R
 import app.kite.probe.camera.CameraRunner
 import app.kite.probe.core.CodecNames
 import app.kite.probe.log.AppLog
@@ -147,6 +151,12 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
     )
     Page(title = "Settings", onBack = onBack) {
         item {
+            // The Kite logo as drawn: transparent PNG, nothing behind it (D35).
+            Image(
+                painter = painterResource(R.drawable.kite_logo),
+                contentDescription = "Kite",
+                modifier = Modifier.size(160.dp).padding(bottom = 8.dp),
+            )
             PlainText(buildLabel, muted = true)
             PlainText("Offline. Nothing leaves this tablet until you export it.", muted = true)
             if (SessionLog.paused) {
