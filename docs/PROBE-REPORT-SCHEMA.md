@@ -87,7 +87,7 @@ Keep the field names stable. Later phases read these files. Unknown values are `
   },
   "crossCheck": [
     { "at": "", "app": { "speedObd": 0, "speedGps": 0, "rpm": 0, "coolantC": 0, "fuelPercent": 0 },
-      "car": { "speed": 0, "rpm": null, "coolantPosition": "", "fuelBars": null },
+      "car": { "speed": 0, "rpm": null, "coolantPosition": "", "fuelBars": null, "fuelBarsTotal": null },
       "photo": null, "differenceNotes": "" }
   ],
   "stress": {

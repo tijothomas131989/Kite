@@ -29,7 +29,8 @@ The report answers these questions:
 | 5 | **Location** | GNSS status (constellations, satellites used, signal strength), fix accuracy, speed, bearing, raw-measurement support. |
 | 6 | **Sensors and inputs** | Full sensor list with ranges, power and the rates actually achieved. Live motion: gravity, acceleration, gyroscope, tilt (pitch and roll), heading and turn rate. Input devices (touch screen, buttons, keyboards, remotes) and a live test: maximum touch points and the last button pressed. |
 | 7 | **OBD-II** | Adapter pairing, protocol, supported PIDs, live values, update rate per PID. |
-| 8 | **Car dashboard** | Standard cluster look: speedometer, tachometer, coolant gauge, fuel gauge, battery voltage, check-engine light state. Source switch for speed: OBD, GPS or both side by side. |
+| 8 | **Car dashboard** | Standard cluster look: speedometer, tachometer, coolant gauge, fuel gauge, battery voltage, check-engine light state. Source switch for speed: OBD, GPS or both side by side. Also (owner request, D25): oil temperature or intake air, load, throttle, manifold pressure; lamps for hot engine, battery, low fuel and oil change; trip computer (economy now and average, fuel used, distance, driving and idle time, average and top speed, range); service card (odometer, oil change due in km or days, engine hours). Screen stays on. |
+| 8a | **Car settings** | What OBD cannot report: tank size, engine size, fuel type, red line, typical economy, odometer, last oil change and interval. Locked while the car moves. Saved on the tablet only. |
 | 9 | **Cross-check** | "Take reading" freezes the app values with a timestamp. The helper enters what the car cluster shows (speed, rpm if shown, coolant position, fuel bars) and may attach a photo. The report shows the difference. |
 | 10 | **Stress test** | Records all available cameras at once for a chosen time (default 5 minutes, stop early if too hot), with CPU, memory, thermal, dropped frames and write speed charted. Writes to internal storage or a chosen USB drive. |
 | 11 | **Report** | Build and export (see below). |
@@ -77,9 +78,9 @@ One session folder with these files, all timestamped with both the monotonic clo
 - [ ] CI is green, the APK installs on a budget Android tablet, and the manifest has no INTERNET permission. *(CI green and the offline check passes since the skeleton. Still to confirm: install on the tablet.)*
 - [ ] Device, graphics and codec screens show real values. *(Built in P2: Device, Graphics and codecs, codec concurrency test. Still to confirm: real values on the tablet.)*
 - [ ] Camera screen lists every camera or USB device, previews it, and saves a still.
-- [ ] GPS and sensors log for 10 minutes without a crash and with flat memory. *(Sensor list, rate test, live motion and inputs built. Still to do: GPS, CSV logging for 10 minutes.)*
-- [ ] OBD connects to an ELM327, shows live speed and rpm, and logs round-trip times.
-- [ ] Cross-check flow works and shows differences between app and car cluster.
+- [ ] GPS and sensors log for 10 minutes without a crash and with flat memory. *(Sensor list, rate test, live motion, inputs and the Location screen with `gps.csv` built. Still to do: sensor CSV logging, the 10-minute run on the tablet.)*
+- [ ] OBD connects to an ELM327, shows live speed and rpm, and logs round-trip times. *(Built: Bluetooth connection, start-up, polling, reconnect, `obd.csv` and `obd_raw.log`, demo car. Still to confirm: the real adapter in the car.)*
+- [ ] Cross-check flow works and shows differences between app and car cluster. *(Built: Take reading, car values, saved list with differences. Still to do: photo, which comes with the camera screen.)*
 - [ ] Stress test runs and records its charts.
 - [ ] The report exports to a zip, the share sheet and a USB drive, and `report.html` opens on a phone.
 - [ ] A helper in India has run `docs/FIELD-TEST-GUIDE.md` once and sent the zip back.

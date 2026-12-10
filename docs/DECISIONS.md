@@ -30,6 +30,8 @@ Newest at the bottom of each list. Add a line when you decide something. State t
 | D22 | OBD adapter: Vgate iCar Pro 2S (owner bought it). Bluetooth Classic SPP first, BLE fallback with GATT discovered at run time. Command allow-list in `docs/OBD-ADAPTER.md`. | It is dual mode and Android uses Classic. No vendor SDK is needed. |
 | D23 | Add read-only PIDs `0101` (check-engine light, code count), `010B`, `011C`, `0151`, `0131`, `0121`, and multi-PID requests. | The dashboard needs the check-engine light. The rest describe the car for the report. |
 | D24 | The Sensors screen also covers input devices and live motion (tilt, heading, turn rate, gravity). The Device screen gains CPU core types, kernel and build details. | Owner asked for all tablet inputs and motion readings. Tilt also tells us the mount angle for R3 calibration. |
+| D25 | The car dashboard goes beyond the spec at the owner's request: trip computer, fuel economy and range, oil-change and service reminders, Kite's own odometer and engine hours, warning lamps. Fuel flow comes from PID `5E`, else air flow (MAF), else a manifold-pressure estimate; the screen says which. Kite's odometer = the owner's reading + distance Kite has measured since. Car settings, trip reset and cross-check are locked while the car moves (OBD speed over 3 km/h or GPS over 5 km/h). | Owner asked for an advanced dashboard. All of it is read-only maths on data we already read, offline, and nothing needs the driver while moving. |
+| D26 | Car settings and cross-checks are saved as JSON files in the app's private storage (`car_profile.json`, `crosscheck.json`), written atomically. | Survives restarts without a database library. |
 
 ## Open
 

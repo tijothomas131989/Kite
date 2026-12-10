@@ -77,6 +77,8 @@ Every command ends with `\r`. After each one, read until the `>` prompt, with a 
 | `015C` | Engine oil temperature | Slow |
 | `0146` | Ambient air temperature | Slow |
 | `0133` | Barometric pressure | Slow |
+| `015E` | Engine fuel rate (L/h). Best source for fuel economy; few cars have it | Medium |
+| `01A6` | Odometer. Newer cars only; when present it replaces Kite's own odometer | Slow |
 | `0101` | **Check-engine light (MIL) and number of stored codes.** Needed for the dashboard's check-engine light | Slow |
 | `011C` | Which OBD standard the car follows (for the report) | Once |
 | `0151` | Fuel type (for the report) | Once |
