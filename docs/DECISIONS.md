@@ -1,0 +1,31 @@
+# Decisions
+
+Newest at the bottom of each list. Add a line when you decide something. State the reason in one sentence.
+
+## Settled
+
+| # | Decision | Reason |
+|---|----------|--------|
+| D1 | One app with roles: car (tablet), phone, viewer (TV). | One codebase, one file format. |
+| D2 | The TV is a **viewer only**. It replays trips over the home network and never records. | Owner decision, 2026-12-10. |
+| D3 | Android first. Kotlin and Jetpack Compose. iOS later if feasible, sharing the core. | Owner decision, 2026-12-10. |
+| D4 | India first, then the rest of the world. | Owner decision, 2026-12-10. |
+| D5 | Up to 6 family members per car. | Owner decision, 2026-12-10. |
+| D6 | The baseline is "a common budget Android tablet". The Probe measures what that means. | Owner has no specific model yet. |
+| D7 | The Probe is pure Kotlin. The Rust core starts at R1. | Fastest way to get facts. |
+| D8 | The Probe has no INTERNET permission, and CI checks it. | Proves offline behaviour. |
+| D9 | The build machine is GitHub Actions. Claude Code runs on a phone. | No local Android tooling. |
+| D10 | Depth model: Depth Anything V2 **Small** only (Apache-2.0). | Base, Large and Giant are non-commercial. |
+| D11 | Maps are OpenStreetMap based. Free, no account, credit shown. | Owner asked for free and efficient. See `docs/LICENCES-AND-LEGAL.md`. |
+| D12 | The OBD-II connection is read-only. | Safety. |
+
+## Open
+
+| # | Question | Who decides | Needed by |
+|---|----------|-------------|-----------|
+| O1 | How do the MoCo cameras reach the tablet (USB camera class, capture box, one combined stream)? | The Probe tells us | R1 |
+| O2 | Final minSdk (starts at 26). | After the first device report | R1 |
+| O3 | iOS start date and the shared-core approach. | Owner | After R4 |
+| O4 | Optional Google backup: what is saved and how. | Owner | After R5 |
+| O5 | Repository licence (all rights reserved for now). | Owner | Before any public release |
+| O6 | Final app id and package name (provisional `app.kite.probe`). | Owner | Before any store release |

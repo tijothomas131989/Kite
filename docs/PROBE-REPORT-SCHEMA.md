@@ -1,0 +1,97 @@
+# Probe report — `report.json` schema (version 1)
+
+Keep the field names stable. Later phases read these files. Unknown values are `null`, never an invented default. Every section carries `status` (`ok`, `partial`, `failed`, `not_run`) and `notes` (plain words).
+
+```jsonc
+{
+  "schema": 1,
+  "createdAt": "2026-12-10T10:15:00+05:30",
+  "app": { "version": "0.1.0", "commit": "abc1234" },
+  "options": { "reduceLocation": true, "omitVin": true, "omitMedia": false },
+  "device": {
+    "status": "ok", "notes": "",
+    "manufacturer": "", "model": "", "soc": "", "board": "", "abis": [],
+    "android": { "release": "", "sdk": 0, "securityPatch": "" },
+    "ramTotalMb": 0, "ramAvailableMb": 0, "memoryClassMb": 0,
+    "storage": { "totalMb": 0, "freeMb": 0 },
+    "display": { "widthPx": 0, "heightPx": 0, "densityDpi": 0, "refreshRates": [] },
+    "battery": { "percent": 0, "charging": false },
+    "usbHost": true
+  },
+  "graphics": {
+    "status": "ok", "notes": "",
+    "gles": { "version": "", "renderer": "", "vendor": "" },
+    "vulkan": { "version": "", "features": [] },
+    "codecs": [
+      { "name": "", "mime": "", "encoder": true, "hardware": true,
+        "maxWidth": 0, "maxHeight": 0, "maxFps": 0, "maxInstances": 0 }
+    ]
+  },
+  "cameras": {
+    "status": "ok", "notes": "",
+    "connectionGuess": "usb-uvc | camera2-external | single-multiplexed | unknown",
+    "concurrentCameraSets": [],
+    "list": [
+      {
+        "id": "", "physicalIds": [], "facing": "", "hardwareLevel": "",
+        "sensor": { "physicalMm": [0, 0], "pixelArray": [0, 0] },
+        "lens": { "focalLengthsMm": [], "apertures": [], "minFocusDistance": 0,
+                  "fovDegrees": null, "intrinsic": null, "distortion": null, "pose": null },
+        "streams": [ { "format": "", "width": 0, "height": 0, "fpsRanges": [] } ],
+        "stillFile": "media/cam0.jpg", "clipFile": null
+      }
+    ],
+    "usbDevices": [
+      { "vendorId": 0, "productId": 0, "name": "", "classes": [], "descriptorHex": "" }
+    ]
+  },
+  "location": {
+    "status": "ok", "notes": "",
+    "constellations": [], "satellitesUsedMax": 0, "accuracyMetersMedian": 0,
+    "rawMeasurements": false, "samples": 0, "file": "gps.csv"
+  },
+  "sensors": {
+    "status": "ok", "notes": "",
+    "list": [ { "type": "", "name": "", "vendor": "", "range": 0, "resolution": 0,
+                "minDelayUs": 0, "achievedHz": 0, "file": "sensors_accelerometer.csv" } ]
+  },
+  "obd": {
+    "status": "ok", "notes": "",
+    "adapter": { "name": "", "voltage": 0.0, "protocol": "" },
+    "vin": null,
+    "supportedPids": [],
+    "pids": [ { "pid": "010C", "name": "rpm", "unit": "rpm", "supported": true,
+                "samples": 0, "achievedHz": 0.0, "roundTripMsMedian": 0 } ],
+    "faultCodes": [],
+    "file": "obd.csv", "rawFile": "obd_raw.log"
+  },
+  "crossCheck": [
+    { "at": "", "app": { "speedObd": 0, "speedGps": 0, "rpm": 0, "coolantC": 0, "fuelPercent": 0 },
+      "car": { "speed": 0, "rpm": null, "coolantPosition": "", "fuelBars": null },
+      "photo": null, "differenceNotes": "" }
+  ],
+  "stress": {
+    "status": "ok", "notes": "",
+    "durationSec": 0, "stoppedEarlyReason": null, "camerasRecorded": 0,
+    "droppedFrames": 0, "avgFps": [], "writeMBps": { "avg": 0, "min": 0 },
+    "peakThermalStatus": "", "memoryPeakMb": 0, "file": "thermal.csv"
+  },
+  "answers": {
+    "q1Tablet": "green | amber | red",
+    "q2Cameras": "green | amber | red",
+    "q3Obd": "green | amber | red",
+    "q4GpsSensors": "green | amber | red",
+    "q5Stress": "green | amber | red"
+  }
+}
+```
+
+## CSV conventions
+
+First line is a header. Columns always start with `elapsed_ns` (monotonic) and `wall_iso` (wall-clock). Use `.` as the decimal separator. One row per sample. UTF-8, `\n` line ends.
+
+## Redaction
+
+- `reduceLocation`: round latitude and longitude to 3 decimals (about 110 m) in every file.
+- `omitVin`: write `null` for `vin` and remove the VIN from `obd_raw.log`.
+- `omitMedia`: skip stills, clips and cross-check photos.

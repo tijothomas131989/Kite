@@ -1,0 +1,109 @@
+name: Android build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the Android project exists
+        id: project
+        run: |
+          if [ -f settings.gradle.kts ] || [ -f settings.gradle ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No Android project yet (settings.gradle.kts missing). Skipping the build."
+          fi
+
+      - uses: actions/setup-java@v4
+        if: steps.project.outputs.exists == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.project.outputs.exists == 'true'
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Make sure the Gradle wrapper exists
+        if: steps.project.outputs.exists == 'true'
+        run: |
+          if [ ! -f gradlew ]; then
+            echo "::warning::gradlew is missing, generating it. Commit it to the repo."
+            gradle wrapper --gradle-version 8.10.2
+          fi
+          chmod +x gradlew
+
+      - name: Unit tests
+        if: steps.project.outputs.exists == 'true'
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Lint
+        if: steps.project.outputs.exists == 'true'
+        run: ./gradlew --no-daemon lintDebug
+
+      - name: Build debug APK
+        if: steps.project.outputs.exists == 'true'
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Guard - the Probe must not ask for the INTERNET permission
+        if: steps.project.outputs.exists == 'true'
+        run: |
+          MANIFEST=$(find app/build/intermediates -name AndroidManifest.xml -path "*debug*" | head -n 1)
+          echo "Checking $MANIFEST"
+          if grep -q "android.permission.INTERNET" "$MANIFEST"; then
+            echo "::error::INTERNET permission found in the merged manifest. The Probe must stay offline."
+            exit 1
+          fi
+
+      - name: Name the APK
+        if: steps.project.outputs.exists == 'true'
+        run: |
+          mkdir -p dist
+          APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          cp "$APK" "dist/kite-probe-${GITHUB_SHA::7}.apk"
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        if: steps.project.outputs.exists == 'true'
+        with:
+          name: kite-probe-apk
+          path: dist/*.apk
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.project.outputs.exists == 'true'
+        with:
+          name: reports
+          path: |
+            app/build/reports/**
+            app/build/test-results/**
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Publish release APK (tags only)
+        if: startsWith(github.ref, 'refs/tags/v') && steps.project.outputs.exists == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/*.apk \
+            --title "Kite Probe ${GITHUB_REF_NAME}" \
+            --notes "Debug build for sideloading. See docs/FIELD-TEST-GUIDE.md." \
+            --verify-tag
