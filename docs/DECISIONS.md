@@ -27,6 +27,9 @@ Newest at the bottom of each list. Add a line when you decide something. State t
 | D19 | New report fields (`cpu`, `thermalStatus`, `battery.present`, `gles.maxSupported`, codec `maxFps1080p` and `instances*`) are added without bumping `schema`. | No version-1 report exists yet. From the first field report on, any change bumps it. |
 | D20 | The codec concurrency test is a separate button, not part of "Run all". It tests only hardware AVC, HEVC and AV1, at 1080p (720p if the codec can't do 1080p), with at most 16 instances and 3 s per step. | Opening codecs until one fails can stall a cheap tablet. It must be a deliberate tap, and it is bounded. |
 | D21 | Probe screens use a simple screen switch, not a navigation library. Results live in one in-memory holder (`ProbeRunner`). | Few libraries. The Probe has about 11 flat screens. |
+| D22 | OBD adapter: Vgate iCar Pro 2S (owner bought it). Bluetooth Classic SPP first, BLE fallback with GATT discovered at run time. Command allow-list in `docs/OBD-ADAPTER.md`. | It is dual mode and Android uses Classic. No vendor SDK is needed. |
+| D23 | Add read-only PIDs `0101` (check-engine light, code count), `010B`, `011C`, `0151`, `0131`, `0121`, and multi-PID requests. | The dashboard needs the check-engine light. The rest describe the car for the report. |
+| D24 | The Sensors screen also covers input devices and live motion (tilt, heading, turn rate, gravity). The Device screen gains CPU core types, kernel and build details. | Owner asked for all tablet inputs and motion readings. Tilt also tells us the mount angle for R3 calibration. |
 
 ## Open
 
@@ -39,3 +42,4 @@ Newest at the bottom of each list. Add a line when you decide something. State t
 | O5 | Repository licence (all rights reserved for now). | Owner | Before any public release |
 | O6 | Final app id and package name (provisional `app.kite.probe`). | Owner | Before any store release |
 | O7 | CI signs each debug APK with a new key, so a new APK will not install over the old one: the helper must uninstall first, which deletes the app's own data. Fix: a fixed signing key kept as a GitHub secret. | Owner | Before the field test (P9) |
+| O8 | Allow Mode `07` (pending fault codes, read only)? Today's rules forbid it. | Owner | Before P5 |

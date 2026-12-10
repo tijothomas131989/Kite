@@ -11,7 +11,7 @@ Thank you for helping. This takes about an hour. You do not need to understand t
 ## What you need
 
 - The car, the tablet with the cameras connected, a phone with internet.
-- The OBD-II adapter (ELM327, Bluetooth), plugged into the car's diagnostic port (under the dashboard, driver's side).
+- The OBD-II adapter (Vgate iCar Pro 2S, Bluetooth), plugged into the car's diagnostic port (under the dashboard, driver's side). Unplug it after the test.
 - A USB stick (optional but useful).
 
 ## Steps
@@ -19,7 +19,7 @@ Thank you for helping. This takes about an hour. You do not need to understand t
 1. **Install.** Get `kite-probe-….apk` onto the tablet (USB stick, Nearby Share, or the phone's hotspot and a download). Open it and allow "install from this source" when asked.
 2. **Open Kite Probe.** Tap **Run all**. Allow every permission it asks for. Each one has a reason written next to it.
 3. **Plug in** the cameras as they normally connect to the tablet. If the app shows a prompt about a USB device, tap OK.
-4. **Pair the OBD adapter** in the tablet's Bluetooth settings first. The pairing code is usually `1234` or `0000`. Then choose it in the app's OBD screen.
+4. **Pair the OBD adapter** (Vgate iCar Pro 2S) in the tablet's Bluetooth settings first: choose `Android-Vlink` and enter `1234` (if that fails, try `0000`). Then choose it in the app's OBD screen. Do not install or run Vgate's firmware updater.
 5. **Start the engine.** The OBD screen should show speed and rpm. If it does not, note what it says and carry on.
 6. **Cross-check, three times.** With the car parked and engine running, then again with the car stopped after a short drive, and once more with a passenger doing it at a slow speed. Each time:
    - Tap **Take reading** in the app.

@@ -23,11 +23,11 @@ The report answers these questions:
 | # | Screen | Content |
 |---|--------|---------|
 | 1 | **Start** | Checklist of all checks with status (not run, ok, partial, failed). A "Run all" button and a permission helper that asks for each permission with a plain explanation. |
-| 2 | **Device** | Chip/SoC, board, ABI, Android version and patch, RAM total and available, storage total and free, display (size, density, refresh rates), battery, thermal state. |
+| 2 | **Device** | Chip/SoC, CPU core types and clocks, board, ABIs (32/64-bit), Android version, patch, build and kernel, RAM total and available, low-RAM flag, storage total and free, display (size, density, refresh rates), battery, thermal state. |
 | 3 | **Graphics and codecs** | OpenGL ES version and renderer string, Vulkan version and features, every hardware video encoder and decoder (AVC, HEVC, AV1), max sizes and fps, concurrent codec instances (test by opening instances until one fails). |
 | 4 | **Cameras** | Camera2 list including physical and external cameras. USB device list with vendor and product ids, interface classes and raw descriptors. A live preview per camera and a still. |
 | 5 | **Location** | GNSS status (constellations, satellites used, signal strength), fix accuracy, speed, bearing, raw-measurement support. |
-| 6 | **Sensors** | Full sensor list with ranges and the rates actually achieved. |
+| 6 | **Sensors and inputs** | Full sensor list with ranges, power and the rates actually achieved. Live motion: gravity, acceleration, gyroscope, tilt (pitch and roll), heading and turn rate. Input devices (touch screen, buttons, keyboards, remotes) and a live test: maximum touch points and the last button pressed. |
 | 7 | **OBD-II** | Adapter pairing, protocol, supported PIDs, live values, update rate per PID. |
 | 8 | **Car dashboard** | Standard cluster look: speedometer, tachometer, coolant gauge, fuel gauge, battery voltage, check-engine light state. Source switch for speed: OBD, GPS or both side by side. |
 | 9 | **Cross-check** | "Take reading" freezes the app values with a timestamp. The helper enters what the car cluster shows (speed, rpm if shown, coolant position, fuel bars) and may attach a photo. The report shows the difference. |
@@ -46,10 +46,11 @@ The report answers these questions:
 
 ## OBD-II rules
 
-- Adapters: Bluetooth Classic ELM327 first. Bluetooth LE and Wi-Fi adapters come later.
-- Start-up: `ATZ`, `ATE0`, `ATL0`, `ATS0`, `ATH0`, `ATSP0`, then `ATDP` (record the protocol) and `ATRV` (adapter voltage).
+- Adapter: the owner's Vgate iCar Pro 2S (ELM327 v2.3, dual mode). Bluetooth Classic SPP first (`Android-Vlink`, PIN `1234`). BLE as a fallback. No Wi-Fi adapters (they would need the INTERNET permission). Profile and exact command plan: `docs/OBD-ADAPTER.md`.
+- Start-up: `ATZ`, `ATE0`, `ATL0`, `ATS0`, `ATH0`, `ATAT1`, `ATSP0`, `ATI`, `AT@1`, `ATRV`, then `0100`. Only after `0100` answers, `ATDP` and `ATDPN` (record the protocol).
 - Read the supported-PID bitmaps (`0100`, `0120`, `0140`, `0160`, `0180`, `01A0`, `01C0`).
-- Poll only PIDs the car says it supports. Priority list: `010C` rpm, `010D` speed, `0105` coolant, `0104` engine load, `0111` throttle, `012F` fuel level, `0142` module voltage, `010F` intake air temperature, `0110` airflow, `015C` oil temperature, `0146` ambient temperature, `0133` barometric pressure.
+- Poll only PIDs the car says it supports. Priority list: `010C` rpm, `010D` speed, `0105` coolant, `0104` engine load, `0111` throttle, `012F` fuel level, `0142` module voltage, `010F` intake air temperature, `0110` airflow, `015C` oil temperature, `0146` ambient temperature, `0133` barometric pressure, `0101` check-engine light and code count, `010B` manifold pressure. Once per session: `011C` OBD standard, `0151` fuel type, `0131` distance since codes cleared, `0121` distance with the check-engine light on.
+- Measure single-PID polling, then multi-PID requests (up to 6 PIDs on CAN), and report both rates.
 - Read the VIN (`0902`) and stored fault codes (`03`). Read only. Never clear.
 - Log every request and response with a timestamp, the decoded value, and the round-trip time. The report must show the achieved update rate per PID.
 - If a PID is not supported, say so in plain words. Many cars do not expose fuel level. That is a result, not a bug.
