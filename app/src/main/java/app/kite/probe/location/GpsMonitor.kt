@@ -16,6 +16,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.kite.probe.core.GpsSpeed
 import app.kite.probe.log.AppLog
 import app.kite.probe.log.CsvWriter
 import app.kite.probe.log.SessionLog
@@ -29,6 +30,8 @@ data class GpsFix(
     val bearingDeg: Float?,
     val altitudeM: Double?,
     val elapsedNs: Long,
+    /** Speed uncertainty in km/h (Android 8+), null if the chip gives none. */
+    val speedAccuracyKmh: Float? = null,
 )
 
 /**
@@ -57,11 +60,11 @@ object GpsMonitor {
     fun hasPermission(context: Context): Boolean =
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    /** Speed in km/h if the last fix is under [maxAgeMs] old. */
+    /** Trusted speed in km/h (noise below 3 km/h counts as 0) if the last fix is under [maxAgeMs] old. */
     fun freshSpeedKmh(maxAgeMs: Long = 3_000): Double? {
         val f = fix ?: return null
         val age = (SystemClock.elapsedRealtimeNanos() - f.elapsedNs) / 1_000_000
-        return if (age <= maxAgeMs) f.speedKmh?.toDouble() else null
+        return if (age <= maxAgeMs) GpsSpeed.trusted(f.speedKmh, f.speedAccuracyKmh)?.toDouble() else null
     }
 
     val maxSatellitesUsed: Int get() = maxUsed
@@ -89,6 +92,7 @@ object GpsMonitor {
                 bearingDeg = if (location.hasBearing()) location.bearing else null,
                 altitudeM = if (location.hasAltitude()) location.altitude else null,
                 elapsedNs = location.elapsedRealtimeNanos,
+                speedAccuracyKmh = if (location.hasSpeedAccuracy()) location.speedAccuracyMetersPerSecond * 3.6f else null,
             )
             if (fix == null) AppLog.i("gps", "First fix: accuracy ${f.accuracyM} m, ${satellitesUsed ?: "?"} satellites")
             fix = f

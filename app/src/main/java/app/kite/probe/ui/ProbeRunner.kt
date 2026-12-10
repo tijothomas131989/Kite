@@ -154,7 +154,7 @@ object ProbeRunner {
         if (codecTestRunning || graphicsRunning) return
         val targets = start.codecs.indices.filter {
             val c = start.codecs[it]
-            c.hardware == true && CodecNames.worthInstanceTest(c.mime)
+            c.hardware == true && CodecNames.worthInstanceTest(c.mime) && !CodecNames.isSecure(c.name)
         }
         if (targets.isEmpty()) {
             codecTestProgress = "No hardware AVC, HEVC or AV1 codec to test."

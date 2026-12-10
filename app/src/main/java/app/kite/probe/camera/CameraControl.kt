@@ -285,6 +285,7 @@ class RecordingCamera(private val context: Context, val id: String, private val 
     var fps = 30
         private set
     private var startNs = 0L
+    private var recording = false
 
     @Suppress("DEPRECATION")
     suspend fun start() {
@@ -324,6 +325,7 @@ class RecordingCamera(private val context: Context, val id: String, private val 
             }
         }, handler)
         rec.start()
+        recording = true
         startNs = System.nanoTime()
         CameraEvents.log(context, id, "recording", "${s.width}x${s.height} @$fps to ${target.label}")
     }
@@ -336,10 +338,13 @@ class RecordingCamera(private val context: Context, val id: String, private val 
     fun stop(): String? {
         var problem: String? = null
         runCatching { session?.stopRepeating() }
-        try {
-            recorder?.stop()
-        } catch (e: Exception) {
-            problem = "recorder stop failed (${e.javaClass.simpleName}): the file may be empty"
+        if (recording) {
+            try {
+                recorder?.stop()
+            } catch (e: Exception) {
+                problem = "recorder stop failed (${e.javaClass.simpleName}): the file may be empty"
+            }
+            recording = false
         }
         runCatching { recorder?.release() }
         runCatching { session?.close() }

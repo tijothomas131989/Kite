@@ -6,9 +6,12 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.kite.probe.core.ObdLogPolicy
+import app.kite.probe.core.RateGate
 import app.kite.probe.log.AppLog
 import app.kite.probe.log.CsvWriter
 import app.kite.probe.log.SessionLog
@@ -170,6 +173,7 @@ object ObdManager {
                         state = ObdState.CONNECTING
                         statusText = "Connecting to $name…"
                         transport = open()
+                        connectedAtMs = SystemClock.elapsedRealtime()
                         state = ObdState.STARTING
                         statusText = "Starting the adapter and looking for the car…"
                         val p = ObdPoller(ElmSession(transport) { r -> onExchange(r, raw, decoded) })
@@ -222,15 +226,26 @@ object ObdManager {
         }
     }
 
+    // Log volume (D34): everything for 2 minutes after connecting, then errors
+    // and 1 in 20 plain answers in obd_raw.log; obd.csv at most 2 rows/s per PID.
+    @Volatile private var connectedAtMs = 0L
+    private var rawCounter = 0L
+    private val decodedGates = Array(256) { RateGate(ObdLogPolicy.DECODED_PERIOD_NS) }
+
     private fun onExchange(r: ElmResult, raw: CsvWriter, decoded: CsvWriter) {
         val reply = r.raw.replace("\r", "|").replace(">", "").trim('|', ' ')
-        raw.row(r.command, r.rttMs, reply)
+        val plain = r.reply is ElmReply.Lines && r.command.startsWith("01") && r.command.length >= 4
+        if (ObdLogPolicy.logRaw(SystemClock.elapsedRealtime() - connectedAtMs, plain, rawCounter++)) {
+            raw.row(r.command, r.rttMs, reply)
+        }
         log(r.command, "$reply  (${r.rttMs} ms)")
-        val lines = (r.reply as? ElmReply.Lines)?.lines ?: return
-        if (!r.command.startsWith("01") || r.command.length < 4) return
+        if (!plain) return
+        val lines = (r.reply as ElmReply.Lines).lines
+        val now = SystemClock.elapsedRealtimeNanos()
         for ((pid, data) in ObdDecode.mode01(lines)) {
             val def = Pids[pid] ?: continue
             if (data.size < def.bytes) continue
+            if (!decodedGates[pid and 0xFF].accept(now)) continue
             decoded.row(Pids.request(pid), def.key, def.decode(data), def.unit, r.rttMs)
         }
     }

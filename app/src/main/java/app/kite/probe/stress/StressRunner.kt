@@ -22,6 +22,7 @@ import app.kite.probe.camera.RecordTarget
 import app.kite.probe.camera.RecordingCamera
 import app.kite.probe.log.AppLog
 import app.kite.probe.log.SessionLog
+import app.kite.probe.report.Status
 import app.kite.probe.report.StressCamera
 import app.kite.probe.report.StressSection
 import app.kite.probe.report.WriteSpeed
@@ -95,11 +96,39 @@ object StressRunner {
         }
     }
 
+    /** For a report built while the test runs: says so, with what is known so far. */
+    fun liveSection(): StressSection? {
+        if (!running) return result
+        return StressSection(
+            status = Status.NOT_RUN,
+            notes = "The stress test was still running when this report was built ($count s so far). Build the report again after it finishes.",
+            durationSec = count, stoppedEarlyReason = null, camerasRecorded = cameraLabels.size, droppedFrames = 0,
+            avgFps = emptyList(), writeMBps = WriteSpeed(null, null), peakThermalStatus = null, memoryPeakMb = null,
+            file = "thermal.csv", plannedSec = plannedSec,
+        )
+    }
+
+    private var plannedSec: Int? = null
+
     private suspend fun run(app: Context, seconds: Int, usbTree: Uri?): StressSection {
         val notes = ArrayList<String>()
+        plannedSec = seconds
         val cm = app.getSystemService(CameraManager::class.java)
         val ids = runCatching { cm.cameraIdList.toList() }.getOrDefault(emptyList()).take(MAX_CAMERAS)
         val dir = File(SessionLog.dir(app), "stress").also { it.mkdirs() }
+        if (usbTree == null) {
+            val need = StressMath.bytesNeeded(ids.size, seconds)
+            val free = dir.usableSpace
+            if (free < need) {
+                progress = "Not enough free space: ${need / 1_000_000} MB needed, ${free / 1_000_000} MB free. Choose a shorter time or a USB drive."
+                AppLog.i("stress", progress)
+                return StressSection(
+                    status = Status.FAILED, notes = progress, durationSec = 0, stoppedEarlyReason = "not enough free space",
+                    camerasRecorded = 0, droppedFrames = 0, avgFps = emptyList(), writeMBps = WriteSpeed(null, null), peakThermalStatus = null,
+                    memoryPeakMb = null, file = "thermal.csv", plannedSec = seconds, target = "internal",
+                )
+            }
+        }
         val csv = SessionLog.csv(app, "thermal.csv", "thermal_status,thermal_headroom,battery_c,cpu_percent,pss_mb,avail_mb,free_mb,write_mbps,fps_per_camera")
         AppLog.i("stress", "Start: ${ids.size} cameras, $seconds s, to ${if (usbTree == null) "tablet storage" else "picked folder"}")
 

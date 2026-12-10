@@ -15,6 +15,7 @@ import app.kite.probe.log.CrashLog
 import app.kite.probe.log.SessionLog
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.Pids
+import app.kite.probe.core.Retention
 import app.kite.probe.report.AppInfo
 import app.kite.probe.report.ObdAdapter
 import app.kite.probe.report.ObdPidStat
@@ -74,7 +75,7 @@ object Exporter {
         val cameras = CameraRunner.section?.let { c ->
             if (!options.omitMedia) c else c.copy(list = c.list.map { it.copy(stillFile = null, clipFile = null) })
         }
-        val answers = ReportAnswers.compute(ProbeRunner.device, ProbeRunner.graphics, cameras, location, sensors, obd, StressRunner.result)
+        val answers = ReportAnswers.compute(ProbeRunner.device, ProbeRunner.graphics, cameras, location, sensors, obd, StressRunner.liveSection())
         val crossCheck = if (options.omitMedia) CrossCheckStore.entries.map { it.copy(photo = null) } else CrossCheckStore.entries
         return ProbeReport(
             createdAt = OffsetDateTime.now().truncatedTo(ChronoUnit.SECONDS).toString(),
@@ -88,7 +89,7 @@ object Exporter {
             inputs = ProbeRunner.inputs,
             obd = obd,
             crossCheck = crossCheck,
-            stress = StressRunner.result,
+            stress = StressRunner.liveSection(),
             answers = answers,
             crashes = CrashLog.earlierCrashes(context).map { it.name },
             carProfile = profileText(Drive.profile),
@@ -175,9 +176,11 @@ object Exporter {
 
     fun export(context: Context, options: ReportOptions): ExportResult {
         AppLog.i("export", "Building the report (reduceLocation=${options.reduceLocation}, omitVin=${options.omitVin}, omitMedia=${options.omitMedia})")
-        AppLog.flush()
-        SensorLogger.flush()
-        val report = buildReport(context, options)
+        SessionLog.flushAll()
+        val sessions = SessionLog.allSessions(context).let { all ->
+            if (options.allRuns) all else Retention.newest(all.map { it.name }, NEWEST_RUNS).let { keep -> all.filter { it.name in keep } }
+        }
+        val report = buildReport(context, options.copy(runsIncluded = sessions.size))
         val now = OffsetDateTime.now()
         val model = (ProbeRunner.device?.model ?: Build.MODEL).replace(Regex("[^A-Za-z0-9-]+"), "-").trim('-').ifEmpty { "tablet" }
         val root = "Kite-Probe-${now.format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm"))}-$model"
@@ -190,7 +193,7 @@ object Exporter {
         val tabletHtml = ReportHtml.render(report, tabletOnly = true)
         entries += PackEntry.text("tablet-report.html", tabletHtml)
 
-        for (session in SessionLog.allSessions(context)) {
+        for (session in sessions) {
             val files = session.listFiles().orEmpty().sortedBy { it.name }
             for (f in files) {
                 if (f.isDirectory) {
@@ -218,6 +221,7 @@ object Exporter {
         val tablet = File(dir, "Kite-Tablet-Report-${now.format(DateTimeFormatter.ofPattern("yyyyMMdd"))}-$model.html")
         tablet.writeText(tabletHtml)
         val copy = copyToDocuments(context, zip)
+        pruneDocuments(context)
         AppLog.i("export", "Wrote ${zip.name}: ${manifest.files.size} files, ${zip.length()} bytes. Documents copy: $copy")
         return ExportResult(zip, tablet, manifest.files.size + 1, zip.length(), copy)
     }
@@ -240,6 +244,32 @@ object Exporter {
             "copy failed (${e.javaClass.simpleName})"
         }
     }
+
+    /** Keeps only the newest [NEWEST_DOCUMENT_COPIES] Kite zips in Documents/Kite (ours only; Android 10+). */
+    private fun pruneDocuments(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        runCatching {
+            val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val found = ArrayList<Pair<Long, String>>()
+            context.contentResolver.query(
+                collection,
+                arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
+                "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
+                arrayOf(Environment.DIRECTORY_DOCUMENTS + "/Kite/", "Kite-Probe-%.zip"),
+                null,
+            )?.use { c ->
+                while (c.moveToNext()) found += c.getLong(0) to c.getString(1)
+            }
+            val old = found.sortedBy { it.second }.dropLast(NEWEST_DOCUMENT_COPIES)
+            for ((id, name) in old) {
+                context.contentResolver.delete(android.content.ContentUris.withAppendedId(collection, id), null, null)
+                AppLog.i("export", "Removed old copy Documents/Kite/$name")
+            }
+        }
+    }
+
+    const val NEWEST_RUNS = 3
+    const val NEWEST_DOCUMENT_COPIES = 3
 
     /** Copies [file] to a place the user picked with "Save to…" (for example a USB drive). */
     fun saveTo(context: Context, file: File, target: Uri): String = try {

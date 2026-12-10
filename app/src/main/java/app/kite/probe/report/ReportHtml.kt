@@ -28,7 +28,8 @@ object ReportHtml {
         h.text(
             "Options: location " + (if (r.options.reduceLocation) "rounded to about 110 m" else "full precision") +
                 ", VIN " + (if (r.options.omitVin) "left out" else "included") +
-                ", photos and clips " + (if (r.options.omitMedia) "left out" else "included") + ".",
+                ", photos and clips " + (if (r.options.omitMedia) "left out" else "included") +
+                ", app runs " + (if (r.options.allRuns) "all" else "newest only") + (r.options.runsIncluded?.let { " ($it)" } ?: "") + ".",
         ).raw("</p>")
 
         if (!tabletOnly) answers(h, r.answers)

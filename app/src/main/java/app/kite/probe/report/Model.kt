@@ -431,7 +431,14 @@ data class ObdSection(
 data class AppInfo(val version: String, val commit: String?)
 
 @Serializable
-data class ReportOptions(val reduceLocation: Boolean, val omitVin: Boolean, val omitMedia: Boolean)
+data class ReportOptions(
+    val reduceLocation: Boolean,
+    val omitVin: Boolean,
+    val omitMedia: Boolean,
+    /** False: only the newest [runsIncluded] app runs go in the zip. */
+    val allRuns: Boolean = false,
+    val runsIncluded: Int? = null,
+)
 
 /** green, amber or red for each of the five questions, with the reason in plain words. */
 @Serializable

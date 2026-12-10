@@ -63,6 +63,12 @@ object StressMath {
         else -> Status.OK
     }
 
+    /**
+     * Free space to ask for before starting: twice what the recordings will
+     * take. Measured 1.0 MB/s for one 1080p camera (SM-A546B); 1.1 used for headroom.
+     */
+    fun bytesNeeded(cameras: Int, seconds: Int): Long = (2.0 * cameras * 1.1e6 * seconds).toLong()
+
     /** CPU use of this app in percent of all cores, from CPU and wall milliseconds. */
     fun cpuPercent(cpuMsDelta: Long, wallMsDelta: Long, cores: Int): Float =
         if (wallMsDelta <= 0 || cores <= 0) 0f else (cpuMsDelta * 100f / (wallMsDelta * cores)).coerceIn(0f, 100f)

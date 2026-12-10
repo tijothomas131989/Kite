@@ -106,6 +106,9 @@ object CodecNames {
     /** The codecs worth a concurrent-instance test: the ones R1 may record or play with. */
     fun worthInstanceTest(mime: String): Boolean =
         mime.lowercase() in setOf("video/avc", "video/hevc", "video/av01")
+
+    /** Secure (DRM) decoders cannot open without protected content: skip them in the instance test. */
+    fun isSecure(name: String): Boolean = name.lowercase().endsWith(".secure")
 }
 
 object Show {

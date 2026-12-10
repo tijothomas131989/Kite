@@ -81,6 +81,7 @@ object ReportAnswers {
 
     fun stress(s: StressSection?): Pair<String, String> = when {
         s == null -> RED to "The stress test was not run."
+        s.status == Status.NOT_RUN -> RED to "Not finished: it was still running when the report was built."
         s.status == Status.OK -> GREEN to "${s.camerasRecorded} camera(s) recorded for ${s.durationSec / 60} min without overheating."
         s.status == Status.PARTIAL -> AMBER to "Ran with problems: ${s.stoppedEarlyReason ?: "not every camera recorded"}."
         else -> RED to "No camera could record."

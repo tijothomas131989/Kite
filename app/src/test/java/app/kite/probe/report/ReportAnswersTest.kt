@@ -25,6 +25,8 @@ class ReportAnswersTest {
     @Test
     fun stressAndGps() {
         assertEquals(ReportAnswers.RED, ReportAnswers.stress(null).first)
+        val running = StressSection(Status.NOT_RUN, "still running", 120, null, 0, 0, emptyList(), WriteSpeed(0.0, 0.0), null, null, "", plannedSec = 600)
+        assertTrue(ReportAnswers.stress(running).second.startsWith("Not finished"))
         val loc = LocationSection(Status.OK, "", listOf("GPS"), 9, 4.0, true, 120, "gps.csv")
         val sensors = SensorsSection(Status.OK, "", emptyList())
         assertEquals(ReportAnswers.GREEN, ReportAnswers.gpsSensors(loc, sensors).first)

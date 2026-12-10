@@ -33,6 +33,10 @@ import app.kite.probe.camera.CameraRunner
 import app.kite.probe.core.CodecNames
 import app.kite.probe.log.AppLog
 import app.kite.probe.log.CrashLog
+import app.kite.probe.log.SessionLog
+import app.kite.probe.export.Exporter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import app.kite.probe.stress.StressRunner
 import app.kite.probe.core.Show
 import app.kite.probe.location.GpsMonitor
@@ -125,6 +129,8 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
     val context = LocalContext.current
     val r = ProbeRunner
     val crashes = remember { CrashLog.earlierCrashes(context) }
+    var storedMb by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(Unit) { storedMb = withContext(Dispatchers.IO) { Exporter.storedBytes(context) / 1_000_000 } }
     val car = listOf(
         Check("Car settings", Screen.CAR_PROFILE, null, false, note = Drive.profile.name),
         Check("OBD-II adapter", Screen.OBD, obdStatus(), ObdManager.state == ObdState.CONNECTING || ObdManager.state == ObdState.STARTING, note = obdNote()),
@@ -137,12 +143,15 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
         Check("Sensors and inputs", Screen.SENSORS, r.sensorsAndInputsStatus, r.sensorsRunning || r.rateTestRunning),
         Check("Location", Screen.LOCATION, locationStatus(), false),
         Check("Stress test", Screen.STRESS, StressRunner.result?.status, StressRunner.running),
-        Check("Report and logs", Screen.REPORT, null, false, note = "export"),
+        Check("Report and logs", Screen.REPORT, null, false, note = storedMb?.let { "export · $it MB stored" } ?: "export"),
     )
     Page(title = "Settings", onBack = onBack) {
         item {
             PlainText(buildLabel, muted = true)
             PlainText("Offline. Nothing leaves this tablet until you export it.", muted = true)
+            if (SessionLog.paused) {
+                PlainText("Logging is paused: less than 2 GB free. Export the report, then delete earlier runs.")
+            }
             if (crashes.isNotEmpty()) {
                 PlainText("The app crashed ${crashes.size}× before (latest ${crashes.first().name}). The report includes it.")
             }

@@ -49,4 +49,11 @@ class StressMathTest {
         assertEquals(25f, StressMath.cpuPercent(1_000, 1_000, 4), 1e-6f)
         assertEquals(0f, StressMath.cpuPercent(10, 0, 4), 1e-6f)
     }
+
+    @Test
+    fun bytesNeeded() {
+        // 4 cameras for 10 minutes at 1.1 MB/s each, times 2 for headroom: 5.28 GB.
+        assertEquals(5_280_000_000L, StressMath.bytesNeeded(4, 600))
+        assertEquals(0L, StressMath.bytesNeeded(0, 600))
+    }
 }

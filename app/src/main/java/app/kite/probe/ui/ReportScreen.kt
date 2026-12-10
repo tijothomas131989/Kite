@@ -35,6 +35,7 @@ import app.kite.probe.export.ExportResult
 import app.kite.probe.export.Exporter
 import app.kite.probe.report.ReportAnswers
 import app.kite.probe.report.ReportOptions
+import app.kite.probe.stress.StressRunner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,12 +50,13 @@ fun ReportScreen(onBack: () -> Unit) {
     var reduceLocation by rememberSaveable { mutableStateOf(true) }
     var omitVin by rememberSaveable { mutableStateOf(true) }
     var omitMedia by rememberSaveable { mutableStateOf(false) }
+    var allRuns by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<ExportResult?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var stored by remember { mutableStateOf(Exporter.storedBytes(context)) }
     var confirmDelete by remember { mutableStateOf(false) }
-    val options = ReportOptions(reduceLocation, omitVin, omitMedia)
+    val options = ReportOptions(reduceLocation, omitVin, omitMedia, allRuns)
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val r = result
         if (uri != null && r != null) {
@@ -85,6 +87,11 @@ fun ReportScreen(onBack: () -> Unit) {
             Toggle("Reduce location precision (about 110 m)", reduceLocation) { reduceLocation = it }
             Toggle("Leave out the VIN", omitVin) { omitVin = it }
             Toggle("Leave out photos and clips", omitMedia) { omitMedia = it }
+            SectionTitle("Logs")
+            Toggle("Include every app run (default: newest ${Exporter.NEWEST_RUNS})", allRuns) { allRuns = it }
+            if (StressRunner.running) {
+                PlainText("The stress test is still running. Wait for it to finish, or the report will mark it as not finished.")
+            }
             BigButton(if (busy) "Building…" else "Build the report", enabled = !busy) {
                 busy = true
                 message = null

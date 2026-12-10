@@ -2,6 +2,7 @@ package app.kite.probe.log
 
 import android.content.Context
 import android.os.SystemClock
+import app.kite.probe.core.Retention
 import java.io.BufferedWriter
 import java.io.File
 import java.io.FileOutputStream
@@ -31,8 +32,51 @@ object SessionLog {
     fun allSessions(context: Context): List<File> =
         File(context.applicationContext.filesDir, "sessions").listFiles { f -> f.isDirectory }.orEmpty().sortedBy { it.name }
 
+    private val writers = ArrayList<CsvWriter>()
+
+    /** True while storage is low: writers drop rows instead of filling the disk. */
+    @Volatile var paused = false
+        private set
+
     /** Opens (or appends to) a CSV in this session's folder, writing the header if the file is new. */
-    fun csv(context: Context, name: String, header: String): CsvWriter = CsvWriter(File(dir(context), name), header)
+    @Synchronized
+    fun csv(context: Context, name: String, header: String): CsvWriter =
+        CsvWriter(File(dir(context), name), header).also { writers += it }
+
+    /** Flushes every open log, so an export has every line written so far. */
+    @Synchronized
+    fun flushAll() {
+        writers.forEach { it.flush() }
+    }
+
+    @Synchronized
+    internal fun forget(w: CsvWriter) {
+        writers.remove(w)
+    }
+
+    fun sizeOf(dir: File): Long = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
+    /**
+     * Keeps logs within [Retention.BUDGET_BYTES]: deletes the oldest runs (never
+     * this one), removes stress-test videos left by a run that was killed, and
+     * pauses logging when the device has less than [Retention.MIN_FREE_BYTES]
+     * free. Called at start and every 5 minutes.
+     */
+    fun housekeeping(context: Context) {
+        val current = dir(context)
+        val runs = allSessions(context)
+        for (r in runs) {
+            if (r != current) File(r, "stress").takeIf { it.exists() }?.deleteRecursively()
+        }
+        val sizes = runs.map { it.name to sizeOf(it) }
+        val delete = Retention.runsToDelete(sizes, current.name)
+        for (name in delete) File(current.parentFile, name).deleteRecursively()
+        val free = current.usableSpace
+        val wasPaused = paused
+        paused = free < Retention.MIN_FREE_BYTES
+        if (delete.isNotEmpty()) AppLog.i("storage", "Deleted ${delete.size} oldest runs to stay under ${Retention.BUDGET_BYTES / 1_048_576} MB")
+        if (paused != wasPaused) AppLog.i("storage", if (paused) "Logging paused: only ${free / 1_048_576} MB free" else "Logging resumed")
+    }
 }
 
 /**
@@ -57,6 +101,7 @@ class CsvWriter(file: File, header: String) {
     /** Writes one row: the two clock columns, then [fields] joined by commas. Thread-safe. */
     @Synchronized
     fun row(vararg fields: Any?) {
+        if (SessionLog.paused) return
         row.setLength(0)
         row.append(SystemClock.elapsedRealtimeNanos()).append(',').append(Instant.now().toString())
         for (f in fields) {
@@ -82,6 +127,7 @@ class CsvWriter(file: File, header: String) {
      */
     @Synchronized
     fun rowFloats(elapsedNs: Long, values: FloatArray, count: Int) {
+        if (SessionLog.paused) return
         row.setLength(0)
         row.append(elapsedNs).append(',').append(Instant.now().toString())
         for (i in 0 until count) row.append(',').append(values[i])
@@ -103,6 +149,7 @@ class CsvWriter(file: File, header: String) {
     fun close() {
         runCatching { out.flush() }
         runCatching { out.close() }
+        SessionLog.forget(this)
     }
 
     private fun appendQuoted(s: String) {
