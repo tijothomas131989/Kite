@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Kite Probe. Offline by design: never add android.permission.INTERNET.
-  CI fails the build if the merged manifest contains it.
+  Kite Probe. Offline by design: never add the internet permission.
+  CI fails the build if the merged manifest asks for it.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 

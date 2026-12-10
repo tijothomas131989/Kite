@@ -68,7 +68,12 @@ jobs:
         run: |
           MANIFEST=$(find app/build/intermediates -name AndroidManifest.xml -path "*debug*" | head -n 1)
           echo "Checking $MANIFEST"
-          if grep -q "android.permission.INTERNET" "$MANIFEST"; then
+          if [ ! -f "$MANIFEST" ]; then
+            echo "::error::Merged manifest not found, cannot check the INTERNET permission."
+            exit 1
+          fi
+          # Match the permission entry itself, not comments that mention it.
+          if grep -E -q 'android:name="android\.permission\.INTERNET"' "$MANIFEST"; then
             echo "::error::INTERNET permission found in the merged manifest. The Probe must stay offline."
             exit 1
           fi
