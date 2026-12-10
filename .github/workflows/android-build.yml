@@ -42,6 +42,15 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
+      # One debug signing key for every build of this branch, so a new APK
+      # installs over the old one without uninstalling (D36). Not a secret:
+      # it only signs debug test builds.
+      - uses: actions/cache@v4
+        if: steps.project.outputs.exists == 'true'
+        with:
+          path: ~/.android/debug.keystore
+          key: kite-debug-keystore-v1
+
       - name: Make sure the Gradle wrapper exists
         if: steps.project.outputs.exists == 'true'
         run: |
@@ -87,8 +96,17 @@ jobs:
         run: |
           mkdir -p dist
           APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-          cp "$APK" "dist/kite-probe-${GITHUB_SHA::7}.apk"
+          cp "$APK" "dist/kite-probe-build${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}.apk"
           ls -la dist
+
+      - name: Show the app icon and signing key in the APK
+        if: steps.project.outputs.exists == 'true'
+        run: |
+          APK=$(ls dist/*.apk | head -n 1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$BT/aapt2" dump badging "$APK" | grep -E "^package:|application-icon|^application:" || true
+          unzip -l "$APK" | grep -E "ic_launcher|kite_logo" || true
+          "$BT/apksigner" verify --print-certs "$APK" | grep -i "SHA-256" || true
 
       - uses: actions/upload-artifact@v4
         if: steps.project.outputs.exists == 'true'
