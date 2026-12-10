@@ -27,6 +27,25 @@ data class Cpu(
     val cores: Int?,
     /** Distinct maximum clock speeds of the core clusters, lowest first. */
     val maxFreqMhz: List<Int>,
+    /** Core types from /proc/cpuinfo, for example ["4x Cortex-A55", "2x Cortex-A76"]. */
+    val coreTypes: List<String> = emptyList(),
+    /** CPU feature flags from /proc/cpuinfo, for example "asimd", "fp16", "dotprod". */
+    val features: List<String> = emptyList(),
+)
+
+@Serializable
+data class OsInfo(
+    val fingerprint: String?,
+    val buildId: String?,
+    val incremental: String?,
+    val buildType: String?,
+    val kernel: String?,
+    val device: String?,
+    val product: String?,
+    val hardware: String?,
+    val bootloader: String?,
+    /** Android media performance class (11, 12, 13...), 0 or null if the device declares none. */
+    val mediaPerformanceClass: Int?,
 )
 
 @Serializable
@@ -62,6 +81,12 @@ data class DeviceSection(
     val abis: List<String>,
     val android: AndroidVersion,
     val cpu: Cpu,
+    val abis64: List<String> = emptyList(),
+    val abis32: List<String> = emptyList(),
+    val os: OsInfo? = null,
+    val lowRamDevice: Boolean? = null,
+    /** Every system feature the device declares, for example "android.hardware.usb.host". */
+    val features: List<String> = emptyList(),
     val ramTotalMb: Long?,
     val ramAvailableMb: Long?,
     val memoryClassMb: Int?,
@@ -117,4 +142,62 @@ data class GraphicsSection(
     val gles: Gles,
     val vulkan: Vulkan,
     val codecs: List<Codec>,
+)
+
+@Serializable
+data class SensorInfo(
+    /** Short type, for example "accelerometer", "gyroscope", "gravity". */
+    val type: String,
+    val typeId: Int,
+    val name: String,
+    val vendor: String,
+    val version: Int,
+    val range: Float,
+    val resolution: Float,
+    val powerMa: Float,
+    /** 0 means the sensor reports only on change. */
+    val minDelayUs: Int,
+    val maxDelayUs: Int?,
+    /** continuous, on_change, one_shot, special */
+    val reportingMode: String?,
+    val wakeUp: Boolean?,
+    val fifoMaxEvents: Int?,
+    /** Measured at the fastest rate. Null until measured. */
+    val achievedHz: Float? = null,
+    val file: String? = null,
+)
+
+@Serializable
+data class SensorsSection(
+    val status: Status,
+    val notes: String,
+    val list: List<SensorInfo>,
+    /** Seconds the rate measurement ran, null if not run. */
+    val rateTestSec: Int? = null,
+)
+
+@Serializable
+data class InputDeviceInfo(
+    val name: String,
+    val vendorId: Int,
+    val productId: Int,
+    /** For example ["touchscreen"], ["keyboard", "dpad"]. */
+    val sources: List<String>,
+    /** none, non_alphabetic, alphabetic */
+    val keyboardType: String,
+    val external: Boolean?,
+    val virtual: Boolean,
+)
+
+@Serializable
+data class InputsSection(
+    val status: Status,
+    val notes: String,
+    /** From system features, for example "multi-touch, 5 or more points". */
+    val touchscreen: String?,
+    val devices: List<InputDeviceInfo>,
+    /** Measured in the live touch test. Null until someone touches the test area. */
+    val maxTouchPointsSeen: Int? = null,
+    /** Distinct buttons pressed during the live test, for example "KEYCODE_VOLUME_UP (gpio-keys)". */
+    val keysPressed: List<String> = emptyList(),
 )

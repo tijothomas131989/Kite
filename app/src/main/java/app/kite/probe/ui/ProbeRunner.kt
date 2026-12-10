@@ -10,6 +10,12 @@ import app.kite.probe.graphics.CodecInstanceTester
 import app.kite.probe.graphics.GraphicsProbe
 import app.kite.probe.report.DeviceSection
 import app.kite.probe.report.GraphicsSection
+import app.kite.probe.report.InputsSection
+import app.kite.probe.report.SensorsSection
+import app.kite.probe.report.Status
+import app.kite.probe.sensors.InputsProbe
+import app.kite.probe.sensors.SensorRateTester
+import app.kite.probe.sensors.SensorsProbe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -38,10 +44,82 @@ object ProbeRunner {
     var codecTestProgress by mutableStateOf("")
         private set
 
+    var sensors by mutableStateOf<SensorsSection?>(null)
+        private set
+    var inputs by mutableStateOf<InputsSection?>(null)
+        private set
+    var sensorsRunning by mutableStateOf(false)
+        private set
+    var rateTestRunning by mutableStateOf(false)
+        private set
+
+    /** Live input test: distinct buttons pressed and the most fingers seen at once. */
+    var keysPressed by mutableStateOf<List<String>>(emptyList())
+        private set
+    var maxTouchPoints by mutableStateOf(0)
+        private set
+
+    /** Sensors and inputs share one screen and one checklist row: the worse status wins. */
+    val sensorsAndInputsStatus: Status?
+        get() {
+            val a = sensors?.status ?: return inputs?.status
+            val b = inputs?.status ?: return a
+            return if (a.ordinal >= b.ordinal) a else b
+        }
+
     fun runAll(context: Context) {
         runDevice(context)
         runGraphics(context)
+        runSensors(context)
     }
+
+    fun runSensors(context: Context) {
+        if (sensorsRunning || rateTestRunning) return
+        sensorsRunning = true
+        val app = context.applicationContext
+        scope.launch {
+            try {
+                val s = withContext(Dispatchers.Default) { SensorsProbe(app).collect() }
+                val i = withContext(Dispatchers.Default) { InputsProbe(app).collect() }
+                sensors = s
+                inputs = withLiveTests(i)
+            } finally {
+                sensorsRunning = false
+            }
+        }
+    }
+
+    /** Runs every continuous sensor at full speed for 5 seconds and records the rates achieved. */
+    fun runRateTest(context: Context) {
+        val current = sensors ?: return
+        if (rateTestRunning || sensorsRunning) return
+        rateTestRunning = true
+        val app = context.applicationContext
+        scope.launch {
+            try {
+                sensors = withContext(Dispatchers.Default) { SensorRateTester(app).measure(current) }
+            } finally {
+                rateTestRunning = false
+            }
+        }
+    }
+
+    fun onKey(description: String) {
+        if (description in keysPressed || keysPressed.size >= 40) return
+        keysPressed = keysPressed + description
+        inputs = inputs?.let { withLiveTests(it) }
+    }
+
+    fun onTouchPoints(count: Int) {
+        if (count <= maxTouchPoints) return
+        maxTouchPoints = count
+        inputs = inputs?.let { withLiveTests(it) }
+    }
+
+    private fun withLiveTests(i: InputsSection) = i.copy(
+        maxTouchPointsSeen = maxTouchPoints.takeIf { it > 0 },
+        keysPressed = keysPressed,
+    )
 
     fun runDevice(context: Context) {
         if (deviceRunning) return

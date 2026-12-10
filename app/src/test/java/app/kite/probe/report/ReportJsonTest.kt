@@ -71,6 +71,32 @@ class ReportJsonTest {
     }
 
     @Test
+    fun sensorFieldNamesMatchSchema() {
+        val section = SensorsSection(
+            status = Status.OK, notes = "",
+            list = listOf(
+                SensorInfo("accelerometer", 1, "BMI160", "Bosch", 1, 78.4f, 0.0024f, 0.18f, 5000, 1000000, "continuous", false, 0),
+            ),
+        )
+        val o = ReportJson.parseToJsonElement(ReportJson.encodeToString(SensorsSection.serializer(), section)).jsonObject
+        val s = o["list"]!!.jsonArray[0].jsonObject
+        val schema = setOf("type", "name", "vendor", "range", "resolution", "minDelayUs", "achievedHz", "file")
+        assertTrue("missing: ${schema - keys(s)}", keys(s).containsAll(schema))
+        assertEquals(JsonNull, s["achievedHz"])
+    }
+
+    @Test
+    fun inputsSerialise() {
+        val section = InputsSection(
+            status = Status.OK, notes = "", touchscreen = "multi-touch, 5 or more points",
+            devices = listOf(InputDeviceInfo("gpio-keys", 0, 0, listOf("keyboard"), "non_alphabetic", false, false)),
+        )
+        val o = ReportJson.parseToJsonElement(ReportJson.encodeToString(InputsSection.serializer(), section)).jsonObject
+        assertTrue(keys(o).containsAll(setOf("status", "touchscreen", "devices", "maxTouchPointsSeen", "keysPressed")))
+        assertEquals(JsonNull, o["maxTouchPointsSeen"])
+    }
+
+    @Test
     fun roundTrip() {
         val text = ReportJson.encodeToString(GraphicsSection.serializer(), graphics)
         assertEquals(graphics, ReportJson.decodeFromString(GraphicsSection.serializer(), text))

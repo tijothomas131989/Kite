@@ -12,7 +12,12 @@ Keep the field names stable. Later phases read these files. Unknown values are `
     "status": "ok", "notes": "",
     "manufacturer": "", "model": "", "soc": "", "board": "", "abis": [],
     "android": { "release": "", "sdk": 0, "securityPatch": "" },
-    "cpu": { "cores": 0, "maxFreqMhz": [] },
+    "cpu": { "cores": 0, "maxFreqMhz": [], "coreTypes": ["4x Cortex-A55"], "features": [] },
+    "abis64": [], "abis32": [],
+    "os": { "fingerprint": "", "buildId": "", "incremental": "", "buildType": "", "kernel": "",
+            "device": "", "product": "", "hardware": "", "bootloader": "", "mediaPerformanceClass": null },
+    "lowRamDevice": false,
+    "features": [],
     "ramTotalMb": 0, "ramAvailableMb": 0, "memoryClassMb": 0,
     "storage": { "totalMb": 0, "freeMb": 0 },
     "display": { "widthPx": 0, "heightPx": 0, "densityDpi": 0, "refreshRates": [] },
@@ -56,8 +61,19 @@ Keep the field names stable. Later phases read these files. Unknown values are `
   },
   "sensors": {
     "status": "ok", "notes": "",
-    "list": [ { "type": "", "name": "", "vendor": "", "range": 0, "resolution": 0,
-                "minDelayUs": 0, "achievedHz": 0, "file": "sensors_accelerometer.csv" } ]
+    "list": [ { "type": "", "typeId": 0, "name": "", "vendor": "", "version": 0, "range": 0, "resolution": 0,
+                "powerMa": 0, "minDelayUs": 0, "maxDelayUs": 0, "reportingMode": "continuous",
+                "wakeUp": false, "fifoMaxEvents": 0,
+                "achievedHz": 0, "file": "sensors_accelerometer.csv" } ],
+    "rateTestSec": 5
+  },
+  "inputs": {
+    "status": "ok", "notes": "",
+    "touchscreen": "multi-touch, 5 or more points",
+    "devices": [ { "name": "", "vendorId": 0, "productId": 0, "sources": ["touchscreen"],
+                   "keyboardType": "none", "external": false, "virtual": false } ],
+    "maxTouchPointsSeen": null,
+    "keysPressed": []
   },
   "obd": {
     "status": "ok", "notes": "",
@@ -101,7 +117,12 @@ Keep the field names stable. Later phases read these files. Unknown values are `
 - `graphics.vulkan.features`: every Vulkan system feature as `name=version`.
 - `graphics.codecs`: video codecs only, aliases left out. `hardware` is guessed from the name below Android 10 (`notes` says so). `maxInstances` is what the codec claims. `instancesOpened` is measured by the concurrency test, at `instancesTestSize`, and `instancesStopReason` says why it stopped. All three stay `null` if the test was not run.
 
-Fields added before the first field report (`cpu`, `thermalStatus`, `battery.present`, `gles.maxSupported`, `maxFps1080p`, `instances*`) keep `schema` at 1, because no version-1 report existed before them.
+- `device.cpu.coreTypes`: from the `CPU implementer` and `CPU part` lines of `/proc/cpuinfo` (Arm part numbers). Unknown parts keep their raw ids.
+- `device.features`: every system feature the device declares (for example `android.hardware.camera.external`).
+- `sensors.list[].achievedHz`: measured by the rate test (every continuous sensor at its fastest rate for `rateTestSec` seconds). `null` if the test was not run.
+- `inputs`: input devices from Android's InputDevice list. `maxTouchPointsSeen` and `keysPressed` come from the live test on the Sensors screen (button names and the device that sent them, never typed text).
+
+Fields added before the first field report (`cpu`, `abis64`, `abis32`, `os`, `lowRamDevice`, `features`, `thermalStatus`, `battery.present`, `gles.maxSupported`, `maxFps1080p`, `instances*`, the extra sensor fields and the `inputs` section) keep `schema` at 1, because no version-1 report existed before them.
 
 ## CSV conventions
 

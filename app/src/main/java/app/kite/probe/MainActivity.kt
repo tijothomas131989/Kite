@@ -1,12 +1,14 @@
 package app.kite.probe
 
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import app.kite.probe.ui.ProbeApp
+import app.kite.probe.ui.ProbeRunner
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -17,5 +19,14 @@ class MainActivity : ComponentActivity() {
                 ProbeApp(BuildInfo.label(BuildConfig.VERSION_NAME, BuildConfig.COMMIT))
             }
         }
+    }
+
+    /** Records each distinct button for the live input test, then lets the app handle it as usual. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            val device = event.device?.name ?: "unknown device"
+            ProbeRunner.onKey("${KeyEvent.keyCodeToString(event.keyCode)} ($device)")
+        }
+        return super.dispatchKeyEvent(event)
     }
 }

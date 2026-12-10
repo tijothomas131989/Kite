@@ -30,7 +30,7 @@ import app.kite.probe.core.Show
 import app.kite.probe.report.Codec
 import app.kite.probe.report.Status
 
-enum class Screen { START, DEVICE, GRAPHICS }
+enum class Screen { START, DEVICE, GRAPHICS, SENSORS }
 
 @Composable
 fun ProbeApp(buildLabel: String) {
@@ -41,6 +41,7 @@ fun ProbeApp(buildLabel: String) {
         Screen.START -> StartScreen(buildLabel) { screen = it }
         Screen.DEVICE -> DeviceScreen(back)
         Screen.GRAPHICS -> GraphicsScreen(back)
+        Screen.SENSORS -> SensorsScreen(back)
     }
 }
 
@@ -54,8 +55,8 @@ fun StartScreen(buildLabel: String, onOpen: (Screen) -> Unit) {
         Check("Device", Screen.DEVICE, r.device?.status, r.deviceRunning),
         Check("Graphics and codecs", Screen.GRAPHICS, r.graphics?.status, r.graphicsRunning),
         Check("Cameras", null, null, false),
+        Check("Sensors and inputs", Screen.SENSORS, r.sensorsAndInputsStatus, r.sensorsRunning),
         Check("Location", null, null, false),
-        Check("Sensors", null, null, false),
         Check("OBD-II", null, null, false),
         Check("Car dashboard", null, null, false),
         Check("Cross-check", null, null, false),
@@ -66,7 +67,7 @@ fun StartScreen(buildLabel: String, onOpen: (Screen) -> Unit) {
         item {
             PlainText(buildLabel, muted = true)
             PlainText("Offline. Nothing leaves this tablet until you export it.", muted = true)
-            BigButton("Run all", enabled = !r.deviceRunning && !r.graphicsRunning) { r.runAll(context) }
+            BigButton("Run all", enabled = !r.deviceRunning && !r.graphicsRunning && !r.sensorsRunning) { r.runAll(context) }
         }
         items(checks) { check -> CheckRow(check) { check.screen?.let(onOpen) } }
     }
@@ -121,15 +122,30 @@ fun DeviceScreen(onBack: () -> Unit) {
             KeyValue("Chip (SoC)", Show.value(d.soc))
             KeyValue("Board", Show.value(d.board))
             KeyValue("ABIs", Show.value(d.abis))
+            KeyValue("64-bit ABIs", Show.value(d.abis64))
+            KeyValue("32-bit ABIs", Show.value(d.abis32))
+
+            SectionTitle("Operating system")
             KeyValue("Android", "${Show.value(d.android.release)} (API ${Show.value(d.android.sdk)})")
             KeyValue("Security patch", Show.value(d.android.securityPatch))
+            KeyValue("Build", Show.value(d.os?.buildId))
+            KeyValue("Build number", Show.value(d.os?.incremental))
+            KeyValue("Build type", Show.value(d.os?.buildType))
+            KeyValue("Kernel", Show.value(d.os?.kernel))
+            KeyValue("Device / product", "${Show.value(d.os?.device)} / ${Show.value(d.os?.product)}")
+            KeyValue("Hardware", Show.value(d.os?.hardware))
+            KeyValue("Bootloader", Show.value(d.os?.bootloader))
+            KeyValue("Media performance class", d.os?.mediaPerformanceClass?.let { if (it == 0) "none declared" else it.toString() } ?: Show.NOT_AVAILABLE)
+            KeyValue("Fingerprint", Show.value(d.os?.fingerprint))
 
             SectionTitle("Processor and memory")
             KeyValue("CPU cores", Show.value(d.cpu.cores))
+            KeyValue("CPU core types", Show.value(d.cpu.coreTypes))
             KeyValue("CPU max clock", if (d.cpu.maxFreqMhz.isEmpty()) Show.NOT_AVAILABLE else d.cpu.maxFreqMhz.joinToString(", ") + " MHz")
             KeyValue("RAM total", Show.mb(d.ramTotalMb))
             KeyValue("RAM available now", Show.mb(d.ramAvailableMb))
             KeyValue("App memory limit", d.memoryClassMb?.let { "$it MB" } ?: Show.NOT_AVAILABLE)
+            KeyValue("Low-RAM device", Show.value(d.lowRamDevice))
             KeyValue("Storage total", Show.mb(d.storage.totalMb))
             KeyValue("Storage free", Show.mb(d.storage.freeMb))
 
@@ -142,6 +158,11 @@ fun DeviceScreen(onBack: () -> Unit) {
             KeyValue("Battery", batteryText(d.battery.present, d.battery.percent, d.battery.charging))
             KeyValue("USB host", Show.value(d.usbHost))
             KeyValue("Thermal status", Show.value(d.thermalStatus))
+
+            SectionTitle("CPU features")
+            PlainText(Show.value(d.cpu.features), muted = true)
+            SectionTitle("System features (${d.features.size})")
+            PlainText(Show.value(d.features.map { it.removePrefix("android.hardware.").removePrefix("android.software.") }), muted = true)
 
             Notes(d.notes)
         }

@@ -12,6 +12,7 @@ import android.os.PowerManager
 import android.os.StatFs
 import android.view.Display
 import app.kite.probe.core.BatteryMath
+import app.kite.probe.core.CpuCores
 import app.kite.probe.core.CpuInfo
 import app.kite.probe.core.Findings
 import app.kite.probe.core.RefreshRate
@@ -21,6 +22,7 @@ import app.kite.probe.report.Battery
 import app.kite.probe.report.Cpu
 import app.kite.probe.report.DeviceSection
 import app.kite.probe.report.DisplayInfo
+import app.kite.probe.report.OsInfo
 import app.kite.probe.report.Storage
 import java.io.File
 
@@ -42,17 +44,43 @@ class DeviceProbe(private val context: Context) {
             securityPatch = f.read("Security patch") { Build.VERSION.SECURITY_PATCH.known() },
         )
 
+        val cpuinfo = runCatching { File("/proc/cpuinfo").readText() }.getOrNull()
         val cpu = Cpu(
             cores = f.read("CPU cores") {
                 CpuInfo.countCpus(File("/sys/devices/system/cpu/possible").readText())
                     ?: Runtime.getRuntime().availableProcessors()
             },
             maxFreqMhz = f.read("CPU clock speeds") { cpuFrequencies().ifEmpty { null } }.orEmpty(),
+            coreTypes = f.read("CPU core types") {
+                cpuinfo?.let { CpuCores.summary(CpuCores.perCore(it)) }?.ifEmpty { null }
+            }.orEmpty(),
+            features = f.read("CPU features") { cpuinfo?.let { CpuCores.features(it) }?.ifEmpty { null } }.orEmpty(),
         )
+
+        val os = OsInfo(
+            fingerprint = Build.FINGERPRINT.known(),
+            buildId = Build.ID.known(),
+            incremental = Build.VERSION.INCREMENTAL.known(),
+            buildType = Build.TYPE.known(),
+            kernel = f.read("Kernel version") { System.getProperty("os.version").known() },
+            device = Build.DEVICE.known(),
+            product = Build.PRODUCT.known(),
+            hardware = Build.HARDWARE.known(),
+            bootloader = Build.BOOTLOADER.known(),
+            mediaPerformanceClass = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Build.VERSION.MEDIA_PERFORMANCE_CLASS
+            } else {
+                null
+            },
+        )
+        val features = f.read("System features") {
+            context.packageManager.systemAvailableFeatures.mapNotNull { it.name }.sorted()
+        }.orEmpty()
 
         val am = context.getSystemService(ActivityManager::class.java)
         val mem = f.read("RAM") { ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) } }
         val memoryClass = f.read("App memory limit") { am.memoryClass }
+        val lowRam = f.read("Low-RAM flag") { am.isLowRamDevice }
 
         val storage = f.read("Storage") {
             val stat = StatFs(context.filesDir.path)
@@ -84,6 +112,11 @@ class DeviceProbe(private val context: Context) {
             abis = abis,
             android = android,
             cpu = cpu,
+            abis64 = Build.SUPPORTED_64_BIT_ABIS.toList(),
+            abis32 = Build.SUPPORTED_32_BIT_ABIS.toList(),
+            os = os,
+            lowRamDevice = lowRam,
+            features = features,
             ramTotalMb = mem?.totalMem?.div(MB),
             ramAvailableMb = mem?.availMem?.div(MB),
             memoryClassMb = memoryClass,
