@@ -21,12 +21,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Records each distinct button for the live input test, then lets the app handle it as usual. */
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+    /**
+     * Records each distinct button for the live input test, then lets the app
+     * handle it as usual. Volume, media and steering-wheel keys arrive here.
+     */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (event.repeatCount == 0) {
             val device = event.device?.name ?: "unknown device"
-            ProbeRunner.onKey("${KeyEvent.keyCodeToString(event.keyCode)} ($device)")
+            ProbeRunner.onKey("${KeyEvent.keyCodeToString(keyCode)} ($device)")
         }
-        return super.dispatchKeyEvent(event)
+        return super.onKeyDown(keyCode, event)
     }
 }
