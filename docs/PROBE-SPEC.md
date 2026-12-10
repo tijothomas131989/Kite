@@ -73,7 +73,7 @@ One session folder with these files, all timestamped with both the monotonic clo
 
 ## Acceptance (R0 is done when)
 
-- [ ] CI is green, the APK installs on a budget Android tablet, and the manifest has no INTERNET permission.
+- [ ] CI is green, the APK installs on a budget Android tablet, and the manifest has no INTERNET permission. *(CI green and the offline check passes since the skeleton. Still to confirm: install on the tablet.)*
 - [ ] Device, graphics and codec screens show real values.
 - [ ] Camera screen lists every camera or USB device, previews it, and saves a still.
 - [ ] GPS and sensors log for 10 minutes without a crash and with flat memory.
