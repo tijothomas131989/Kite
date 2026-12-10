@@ -38,7 +38,13 @@ Add one row for every library, model or asset before using it.
 
 | Name | Version | Licence | Source URL | Checked on | OK to ship? |
 |------|---------|---------|------------|------------|-------------|
-| | | | | | |
+| Kotlin standard library (`org.jetbrains.kotlin:kotlin-stdlib`) | 2.0.21 | Apache-2.0 | repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.0.21/kotlin-stdlib-2.0.21.pom | 2026-12-10 | Yes |
+| AndroidX Activity Compose (`androidx.activity:activity-compose`) | 1.9.3 | Apache-2.0 (POM, checked by the CI licence report) | maven.google.com, group `androidx.activity` | 2026-12-10 | Yes |
+| Jetpack Compose BOM: `ui`, `material3` (`androidx.compose:compose-bom`) | 2024.12.01 | Apache-2.0 (POM, checked by the CI licence report) | maven.google.com, group `androidx.compose` | 2026-12-10 | Yes |
+| JUnit 4 (`junit:junit`), unit tests only | 4.13.2 | EPL-1.0 | repo.maven.apache.org/maven2/junit/junit/4.13.2/junit-4.13.2.pom | 2026-12-10 | Not shipped (test only) |
+| Android Gradle Plugin, Kotlin Gradle plugins, Gradle 8.10.2 | see `gradle/libs.versions.toml` | Apache-2.0 | build tools, not in the APK | 2026-12-10 | Not shipped (build only) |
+
+Indirect libraries pulled in by these (AndroidX lifecycle, coroutines and so on) are listed, with the licence from their POM, in `licences.txt` in the CI `reports` artifact. CI runs `./gradlew :app:licenceReport` and fails if any shipped library has a forbidden licence. Rows marked ASK or CHECK in that file need a person to read them.
 
 ## Sources used for these notes
 

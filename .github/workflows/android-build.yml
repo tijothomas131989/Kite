@@ -73,6 +73,10 @@ jobs:
             exit 1
           fi
 
+      - name: Licence report (fails on a forbidden licence)
+        if: steps.project.outputs.exists == 'true'
+        run: ./gradlew --no-daemon :app:licenceReport
+
       - name: Name the APK
         if: steps.project.outputs.exists == 'true'
         run: |

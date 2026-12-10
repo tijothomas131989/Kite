@@ -19,6 +19,11 @@ Newest at the bottom of each list. Add a line when you decide something. State t
 | D11 | Maps are OpenStreetMap based. Free, no account, credit shown. | Owner asked for free and efficient. See `docs/LICENCES-AND-LEGAL.md`. |
 | D12 | The OBD-II connection is read-only. | Safety. |
 | D13 | The car tablet is a separate aftermarket unit fitted in the car (an extra fitting), not the car maker's built-in screen. The MoCo cameras connect to it. | Owner answer, 2026-12-10. |
+| D14 | Build tools: Gradle 8.10.2 (wrapper committed), Android Gradle Plugin 8.7.3, Kotlin 2.0.21, Compose BOM 2024.12.01, JDK 17. compileSdk 35, targetSdk 35, minSdk 26. | A known-good stable set. Nothing can be tried locally, so no bleeding-edge versions. |
+| D15 | No AppCompat or Material Components. A platform theme plus Compose Material 3. | Fewer libraries, smaller APK. |
+| D16 | `allowBackup="false"`. | Data stays on the device. Android's automatic backup would copy it to a Google account. |
+| D17 | CI runs a licence report over every library in the APK (licence read from its POM) and fails on a forbidden licence. | The sandbox cannot reach Google's Maven, and this also covers indirect libraries. |
+| D18 | `versionCode` = the CI run number. `versionName` is set by hand (0.1.0). The Start screen shows the version and the short commit. | Every APK is newer than the last one and can be traced to its commit. |
 
 ## Open
 
@@ -30,3 +35,4 @@ Newest at the bottom of each list. Add a line when you decide something. State t
 | O4 | Optional Google backup: what is saved and how. | Owner | After R5 |
 | O5 | Repository licence (all rights reserved for now). | Owner | Before any public release |
 | O6 | Final app id and package name (provisional `app.kite.probe`). | Owner | Before any store release |
+| O7 | CI signs each debug APK with a new key, so a new APK will not install over the old one: the helper must uninstall first, which deletes the app's own data. Fix: a fixed signing key kept as a GitHub secret. | Owner | Before the field test (P9) |
