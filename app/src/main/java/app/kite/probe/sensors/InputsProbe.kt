@@ -25,19 +25,25 @@ class InputsProbe(private val context: Context) {
                 faketouch = pm.hasSystemFeature(PackageManager.FEATURE_FAKETOUCH),
             )
         }
-        val devices = f.read("Input devices") {
-            InputDevice.getDeviceIds().mapNotNull { id -> InputDevice.getDevice(id) }.map { d ->
-                InputDeviceInfo(
-                    name = d.name,
-                    vendorId = d.vendorId,
-                    productId = d.productId,
-                    sources = InputNames.sources(d.sources),
-                    keyboardType = InputNames.keyboardType(d.keyboardType),
-                    external = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) d.isExternal else null,
-                    virtual = d.isVirtual,
-                )
-            }.sortedWith(compareBy<InputDeviceInfo>({ it.virtual }, { it.name }))
-        }.orEmpty()
+        val devices: List<InputDeviceInfo> = f.read<List<InputDeviceInfo>>("Input devices") { listDevices() }.orEmpty()
         return InputsSection(status = f.status, notes = f.notes, touchscreen = touch, devices = devices)
+    }
+
+    private fun listDevices(): List<InputDeviceInfo> {
+        val out = ArrayList<InputDeviceInfo>()
+        val ids: IntArray = InputDevice.getDeviceIds()
+        for (id in ids) {
+            val d: InputDevice = InputDevice.getDevice(id) ?: continue
+            out += InputDeviceInfo(
+                name = d.name,
+                vendorId = d.vendorId,
+                productId = d.productId,
+                sources = InputNames.sources(d.sources),
+                keyboardType = InputNames.keyboardType(d.keyboardType),
+                external = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) d.isExternal else null,
+                virtual = d.isVirtual,
+            )
+        }
+        return out.sortedWith(compareBy<InputDeviceInfo>({ it.virtual }, { it.name }))
     }
 }
