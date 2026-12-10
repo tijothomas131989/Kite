@@ -16,6 +16,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.kite.probe.log.AppLog
 import app.kite.probe.log.CsvWriter
 import app.kite.probe.log.SessionLog
 
@@ -65,6 +66,19 @@ object GpsMonitor {
 
     val maxSatellitesUsed: Int get() = maxUsed
 
+    /** Accuracy of the last 4096 fixes, for the report's median. Preallocated ring. */
+    private val accuracies = FloatArray(4096)
+    private var accuracyCount = 0
+
+    @Synchronized
+    fun accuracyMedian(): Double? {
+        val n = minOf(accuracyCount, accuracies.size)
+        if (n == 0) return null
+        val copy = accuracies.copyOf(n)
+        copy.sort()
+        return copy[n / 2].toDouble()
+    }
+
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             val f = GpsFix(
@@ -76,8 +90,15 @@ object GpsMonitor {
                 altitudeM = if (location.hasAltitude()) location.altitude else null,
                 elapsedNs = location.elapsedRealtimeNanos,
             )
+            if (fix == null) AppLog.i("gps", "First fix: accuracy ${f.accuracyM} m, ${satellitesUsed ?: "?"} satellites")
             fix = f
             fixCount++
+            f.accuracyM?.let { a ->
+                synchronized(this@GpsMonitor) {
+                    accuracies[accuracyCount % accuracies.size] = a
+                    accuracyCount++
+                }
+            }
             csv?.row(f.latitude, f.longitude, f.accuracyM, f.speedKmh, f.bearingDeg, f.altitudeM, satellitesUsed)
         }
 
@@ -90,6 +111,7 @@ object GpsMonitor {
 
         override fun onProviderDisabled(provider: String) {
             problem = "Location is switched off in the tablet's settings."
+            AppLog.i("gps", "Location switched off")
         }
     }
 
@@ -128,6 +150,7 @@ object GpsMonitor {
         lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, listener, main)
         lm.registerGnssStatusCallback(gnss, Handler(main))
         running = true
+        AppLog.i("gps", "GPS started")
     }
 
     /** Whether the GPS chip offers raw measurements (pseudoranges), null if Android can't say. */

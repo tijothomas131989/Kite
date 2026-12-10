@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.kite.probe.log.AppLog
 import app.kite.probe.log.CsvWriter
 import app.kite.probe.log.SessionLog
 import kotlinx.coroutines.CancellationException
@@ -23,7 +24,7 @@ import kotlinx.coroutines.launch
 enum class ObdState { OFF, CONNECTING, STARTING, RUNNING, RETRYING, FAILED }
 
 /** One row of the live OBD table. */
-data class PidRow(val pid: Int, val label: String, val value: Double?, val unit: String, val hz: Double, val rttMs: Int?, val noData: Int)
+data class PidRow(val pid: Int, val label: String, val value: Double?, val unit: String, val hz: Double, val rttMs: Int?, val noData: Int, val key: String = label, val samples: Int = 0)
 
 /**
  * Owns the OBD connection for the whole app: connect (real adapter or the
@@ -50,6 +51,13 @@ object ObdManager {
         private set
     var multiPidResult by mutableStateOf<Boolean?>(null)
         private set
+
+    /** The last live table and source, kept after disconnecting, for the report. */
+    var lastRows: List<PidRow> = emptyList()
+        private set
+    var lastSource: String? = null
+        private set
+    val lastWasDemo: Boolean get() = lastSource == DEMO
 
     /** The live poller while connected. The dashboard reads values from it. */
     @Volatile var poller: ObdPoller? = null
@@ -85,8 +93,39 @@ object ObdManager {
         return listOf("vlink", "obd", "elm", "vgate", "icar", "v-link", "obdii").any { it in n }
     }
 
+    /**
+     * Called at app start: connects to the adapter used last time, else to the
+     * only paired device that looks like an OBD adapter. Never starts the demo
+     * car. Does nothing if already connected or nothing suitable is paired.
+     */
+    fun autoConnect(context: Context) {
+        if (state != ObdState.OFF) return
+        if (!hasBluetoothPermission(context)) {
+            statusText = "Not connected: the Nearby devices permission is not given."
+            return
+        }
+        bluetoothState(context)?.let {
+            statusText = it
+            AppLog.i("obd", "Auto-connect skipped: $it")
+            return
+        }
+        val paired = pairedDevices(context)
+        val prefs = context.getSharedPreferences("obd", Context.MODE_PRIVATE)
+        val lastAddress = prefs.getString("address", null)
+        val target = paired.firstOrNull { it.second == lastAddress }
+            ?: paired.filter { looksLikeObd(it.first) }.singleOrNull()
+        if (target == null) {
+            statusText = if (paired.none { looksLikeObd(it.first) }) "No OBD adapter paired." else "Several adapters paired: pick one."
+            AppLog.i("obd", "Auto-connect: $statusText (${paired.size} paired devices)")
+            return
+        }
+        AppLog.i("obd", "Auto-connect to ${target.first}")
+        connectBluetooth(context, target.first, target.second)
+    }
+
     fun connectBluetooth(context: Context, name: String, address: String) {
         val app = context.applicationContext
+        app.getSharedPreferences("obd", Context.MODE_PRIVATE).edit().putString("address", address).putString("name", name).apply()
         run(app, "$name ($address)") {
             val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
                 ?: throw ObdLinkException("no Bluetooth on this tablet")
@@ -137,6 +176,7 @@ object ObdManager {
                         p.useMultiPid = multiPid
                         val info = p.start()
                         startInfo = info
+                        AppLog.i("obd", "Connected to $name. Adapter ${info.elmVersion}, protocol ${info.protocol}, ${info.supported.size} values supported, ${info.faultCodes.size} stored codes")
                         poller = p
                         state = ObdState.RUNNING
                         statusText = if (info.supported.isEmpty()) {
@@ -161,12 +201,14 @@ object ObdManager {
                         state = ObdState.FAILED
                         statusText = "Stopped: ${e.message}"
                         log("error", e.message ?: "refused")
+                        AppLog.i("obd", "Stopped by the read-only guard: ${e.message}")
                         break
                     } catch (e: Exception) {
                         poller = null
                         state = ObdState.RETRYING
                         statusText = "Link lost (${e.message ?: e.javaClass.simpleName}). Retrying in ${backoffMs / 1000} s…"
                         log("error", "${e.javaClass.simpleName}: ${e.message}")
+                        AppLog.i("obd", "Link lost: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
                     } finally {
                         transport?.close()
                     }
@@ -211,7 +253,11 @@ object ObdManager {
                 hz = p.achievedHz(def.pid),
                 rttMs = p.rttMedianMs(def.pid),
                 noData = p.noData[def.pid],
+                key = def.key,
+                samples = p.answers[def.pid],
             )
         }
+        lastRows = rows
+        lastSource = source
     }
 }

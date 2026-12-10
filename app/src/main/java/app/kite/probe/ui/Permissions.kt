@@ -20,6 +20,14 @@ object Perms {
     val LOCATION: Array<String> =
         arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
 
+    val CAMERA: Array<String> = arrayOf(Manifest.permission.CAMERA)
+
+    /** Asked together once at start. */
+    val STARTUP: List<String> = (LOCATION + BLUETOOTH + CAMERA).toList()
+
+    /** So a "no" at start is not asked again until the next app start. */
+    var askedThisRun = false
+
     fun granted(context: Context, perms: Array<String>): Boolean =
         perms.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 }

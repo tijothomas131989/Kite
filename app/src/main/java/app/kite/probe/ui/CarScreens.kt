@@ -49,9 +49,9 @@ import java.time.OffsetDateTime
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private fun f0(v: Double?) = v?.roundToInt()?.toString() ?: "—"
-private fun f1(v: Double?) = if (v == null) "—" else String.format(Locale.ROOT, "%.1f", v)
-private fun duration(sec: Double): String {
+internal fun f0(v: Double?) = v?.roundToInt()?.toString() ?: "—"
+internal fun f1(v: Double?) = if (v == null) "—" else String.format(Locale.ROOT, "%.1f", v)
+internal fun duration(sec: Double): String {
     val s = sec.toLong()
     return if (s >= 3600) String.format(Locale.ROOT, "%d h %02d min", s / 3600, (s % 3600) / 60) else String.format(Locale.ROOT, "%d min %02d s", s / 60, s % 60)
 }
@@ -135,11 +135,14 @@ fun ObdScreen(onBack: () -> Unit, onDashboard: () -> Unit) {
     }
 }
 
-fun obdStatus() = when (ObdManager.state) {
-    ObdState.RUNNING -> app.kite.probe.report.Status.OK
+fun obdStatus() = when {
+    ObdManager.isDemo -> null
+    else -> when (ObdManager.state) {
+        ObdState.RUNNING -> if (ObdManager.startInfo?.supported.isNullOrEmpty()) app.kite.probe.report.Status.PARTIAL else app.kite.probe.report.Status.OK
     ObdState.RETRYING -> app.kite.probe.report.Status.PARTIAL
-    ObdState.FAILED -> app.kite.probe.report.Status.FAILED
-    else -> null
+        ObdState.FAILED -> app.kite.probe.report.Status.FAILED
+        else -> null
+    }
 }
 
 // ---------------------------------------------------------------- Location
@@ -165,234 +168,6 @@ fun LocationScreen(onBack: () -> Unit) {
                 KeyValue("Raw GNSS measurements", Show.value(g.rawMeasurements(context)))
                 PlainText("Every fix is written to gps.csv in this session's folder.", muted = true)
             }
-        }
-    }
-}
-
-// ---------------------------------------------------------------- Dashboard
-
-private enum class SpeedSource(val label: String) { OBD("OBD"), GPS("GPS"), BOTH("Both") }
-
-@Composable
-fun DashboardScreen(onBack: () -> Unit, onSettings: () -> Unit, onObd: () -> Unit) {
-    val context = LocalContext.current
-    val view = LocalView.current
-    DisposableEffect(Unit) {
-        view.keepScreenOn = true
-        if (GpsMonitor.hasPermission(context)) GpsMonitor.start(context)
-        onDispose { view.keepScreenOn = false }
-    }
-    var src by rememberSaveable { mutableStateOf(SpeedSource.BOTH) }
-    val d = Drive.dash
-    val prof = Drive.profile
-    val moving = Drive.isMoving()
-
-    Page(title = "Car dashboard", onBack = onBack) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val obd = when (ObdManager.state) {
-                    ObdState.RUNNING -> if (ObdManager.isDemo) "OBD: demo car" else "OBD: connected"
-                    ObdState.OFF -> "OBD: off"
-                    ObdState.FAILED -> "OBD: stopped"
-                    else -> "OBD: connecting…"
-                }
-                val gps = when {
-                    !GpsMonitor.running -> "GPS: off"
-                    GpsMonitor.fix == null -> "GPS: no fix"
-                    else -> "GPS: ${GpsMonitor.satellitesUsed ?: 0} sats"
-                }
-                Text("$obd · $gps", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                SpeedSource.entries.forEach { s ->
-                    val selected = s == src
-                    OutlinedButton(onClick = { src = s }, modifier = Modifier.padding(start = 4.dp)) {
-                        Text(if (selected) "● ${s.label}" else s.label, fontSize = 15.sp)
-                    }
-                }
-            }
-            if (ObdManager.state == ObdState.OFF) {
-                Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    Column(Modifier.padding(12.dp)) {
-                        PlainText("No OBD connection. The dashboard can show GPS speed only.")
-                        BigButton("Connect the OBD adapter", onClick = onObd)
-                        OutlinedButton(onClick = { ObdManager.connectDemo(context) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Try the demo car", fontSize = 16.sp)
-                        }
-                    }
-                }
-            }
-        }
-        if (d == null) {
-            item { PlainText("Starting…", muted = true) }
-            return@Page
-        }
-        item { Cluster(d, src, prof.redlineRpm) }
-        item { Lamps(d) }
-        item { Bars(d) }
-        item { TripPanel(d, moving) }
-        item { ServicePanel(d, moving, onSettings) }
-        item {
-            PlainText(
-                "Nothing here needs a tap while driving. Settings, trip reset and cross-checks are for a parked car or a passenger.",
-                muted = true,
-            )
-        }
-    }
-}
-
-@Composable
-private fun Cluster(d: DashState, src: SpeedSource, redline: Int) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val wide = maxWidth > 700.dp
-        val gauge = if (wide) minOf(maxWidth * 0.42f, 360.dp) else maxWidth * 0.49f
-        val speed = when (src) {
-            SpeedSource.OBD -> d.speedObd
-            SpeedSource.GPS -> d.speedGps
-            SpeedSource.BOTH -> d.speedObd ?: d.speedGps
-        }
-        val second = if (src == SpeedSource.BOTH) {
-            if (d.speedObd != null) "GPS ${f0(d.speedGps)}" else if (d.speedGps != null) "(GPS only)" else null
-        } else {
-            null
-        }
-        val rpmMax = maxOf(8000.0, (redline + 1000).toDouble())
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            DialGauge(
-                value = speed, min = 0.0, max = 180.0, step = 20.0, label = "speed (${src.label})",
-                valueText = f0(speed), unit = "km/h", size = gauge, secondary = second,
-            )
-            DialGauge(
-                value = d.rpm, min = 0.0, max = rpmMax, step = 1000.0, label = "engine",
-                valueText = f0(d.rpm), unit = "rpm", size = gauge, redFrom = redline.toDouble(),
-                tickLabel = { (it / 1000).toInt().toString() },
-            )
-        }
-    }
-}
-
-@Composable
-private fun Lamps(d: DashState) {
-    val cool = Warnings.coolant(d.coolantC)
-    val volt = Warnings.voltage(d.voltage, d.engineRunning)
-    val fuel = Warnings.fuel(d.fuelPct)
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        val codes = d.storedCodes?.let { if (it > 0) " ($it)" else "" } ?: ""
-        Lamp("CHECK ENGINE$codes", d.checkEngineOn, DashColors.warn, Modifier.weight(1.4f))
-        Lamp("HOT", if (cool == Level.UNKNOWN) null else cool == Level.HIGH, DashColors.bad, Modifier.weight(1f))
-        Lamp("BATTERY", if (volt == Level.UNKNOWN) null else volt != Level.NORMAL, DashColors.bad, Modifier.weight(1f))
-        Lamp("FUEL", if (fuel == Level.UNKNOWN) null else fuel == Level.LOW, DashColors.warn, Modifier.weight(1f))
-        val oil = when (d.oil.state) {
-            ServiceState.UNKNOWN -> null
-            ServiceState.OK -> false
-            else -> true
-        }
-        Lamp("OIL CHANGE", oil, if (d.oil.state == ServiceState.OVERDUE) DashColors.bad else DashColors.warn, Modifier.weight(1.3f))
-    }
-}
-
-@Composable
-private fun Bars(d: DashState) {
-    fun frac(v: Double?, lo: Double, hi: Double) = v?.let { ((it - lo) / (hi - lo)).toFloat() }
-    Row(Modifier.fillMaxWidth()) {
-        BarGauge(
-            "Coolant", d.coolantC?.let { "${f0(it)} °C" } ?: "—", frac(d.coolantC, 40.0, 130.0),
-            DashColors.forLevel(Warnings.coolant(d.coolantC), lowIsCold = true), Modifier.weight(1f),
-            detail = when (Warnings.coolant(d.coolantC)) {
-                Level.LOW -> "warming up"
-                Level.HIGH -> "too hot: stop safely"
-                else -> null
-            },
-        )
-        BarGauge(
-            "Fuel", d.fuelPct?.let { "${f0(it)} %" } ?: "not reported", frac(d.fuelPct, 0.0, 100.0),
-            DashColors.forLevel(Warnings.fuel(d.fuelPct)), Modifier.weight(1f),
-            detail = d.litresLeft?.let { "${f1(it)} L left · range ${f0(d.rangeKm)} km" },
-        )
-    }
-    Row(Modifier.fillMaxWidth()) {
-        BarGauge(
-            "Battery", d.voltage?.let { "${f1(it)} V" } ?: "—", frac(d.voltage, 10.0, 16.0),
-            DashColors.forLevel(Warnings.voltage(d.voltage, d.engineRunning)), Modifier.weight(1f),
-            detail = if (d.engineRunning) "charging range 13.2–14.8 V" else "engine off: 12.2 V or more is healthy",
-        )
-        if (d.oilTempC != null) {
-            BarGauge("Oil temperature", "${f0(d.oilTempC)} °C", frac(d.oilTempC, 40.0, 150.0), DashColors.forLevel(Warnings.oilTemp(d.oilTempC), lowIsCold = true), Modifier.weight(1f))
-        } else {
-            BarGauge("Intake air", d.intakeC?.let { "${f0(it)} °C" } ?: "—", frac(d.intakeC, -10.0, 80.0), DashColors.ok, Modifier.weight(1f), detail = "no oil temperature from this car")
-        }
-    }
-    Row(Modifier.fillMaxWidth()) {
-        BarGauge("Engine load", d.loadPct?.let { "${f0(it)} %" } ?: "—", frac(d.loadPct, 0.0, 100.0), DashColors.ok, Modifier.weight(1f))
-        BarGauge("Throttle", d.throttlePct?.let { "${f0(it)} %" } ?: "—", frac(d.throttlePct, 0.0, 100.0), DashColors.ok, Modifier.weight(1f))
-        BarGauge(
-            "Manifold", d.mapKpa?.let { "${f0(it)} kPa" } ?: "—", frac(d.mapKpa, 0.0, 120.0), DashColors.ok, Modifier.weight(1f),
-            detail = d.ambientC?.let { "outside ${f0(it)} °C" },
-        )
-    }
-}
-
-@Composable
-private fun Tile(label: String, value: String, modifier: Modifier) {
-    Column(modifier.padding(8.dp)) {
-        Text(label, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun TripPanel(d: DashState, moving: Boolean) {
-    SectionTitle("Trip computer")
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(8.dp)) {
-            val now = when {
-                d.instantKmPerL != null -> "${f1(d.instantKmPerL)} km/L"
-                d.litresPerHour != null && d.engineRunning -> "idle ${f1(d.litresPerHour)} L/h"
-                else -> "—"
-            }
-            Row {
-                Tile("Economy now", now, Modifier.weight(1f))
-                Tile("Trip average", d.tripAvgKmPerL?.let { "${f1(it)} km/L" } ?: "after 0.5 km", Modifier.weight(1f))
-                Tile("Fuel used", "${f1(d.tripFuelL)} L", Modifier.weight(1f))
-            }
-            Row {
-                Tile("Distance", "${f1(d.tripKm)} km", Modifier.weight(1f))
-                Tile("Driving time", duration(d.tripMovingSec), Modifier.weight(1f))
-                Tile("Idle time", duration(d.tripIdleSec), Modifier.weight(1f))
-            }
-            Row {
-                Tile("Average speed", d.tripAvgSpeed?.let { "${f0(it)} km/h" } ?: "—", Modifier.weight(1f))
-                Tile("Top speed", "${f0(d.tripMaxSpeed)} km/h", Modifier.weight(1f))
-                Tile("Range", d.rangeKm?.let { "${f0(it)} km" } ?: "—", Modifier.weight(1f))
-            }
-            PlainText(
-                "Fuel flow from: ${d.fuelFlowSource ?: "nothing yet"}" + (d.rangeBasis?.let { ". Range uses $it" } ?: "") + ".",
-                muted = true,
-            )
-            OutlinedButton(onClick = { Drive.resetTrip() }, enabled = !moving, modifier = Modifier.fillMaxWidth()) {
-                Text(if (moving) "Reset trip (park first)" else "Reset trip", fontSize = 16.sp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ServicePanel(d: DashState, moving: Boolean, onSettings: () -> Unit) {
-    SectionTitle("Service")
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(8.dp)) {
-            val oil = d.oil
-            val oilText = when (oil.state) {
-                ServiceState.UNKNOWN -> "set the last oil change in Car settings"
-                else -> listOfNotNull(
-                    oil.dueInKm?.let { if (it >= 0) "in ${f0(it)} km" else "${f0(-it)} km overdue" },
-                    oil.dueInDays?.let { if (it >= 0) "in $it days" else "${-it} days overdue" },
-                ).joinToString(" or ")
-            }
-            Row {
-                Tile("Odometer", d.odometerKm?.let { "${f0(it)} km" } ?: "set in Car settings", Modifier.weight(1f))
-                Tile("Oil change due", oilText, Modifier.weight(1.4f))
-                Tile("Engine hours", f1(d.engineHours), Modifier.weight(0.8f))
-            }
-            BigButton(if (moving) "Car settings (park first)" else "Car settings", enabled = !moving, onClick = onSettings)
         }
     }
 }

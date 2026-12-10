@@ -1,0 +1,21 @@
+package app.kite.probe
+
+import android.app.Application
+import app.kite.probe.log.AppLog
+import app.kite.probe.log.CrashLog
+import app.kite.probe.sensors.SensorLogger
+import app.kite.probe.trip.CrossCheckStore
+import app.kite.probe.trip.Drive
+
+/** Starts what must run whatever screen is open: logs, crash file, the car loop, sensor logging. */
+class KiteApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        AppLog.init(this)
+        CrashLog.install(this)
+        AppLog.i("app", "Started ${BuildInfo.label(BuildConfig.VERSION_NAME, BuildConfig.COMMIT)} on ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}")
+        Drive.ensureStarted(this)
+        CrossCheckStore.load(this)
+        SensorLogger.start(this)
+    }
+}

@@ -67,13 +67,13 @@ object ProbeRunner {
             return if (a.ordinal >= b.ordinal) a else b
         }
 
-    fun runAll(context: Context) {
+    fun runAll(context: Context, withRateTest: Boolean = false) {
         runDevice(context)
         runGraphics(context)
-        runSensors(context)
+        runSensors(context, thenRateTest = withRateTest)
     }
 
-    fun runSensors(context: Context) {
+    fun runSensors(context: Context, thenRateTest: Boolean = false) {
         if (sensorsRunning || rateTestRunning) return
         sensorsRunning = true
         val app = context.applicationContext
@@ -86,6 +86,7 @@ object ProbeRunner {
             } finally {
                 sensorsRunning = false
             }
+            if (thenRateTest) runRateTest(app)
         }
     }
 

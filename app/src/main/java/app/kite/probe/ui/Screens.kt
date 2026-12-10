@@ -1,6 +1,8 @@
 package app.kite.probe.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -25,7 +28,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.kite.probe.AutoStart
+import app.kite.probe.camera.CameraRunner
 import app.kite.probe.core.CodecNames
+import app.kite.probe.log.AppLog
+import app.kite.probe.log.CrashLog
+import app.kite.probe.stress.StressRunner
 import app.kite.probe.core.Show
 import app.kite.probe.location.GpsMonitor
 import app.kite.probe.obd.ObdManager
@@ -35,33 +43,68 @@ import app.kite.probe.report.Status
 import app.kite.probe.trip.CrossCheckStore
 import app.kite.probe.trip.Drive
 
-enum class Screen { START, DEVICE, GRAPHICS, SENSORS, LOCATION, OBD, DASHBOARD, CAR_PROFILE, CROSS_CHECK }
+enum class Screen {
+    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT
+}
 
 /**
- * Routing: a small back stack kept as "START,OBD,DASHBOARD" so it survives
- * rotation and process death. Back pops one screen.
+ * Routing: the car dashboard is home. A small back stack kept as
+ * "DASHBOARD,SETTINGS,OBD" survives rotation and process death. Back pops one
+ * screen; on the dashboard it leaves the app as usual.
  */
 @Composable
 fun ProbeApp(buildLabel: String) {
-    var stack by rememberSaveable { mutableStateOf(Screen.START.name) }
-    val screen = Screen.valueOf(stack.substringAfterLast(','))
+    var stack by rememberSaveable { mutableStateOf(Screen.DASHBOARD.name) }
+    val screen = runCatching { Screen.valueOf(stack.substringAfterLast(',')) }.getOrDefault(Screen.DASHBOARD)
     val open = { s: Screen -> stack = "$stack,${s.name}" }
-    val back = { stack = stack.substringBeforeLast(',', Screen.START.name) }
-    BackHandler(enabled = screen != Screen.START) { back() }
+    val back = { stack = stack.substringBeforeLast(',', Screen.DASHBOARD.name) }
+    StartupPermissions()
+    BackHandler(enabled = screen != Screen.DASHBOARD) { back() }
     when (screen) {
-        Screen.START -> StartScreen(buildLabel, open)
+        Screen.DASHBOARD -> DashboardScreen(
+            onSettings = { open(Screen.SETTINGS) },
+            onObd = { open(Screen.OBD) },
+            onCarSettings = { open(Screen.CAR_PROFILE) },
+            onCrossCheck = { open(Screen.CROSS_CHECK) },
+        )
+        Screen.SETTINGS -> SettingsScreen(buildLabel, back, open)
         Screen.DEVICE -> DeviceScreen(back)
         Screen.GRAPHICS -> GraphicsScreen(back)
+        Screen.CAMERAS -> CamerasScreen(back)
         Screen.SENSORS -> SensorsScreen(back)
         Screen.LOCATION -> LocationScreen(back)
-        Screen.OBD -> ObdScreen(back) { open(Screen.DASHBOARD) }
-        Screen.DASHBOARD -> DashboardScreen(back, onSettings = { open(Screen.CAR_PROFILE) }, onObd = { open(Screen.OBD) })
+        Screen.OBD -> ObdScreen(back) { stack = Screen.DASHBOARD.name }
         Screen.CAR_PROFILE -> CarProfileScreen(back)
         Screen.CROSS_CHECK -> CrossCheckScreen(back)
+        Screen.STRESS -> StressScreen(back)
+        Screen.REPORT -> ReportScreen(back)
     }
 }
 
-/** One row of the Start checklist. [note] replaces the status chip for screens that are tools, not tests. */
+/**
+ * Asks once per app start for every permission the Probe uses (location,
+ * nearby devices, camera), then starts GPS, OBD and the checks on its own.
+ * A "no" is fine: each screen asks again with its reason.
+ */
+@Composable
+private fun StartupPermissions() {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        AppLog.i("perm", "Answers: " + result.entries.joinToString { "${it.key.substringAfterLast('.')}=${if (it.value) "yes" else "no"}" })
+        AutoStart.run(context)
+    }
+    LaunchedEffect(Unit) {
+        val missing = Perms.STARTUP.filterNot { Perms.granted(context, arrayOf(it)) }
+        if (missing.isEmpty() || Perms.askedThisRun) {
+            AutoStart.run(context)
+        } else {
+            Perms.askedThisRun = true
+            launcher.launch(missing.toTypedArray())
+        }
+    }
+}
+
+/** One row of the checklist. [note] replaces the status chip for screens that are tools, not tests. */
 private class Check(val title: String, val screen: Screen?, val status: Status?, val running: Boolean, val note: String? = null)
 
 private fun locationStatus(): Status? = when {
@@ -71,30 +114,51 @@ private fun locationStatus(): Status? = when {
     else -> null
 }
 
+private fun obdNote(): String? = when {
+    ObdManager.isDemo -> "demo car, not a real result"
+    ObdManager.state == ObdState.OFF -> "not connected"
+    else -> null
+}
+
 @Composable
-fun StartScreen(buildLabel: String, onOpen: (Screen) -> Unit) {
+fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> Unit) {
     val context = LocalContext.current
     val r = ProbeRunner
+    val crashes = remember { CrashLog.earlierCrashes(context) }
+    val car = listOf(
+        Check("Car settings", Screen.CAR_PROFILE, null, false, note = Drive.profile.name),
+        Check("OBD-II adapter", Screen.OBD, obdStatus(), ObdManager.state == ObdState.CONNECTING || ObdManager.state == ObdState.STARTING, note = obdNote()),
+        Check("Cross-check with the car", Screen.CROSS_CHECK, null, false, note = "${CrossCheckStore.entries.size} saved"),
+    )
     val checks = listOf(
         Check("Device", Screen.DEVICE, r.device?.status, r.deviceRunning),
         Check("Graphics and codecs", Screen.GRAPHICS, r.graphics?.status, r.graphicsRunning),
-        Check("Cameras", null, null, false),
-        Check("Sensors and inputs", Screen.SENSORS, r.sensorsAndInputsStatus, r.sensorsRunning),
+        Check("Cameras", Screen.CAMERAS, CameraRunner.section?.status, CameraRunner.running),
+        Check("Sensors and inputs", Screen.SENSORS, r.sensorsAndInputsStatus, r.sensorsRunning || r.rateTestRunning),
         Check("Location", Screen.LOCATION, locationStatus(), false),
-        Check("OBD-II", Screen.OBD, obdStatus(), ObdManager.state == ObdState.CONNECTING || ObdManager.state == ObdState.STARTING),
-        Check("Car dashboard", Screen.DASHBOARD, null, false, note = "open"),
-        Check("Car settings", Screen.CAR_PROFILE, null, false, note = Drive.profile.name),
-        Check("Cross-check", Screen.CROSS_CHECK, null, false, note = "${CrossCheckStore.entries.size} saved"),
-        Check("Stress test", null, null, false),
-        Check("Report", null, null, false),
+        Check("Stress test", Screen.STRESS, StressRunner.result?.status, StressRunner.running),
+        Check("Report and logs", Screen.REPORT, null, false, note = "export"),
     )
-    Page(title = "Kite Probe", onBack = null) {
+    Page(title = "Settings", onBack = onBack) {
         item {
             PlainText(buildLabel, muted = true)
             PlainText("Offline. Nothing leaves this tablet until you export it.", muted = true)
-            BigButton("Run all", enabled = !r.deviceRunning && !r.graphicsRunning && !r.sensorsRunning) { r.runAll(context) }
+            if (crashes.isNotEmpty()) {
+                PlainText("The app crashed ${crashes.size}× before (latest ${crashes.first().name}). The report includes it.")
+            }
+            SectionTitle("Car")
+        }
+        items(car) { check -> CheckRow(check) { check.screen?.let(onOpen) } }
+        item {
+            SectionTitle("Probe checks")
+            PlainText("These run by themselves at start. Cameras and the stress test start when you open them.", muted = true)
         }
         items(checks) { check -> CheckRow(check) { check.screen?.let(onOpen) } }
+        item {
+            BigButton("Run the tablet checks again", enabled = !r.deviceRunning && !r.graphicsRunning && !r.sensorsRunning) {
+                r.runAll(context, withRateTest = true)
+            }
+        }
     }
 }
 

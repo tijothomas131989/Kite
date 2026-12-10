@@ -27,6 +27,10 @@ object SessionLog {
         return d
     }
 
+    /** Every session folder, oldest first. */
+    fun allSessions(context: Context): List<File> =
+        File(context.applicationContext.filesDir, "sessions").listFiles { f -> f.isDirectory }.orEmpty().sortedBy { it.name }
+
     /** Opens (or appends to) a CSV in this session's folder, writing the header if the file is new. */
     fun csv(context: Context, name: String, header: String): CsvWriter = CsvWriter(File(dir(context), name), header)
 }
@@ -70,6 +74,29 @@ class CsvWriter(file: File, header: String) {
             out.flush()
             lastFlushNs = now
         }
+    }
+
+    /**
+     * One row of numbers without boxing: for sensor loops. Writes the clock
+     * columns and the first [count] values of [values].
+     */
+    @Synchronized
+    fun rowFloats(elapsedNs: Long, values: FloatArray, count: Int) {
+        row.setLength(0)
+        row.append(elapsedNs).append(',').append(Instant.now().toString())
+        for (i in 0 until count) row.append(',').append(values[i])
+        row.append('\n')
+        out.append(row)
+        val now = SystemClock.elapsedRealtimeNanos()
+        if (now - lastFlushNs > 1_000_000_000L) {
+            out.flush()
+            lastFlushNs = now
+        }
+    }
+
+    @Synchronized
+    fun flush() {
+        runCatching { out.flush() }
     }
 
     @Synchronized
