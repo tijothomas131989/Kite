@@ -7,6 +7,7 @@ import app.kite.probe.log.SessionLog
 import app.kite.probe.sensors.SensorLogger
 import app.kite.probe.trip.CrossCheckStore
 import app.kite.probe.trip.Drive
+import app.kite.probe.ui.ThemeStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
@@ -21,6 +22,7 @@ class KiteApp : Application() {
         AppLog.i("app", "Started ${BuildInfo.label(BuildConfig.VERSION_NAME, BuildConfig.COMMIT)} on ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}")
         Drive.ensureStarted(this)
         CrossCheckStore.load(this)
+        ThemeStore.load(this)
         SensorLogger.start(this)
         // Storage budget: now, then every 5 minutes (D34).
         MainScope().launch(Dispatchers.IO) {

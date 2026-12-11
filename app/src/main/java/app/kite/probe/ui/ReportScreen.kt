@@ -73,7 +73,7 @@ fun ReportScreen(onBack: () -> Unit) {
             listOf(a.q1Tablet, a.q2Cameras, a.q3Obd, a.q4GpsSensors, a.q5Stress).forEachIndexed { i, light ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
                     Text(
-                        light, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        light, color = contentOn(lightColor(light)), fontSize = 14.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.background(lightColor(light), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 3.dp),
                     )
                     Column(Modifier.padding(start = 10.dp)) {

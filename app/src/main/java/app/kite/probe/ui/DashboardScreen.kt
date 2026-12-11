@@ -1,5 +1,6 @@
 package app.kite.probe.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -30,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -69,7 +72,11 @@ fun DashboardScreen(onSettings: () -> Unit, onObd: () -> Unit, onCarSettings: ()
     val d = Drive.dash
     val moving = Drive.isMoving()
 
-    Scaffold { padding ->
+    val pal = LocalPalette.current
+    Scaffold(
+        containerColor = Color.Transparent,
+        modifier = Modifier.background(Brush.verticalGradient(listOf(pal.background.c(), pal.background2.c()))),
+    ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             val wide = maxWidth >= 1000.dp
             val medium = maxWidth >= 600.dp
@@ -170,11 +177,11 @@ private fun obdPill(): Pair<String, Color> = when {
     ObdManager.state == ObdState.RETRYING -> "OBD: reconnecting" to DashColors.warn
     ObdManager.state == ObdState.CONNECTING || ObdManager.state == ObdState.STARTING -> "OBD: connecting" to DashColors.cold
     ObdManager.state == ObdState.FAILED -> "OBD: stopped" to DashColors.bad
-    else -> "OBD: off" to Color(0xFF6B7280)
+    else -> "OBD: off" to DashColors.off
 }
 
 private fun gpsPill(): Pair<String, Color> = when {
-    !GpsMonitor.running -> "GPS: off" to Color(0xFF6B7280)
+    !GpsMonitor.running -> "GPS: off" to DashColors.off
     GpsMonitor.fix == null -> "GPS: searching" to DashColors.cold
     else -> "GPS: ${GpsMonitor.satellitesUsed ?: 0} sats ±${GpsMonitor.fix?.accuracyM?.toInt() ?: "?"} m" to DashColors.ok
 }
@@ -182,7 +189,7 @@ private fun gpsPill(): Pair<String, Color> = when {
 @Composable
 private fun Pill(text: String, color: Color) {
     Text(
-        text, fontSize = 14.sp, color = Color.White, maxLines = 1,
+        text, fontSize = 14.sp, color = contentOn(color), maxLines = 1,
         modifier = Modifier.background(color, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }
@@ -194,7 +201,7 @@ private fun ConnectionBanner(onObd: () -> Unit) {
         ObdManager.isDemo -> Banner("Demo car: simulated values, not your car.", DashColors.warn) {
             OutlinedButton(onClick = { ObdManager.disconnect() }) { Text("Stop demo") }
         }
-        ObdManager.state == ObdState.OFF -> Banner("No OBD connection (${ObdManager.statusText.removeSuffix(".")}). Speed comes from GPS only.", Color(0xFF3A3A44)) {
+        ObdManager.state == ObdState.OFF -> Banner("No OBD connection (${ObdManager.statusText.removeSuffix(".")}). Speed comes from GPS only.", DashColors.cold) {
             Button(onClick = onObd) { Text("Connect") }
             Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = { ObdManager.connectDemo(context) }) { Text("Demo car") }
@@ -221,9 +228,15 @@ private fun Banner(text: String, color: Color, actions: @Composable () -> Unit) 
 
 @Composable
 private fun DashCard(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Card(modifier.fillMaxWidth()) {
+    val p = LocalPalette.current
+    Card(
+        modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(p.corner.dp),
+        colors = CardDefaults.cardColors(containerColor = p.card.c(), contentColor = p.text.c()),
+        border = p.border?.let { BorderStroke(1.dp, it.c()) },
+    ) {
         Column(Modifier.padding(12.dp)) {
-            Text(title.uppercase(), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
+            Text(title.uppercase(), fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, color = p.accent.c(), modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
             content()
         }
     }

@@ -54,7 +54,7 @@ import app.kite.probe.trip.CrossCheckStore
 import app.kite.probe.trip.Drive
 
 enum class Screen {
-    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT
+    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES
 }
 
 /**
@@ -96,6 +96,7 @@ fun ProbeApp(buildLabel: String) {
         Screen.CROSS_CHECK -> CrossCheckScreen(back)
         Screen.STRESS -> StressScreen(back)
         Screen.REPORT -> ReportScreen(back)
+        Screen.THEMES -> ThemesScreen(back)
     }
 }
 
@@ -147,6 +148,7 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
     LaunchedEffect(Unit) { storedMb = withContext(Dispatchers.IO) { Exporter.storedBytes(context) / 1_000_000 } }
     val car = listOf(
         Check("Car settings", Screen.CAR_PROFILE, null, false, note = Drive.profile.name),
+        Check("Dashboard theme", Screen.THEMES, null, false, note = ThemeStore.current.name),
         Check("OBD-II adapter", Screen.OBD, obdStatus(), ObdManager.state == ObdState.CONNECTING || ObdManager.state == ObdState.STARTING, note = obdNote()),
         Check("Cross-check with the car", Screen.CROSS_CHECK, null, false, note = "${CrossCheckStore.entries.size} saved"),
     )
