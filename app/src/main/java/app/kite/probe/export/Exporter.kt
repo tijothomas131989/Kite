@@ -36,6 +36,7 @@ import app.kite.probe.stress.StressRunner
 import app.kite.probe.trip.CarProfile
 import app.kite.probe.trip.CrossCheckStore
 import app.kite.probe.trip.Drive
+import app.kite.probe.trip.ExpensesStore
 import app.kite.probe.ui.ProbeRunner
 import java.io.File
 import java.time.OffsetDateTime
@@ -193,6 +194,8 @@ object Exporter {
         entries += PackEntry.text("report.html", ReportHtml.render(report))
         entries += PackEntry.text("report.json", ReportJson.encodeToString(ProbeReport.serializer(), report))
         entries += PackEntry.text("summary.md", SummaryMd.render(report))
+        // Car expenses (D38): dates and amounts only, no SMS text.
+        if (ExpensesStore.all.isNotEmpty()) entries += PackEntry.text("expenses.csv", ExpensesStore.csv())
         val tabletHtml = ReportHtml.render(report, tabletOnly = true)
         entries += PackEntry.text("tablet-report.html", tabletHtml)
 

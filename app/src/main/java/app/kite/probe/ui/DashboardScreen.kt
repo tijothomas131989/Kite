@@ -41,15 +41,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.kite.probe.core.CarPapers
 import app.kite.probe.location.GpsMonitor
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.ObdState
 import app.kite.probe.trip.DashState
 import app.kite.probe.trip.Drive
 import app.kite.probe.trip.Level
+import app.kite.probe.trip.PapersStore
 import app.kite.probe.trip.ServiceState
 import app.kite.probe.trip.Warnings
 import kotlinx.coroutines.delay
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -62,7 +65,7 @@ private enum class SpeedSource(val label: String) { OBD("OBD"), GPS("GPS"), BOTH
  * driving: the only buttons are for a parked car or a passenger.
  */
 @Composable
-fun DashboardScreen(onSettings: () -> Unit, onObd: () -> Unit, onCarSettings: () -> Unit, onCrossCheck: () -> Unit) {
+fun DashboardScreen(onSettings: () -> Unit, onObd: () -> Unit, onCarSettings: () -> Unit, onCrossCheck: () -> Unit, onPapers: () -> Unit) {
     val view = LocalView.current
     DisposableEffect(Unit) {
         view.keepScreenOn = true
@@ -103,6 +106,7 @@ fun DashboardScreen(onSettings: () -> Unit, onObd: () -> Unit, onCarSettings: ()
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 EngineCard(d, columns = 2)
                                 FuelCard(d)
+                                PapersCard(moving, onPapers)
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -122,7 +126,10 @@ fun DashboardScreen(onSettings: () -> Unit, onObd: () -> Unit, onCarSettings: ()
                             TripCard(d, moving, Modifier.weight(1f))
                             ServiceCard(d, moving, onCarSettings, Modifier.weight(1f))
                         }
-                        CarDataCard(d)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            PapersCard(moving, onPapers, Modifier.weight(1f))
+                            CarDataCard(d, Modifier.weight(1f))
+                        }
                     }
                     else -> {
                         ClusterCard(d, src, { src = it })
@@ -131,6 +138,7 @@ fun DashboardScreen(onSettings: () -> Unit, onObd: () -> Unit, onCarSettings: ()
                         FuelCard(d)
                         TripCard(d, moving)
                         ServiceCard(d, moving, onCarSettings)
+                        PapersCard(moving, onPapers)
                         CarDataCard(d)
                     }
                 }
@@ -434,6 +442,27 @@ private fun ServiceCard(d: DashState, moving: Boolean, onCarSettings: () -> Unit
         if (oil.state == ServiceState.UNKNOWN || d.odometerKm == null) Note("Enter the odometer and last oil change in Car settings.")
         OutlinedButton(onClick = onCarSettings, enabled = !moving, modifier = Modifier.fillMaxWidth()) {
             Text(if (moving) "Car settings (park first)" else "Car settings", fontSize = 16.sp)
+        }
+    }
+}
+
+@Composable
+private fun PapersCard(moving: Boolean, onPapers: () -> Unit, modifier: Modifier = Modifier) {
+    val list = CarPapers.overview(PapersStore.dates, LocalDate.now())
+    val set = list.filter { it.due != null }
+    DashCard("Papers", modifier) {
+        if (set.isEmpty()) {
+            Note("Add PUC, insurance and other due dates to get reminders.")
+        } else {
+            set.take(3).forEach { due ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)) {
+                    Text(due.kind.label, fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Chip(CarPapers.text(due.daysLeft), urgencyColor(due.urgency))
+                }
+            }
+        }
+        OutlinedButton(onClick = onPapers, enabled = !moving, modifier = Modifier.fillMaxWidth()) {
+            Text(if (moving) "Papers (park first)" else "Papers and Parivahan", fontSize = 16.sp)
         }
     }
 }

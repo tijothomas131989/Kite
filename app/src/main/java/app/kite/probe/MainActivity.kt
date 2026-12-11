@@ -1,11 +1,13 @@
 package app.kite.probe
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import app.kite.probe.log.AppLog
+import app.kite.probe.trip.ExpensesStore
 import app.kite.probe.ui.KiteTheme
 import app.kite.probe.ui.ProbeApp
 import app.kite.probe.ui.ProbeRunner
@@ -14,9 +16,25 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        takeShared(intent)
         setContent {
             KiteTheme {
                 ProbeApp(BuildInfo.label(BuildConfig.VERSION_NAME, BuildConfig.COMMIT))
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeShared(intent)
+    }
+
+    /** A FASTag or fuel SMS shared from the messages app goes to the Expenses form (D38). */
+    private fun takeShared(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let {
+                ExpensesStore.sharedText = it.take(2000)
+                AppLog.i("expenses", "Text shared into Kite")
             }
         }
     }

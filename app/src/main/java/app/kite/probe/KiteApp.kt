@@ -7,6 +7,9 @@ import app.kite.probe.log.SessionLog
 import app.kite.probe.sensors.SensorLogger
 import app.kite.probe.trip.CrossCheckStore
 import app.kite.probe.trip.Drive
+import app.kite.probe.trip.ExpensesStore
+import app.kite.probe.trip.PapersStore
+import app.kite.probe.trip.Reminders
 import app.kite.probe.ui.ThemeStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -23,6 +26,9 @@ class KiteApp : Application() {
         Drive.ensureStarted(this)
         CrossCheckStore.load(this)
         ThemeStore.load(this)
+        PapersStore.load(this)
+        ExpensesStore.load(this)
+        Reminders.schedule(this)
         SensorLogger.start(this)
         // Storage budget: now, then every 5 minutes (D34).
         MainScope().launch(Dispatchers.IO) {

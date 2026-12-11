@@ -14,16 +14,16 @@ Built in this order, one CI-checked step at a time.
 - [x] Contrast test: every theme's text is readable on its cards (7:1, small text 4.5:1).
 
 ## 2. Car papers, reminders and Parivahan
-- [ ] Due dates for PUC, insurance, registration (RC), driving licence, FASTag KYC, service.
-- [ ] Dashboard card: what is due next, in days.
-- [ ] Reminder notifications, scheduled on the device.
-- [ ] Buttons that open the official Parivahan pages in the browser: Vahan, e-Challan, PUC, Sarathi.
+- [x] Due dates for PUC, insurance, registration (RC), driving licence, a FASTag check, service. Quick "renewed today" buttons.
+- [x] Dashboard card: what is due next, in days.
+- [x] Reminder notifications at about 9 am: 30, 15, 7, 3, 1 days before, on the day, weekly when overdue.
+- [x] Buttons that open official pages in the browser: Parivahan, e-Challan, PUC, Sarathi, NPCI FASTag status. Addresses from search; the field test confirms each opens.
 
 ## 3. Expenses and FASTag
-- [ ] Fuel, service, toll (FASTag), wash, parking, other.
-- [ ] km/L from full-tank fill-ups, cost per km, monthly totals.
-- [ ] Paste or share a FASTag or fuel SMS: amount, place and balance filled in for you. No SMS permission.
-- [ ] Included in the report export (amounts only, no SMS text).
+- [x] Fuel, toll (FASTag), service, wash, parking, insurance, PUC, fines, other.
+- [x] km/L from full-tank fill-ups, cost per km, monthly totals.
+- [x] Paste or share a FASTag or fuel SMS: amount, place and balance filled in for you. No SMS permission.
+- [x] `expenses.csv` in the report export (amounts only, no SMS text).
 
 ## 4. Vehicle issues
 - [ ] Each stored fault code explained in plain words: system, how serious, what to check first.
