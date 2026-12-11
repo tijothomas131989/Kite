@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kite.probe.AutoStart
@@ -52,7 +53,6 @@ import app.kite.probe.report.Codec
 import app.kite.probe.report.Status
 import app.kite.probe.trip.CrossCheckStore
 import app.kite.probe.trip.ExpensesStore
-import app.kite.probe.trip.PapersStore
 import app.kite.probe.trip.Drive
 
 enum class Screen {
@@ -79,21 +79,37 @@ fun ProbeApp(buildLabel: String) {
         view.keepScreenOn = keepOn
         onDispose { view.keepScreenOn = false }
     }
+    val tab = Tab.of(screen)
+    val selectTab = { t: Tab -> stack = if (t == Tab.DASH) Screen.DASHBOARD.name else "${Screen.DASHBOARD.name},${t.screen.name}" }
     // An SMS shared into Kite opens the Expenses form, filled in.
     LaunchedEffect(ExpensesStore.sharedText) {
-        if (ExpensesStore.sharedText != null && screen != Screen.EXPENSES) open(Screen.EXPENSES)
+        if (ExpensesStore.sharedText != null && screen != Screen.EXPENSES) selectTab(Tab.EXPENSES)
     }
     BackHandler(enabled = screen != Screen.DASHBOARD) { back() }
-    when (screen) {
-        Screen.DASHBOARD -> DashboardScreen(
-            onSettings = { open(Screen.SETTINGS) },
+    if (tab != null) {
+        AppShell(
+            tab = tab,
+            onTab = selectTab,
+            onTheme = { open(Screen.THEMES) },
             onObd = { open(Screen.OBD) },
-            onCarSettings = { open(Screen.CAR_PROFILE) },
-            onCrossCheck = { open(Screen.CROSS_CHECK) },
-            onPapers = { open(Screen.PAPERS) },
-            onHealth = { open(Screen.HEALTH) },
-        )
-        Screen.SETTINGS -> SettingsScreen(buildLabel, back, open)
+            onGps = { open(Screen.LOCATION) },
+        ) {
+            when (tab) {
+                Tab.DASH -> DashboardScreen(
+                    onObd = { open(Screen.OBD) },
+                    onCarSettings = { open(Screen.CAR_PROFILE) },
+                    onPapers = { selectTab(Tab.PAPERS) },
+                    onHealth = { selectTab(Tab.HEALTH) },
+                )
+                Tab.PAPERS -> PapersScreen(back)
+                Tab.EXPENSES -> ExpensesScreen(back)
+                Tab.HEALTH -> HealthScreen(back) { open(Screen.OBD) }
+                Tab.MORE -> SettingsScreen(buildLabel, back, open)
+            }
+        }
+        return
+    }
+    when (screen) {
         Screen.DEVICE -> DeviceScreen(back)
         Screen.GRAPHICS -> GraphicsScreen(back)
         Screen.CAMERAS -> CamerasScreen(back)
@@ -105,9 +121,8 @@ fun ProbeApp(buildLabel: String) {
         Screen.STRESS -> StressScreen(back)
         Screen.REPORT -> ReportScreen(back)
         Screen.THEMES -> ThemesScreen(back)
-        Screen.PAPERS -> PapersScreen(back)
-        Screen.EXPENSES -> ExpensesScreen(back)
-        Screen.HEALTH -> HealthScreen(back) { open(Screen.OBD) }
+        // Tabs are drawn by the shell above.
+        Screen.DASHBOARD, Screen.SETTINGS, Screen.PAPERS, Screen.EXPENSES, Screen.HEALTH -> Unit
     }
 }
 
@@ -158,11 +173,8 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
     var storedMb by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(Unit) { storedMb = withContext(Dispatchers.IO) { Exporter.storedBytes(context) / 1_000_000 } }
     val car = listOf(
-        Check("Car settings", Screen.CAR_PROFILE, null, false, note = Drive.profile.name),
         Check("Dashboard theme", Screen.THEMES, null, false, note = ThemeStore.current.name),
-        Check("Car papers and Parivahan", Screen.PAPERS, null, false, note = "${PapersStore.dates.values.count { it != null }} dates set"),
-        Check("Car health (fault codes)", Screen.HEALTH, null, false, note = Health.now().verdict.title),
-        Check("Expenses and FASTag", Screen.EXPENSES, null, false, note = "${ExpensesStore.all.size} saved"),
+        Check("Car settings", Screen.CAR_PROFILE, null, false, note = Drive.profile.name),
         Check("OBD-II adapter", Screen.OBD, obdStatus(), ObdManager.state == ObdState.CONNECTING || ObdManager.state == ObdState.STARTING, note = obdNote()),
         Check("Cross-check with the car", Screen.CROSS_CHECK, null, false, note = "${CrossCheckStore.entries.size} saved"),
     )
@@ -175,16 +187,20 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
         Check("Stress test", Screen.STRESS, StressRunner.result?.status, StressRunner.running),
         Check("Report and logs", Screen.REPORT, null, false, note = storedMb?.let { "export · $it MB stored" } ?: "export"),
     )
-    Page(title = "Settings", onBack = onBack) {
+    Page(title = "More", onBack = onBack) {
         item {
             // The Kite logo as drawn: transparent PNG, nothing behind it (D35).
-            Image(
-                painter = painterResource(R.drawable.kite_logo),
-                contentDescription = "Kite",
-                modifier = Modifier.size(160.dp).padding(bottom = 8.dp),
-            )
-            PlainText(buildLabel, muted = true)
-            PlainText("Offline. Nothing leaves this tablet until you export it.", muted = true)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+                Image(
+                    painter = painterResource(R.drawable.kite_logo),
+                    contentDescription = "Kite",
+                    modifier = Modifier.size(64.dp),
+                )
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(buildLabel, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Offline. Nothing leaves this device until you export it.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             if (SessionLog.paused) {
                 PlainText("Logging is paused: less than 2 GB free. Export the report, then delete earlier runs.")
             }
@@ -216,17 +232,17 @@ private fun CheckRow(check: Check, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
+                .heightIn(min = 52.dp)
                 .clickable(enabled = enabled, onClick = onClick)
-                .padding(vertical = 8.dp),
+                .padding(vertical = 6.dp),
         ) {
             Text(
                 text = if (enabled) "${check.title}  ›" else check.title,
-                fontSize = 20.sp,
+                fontSize = 17.sp,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (enabled && check.note != null) {
-                Text(check.note, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(check.note, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
             } else if (enabled) {
                 StatusChip(check.status, check.running)
             } else {

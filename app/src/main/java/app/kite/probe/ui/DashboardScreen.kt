@@ -10,29 +10,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -51,10 +47,7 @@ import app.kite.probe.trip.Level
 import app.kite.probe.trip.PapersStore
 import app.kite.probe.trip.ServiceState
 import app.kite.probe.trip.Warnings
-import kotlinx.coroutines.delay
 import java.time.LocalDate
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 
 private enum class SpeedSource(val label: String) { OBD("OBD"), GPS("GPS"), BOTH("Both") }
 
@@ -65,7 +58,7 @@ private enum class SpeedSource(val label: String) { OBD("OBD"), GPS("GPS"), BOTH
  * driving: the only buttons are for a parked car or a passenger.
  */
 @Composable
-fun DashboardScreen(onSettings: () -> Unit, onObd: () -> Unit, onCarSettings: () -> Unit, onCrossCheck: () -> Unit, onPapers: () -> Unit, onHealth: () -> Unit) {
+fun DashboardScreen(onObd: () -> Unit, onCarSettings: () -> Unit, onPapers: () -> Unit, onHealth: () -> Unit) {
     val view = LocalView.current
     DisposableEffect(Unit) {
         view.keepScreenOn = true
@@ -75,22 +68,17 @@ fun DashboardScreen(onSettings: () -> Unit, onObd: () -> Unit, onCarSettings: ()
     val d = Drive.dash
     val moving = Drive.isMoving()
 
-    val pal = LocalPalette.current
-    Scaffold(
-        containerColor = Color.Transparent,
-        modifier = Modifier.background(Brush.verticalGradient(listOf(pal.background.c(), pal.background2.c()))),
-    ) { padding ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+    run {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 1000.dp
             val medium = maxWidth >= 600.dp
             Column(
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = if (medium) 20.dp else 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = if (medium) 16.dp else 10.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                TopBar(medium, moving, onSettings, onCrossCheck)
                 ConnectionBanner(onObd)
                 if (d == null) {
                     PlainText("Starting…", muted = true)
@@ -98,18 +86,18 @@ fun DashboardScreen(onSettings: () -> Unit, onObd: () -> Unit, onCarSettings: ()
                 }
                 when {
                     wide -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Column(Modifier.weight(1.25f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(Modifier.weight(1.25f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 ClusterCard(d, src, { src = it })
                                 LampsCard(d, moving, onHealth)
                             }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 EngineCard(d, columns = 2)
                                 FuelCard(d)
                                 PapersCard(moving, onPapers)
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             TripCard(d, moving, Modifier.weight(1.2f))
                             ServiceCard(d, moving, onCarSettings, Modifier.weight(1f))
                             CarDataCard(d, Modifier.weight(1f))
@@ -118,15 +106,15 @@ fun DashboardScreen(onSettings: () -> Unit, onObd: () -> Unit, onCarSettings: ()
                     medium -> {
                         ClusterCard(d, src, { src = it })
                         LampsCard(d, moving, onHealth)
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             EngineCard(d, columns = 1, modifier = Modifier.weight(1f))
                             FuelCard(d, Modifier.weight(1f))
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             TripCard(d, moving, Modifier.weight(1f))
                             ServiceCard(d, moving, onCarSettings, Modifier.weight(1f))
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             PapersCard(moving, onPapers, Modifier.weight(1f))
                             CarDataCard(d, Modifier.weight(1f))
                         }
@@ -143,7 +131,7 @@ fun DashboardScreen(onSettings: () -> Unit, onObd: () -> Unit, onCarSettings: ()
                     }
                 }
                 PlainText(
-                    "Nothing here needs a tap while driving. Settings, trip reset and cross-checks are for a parked car or a passenger.",
+                    "Nothing here needs a tap while driving. Papers, expenses, health and trip reset are for a parked car or a passenger.",
                     muted = true,
                 )
             }
@@ -154,68 +142,18 @@ fun DashboardScreen(onSettings: () -> Unit, onObd: () -> Unit, onCarSettings: ()
 // ---------------------------------------------------------------- top
 
 @Composable
-private fun TopBar(medium: Boolean, moving: Boolean, onSettings: () -> Unit, onCrossCheck: () -> Unit) {
-    var clock by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(Unit) {
-        val fmt = DateTimeFormatter.ofPattern("HH:mm")
-        while (true) {
-            clock = LocalTime.now().format(fmt)
-            delay(5_000)
-        }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.weight(1f)) {
-            Text("Kite · ${Drive.profile.name}", fontSize = if (medium) 26.sp else 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-                obdPill().let { (t, c) -> Pill(t, c) }
-                gpsPill().let { (t, c) -> Pill(t, c) }
-                if (moving) Pill("moving", DashColors.cold)
-            }
-        }
-        if (medium) Text(clock, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
-        OutlinedButton(onClick = onCrossCheck, modifier = Modifier.heightIn(min = 52.dp)) { Text(if (medium) "Cross-check" else "Check", fontSize = 16.sp) }
-        Spacer(Modifier.width(8.dp))
-        Button(onClick = onSettings, modifier = Modifier.heightIn(min = 52.dp)) { Text("Settings", fontSize = 16.sp) }
-    }
-}
-
-private fun obdPill(): Pair<String, Color> = when {
-    ObdManager.isDemo -> "OBD: demo car" to DashColors.warn
-    ObdManager.state == ObdState.RUNNING -> "OBD: live" to DashColors.ok
-    ObdManager.state == ObdState.RETRYING -> "OBD: reconnecting" to DashColors.warn
-    ObdManager.state == ObdState.CONNECTING || ObdManager.state == ObdState.STARTING -> "OBD: connecting" to DashColors.cold
-    ObdManager.state == ObdState.FAILED -> "OBD: stopped" to DashColors.bad
-    else -> "OBD: off" to DashColors.off
-}
-
-private fun gpsPill(): Pair<String, Color> = when {
-    !GpsMonitor.running -> "GPS: off" to DashColors.off
-    GpsMonitor.fix == null -> "GPS: searching" to DashColors.cold
-    else -> "GPS: ${GpsMonitor.satellitesUsed ?: 0} sats ±${GpsMonitor.fix?.accuracyM?.toInt() ?: "?"} m" to DashColors.ok
-}
-
-@Composable
-private fun Pill(text: String, color: Color) {
-    Text(
-        text, fontSize = 14.sp, color = contentOn(color), maxLines = 1,
-        modifier = Modifier.background(color, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
-    )
-}
-
-@Composable
 private fun ConnectionBanner(onObd: () -> Unit) {
     val context = LocalContext.current
     when {
         ObdManager.isDemo -> Banner("Demo car: simulated values, not your car.", DashColors.warn) {
-            OutlinedButton(onClick = { ObdManager.disconnect() }) { Text("Stop demo") }
+            TextButton(onClick = { ObdManager.disconnect() }) { Text("Stop demo") }
         }
         ObdManager.state == ObdState.OFF -> Banner("No OBD connection (${ObdManager.statusText.removeSuffix(".")}). Speed comes from GPS only.", DashColors.cold) {
-            Button(onClick = onObd) { Text("Connect") }
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { ObdManager.connectDemo(context) }) { Text("Demo car") }
+            TextButton(onClick = onObd) { Text("Connect") }
+            TextButton(onClick = { ObdManager.connectDemo(context) }) { Text("Demo") }
         }
         ObdManager.state == ObdState.RETRYING || ObdManager.state == ObdState.FAILED -> Banner(ObdManager.statusText, DashColors.warn) {
-            OutlinedButton(onClick = onObd) { Text("Details") }
+            TextButton(onClick = onObd) { Text("Details") }
         }
         else -> Unit
     }
@@ -225,9 +163,9 @@ private fun ConnectionBanner(onObd: () -> Unit) {
 private fun Banner(text: String, color: Color, actions: @Composable () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().background(color.copy(alpha = 0.25f), RoundedCornerShape(12.dp)).padding(12.dp),
+        modifier = Modifier.fillMaxWidth().background(color.copy(alpha = 0.22f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
-        Text(text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        Text(text, fontSize = 14.sp, modifier = Modifier.weight(1f))
         actions()
     }
 }
@@ -243,8 +181,8 @@ private fun DashCard(title: String, modifier: Modifier = Modifier, content: @Com
         colors = CardDefaults.cardColors(containerColor = p.card.c(), contentColor = p.text.c()),
         border = p.border?.let { BorderStroke(1.dp, it.c()) },
     ) {
-        Column(Modifier.padding(12.dp)) {
-            Text(title.uppercase(), fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, color = p.accent.c(), modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text(title.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, color = p.accent.c(), modifier = Modifier.padding(start = 6.dp, bottom = 2.dp))
             content()
         }
     }
@@ -281,11 +219,14 @@ private fun ClusterCard(d: DashState, src: SpeedSource, onSource: (SpeedSource) 
             }
         }
         Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text("Speed from", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Speed from", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SpeedSource.entries.forEach { s ->
-                OutlinedButton(onClick = { onSource(s) }, modifier = Modifier.padding(start = 6.dp)) {
-                    Text(if (s == src) "● ${s.label}" else s.label, fontSize = 15.sp)
-                }
+                FilterChip(
+                    selected = s == src,
+                    onClick = { onSource(s) },
+                    label = { Text(s.label, fontSize = 13.sp) },
+                    modifier = Modifier.padding(start = 6.dp),
+                )
             }
         }
     }

@@ -13,10 +13,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,48 +34,55 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kite.probe.report.Status
 
-/** Page frame: back button and title on top, scrolling content, readable width on wide tablets. */
+/**
+ * Page frame. Inside the app shell (a bottom-bar tab) it is a plain scrolling
+ * list with a small heading. Opened on its own it gets a compact top bar with
+ * a back arrow. Readable width on wide tablets either way.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Page(
     title: String,
     onBack: (() -> Unit)?,
     content: LazyListScope.() -> Unit,
 ) {
-    Scaffold { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .widthIn(max = 900.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                item {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(vertical = 12.dp),
-                    ) {
-                        if (onBack != null) {
-                            OutlinedButton(onClick = onBack, modifier = Modifier.heightIn(min = 56.dp)) {
-                                Text("‹ Back", fontSize = 18.sp)
-                            }
-                        }
-                        Text(
-                            text = title,
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(start = if (onBack != null) 16.dp else 0.dp),
-                        )
+    if (LocalInShell.current) {
+        PageList(header = title, content = content)
+        return
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                     }
+                },
+            )
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) { PageList(header = null, content = content) }
+    }
+}
+
+@Composable
+private fun PageList(header: String?, content: LazyListScope.() -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = 900.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (header != null) {
+                item {
+                    Text(header, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
                 }
-                content()
-                item { Box(Modifier.padding(bottom = 32.dp)) }
             }
+            content()
+            item { Box(Modifier.padding(bottom = 24.dp)) }
         }
     }
 }
@@ -81,10 +94,10 @@ fun BigButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
         enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .padding(vertical = 4.dp),
+            .heightIn(min = 52.dp)
+            .padding(vertical = 3.dp),
     ) {
-        Text(text, fontSize = 20.sp)
+        Text(text, fontSize = 17.sp)
     }
 }
 
@@ -92,26 +105,26 @@ fun BigButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
 fun SectionTitle(text: String) {
     Text(
         text = text,
-        fontSize = 20.sp,
+        fontSize = 17.sp,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 20.dp, bottom = 4.dp),
+        modifier = Modifier.padding(top = 14.dp, bottom = 2.dp),
     )
 }
 
 @Composable
 fun KeyValue(label: String, value: String) {
-    Column(Modifier.padding(vertical = 6.dp)) {
+    Column(Modifier.padding(vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth()) {
             Text(
                 text = label,
-                fontSize = 16.sp,
+                fontSize = 15.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(0.4f),
             )
-            Text(text = value, fontSize = 18.sp, modifier = Modifier.weight(0.6f))
+            Text(text = value, fontSize = 16.sp, modifier = Modifier.weight(0.6f))
         }
-        HorizontalDivider(Modifier.padding(top = 6.dp))
+        HorizontalDivider(Modifier.padding(top = 4.dp))
     }
 }
 
@@ -119,9 +132,9 @@ fun KeyValue(label: String, value: String) {
 fun PlainText(text: String, muted: Boolean = false) {
     Text(
         text = text,
-        fontSize = 16.sp,
+        fontSize = 15.sp,
         color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(vertical = 4.dp),
+        modifier = Modifier.padding(vertical = 3.dp),
     )
 }
 
@@ -145,11 +158,11 @@ fun StatusChip(status: Status?, running: Boolean = false) {
     }
     Text(
         text = statusWord(status, running),
-        fontSize = 16.sp,
+        fontSize = 14.sp,
         color = Color.White,
         modifier = Modifier
             .background(color, RoundedCornerShape(8.dp))
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }
 

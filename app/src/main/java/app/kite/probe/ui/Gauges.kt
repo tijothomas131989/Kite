@@ -3,6 +3,8 @@ package app.kite.probe.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -235,13 +237,19 @@ fun Lamp(text: String, lit: Boolean?, color: Color, modifier: Modifier = Modifie
         false -> p.muted.c()
         null -> p.muted.c().copy(alpha = 0.5f)
     }
-    Box(
+    // Narrow phones: smaller letters so "BATTERY" fits instead of "BATTE".
+    BoxWithConstraints(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .padding(4.dp)
+            .padding(3.dp)
             .background(bg, RoundedCornerShape(minOf(p.corner, 10).dp))
-            .padding(horizontal = 10.dp, vertical = 12.dp),
+            .padding(horizontal = 2.dp, vertical = 10.dp),
     ) {
-        Text(text, color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        val size = when {
+            maxWidth < 56.dp -> 10.sp
+            maxWidth < 72.dp -> 12.sp
+            else -> 15.sp
+        }
+        Text(text, color = fg, fontSize = size, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, letterSpacing = 0.sp)
     }
 }

@@ -32,3 +32,8 @@ Built in this order, one CI-checked step at a time.
 - [ ] Freeze frame (Mode 02) and pending codes (Mode 07) need the owner's OK: they are outside today's read-only list (O8).
 - [x] Share the health summary (no VIN, no location) to a mechanic, WhatsApp or an AI app. Screen: Settings → Car health, or the button under the warning lamps.
 - Code meanings are written in Kite's own words for about 60 common codes; other codes show their system from the code's digits.
+
+## 5. App layout (D39)
+- [x] Bottom bar: Dash, Papers, Expenses, Health, More.
+- [x] App bar: "Kite" centred, theme button on the left, OBD and GPS status icons on the right.
+- [x] Compact cards, lamps that fit on a phone, speed source as chips.
