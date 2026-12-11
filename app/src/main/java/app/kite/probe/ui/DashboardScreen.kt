@@ -65,7 +65,7 @@ private enum class SpeedSource(val label: String) { OBD("OBD"), GPS("GPS"), BOTH
  * driving: the only buttons are for a parked car or a passenger.
  */
 @Composable
-fun DashboardScreen(onSettings: () -> Unit, onObd: () -> Unit, onCarSettings: () -> Unit, onCrossCheck: () -> Unit, onPapers: () -> Unit) {
+fun DashboardScreen(onSettings: () -> Unit, onObd: () -> Unit, onCarSettings: () -> Unit, onCrossCheck: () -> Unit, onPapers: () -> Unit, onHealth: () -> Unit) {
     val view = LocalView.current
     DisposableEffect(Unit) {
         view.keepScreenOn = true
@@ -101,7 +101,7 @@ fun DashboardScreen(onSettings: () -> Unit, onObd: () -> Unit, onCarSettings: ()
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Column(Modifier.weight(1.25f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 ClusterCard(d, src, { src = it })
-                                LampsCard(d)
+                                LampsCard(d, moving, onHealth)
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 EngineCard(d, columns = 2)
@@ -117,7 +117,7 @@ fun DashboardScreen(onSettings: () -> Unit, onObd: () -> Unit, onCarSettings: ()
                     }
                     medium -> {
                         ClusterCard(d, src, { src = it })
-                        LampsCard(d)
+                        LampsCard(d, moving, onHealth)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             EngineCard(d, columns = 1, modifier = Modifier.weight(1f))
                             FuelCard(d, Modifier.weight(1f))
@@ -133,7 +133,7 @@ fun DashboardScreen(onSettings: () -> Unit, onObd: () -> Unit, onCarSettings: ()
                     }
                     else -> {
                         ClusterCard(d, src, { src = it })
-                        LampsCard(d)
+                        LampsCard(d, moving, onHealth)
                         EngineCard(d, columns = 1)
                         FuelCard(d)
                         TripCard(d, moving)
@@ -292,7 +292,7 @@ private fun ClusterCard(d: DashState, src: SpeedSource, onSource: (SpeedSource) 
 }
 
 @Composable
-private fun LampsCard(d: DashState) {
+private fun LampsCard(d: DashState, moving: Boolean, onHealth: () -> Unit) {
     val cool = Warnings.coolant(d.coolantC)
     val volt = Warnings.voltage(d.voltage, d.engineRunning)
     val fuel = Warnings.fuel(d.fuelPct)
@@ -311,6 +311,9 @@ private fun LampsCard(d: DashState) {
             Lamp("OIL", oil, if (d.oil.state == ServiceState.OVERDUE) DashColors.bad else DashColors.warn, Modifier.weight(1f))
         }
         Text("Lit = warning. Dark = fine. Faded = the car does not report it.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
+        OutlinedButton(onClick = onHealth, enabled = !moving, modifier = Modifier.fillMaxWidth()) {
+            Text(if (moving) "Car health (park first)" else "Car health: ${Health.now().verdict.title}", fontSize = 16.sp)
+        }
     }
 }
 

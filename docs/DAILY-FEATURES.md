@@ -26,7 +26,9 @@ Built in this order, one CI-checked step at a time.
 - [x] `expenses.csv` in the report export (amounts only, no SMS text).
 
 ## 4. Vehicle issues
-- [ ] Each stored fault code explained in plain words: system, how serious, what to check first.
-- [ ] Readiness monitors (Mode 01 PID 01, allowed).
-- [ ] Health verdict: drive, fix soon or stop, from codes, lamp, coolant and battery.
+- [x] Each stored fault code explained in plain words: system, how serious, what to check first.
+- [x] Readiness monitors (Mode 01 PID 01, allowed).
+- [x] Health verdict: drive, fix soon or stop, from codes, lamp, coolant and battery.
 - [ ] Freeze frame (Mode 02) and pending codes (Mode 07) need the owner's OK: they are outside today's read-only list (O8).
+- [x] Share the health summary (no VIN, no location) to a mechanic, WhatsApp or an AI app. Screen: Settings → Car health, or the button under the warning lamps.
+- Code meanings are written in Kite's own words for about 60 common codes; other codes show their system from the code's digits.

@@ -56,7 +56,7 @@ import app.kite.probe.trip.PapersStore
 import app.kite.probe.trip.Drive
 
 enum class Screen {
-    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES
+    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH
 }
 
 /**
@@ -91,6 +91,7 @@ fun ProbeApp(buildLabel: String) {
             onCarSettings = { open(Screen.CAR_PROFILE) },
             onCrossCheck = { open(Screen.CROSS_CHECK) },
             onPapers = { open(Screen.PAPERS) },
+            onHealth = { open(Screen.HEALTH) },
         )
         Screen.SETTINGS -> SettingsScreen(buildLabel, back, open)
         Screen.DEVICE -> DeviceScreen(back)
@@ -106,6 +107,7 @@ fun ProbeApp(buildLabel: String) {
         Screen.THEMES -> ThemesScreen(back)
         Screen.PAPERS -> PapersScreen(back)
         Screen.EXPENSES -> ExpensesScreen(back)
+        Screen.HEALTH -> HealthScreen(back) { open(Screen.OBD) }
     }
 }
 
@@ -159,6 +161,7 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
         Check("Car settings", Screen.CAR_PROFILE, null, false, note = Drive.profile.name),
         Check("Dashboard theme", Screen.THEMES, null, false, note = ThemeStore.current.name),
         Check("Car papers and Parivahan", Screen.PAPERS, null, false, note = "${PapersStore.dates.values.count { it != null }} dates set"),
+        Check("Car health (fault codes)", Screen.HEALTH, null, false, note = Health.now().verdict.title),
         Check("Expenses and FASTag", Screen.EXPENSES, null, false, note = "${ExpensesStore.all.size} saved"),
         Check("OBD-II adapter", Screen.OBD, obdStatus(), ObdManager.state == ObdState.CONNECTING || ObdManager.state == ObdState.STARTING, note = obdNote()),
         Check("Cross-check with the car", Screen.CROSS_CHECK, null, false, note = "${CrossCheckStore.entries.size} saved"),

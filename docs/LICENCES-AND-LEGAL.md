@@ -45,6 +45,7 @@ Add one row for every library, model or asset before using it.
 | kotlinx-coroutines Android (`org.jetbrains.kotlinx:kotlinx-coroutines-android`) | 1.8.1 | Apache-2.0 | repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-android/1.8.1/kotlinx-coroutines-android-1.8.1.pom | 2026-12-10 | Yes |
 | AndroidX Core (`androidx.core:core`), used directly for `FileProvider` (report sharing). Already in the APK through Activity; no new library | from Activity 1.9.3 | Apache-2.0 (POM, CI licence report) | maven.google.com, group `androidx.core` | 2026-12-10 | Yes |
 | Kite logo and app icon (`kite_logo.png`, `ic_launcher_foreground.png`), supplied by the owner | 2026-12-10 | Owner's own image; no third-party licence | Owner, in chat | 2026-12-10 | Yes for the Probe. It shows the Suzuki badge and the word "WAGONR" on the car: trademarks of Suzuki. Fine for a private pilot; remove them before any store or public release (O9) |
+| Fault-code explanations (`core/VehicleHealth.kt`), about 60 codes | 2026-12-11 | Kite's own wording. The code numbers and their system groups follow SAE J2012 / ISO 15031-6 (facts, not copied text); no database or list was copied | Written in-house | 2026-12-11 | Yes |
 | JUnit 4 (`junit:junit`), unit tests only | 4.13.2 | EPL-1.0 | repo.maven.apache.org/maven2/junit/junit/4.13.2/junit-4.13.2.pom | 2026-12-10 | Not shipped (test only) |
 | Android Gradle Plugin, Kotlin Gradle plugins, Gradle 8.10.2 | see `gradle/libs.versions.toml` | Apache-2.0 | build tools, not in the APK | 2026-12-10 | Not shipped (build only) |
 

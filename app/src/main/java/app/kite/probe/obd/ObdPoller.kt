@@ -45,6 +45,17 @@ class ObdPoller(
     @Volatile var storedCodeCount: Int? = null
         private set
 
+    /** Last PID 01 answer (A, B, C, D) for the readiness monitors; preallocated, filled in place. */
+    private val readinessBytes = IntArray(4)
+    @Volatile private var readinessValid = false
+
+    /** Readiness self-tests from the last PID 01 answer, or null if none yet. */
+    fun readiness(): List<app.kite.probe.core.Monitor>? {
+        if (!readinessValid) return null
+        val r = readinessBytes
+        return app.kite.probe.core.Readiness.decode(r[0], r[1], r[2], r[3])
+    }
+
     // Per-PID statistics for the report.
     val answers = IntArray(256)
     val noData = IntArray(256)
@@ -175,6 +186,10 @@ class ObdPoller(
             val (mil, count) = ObdDecode.monitorStatus(data)
             checkEngineOn = mil
             storedCodeCount = count
+            if (data.size >= 4) {
+                for (i in 0..3) readinessBytes[i] = data[i]
+                readinessValid = true
+            }
         }
     }
 
