@@ -329,6 +329,47 @@ data class CamerasSection(
     val usbDevices: List<UsbDeviceInfo>,
     /** Whether the device declares android.hardware.camera.external. */
     val externalCameraFeature: Boolean? = null,
+    /** Which road reaches the car cameras (D40). Null before this check existed. */
+    val access: CameraAccessInfo? = null,
+)
+
+/** Every road a normal app has to the car's cameras, and which one works (D40). */
+@Serializable
+data class CameraAccessInfo(
+    /** direct, hidden-ids, usb, screen-capture, try-screen-capture, none. */
+    val road: String,
+    val advice: String,
+    /** Camera ids that answer although Android does not list them. */
+    val hiddenIds: List<String>,
+    /** /dev/video* nodes and their driver names from /sys/class/video4linux. Kite never opens them. */
+    val videoNodes: List<VideoNode>,
+    /** Launcher apps that look like the maker's camera or 360 app. */
+    val cameraApps: List<CameraAppInfo>,
+    /** System properties about cameras, AHD decoders, 360 and reverse gear. No identifiers. */
+    val systemProps: Map<String, String>,
+    val screenCapture: ScreenCaptureResult? = null,
+)
+
+@Serializable
+data class VideoNode(val path: String, val name: String?, val exists: Boolean, val readable: Boolean, val writable: Boolean)
+
+@Serializable
+data class CameraAppInfo(val packageName: String, val label: String, val version: String?)
+
+/** The screen capture test: Kite records the screen while the maker's camera app shows the cameras. */
+@Serializable
+data class ScreenCaptureResult(
+    val width: Int,
+    val height: Int,
+    val seconds: Double,
+    val frames: Long,
+    val fps: Double?,
+    /** Average brightness 0..255 of the saved frame. Near 0 means black: a protected layer. */
+    val meanLuma: Double?,
+    /** The app opened for the test, if Kite opened one. */
+    val appOpened: String?,
+    val stillFile: String?,
+    val problem: String?,
 )
 
 @Serializable

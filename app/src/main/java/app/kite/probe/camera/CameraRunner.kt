@@ -5,7 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.kite.probe.log.SessionLog
+import app.kite.probe.core.CameraAccess
 import app.kite.probe.report.CamerasSection
+import app.kite.probe.report.ScreenCaptureResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
@@ -35,12 +37,26 @@ object CameraRunner {
                     val usb = runCatching { UsbProbe(app).collect() }.getOrDefault(emptyList())
                     CameraProbe(app).collect(usb)
                 }
-                // Keep stills and clips already taken this run.
-                section = s.copy(list = s.list.map { c -> stills[c.id]?.let { (st, cl) -> c.copy(stillFile = st, clipFile = cl) } ?: c })
+                // Keep stills, clips and the screen capture result already taken this run.
+                val kept = s.copy(list = s.list.map { c -> stills[c.id]?.let { (st, cl) -> c.copy(stillFile = st, clipFile = cl) } ?: c })
+                section = withRoad(kept, section?.access?.screenCapture ?: ScreenCapture.result)
             } finally {
                 running = false
             }
         }
+    }
+
+    /** The screen capture test finished: keep the result and decide the road again. */
+    fun onScreenCapture(r: ScreenCaptureResult) {
+        section = section?.let { withRoad(it, r) }
+    }
+
+    private fun withRoad(s: CamerasSection, capture: ScreenCaptureResult?): CamerasSection {
+        val a = s.access ?: return s
+        val listed = s.list.count { !it.physical && it.id !in a.hiddenIds }
+        val usbVideo = s.usbDevices.any { d -> d.classes.any { it.startsWith("video") } }
+        val road = CameraAccess.road(listed, a.hiddenIds.size, usbVideo, capture?.fps, capture?.meanLuma)
+        return s.copy(access = a.copy(road = road.id, advice = CameraAccess.advice(road, listed, a.cameraApps.size), screenCapture = capture))
     }
 
     fun mediaDir(context: Context): File = File(SessionLog.dir(context), "media").also { it.mkdirs() }

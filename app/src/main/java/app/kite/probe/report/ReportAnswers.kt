@@ -45,7 +45,10 @@ object ReportAnswers {
         val main = c.list.filter { !it.physical }
         val usbVideo = c.usbDevices.any { d -> d.classes.any { it.startsWith("video") } }
         return when {
-            main.isEmpty() && !usbVideo -> RED to "No camera found, neither in Android nor on USB."
+            main.isEmpty() && c.access?.road == "screen-capture" ->
+                AMBER to "Cameras closed to apps; the screen capture of the maker's app works (${c.access?.screenCapture?.fps?.let { String.format(java.util.Locale.ROOT, "%.0f", it) } ?: "?"} fps)."
+            main.isEmpty() && !usbVideo -> RED to "No camera found, neither in Android nor on USB." +
+                if (c.access?.cameraApps?.isNotEmpty() == true) " The maker's camera app is there: run the screen capture test." else ""
             main.isEmpty() -> AMBER to "A USB video device is attached but Android does not list it as a camera (connection: ${c.connectionGuess})."
             main.any { it.stillFile != null } -> GREEN to "${main.size} camera(s) found, stills saved (connection: ${c.connectionGuess})."
             else -> AMBER to "${main.size} camera(s) found, but no still was taken."

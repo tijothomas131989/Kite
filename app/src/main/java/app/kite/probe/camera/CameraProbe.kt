@@ -5,9 +5,11 @@ import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.os.Build
+import app.kite.probe.core.CameraAccess
 import app.kite.probe.core.CameraMath
 import app.kite.probe.core.CameraNames
 import app.kite.probe.core.Findings
+import app.kite.probe.report.CameraAccessInfo
 import app.kite.probe.report.CameraInfo
 import app.kite.probe.report.CameraLens
 import app.kite.probe.report.CameraPose
@@ -45,6 +47,25 @@ class CameraProbe(private val context: Context) {
             }
         }
 
+        // Car head units sometimes answer for cameras they do not list (D40).
+        val hidden = ArrayList<String>()
+        for (id in CameraAccess.candidateIds(seen)) {
+            val info = runCatching { describe(cm, id, physical = false) }.getOrNull() ?: continue
+            list += info.copy(notes = ("Not in Android's camera list: found by asking for id $id.\n" + info.notes).trim())
+            seen += id
+            hidden += id
+        }
+        if (hidden.isNotEmpty()) f.remark("Cameras ${hidden.joinToString()} answer but Android does not list them.")
+
+        val access = AccessProbe(context)
+        val nodes = f.read("Video devices") { access.videoNodes() }.orEmpty()
+        val apps = f.read("Camera apps") { access.cameraApps() }.orEmpty()
+        val props = f.read("Camera system properties") { access.systemProps() }.orEmpty()
+        val listed = list.count { !it.physical && it.id !in hidden }
+        val usbVideo = usb.any { d -> d.classes.any { it.startsWith("video") } }
+        val road = CameraAccess.road(listed, hidden.size, usbVideo, null, null)
+        f.remark("Road to the cameras: ${road.title}.")
+
         val concurrent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             f.read("Cameras that can run at the same time") { cm.concurrentCameraIds.map { it.sorted() } }.orEmpty()
         } else {
@@ -67,6 +88,14 @@ class CameraProbe(private val context: Context) {
             list = list,
             usbDevices = usb,
             externalCameraFeature = externalFeature,
+            access = CameraAccessInfo(
+                road = road.id,
+                advice = CameraAccess.advice(road, listed, apps.size),
+                hiddenIds = hidden,
+                videoNodes = nodes,
+                cameraApps = apps,
+                systemProps = props,
+            ),
         )
     }
 

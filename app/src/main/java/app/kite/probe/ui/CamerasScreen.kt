@@ -1,5 +1,16 @@
 package app.kite.probe.ui
 
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.RadioButton
+import app.kite.probe.camera.AccessProbe
+import app.kite.probe.camera.ScreenCapture
+import app.kite.probe.core.AccessRoad
+import app.kite.probe.core.CameraAccess
+import app.kite.probe.log.AppLog
+import app.kite.probe.report.CameraAccessInfo
+import app.kite.probe.trip.Drive
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
@@ -61,6 +72,7 @@ fun CamerasScreen(onBack: () -> Unit) {
             BigButton("Read again (also USB)", enabled = !r.running) { r.refresh(context) }
         }
         if (s == null) return@Page
+        s.access?.let { a -> item { AccessCard(a) } }
         item {
             SectionTitle("Summary")
             KeyValue("Cameras Android lists", "${s.list.count { !it.physical }} (+${s.list.count { it.physical }} physical lenses)")
@@ -240,5 +252,83 @@ private fun StillThumb(file: File) {
     }
     bitmap?.let {
         Image(it, contentDescription = "Still from this camera", modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().heightIn(max = 360.dp).padding(top = 8.dp))
+    }
+}
+
+/** "Can Kite reach the car cameras?" with the road found and the screen capture test (D40). */
+@Composable
+private fun AccessCard(a: CameraAccessInfo) {
+    val context = LocalContext.current
+    var chosen by remember(a.cameraApps) { mutableStateOf(a.cameraApps.firstOrNull()?.packageName) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val data = res.data
+        if (res.resultCode == Activity.RESULT_OK && data != null) {
+            ScreenCapture.start(context, res.resultCode, data, chosen)
+            chosen?.let { AccessProbe(context).launch(it) }
+        } else {
+            AppLog.i("capture", "Screen capture refused by the user")
+        }
+    }
+    val road = AccessRoad.entries.firstOrNull { it.id == a.road }
+    val color = when (road) {
+        AccessRoad.DIRECT, AccessRoad.HIDDEN, AccessRoad.USB -> DashColors.ok
+        AccessRoad.SCREEN, AccessRoad.TRY_SCREEN -> DashColors.warn
+        else -> DashColors.bad
+    }
+    Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text("Can Kite reach the car cameras?", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
+                Chip(road?.title ?: a.road, color)
+            }
+            Text(a.advice, fontSize = 15.sp)
+            KeyValue("Cameras Android hides", a.hiddenIds.joinToString().ifEmpty { "none" })
+            KeyValue(
+                "Video devices",
+                a.videoNodes.joinToString("\n") { n -> "${n.path} ${n.name ?: ""} " + if (n.readable) "(open)" else "(closed to apps)" }.ifEmpty { "none visible" },
+            )
+            KeyValue("Camera properties", if (a.systemProps.isEmpty()) "none readable" else "${a.systemProps.size} found (in the report)")
+
+            SectionTitle("Screen capture test")
+            PlainText(
+                "For a car unit whose cameras only the maker's 360 app can see. Kite records the screen for ${ScreenCapture.SECONDS} s while that app shows the cameras, then keeps one frame. Parked car only. Android asks first.",
+                muted = true,
+            )
+            if (a.cameraApps.isEmpty()) {
+                PlainText("No camera app found in the app list. After you tap Start, open the 360 view with its own button.", muted = true)
+            } else {
+                Text("App to open:", fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+                a.cameraApps.forEach { app ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = chosen == app.packageName, onClick = { chosen = app.packageName })
+                        Text("${app.label} · ${app.packageName}", fontSize = 14.sp)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = chosen == null, onClick = { chosen = null })
+                    Text("None: I will open it myself", fontSize = 14.sp)
+                }
+            }
+            BigButton(if (ScreenCapture.running) "Testing…" else "Start the screen capture test", enabled = !ScreenCapture.running && !Drive.isMoving()) {
+                launcher.launch(ScreenCapture.intent(context))
+            }
+            ScreenCapture.status?.let { PlainText(it) }
+            a.screenCapture?.let { r ->
+                KeyValue("Captured", "${r.width} × ${r.height}, ${r.frames} frames in ${CameraAccess.fmt(r.seconds)} s")
+                KeyValue("Frames a second", CameraAccess.fmt(r.fps))
+                KeyValue("Picture brightness", CameraAccess.fmt(r.meanLuma) + " of 255")
+                r.problem?.let { KeyValue("Problem", it) }
+                r.stillFile?.let { name ->
+                    val file = File(SessionLog.dir(context), name)
+                    var bmp by remember(name) { mutableStateOf<ImageBitmap?>(null) }
+                    LaunchedEffect(name) {
+                        bmp = withContext(Dispatchers.IO) {
+                            runCatching { BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap() }.getOrNull()
+                        }
+                    }
+                    bmp?.let { Image(it, contentDescription = "Captured frame", modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) }
+                }
+            }
+        }
     }
 }

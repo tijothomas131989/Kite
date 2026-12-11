@@ -139,6 +139,18 @@ object ReportHtml {
                 "Can run together" to c.concurrentCameraSets.joinToString("; ") { it.joinToString("+") }.ifEmpty { "not reported" },
                 "External camera support" to c.externalCameraFeature,
             )
+            c.access?.let { a ->
+                rows(
+                    h,
+                    "Road to the car cameras" to a.road,
+                    "What to do" to a.advice,
+                    "Cameras Android hides" to a.hiddenIds.joinToString().ifEmpty { "none" },
+                    "Camera apps" to a.cameraApps.joinToString { "${it.label} (${it.packageName} ${it.version ?: ""})" }.ifEmpty { "none found" },
+                    "Screen capture test" to (a.screenCapture?.let { r -> "${r.width}×${r.height}, ${r.frames} frames in ${fmt(r.seconds, 1)} s = ${r.fps?.let { fmt(it, 1) } ?: "?"} fps, brightness ${r.meanLuma?.let { fmt(it, 0) } ?: "?"}" + (r.problem?.let { p -> ". $p" } ?: "") } ?: "not run"),
+                )
+                table(h, listOf("Video device", "Driver", "Exists", "Readable", "Writable"), a.videoNodes.map { listOf(it.path, it.name, it.exists, it.readable, it.writable) })
+                table(h, listOf("Camera property", "Value"), a.systemProps.map { listOf(it.key, it.value) })
+            }
             table(
                 h, listOf("Id", "Facing", "Level", "Sensor mm", "Pixels", "Focal mm", "FOV h/v°", "Calibration", "Still", "Clip"),
                 c.list.map {

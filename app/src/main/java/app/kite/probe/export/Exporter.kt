@@ -75,7 +75,10 @@ object Exporter {
         }
         val allCameras = CameraRunner.section
         val cameras = allCameras?.let { c ->
-            if (!options.omitMedia) c else c.copy(list = c.list.map { it.copy(stillFile = null, clipFile = null) })
+            if (!options.omitMedia) c else c.copy(
+                list = c.list.map { it.copy(stillFile = null, clipFile = null) },
+                access = c.access?.let { a -> a.copy(screenCapture = a.screenCapture?.copy(stillFile = null)) },
+            )
         }
         // Judge from what happened, not from what the zip includes: leaving
         // photos out must not turn "stills taken" into "no still".

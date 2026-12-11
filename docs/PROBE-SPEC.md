@@ -42,6 +42,7 @@ The report answers these questions:
 - Focal lengths, apertures, minimum focus distance, hyperfocal distance, and the field of view computed from them.
 - `LENS_INTRINSIC_CALIBRATION`, `LENS_DISTORTION`, `LENS_POSE_ROTATION`, `LENS_POSE_TRANSLATION` when present, otherwise "not provided".
 - Every stream configuration (format, size, fps range). Check whether the device supports concurrent cameras.
+- Car units with wired AHD cameras: ask Camera2 for ids it does not list, list `/dev/video*` nodes and their driver names (never open them), find the maker's camera or 360 app, read camera-related system properties, and run a screen capture test of that app. The report states which road reaches the cameras (D40, `docs/CAMERA-ACCESS.md`).
 - For USB cameras without Camera2 support: the UVC descriptors (formats, frame sizes, intervals) read through `UsbManager`. A UVC library is allowed only after the licence check.
 - One still per camera, and a 10-second test clip per camera when permitted. Keep both small.
 
@@ -78,7 +79,7 @@ One session folder with these files, all timestamped with both the monotonic clo
 
 - [ ] CI is green, the APK installs on a budget Android tablet, and the manifest has no INTERNET permission. *(CI green and the offline check passes since the skeleton. Still to confirm: install on the tablet.)*
 - [ ] Device, graphics and codec screens show real values. *(Built: Device, Graphics and codecs, codec concurrency test; run automatically at start. Still to confirm: real values on the tablet.)*
-- [ ] Camera screen lists every camera or USB device, previews it, and saves a still. *(Built: Camera2 list with physical lenses, lens data and FOV, concurrent sets, USB devices with UVC formats, preview, stills, 10 s clips. Still to confirm: the car cameras on the tablet.)*
+- [ ] Camera screen lists every camera or USB device, previews it, and saves a still. *(Built: Camera2 list with physical lenses, lens data and FOV, concurrent sets, USB devices with UVC formats, preview, stills, 10 s clips. Camera access check for AHD car units: hidden camera ids, video devices, maker camera apps, camera properties, screen capture test of the 360 app. Still to confirm: the car cameras on the tablet.)*
 - [ ] GPS and sensors log for 10 minutes without a crash and with flat memory. *(Built: sensor list, rate test, live motion, inputs, Location screen, `gps.csv` and `sensors_<type>.csv` at 20 Hz. First run on a phone (SM-A546B): GPS 1 Hz at 6 m, but sensors came at 122 Hz, now capped at 20 Hz (D33). Still to confirm: the 10-minute run on the tablet.)*
 - [ ] OBD connects to an ELM327, shows live speed and rpm, and logs round-trip times. *(Built: Bluetooth connection, start-up, polling, reconnect, `obd.csv` and `obd_raw.log`, demo car. Still to confirm: the real adapter in the car.)*
 - [ ] Cross-check flow works and shows differences between app and car cluster. *(Built: Take reading, car values, saved list with differences, in the report. Still to do: photo of the car dashboard inside the cross-check.)*
