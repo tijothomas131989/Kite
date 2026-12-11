@@ -1,0 +1,39 @@
+# Daily car-care features (D38)
+
+Approved by the owner on 11 Dec 2026, on top of the R0 Probe. Every rule in
+`CLAUDE.md` still applies: offline (no INTERNET permission), no SMS
+permission, OBD read-only, nothing that needs the driver's attention while
+moving.
+
+Built in this order, one CI-checked step at a time.
+
+## 1. Dashboard themes
+- [x] 10 themes, each with its own colours, dial style and font: Midnight, Daylight, Racing Red, Neon Night, Classic Chrome, Retro Amber, Ocean, Kerala Green, Night Drive, Mono.
+- [x] 5 dial styles: classic 240°, half-moon, thick ring, digital segments, minimal.
+- [x] Settings → Dashboard theme, with a live preview of each. Saved on the device.
+- [x] Contrast test: every theme's text is readable on its cards (7:1, small text 4.5:1).
+
+## 2. Car papers, reminders and Parivahan
+- [x] Due dates for PUC, insurance, registration (RC), driving licence, a FASTag check, service. Quick "renewed today" buttons.
+- [x] Dashboard card: what is due next, in days.
+- [x] Reminder notifications at about 9 am: 30, 15, 7, 3, 1 days before, on the day, weekly when overdue.
+- [x] Buttons that open official pages in the browser: Parivahan, e-Challan, PUC, Sarathi, NPCI FASTag status. Addresses from search; the field test confirms each opens.
+
+## 3. Expenses and FASTag
+- [x] Fuel, toll (FASTag), service, wash, parking, insurance, PUC, fines, other.
+- [x] km/L from full-tank fill-ups, cost per km, monthly totals.
+- [x] Paste or share a FASTag or fuel SMS: amount, place and balance filled in for you. No SMS permission.
+- [x] `expenses.csv` in the report export (amounts only, no SMS text).
+
+## 4. Vehicle issues
+- [x] Each stored fault code explained in plain words: system, how serious, what to check first.
+- [x] Readiness monitors (Mode 01 PID 01, allowed).
+- [x] Health verdict: drive, fix soon or stop, from codes, lamp, coolant and battery.
+- [ ] Freeze frame (Mode 02) and pending codes (Mode 07) need the owner's OK: they are outside today's read-only list (O8).
+- [x] Share the health summary (no VIN, no location) to a mechanic, WhatsApp or an AI app. Screen: Settings → Car health, or the button under the warning lamps.
+- Code meanings are written in Kite's own words for about 60 common codes; other codes show their system from the code's digits.
+
+## 5. App layout (D39)
+- [x] Bottom bar: Dash, Papers, Expenses, Health, More.
+- [x] App bar: "Kite" centred, theme button on the left, OBD and GPS status icons on the right.
+- [x] Compact cards, lamps that fit on a phone, speed source as chips.

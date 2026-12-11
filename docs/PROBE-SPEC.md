@@ -22,14 +22,15 @@ The report answers these questions:
 
 | # | Screen | Content |
 |---|--------|---------|
-| 1 | **Start** | Checklist of all checks with status (not run, ok, partial, failed). A "Run all" button and a permission helper that asks for each permission with a plain explanation. |
-| 2 | **Device** | Chip/SoC, board, ABI, Android version and patch, RAM total and available, storage total and free, display (size, density, refresh rates), battery, thermal state. |
+| 1 | **Settings** (was Start) | Checklist of all checks with status (not run, ok, partial, failed), car settings, OBD and cross-check. Permissions are asked once at app start; checks run by themselves (D27). The car dashboard (8) is the home screen. |
+| 2 | **Device** | Chip/SoC, CPU core types and clocks, board, ABIs (32/64-bit), Android version, patch, build and kernel, RAM total and available, low-RAM flag, storage total and free, display (size, density, refresh rates), battery, thermal state. |
 | 3 | **Graphics and codecs** | OpenGL ES version and renderer string, Vulkan version and features, every hardware video encoder and decoder (AVC, HEVC, AV1), max sizes and fps, concurrent codec instances (test by opening instances until one fails). |
 | 4 | **Cameras** | Camera2 list including physical and external cameras. USB device list with vendor and product ids, interface classes and raw descriptors. A live preview per camera and a still. |
 | 5 | **Location** | GNSS status (constellations, satellites used, signal strength), fix accuracy, speed, bearing, raw-measurement support. |
-| 6 | **Sensors** | Full sensor list with ranges and the rates actually achieved. |
+| 6 | **Sensors and inputs** | Full sensor list with ranges, power and the rates actually achieved. Live motion: gravity, acceleration, gyroscope, tilt (pitch and roll), heading and turn rate. Input devices (touch screen, buttons, keyboards, remotes) and a live test: maximum touch points and the last button pressed. |
 | 7 | **OBD-II** | Adapter pairing, protocol, supported PIDs, live values, update rate per PID. |
-| 8 | **Car dashboard** | Standard cluster look: speedometer, tachometer, coolant gauge, fuel gauge, battery voltage, check-engine light state. Source switch for speed: OBD, GPS or both side by side. |
+| 8 | **Car dashboard** | Standard cluster look: speedometer, tachometer, coolant gauge, fuel gauge, battery voltage, check-engine light state. Source switch for speed: OBD, GPS or both side by side. Also (owner request, D25): oil temperature or intake air, load, throttle, manifold pressure; lamps for hot engine, battery, low fuel and oil change; trip computer (economy now and average, fuel used, distance, driving and idle time, average and top speed, range); service card (odometer, oil change due in km or days, engine hours). Screen stays on. |
+| 8a | **Car settings** | What OBD cannot report: tank size, engine size, fuel type, red line, typical economy, odometer, last oil change and interval. Locked while the car moves. Saved on the tablet only. |
 | 9 | **Cross-check** | "Take reading" freezes the app values with a timestamp. The helper enters what the car cluster shows (speed, rpm if shown, coolant position, fuel bars) and may attach a photo. The report shows the difference. |
 | 10 | **Stress test** | Records all available cameras at once for a chosen time (default 5 minutes, stop early if too hot), with CPU, memory, thermal, dropped frames and write speed charted. Writes to internal storage or a chosen USB drive. |
 | 11 | **Report** | Build and export (see below). |
@@ -41,15 +42,17 @@ The report answers these questions:
 - Focal lengths, apertures, minimum focus distance, hyperfocal distance, and the field of view computed from them.
 - `LENS_INTRINSIC_CALIBRATION`, `LENS_DISTORTION`, `LENS_POSE_ROTATION`, `LENS_POSE_TRANSLATION` when present, otherwise "not provided".
 - Every stream configuration (format, size, fps range). Check whether the device supports concurrent cameras.
+- Car units with wired AHD cameras: ask Camera2 for ids it does not list, list `/dev/video*` nodes and their driver names (never open them), find the maker's camera or 360 app, read camera-related system properties, and run a screen capture test of that app. The report states which road reaches the cameras (D40, `docs/CAMERA-ACCESS.md`).
 - For USB cameras without Camera2 support: the UVC descriptors (formats, frame sizes, intervals) read through `UsbManager`. A UVC library is allowed only after the licence check.
 - One still per camera, and a 10-second test clip per camera when permitted. Keep both small.
 
 ## OBD-II rules
 
-- Adapters: Bluetooth Classic ELM327 first. Bluetooth LE and Wi-Fi adapters come later.
-- Start-up: `ATZ`, `ATE0`, `ATL0`, `ATS0`, `ATH0`, `ATSP0`, then `ATDP` (record the protocol) and `ATRV` (adapter voltage).
+- Adapter: the owner's Vgate iCar Pro 2S (ELM327 v2.3, dual mode). Bluetooth Classic SPP first (`Android-Vlink`, PIN `1234`). BLE as a fallback. No Wi-Fi adapters (they would need the INTERNET permission). Profile and exact command plan: `docs/OBD-ADAPTER.md`.
+- Start-up: `ATZ`, `ATE0`, `ATL0`, `ATS0`, `ATH0`, `ATAT1`, `ATSP0`, `ATI`, `AT@1`, `ATRV`, then `0100`. Only after `0100` answers, `ATDP` and `ATDPN` (record the protocol).
 - Read the supported-PID bitmaps (`0100`, `0120`, `0140`, `0160`, `0180`, `01A0`, `01C0`).
-- Poll only PIDs the car says it supports. Priority list: `010C` rpm, `010D` speed, `0105` coolant, `0104` engine load, `0111` throttle, `012F` fuel level, `0142` module voltage, `010F` intake air temperature, `0110` airflow, `015C` oil temperature, `0146` ambient temperature, `0133` barometric pressure.
+- Poll only PIDs the car says it supports. Priority list: `010C` rpm, `010D` speed, `0105` coolant, `0104` engine load, `0111` throttle, `012F` fuel level, `0142` module voltage, `010F` intake air temperature, `0110` airflow, `015C` oil temperature, `0146` ambient temperature, `0133` barometric pressure, `0101` check-engine light and code count, `010B` manifold pressure. Once per session: `011C` OBD standard, `0151` fuel type, `0131` distance since codes cleared, `0121` distance with the check-engine light on.
+- Measure single-PID polling, then multi-PID requests (up to 6 PIDs on CAN), and report both rates.
 - Read the VIN (`0902`) and stored fault codes (`03`). Read only. Never clear.
 - Log every request and response with a timestamp, the decoded value, and the round-trip time. The report must show the achieved update rate per PID.
 - If a PID is not supported, say so in plain words. Many cars do not expose fuel level. That is a result, not a bug.
@@ -69,16 +72,17 @@ One session folder with these files, all timestamped with both the monotonic clo
 - Zipped as `Kite-Probe-<date>-<model>.zip`.
 - Three ways out: the Android share sheet, a "Save to…" picker (works with USB drives), and a copy kept in `Documents/Kite/`.
 - Export options: reduce location precision (default on), leave out VIN (default on), leave out photos and clips (default off).
+- The zip holds the newest 3 app runs by default; a switch includes every run. Logs and media on the device stay under 500 MB (D34).
 - `report.html` opens with a traffic-light summary of the five questions in "Purpose".
 
 ## Acceptance (R0 is done when)
 
-- [ ] CI is green, the APK installs on a budget Android tablet, and the manifest has no INTERNET permission.
-- [ ] Device, graphics and codec screens show real values.
-- [ ] Camera screen lists every camera or USB device, previews it, and saves a still.
-- [ ] GPS and sensors log for 10 minutes without a crash and with flat memory.
-- [ ] OBD connects to an ELM327, shows live speed and rpm, and logs round-trip times.
-- [ ] Cross-check flow works and shows differences between app and car cluster.
-- [ ] Stress test runs and records its charts.
-- [ ] The report exports to a zip, the share sheet and a USB drive, and `report.html` opens on a phone.
+- [ ] CI is green, the APK installs on a budget Android tablet, and the manifest has no INTERNET permission. *(CI green and the offline check passes since the skeleton. Still to confirm: install on the tablet.)*
+- [ ] Device, graphics and codec screens show real values. *(Built: Device, Graphics and codecs, codec concurrency test; run automatically at start. Still to confirm: real values on the tablet.)*
+- [ ] Camera screen lists every camera or USB device, previews it, and saves a still. *(Built: Camera2 list with physical lenses, lens data and FOV, concurrent sets, USB devices with UVC formats, preview, stills, 10 s clips. Camera access check for AHD car units: hidden camera ids, video devices, maker camera apps, camera properties, screen capture test of the 360 app. Still to confirm: the car cameras on the tablet.)*
+- [ ] GPS and sensors log for 10 minutes without a crash and with flat memory. *(Built: sensor list, rate test, live motion, inputs, Location screen, `gps.csv` and `sensors_<type>.csv` at 20 Hz. First run on a phone (SM-A546B): GPS 1 Hz at 6 m, but sensors came at 122 Hz, now capped at 20 Hz (D33). Still to confirm: the 10-minute run on the tablet.)*
+- [ ] OBD connects to an ELM327, shows live speed and rpm, and logs round-trip times. *(Built: Bluetooth connection, start-up, polling, reconnect, `obd.csv` and `obd_raw.log`, demo car. Still to confirm: the real adapter in the car.)*
+- [ ] Cross-check flow works and shows differences between app and car cluster. *(Built: Take reading, car values, saved list with differences, in the report. Still to do: photo of the car dashboard inside the cross-check.)*
+- [ ] Stress test runs and records its charts. *(Built: all cameras at once, thermal.csv, live charts, stops when too hot, USB drive target, free-space check. Phone run: back camera 1080p at 30.8 fps and 1.0 MB/s; a phone opens only one camera at a time. Still to confirm on the tablet.)*
+- [ ] The report exports to a zip, the share sheet and a USB drive, and `report.html` opens on a phone. *(Built: zip with report.html, report.json, summary.md, tablet report, manifest SHA-256, all logs by run; share, Save to, Documents/Kite copy; location and VIN redaction on by default. Still to confirm on the tablet.)*
 - [ ] A helper in India has run `docs/FIELD-TEST-GUIDE.md` once and sent the zip back.

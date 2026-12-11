@@ -42,6 +42,29 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
+      # One debug signing key for every build of this branch, so a new APK
+      # installs over the old one without uninstalling (D36). Not a secret:
+      # it only signs debug test builds.
+      - uses: actions/cache@v4
+        if: steps.project.outputs.exists == 'true'
+        with:
+          path: ~/.kite-ci/debug.keystore
+          key: kite-debug-keystore-v2
+
+      - name: Debug signing key (made once, then reused from the cache)
+        if: steps.project.outputs.exists == 'true'
+        run: |
+          KS="$HOME/.kite-ci/debug.keystore"
+          if [ ! -f "$KS" ]; then
+            mkdir -p "$(dirname "$KS")"
+            keytool -genkeypair -keystore "$KS" -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            echo "Made a new debug key."
+          else
+            echo "Reusing the cached debug key."
+          fi
+          echo "KITE_DEBUG_KEYSTORE=$KS" >> "$GITHUB_ENV"
+
       - name: Make sure the Gradle wrapper exists
         if: steps.project.outputs.exists == 'true'
         run: |
@@ -68,18 +91,36 @@ jobs:
         run: |
           MANIFEST=$(find app/build/intermediates -name AndroidManifest.xml -path "*debug*" | head -n 1)
           echo "Checking $MANIFEST"
-          if grep -q "android.permission.INTERNET" "$MANIFEST"; then
+          if [ ! -f "$MANIFEST" ]; then
+            echo "::error::Merged manifest not found, cannot check the INTERNET permission."
+            exit 1
+          fi
+          # Match the permission entry itself, not comments that mention it.
+          if grep -E -q 'android:name="android\.permission\.INTERNET"' "$MANIFEST"; then
             echo "::error::INTERNET permission found in the merged manifest. The Probe must stay offline."
             exit 1
           fi
+
+      - name: Licence report (fails on a forbidden licence)
+        if: steps.project.outputs.exists == 'true'
+        run: ./gradlew --no-daemon :app:licenceReport
 
       - name: Name the APK
         if: steps.project.outputs.exists == 'true'
         run: |
           mkdir -p dist
           APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-          cp "$APK" "dist/kite-probe-${GITHUB_SHA::7}.apk"
+          cp "$APK" "dist/kite-probe-build${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}.apk"
           ls -la dist
+
+      - name: Show the app icon and signing key in the APK
+        if: steps.project.outputs.exists == 'true'
+        run: |
+          APK=$(ls dist/*.apk | head -n 1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$BT/aapt2" dump badging "$APK" | grep -E "^package:|application-icon|^application:" || true
+          unzip -l "$APK" | grep -E "ic_launcher|kite_logo" || true
+          "$BT/apksigner" verify --print-certs "$APK" | grep -i "SHA-256" || true
 
       - uses: actions/upload-artifact@v4
         if: steps.project.outputs.exists == 'true'

@@ -10,6 +10,8 @@ Spec: `docs/PROBE-SPEC.md`. Report format: `docs/PROBE-REPORT-SCHEMA.md`.
 
 Do not build anything beyond R0 (no 3D, no ML, no maps, no iOS) until the owner says the first field report has been reviewed.
 
+**Exception the owner approved (D38): daily car-care features** on top of the Probe: dashboard themes, car papers and reminders (PUC, insurance, RC, licence, FASTag, service), Parivahan links, expenses with FASTag and fuel SMS paste, and vehicle issues (fault codes explained, health verdict). Plan and progress: `docs/DAILY-FEATURES.md`. All rules below still apply: no INTERNET permission (official sites open in the browser), no SMS permission (paste or share only), OBD stays read-only.
+
 ## How we work
 
 - The owner uses Claude Code on a phone only. There is no laptop, no emulator and no ADB.

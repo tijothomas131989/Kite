@@ -38,7 +38,21 @@ Add one row for every library, model or asset before using it.
 
 | Name | Version | Licence | Source URL | Checked on | OK to ship? |
 |------|---------|---------|------------|------------|-------------|
-| | | | | | |
+| Kotlin standard library (`org.jetbrains.kotlin:kotlin-stdlib`) | 2.0.21 | Apache-2.0 | repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.0.21/kotlin-stdlib-2.0.21.pom | 2026-12-10 | Yes |
+| AndroidX Activity Compose (`androidx.activity:activity-compose`) | 1.9.3 | Apache-2.0 (POM, CI licence report) | maven.google.com, group `androidx.activity` | 2026-12-10 | Yes |
+| Jetpack Compose BOM: `ui`, `material3` (`androidx.compose:compose-bom`) | 2024.12.01 | Apache-2.0 (POM, CI licence report) | maven.google.com, group `androidx.compose` | 2026-12-10 | Yes |
+| kotlinx-serialization JSON (`org.jetbrains.kotlinx:kotlinx-serialization-json`) | 1.7.3 | Apache-2.0 | repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json/1.7.3/kotlinx-serialization-json-1.7.3.pom | 2026-12-10 | Yes |
+| kotlinx-coroutines Android (`org.jetbrains.kotlinx:kotlinx-coroutines-android`) | 1.8.1 | Apache-2.0 | repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-android/1.8.1/kotlinx-coroutines-android-1.8.1.pom | 2026-12-10 | Yes |
+| AndroidX Core (`androidx.core:core`), used directly for `FileProvider` (report sharing). Already in the APK through Activity; no new library | from Activity 1.9.3 | Apache-2.0 (POM, CI licence report) | maven.google.com, group `androidx.core` | 2026-12-10 | Yes |
+| Material icons core (`androidx.compose.material:material-icons-core`), for the bottom bar and app bar. Already in the APK through Material 3; now declared directly. Three more icon shapes (palette, car, Bluetooth) copied as path data from Google's Material Design icons, same licence | 1.7.6 (from the Compose BOM) | Apache-2.0 (POM, CI licence report) | maven.google.com, group `androidx.compose.material`; github.com/google/material-design-icons | 2026-12-11 | Yes |
+| Kite logo and app icon (`kite_logo.png`, `ic_launcher_foreground.png`), supplied by the owner | 2026-12-10 | Owner's own image; no third-party licence | Owner, in chat | 2026-12-10 | Yes for the Probe. It shows the Suzuki badge and the word "WAGONR" on the car: trademarks of Suzuki. Fine for a private pilot; remove them before any store or public release (O9) |
+| Fault-code explanations (`core/VehicleHealth.kt`), about 60 codes | 2026-12-11 | Kite's own wording. The code numbers and their system groups follow SAE J2012 / ISO 15031-6 (facts, not copied text); no database or list was copied | Written in-house | 2026-12-11 | Yes |
+| JUnit 4 (`junit:junit`), unit tests only | 4.13.2 | EPL-1.0 | repo.maven.apache.org/maven2/junit/junit/4.13.2/junit-4.13.2.pom | 2026-12-10 | Not shipped (test only) |
+| Android Gradle Plugin, Kotlin Gradle plugins, Gradle 8.10.2 | see `gradle/libs.versions.toml` | Apache-2.0 | build tools, not in the APK | 2026-12-10 | Not shipped (build only) |
+
+Indirect libraries pulled in by these (AndroidX lifecycle, coroutines and so on) are listed, with the licence from their POM, in `licences.txt` in the CI `reports` artifact. CI runs `./gradlew :app:licenceReport` and fails if any shipped library has a forbidden licence. Rows marked ASK or CHECK in that file need a person to read them.
+
+Last report (2026-12-10, P2 Device and Graphics): 84 shipped libraries, all Apache-2.0, none to review.
 
 ## Sources used for these notes
 
