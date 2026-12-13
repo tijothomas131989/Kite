@@ -37,14 +37,14 @@ android {
     }
 
     // Two builds from one code base (D41):
-    //  play      - Gaadi Dash for Google Play: daily car features, cameras, report export.
+    //  play      - Kite for Google Play: daily car features, cameras, report export.
     //  fieldtest - Kite Probe for the field helper: everything, plus the stress, codec,
     //              sensor-rate and screen capture tests. Keeps the old id so it updates in place.
     flavorDimensions += "dist"
     productFlavors {
         create("play") {
             dimension = "dist"
-            applicationId = "in.gaadidash.app"
+            applicationId = "in.kite.app"
             versionCode = playVersionCode
             versionName = playVersionName
             buildConfigField("boolean", "FIELD_TEST", "false")

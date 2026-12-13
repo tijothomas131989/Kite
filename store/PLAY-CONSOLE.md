@@ -1,7 +1,7 @@
-# Play Console: what to fill in for Gaadi Dash 1.0.0
+# Play Console: what to fill in for Kite 1.0.0
 
 Everything here is ready to copy. Files: `store/listing/` (texts), `store/graphics/` (icon, feature graphic), `store/screenshots/` (phone and tablet).
-Package: `in.gaadidash.app` (permanent). Privacy policy: https://tijothomas131989.github.io/Kite/privacy.html
+Package: `in.kite.app` (permanent). Privacy policy: https://tijothomas131989.github.io/Kite/privacy.html
 
 ## 1. Create the upload key (once, on your phone)
 
@@ -10,11 +10,11 @@ Use Termux (from F-Droid):
 
 ```
 pkg install openjdk-17
-keytool -genkeypair -v -keystore gaadidash-upload.jks -storetype PKCS12 \
+keytool -genkeypair -v -keystore kite-upload.jks -storetype PKCS12 \
   -keyalg RSA -keysize 4096 -validity 10000 -alias upload \
   -dname "CN=Thomas K, C=IN"
-base64 -w0 gaadidash-upload.jks > upload.b64
-termux-setup-storage && cp gaadidash-upload.jks upload.b64 ~/storage/shared/Download/
+base64 -w0 kite-upload.jks > upload.b64
+termux-setup-storage && cp kite-upload.jks upload.b64 ~/storage/shared/Download/
 ```
 
 Then, on github.com → repo → Settings → Secrets and variables → Actions, add:
@@ -26,20 +26,20 @@ Then, on github.com → repo → Settings → Secrets and variables → Actions,
 | `KEY_ALIAS` | `upload` |
 | `KEY_PASSWORD` | the same password (PKCS12 uses one password) |
 
-Keep `gaadidash-upload.jks` and the password in two safe places (for example your password manager and a USB stick). Then delete `upload.b64`.
+Keep `kite-upload.jks` and the password in two safe places (for example your password manager and a USB stick). Then delete `upload.b64`.
 If the upload key is ever lost, Play can reset it, because Google holds the real app-signing key (Play App Signing).
 
 ## 2. Build the release
 
 GitHub → Actions → **Release** → Run workflow → version `1.0.0`. Or push a tag `v1.0.0`.
-Download the artifact `gaadidash-1.0.0-play`. It contains:
+Download the artifact `kite-1.0.0-play`. It contains:
 - `.aab`: upload this to Play.
 - `mapping.txt`: Play usually takes it from the bundle; upload it under App bundle explorer → Downloads if Play asks.
 - No native debug symbols: the app has no native code of its own. Play may show a warning about symbols for a Compose library file; you can ignore it.
 
 ## 3. Create the app
 
-- App name: **Gaadi Dash**. Default language: English (India), en-IN. App, Free.
+- App name: **Kite**. Default language: English (India), en-IN. App, Free.
 - Accept the declarations. Play App Signing: keep Google's recommended option.
 
 ## 4. App content (Policy → App content)
@@ -79,7 +79,7 @@ Before you paste: install the release on a phone and check steps 2, 3 and 4 stil
 
 If Play Console asks why the app needs precise location:
 
-> Gaadi Dash shows the car's speed and measures trip distance from GPS while the dashboard is open. Approximate location (about 1 to 3 km) cannot measure speed or distance. Location is used only while the app is visible, never in the background, is never sent off the device, and is not used for ads.
+> Kite shows the car's speed and measures trip distance from GPS while the dashboard is open. Approximate location (about 1 to 3 km) cannot measure speed or distance. Location is used only while the app is visible, never in the background, is never sent off the device, and is not used for ads.
 
 No background location is requested.
 

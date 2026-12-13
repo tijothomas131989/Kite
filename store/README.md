@@ -1,4 +1,4 @@
-# Store files for Gaadi Dash
+# Store files for Kite
 
 | Path | What | Play limit |
 |---|---|---|

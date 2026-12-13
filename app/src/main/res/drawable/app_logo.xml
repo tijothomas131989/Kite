@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Gaadi Dash logo used inside the app (Welcome, Settings). The field-test build overrides it with the Kite logo. -->
+<!-- Kite logo used inside the app (Welcome, Settings). The field-test build overrides it with the Kite logo. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="96dp" android:height="96dp"

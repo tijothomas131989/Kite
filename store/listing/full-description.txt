@@ -1,4 +1,4 @@
-Gaadi Dash turns a phone, a tablet or an Android car unit into a clear car dashboard, and keeps your car papers and costs in one place. No account, no internet, no ads. Everything stays on your device.
+Kite turns a phone, a tablet or an Android car unit into a clear car dashboard, and keeps your car papers and costs in one place. No account, no internet, no ads. Everything stays on your device.
 
 LIVE DASHBOARD
 • Speed, engine RPM, coolant temperature, battery voltage and more from a Bluetooth OBD-II adapter (ELM327 type, paired in Android settings; sold separately).
@@ -10,7 +10,7 @@ CAR PAPERS AND REMINDERS
 • Due dates for PUC, insurance, registration (RC), driving licence, FASTag check and service.
 • Reminders 30, 15, 7, 3 and 1 days before, and on the day.
 • One tap opens official pages in your browser: Parivahan, e-Challan, PUC, Sarathi and FASTag status.
-• Gaadi Dash is not affiliated with, or endorsed by, any government body. Those pages are run by their owners (parivahan.gov.in, npci.org.in).
+• Kite is not affiliated with, or endorsed by, any government body. Those pages are run by their owners (parivahan.gov.in, npci.org.in).
 
 EXPENSES
 • Fuel, FASTag tolls, service, wash, parking, insurance, PUC, fines and more.
@@ -37,3 +37,5 @@ PRIVATE BY DESIGN
 SAFETY
 • Forms and settings lock while the car moves. Set things up when parked, or let a passenger do it.
 • Fault-code explanations are guidance, not a mechanic's diagnosis.
+
+This Kite is a car app by an independent developer. It is not related to Zerodha or its Kite trading app.

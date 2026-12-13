@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Play build name (D41). The field-test build overrides it with "Kite Probe". -->
-    <string name="app_name">Gaadi Dash</string>
+    <string name="app_name">Kite</string>
 </resources>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Gaadi Dash (Play build) and Kite Probe (field-test build). Offline by design:
+  Kite (Play build) and Kite Probe (field-test build). Offline by design:
   never add the internet permission. CI fails the build if a merged manifest asks for it.
   Field-test-only permissions live in src/fieldtest/AndroidManifest.xml (D41).
 -->

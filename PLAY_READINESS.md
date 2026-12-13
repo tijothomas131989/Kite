@@ -6,6 +6,42 @@ No code has been changed for this audit.
 Status words: **Done** · **Partly** · **Missing** · **Decision** (needs your decision) · **N/A** (does not apply to this repo today).
 "Verified" means checked against an official Google page (sources at the end). "Not verified" means I could not open the official page and say so instead of guessing.
 
+## Status after the work (13 Dec 2026)
+
+Your answers: package `in.Kite.app` (used as `in.kite.app`, see below), name Kite, ship the daily features + cameras + report export, screen capture test out of Play, email may be public, fix the rest. The other decisions followed my recommendations (D41 in `docs/DECISIONS.md`).
+
+| # | Item | Status |
+|---|---|---|
+| 1 | compileSdk/targetSdk 36, minSdk **26**, AGP 8.13, Gradle 8.13 | **Done** |
+| 1 | Package `in.kite.app`; versionName from the tag, versionCode = major×10000+minor×100+patch | **Done** |
+| 1 | Signed .aab, R8 + resource shrinking, keep rules (kotlinx-serialization; no JNI/Filament exists) | **Done** (signed once the 4 secrets exist) |
+| 2 | arm64-v8a + armeabi-v7a, NDK r28, 16 KB check that fails the build | **Done** (passes: `libandroidx.graphics.path.so` aligned 16384) |
+| 2 | Rust release build | **N/A**: no Rust in the repo |
+| 2 | Native debug symbols | **Done** (configured; nothing to extract: no own native code) |
+| 3 | CI builds and uploads the .aab; `release.yml` with KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD; keys never printed or committed | **Done** |
+| 4 | Permission list with reasons; allow-list check in CI catches library-added ones | **Done** |
+| 4 | No background location, foreground service or high-rate sensors in the Play build | **Done** |
+| 4 | Precise location justification | **Done** (text in `store/PLAY-CONSOLE.md`) |
+| 4 | USB via the system picker, no all-files access; hardware not required | **Done** |
+| 5 | Welcome and consent screen before any permission prompt | **Done** |
+| 5 | Privacy policy link in More, `docs/privacy.html` | **Done**, but GitHub Pages must be switched on by you |
+| 5 | Delete all my data | **Done** |
+| 5 | Data safety answers and SDK list | **Done** (`store/PLAY-CONSOLE.md`) |
+| 6 | Demo mode on every main screen; reviewer instructions | **Done** (demo car with sample fault codes; Papers and Expenses need no car) |
+| 7 | No prompts or typing while moving | **Done** (welcome, Allow buttons, More → App all lock while moving) |
+| 7 | Phones, tablets, 1280×720, rotation, edge-to-edge | **Partly**: emulator screenshots at 1080×1920 and 1920×1080; the X30 itself still needs the helper |
+| 7 | No crash on denied permission / no internet | **Partly**: smoke test on the emulator in CI; a real-device pass is still needed |
+| 7 | Memory and heat | **Partly**: continuous sensor logging is off in the Play build; no measurement on the X30 yet |
+| 7 | Send feedback | **Done** (email with version and device) |
+| 8 | Icon 512, feature graphic | **Done** (new gauge artwork, no Suzuki marks) |
+| 8 | Phone and tablet screenshots | **Done by CI** (`store/screenshots/`) |
+| 8 | Title, short, full, release notes | **Done** (25/30, 79/80, ~2,500/4000, ~350/500) |
+| 8 | Licences screen | **Done** (More → Open-source licences; no Filament or map data in the app) |
+| — | Package case | **Please confirm `in.kite.app`** (lower case; open item O10). Permanent after the first upload. |
+| — | Name "Kite" | **Risk noted**: Zerodha's well-known trading app is "Kite". The listing title is "Kite: Car Dashboard" and says it is not affiliated with Zerodha. Play may still flag a similar name; not checked against trademarks. |
+
+---
+
 ## Read this first: facts that change the plan
 
 1. **There is no Rust and no Filament in this repo.** It is 100% Kotlin + Jetpack Compose. No `.rs`, `Cargo.toml`, CMake, JNI or `System.loadLibrary`. Filament (3D) belongs to R7 in the plan, which is not started. The Rust/Filament/JNI items below are N/A until you decide that code goes into version 1.

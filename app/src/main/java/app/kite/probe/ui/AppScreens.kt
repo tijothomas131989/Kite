@@ -50,9 +50,9 @@ import app.kite.probe.trip.Drive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The app's display name (Gaadi Dash in the Play build, Kite Probe in the field-test build). Set at start. */
+/** The app's display name (Kite in the Play build, Kite Probe in the field-test build). Set at start. */
 object AppBrand {
-    var name: String = "Gaadi Dash"
+    var name: String = "Kite"
 }
 
 /** Public addresses (D41). The owner agreed to show this email. */

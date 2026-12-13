@@ -5,7 +5,7 @@
 # papers and expenses, the demo car, and which screen to open.
 set -u
 APK="$1"; OUT="$2"; KIND="$3"
-PKG=in.gaadidash.app
+PKG=in.kite.app
 ACT=$PKG/app.kite.probe.MainActivity
 mkdir -p "$OUT"
 

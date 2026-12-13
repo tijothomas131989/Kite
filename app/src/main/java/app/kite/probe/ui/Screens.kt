@@ -185,7 +185,7 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
     )
     Page(title = "More", onBack = onBack) {
         item {
-            // The app logo (Gaadi Dash vector, or the Kite PNG in the field-test build).
+            // The app logo (Kite vector, or the Kite PNG in the field-test build).
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
                 Image(
                     painter = painterResource(R.drawable.app_logo),

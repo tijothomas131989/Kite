@@ -1,5 +1,5 @@
 <en-IN>
-First release of Gaadi Dash.
+First release of Kite.
 • Car dashboard from a Bluetooth OBD-II adapter or GPS, with 10 themes.
 • Reminders for PUC, insurance, RC, licence, FASTag and service.
 • Expenses with FASTag and fuel SMS paste.

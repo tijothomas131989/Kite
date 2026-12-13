@@ -1,7 +1,7 @@
 name: Android build
 
 # Every push: tests, lint, the field-test APK for the helper (Kite Probe) and
-# the Google Play bundle (Gaadi Dash) with its release checks (D41).
+# the Google Play bundle (Kite) with its release checks (D41).
 # Play releases from a version tag use release.yml.
 
 on:
@@ -87,7 +87,7 @@ jobs:
             echo "::notice::No upload key secrets yet. The Play bundle is unsigned. Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD."
           fi
 
-      - name: Build the Play release (Gaadi Dash, R8 on)
+      - name: Build the Play release (Kite, R8 on)
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -154,7 +154,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: gaadidash-play
+          name: kite-play
           path: dist/play/
           retention-days: 30
 

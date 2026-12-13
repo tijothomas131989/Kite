@@ -1,6 +1,6 @@
 name: Play release
 
-# Builds the signed Google Play bundle for Gaadi Dash (D41).
+# Builds the signed Google Play bundle for Kite (D41).
 # Start it by pushing a tag like v1.0.0, or by hand (Actions → Play release →
 # Run workflow) with a version. versionCode = major*10000 + minor*100 + patch.
 # Needs four repository secrets: KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS,
@@ -92,8 +92,8 @@ jobs:
       - name: Collect files
         run: |
           mkdir -p dist
-          cp app/build/outputs/bundle/playRelease/*.aab "dist/gaadidash-${KITE_VERSION_NAME}.aab"
-          cp app/build/outputs/apk/play/release/*.apk "dist/gaadidash-${KITE_VERSION_NAME}.apk"
+          cp app/build/outputs/bundle/playRelease/*.aab "dist/kite-${KITE_VERSION_NAME}.aab"
+          cp app/build/outputs/apk/play/release/*.apk "dist/kite-${KITE_VERSION_NAME}.apk"
           cp app/build/outputs/mapping/playRelease/mapping.txt dist/ 2>/dev/null || true
           cp app/build/outputs/native-debug-symbols/playRelease/native-debug-symbols.zip dist/ 2>/dev/null || true
           ls -la dist
@@ -114,6 +114,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: gaadidash-${{ env.KITE_VERSION_NAME }}-play
+          name: kite-${{ env.KITE_VERSION_NAME }}-play
           path: dist/
           retention-days: 90
