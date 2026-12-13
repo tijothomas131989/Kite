@@ -12,19 +12,28 @@ Keep the field names stable. Later phases read these files. Unknown values are `
     "status": "ok", "notes": "",
     "manufacturer": "", "model": "", "soc": "", "board": "", "abis": [],
     "android": { "release": "", "sdk": 0, "securityPatch": "" },
+    "cpu": { "cores": 0, "maxFreqMhz": [], "coreTypes": ["4x Cortex-A55"], "features": [] },
+    "abis64": [], "abis32": [],
+    "os": { "fingerprint": "", "buildId": "", "incremental": "", "buildType": "", "kernel": "",
+            "device": "", "product": "", "hardware": "", "bootloader": "", "mediaPerformanceClass": null },
+    "lowRamDevice": false,
+    "features": [],
     "ramTotalMb": 0, "ramAvailableMb": 0, "memoryClassMb": 0,
     "storage": { "totalMb": 0, "freeMb": 0 },
     "display": { "widthPx": 0, "heightPx": 0, "densityDpi": 0, "refreshRates": [] },
-    "battery": { "percent": 0, "charging": false },
-    "usbHost": true
+    "battery": { "present": true, "percent": 0, "charging": false },
+    "usbHost": true,
+    "thermalStatus": "none | light | moderate | severe | critical | emergency | shutdown"
   },
   "graphics": {
     "status": "ok", "notes": "",
-    "gles": { "version": "", "renderer": "", "vendor": "" },
+    "gles": { "version": "", "renderer": "", "vendor": "", "maxSupported": "3.2" },
     "vulkan": { "version": "", "features": [] },
     "codecs": [
       { "name": "", "mime": "", "encoder": true, "hardware": true,
-        "maxWidth": 0, "maxHeight": 0, "maxFps": 0, "maxInstances": 0 }
+        "maxWidth": 0, "maxHeight": 0, "maxFps": 0, "maxInstances": 0,
+        "maxFps1080p": null,
+        "instancesOpened": null, "instancesTestSize": null, "instancesStopReason": null }
     ]
   },
   "cameras": {
@@ -52,8 +61,19 @@ Keep the field names stable. Later phases read these files. Unknown values are `
   },
   "sensors": {
     "status": "ok", "notes": "",
-    "list": [ { "type": "", "name": "", "vendor": "", "range": 0, "resolution": 0,
-                "minDelayUs": 0, "achievedHz": 0, "file": "sensors_accelerometer.csv" } ]
+    "list": [ { "type": "", "typeId": 0, "name": "", "vendor": "", "version": 0, "range": 0, "resolution": 0,
+                "powerMa": 0, "minDelayUs": 0, "maxDelayUs": 0, "reportingMode": "continuous",
+                "wakeUp": false, "fifoMaxEvents": 0,
+                "achievedHz": 0, "file": "sensors_accelerometer.csv" } ],
+    "rateTestSec": 5
+  },
+  "inputs": {
+    "status": "ok", "notes": "",
+    "touchscreen": "multi-touch, 5 or more points",
+    "devices": [ { "name": "", "vendorId": 0, "productId": 0, "sources": ["touchscreen"],
+                   "keyboardType": "none", "external": false, "virtual": false } ],
+    "maxTouchPointsSeen": null,
+    "keysPressed": []
   },
   "obd": {
     "status": "ok", "notes": "",
@@ -67,7 +87,7 @@ Keep the field names stable. Later phases read these files. Unknown values are `
   },
   "crossCheck": [
     { "at": "", "app": { "speedObd": 0, "speedGps": 0, "rpm": 0, "coolantC": 0, "fuelPercent": 0 },
-      "car": { "speed": 0, "rpm": null, "coolantPosition": "", "fuelBars": null },
+      "car": { "speed": 0, "rpm": null, "coolantPosition": "", "fuelBars": null, "fuelBarsTotal": null },
       "photo": null, "differenceNotes": "" }
   ],
   "stress": {
@@ -85,6 +105,34 @@ Keep the field names stable. Later phases read these files. Unknown values are `
   }
 }
 ```
+
+## Field notes
+
+- `notes`: plain words, one finding per line (`\n`). Each line says which reading is missing and why.
+- `device.soc`: from Android on 12 and newer, otherwise the `Hardware` line of `/proc/cpuinfo`, otherwise `Build.HARDWARE`. `notes` says which.
+- `device.cpu.maxFreqMhz`: the distinct maximum clock of each core cluster, lowest first.
+- `device.battery.present`: `false` on units with no battery, such as car head units.
+- `device.thermalStatus`: `null` below Android 10.
+- `graphics.gles.version`: the `GL_VERSION` string from a real context. `maxSupported`: what the system declares.
+- `graphics.vulkan.features`: every Vulkan system feature as `name=version`.
+- `graphics.codecs`: video codecs only, aliases left out. `hardware` is guessed from the name below Android 10 (`notes` says so). `maxInstances` is what the codec claims. `instancesOpened` is measured by the concurrency test, at `instancesTestSize`, and `instancesStopReason` says why it stopped. All three stay `null` if the test was not run.
+
+- `device.cpu.coreTypes`: from the `CPU implementer` and `CPU part` lines of `/proc/cpuinfo` (Arm part numbers). Unknown parts keep their raw ids.
+- `device.features`: every system feature the device declares (for example `android.hardware.camera.external`).
+- `sensors.list[].achievedHz`: measured by the rate test (every continuous sensor at its fastest rate for `rateTestSec` seconds). `null` if the test was not run.
+- `inputs`: input devices from Android's InputDevice list. `maxTouchPointsSeen` and `keysPressed` come from the live test on the Sensors screen (button names and the device that sent them, never typed text).
+
+- A section whose check never ran is `null` (for example `stress` before the stress test).
+- `cameras.list[]` also has `capabilities`, `physical` (a lens behind a logical camera), `notes`, `sensor.activeArray`, `sensor.orientation`, `lens.hyperfocalDistance`, `lens.fovVerticalDegrees`, `lens.fovDiagonalDegrees`; streams have `maxFps`. `fovDegrees` is horizontal, for the shortest focal length, across the active array. Focus distances are in dioptres (0 = fixed focus).
+- `cameras.usbDevices[]` also has `manufacturer`, `product` and `videoFormats` (from UVC descriptors, for example "MJPEG 1280x720 @30"). `descriptorHex` is null until the user allows access.
+- `cameras.externalCameraFeature`: whether the tablet declares `android.hardware.camera.external`.
+- `cameras.access` (D40): `road` (`direct`, `hidden-ids`, `usb`, `screen-capture`, `try-screen-capture`, `none`), `advice`, `hiddenIds` (ids that answer but Android does not list; those cameras are also in `list` with a note), `videoNodes[]` (`path`, `name` from sysfs, `exists`, `readable`, `writable`), `cameraApps[]` (`packageName`, `label`, `version`), `systemProps` (camera, AHD, 360 and reverse-gear properties; identifiers removed), `screenCapture` (`width`, `height`, `seconds`, `frames`, `fps`, `meanLuma` 0–255, `appOpened`, `stillFile` `media/screen-capture.jpg`, `problem`) or null if the test was not run. A new field, so `schema` stays 1.
+- `obd.adapter` also has `elmVersion`, `protocolNumber`, `multiPidWorks`; `obd.pids[]` has `noDataCount`; `obd.demo` is true when the values came from the demo car (then `q3Obd` is red).
+- `stress` also has `plannedSec`, `target` (internal or usb), `cameras[]` (per camera: size, target fps, frames, failed frames, average fps, bytes, problem), `cpuPeakPercent` (this app only), `batteryTempPeakC`, `thermalHeadroomPeak`. `thermal.csv` columns: thermal_status, thermal_headroom, battery_c, cpu_percent, pss_mb, avail_mb, free_mb, write_mbps, fps_per_camera (`;`-separated).
+- `answers.why`: one plain sentence per question. `crashes`: crash files from earlier runs. `carProfile`: car settings as entered.
+- Zip layout: `<root>/report.html`, `report.json`, `summary.md`, `tablet-report.html`, `manifest.json`, `logs/<run>/…`, `media/<run>/…`.
+
+Fields added before the first field report (`cpu`, `abis64`, `abis32`, `os`, `lowRamDevice`, `features`, `thermalStatus`, `battery.present`, `gles.maxSupported`, `maxFps1080p`, `instances*`, the extra sensor fields and the `inputs` section, and everything listed above) keep `schema` at 1, because no version-1 report existed before them.
 
 ## CSV conventions
 

@@ -1,0 +1,41 @@
+Kite turns a phone, a tablet or an Android car unit into a clear car dashboard, and keeps your car papers and costs in one place. No account, no internet, no ads. Everything stays on your device.
+
+LIVE DASHBOARD
+• Speed, engine RPM, coolant temperature, battery voltage and more from a Bluetooth OBD-II adapter (ELM327 type, paired in Android settings; sold separately).
+• Speed from GPS when no adapter is connected.
+• 10 dashboard themes with their own colours, dials and fonts: Midnight, Daylight, Racing Red, Neon Night, Classic Chrome, Retro Amber, Ocean, Kerala Green, Night Drive and Mono.
+• Works on phones, tablets and car head units, in portrait and landscape.
+
+CAR PAPERS AND REMINDERS
+• Due dates for PUC, insurance, registration (RC), driving licence, FASTag check and service.
+• Reminders 30, 15, 7, 3 and 1 days before, and on the day.
+• One tap opens official pages in your browser: Parivahan, e-Challan, PUC, Sarathi and FASTag status.
+• Kite is not affiliated with, or endorsed by, any government body. Those pages are run by their owners (parivahan.gov.in, npci.org.in).
+
+EXPENSES
+• Fuel, FASTag tolls, service, wash, parking, insurance, PUC, fines and more.
+• Share or paste a FASTag or fuel SMS and the amount, place and date are filled in. The app never reads your messages by itself.
+• Mileage (km/L) from full-tank fill-ups, cost per km and monthly totals.
+
+CAR HEALTH
+• Reads stored engine fault codes and explains common ones in plain words: what it means, how serious, what to check first.
+• A simple verdict: fine to drive, fix soon, or stop.
+• Share a health summary with your mechanic.
+• Read-only: the app never clears codes or changes anything in your car.
+
+CAMERAS
+• Preview and photos from cameras that Android makes available to apps, such as a USB camera or the device's own cameras. Many car units keep their built-in cameras for their own app only; the Cameras screen tells you what your device allows.
+
+DEMO CAR
+• No car nearby? Turn on the demo car in More to see every screen with sample data.
+
+PRIVATE BY DESIGN
+• No internet permission, no sign-in, no analytics, no ads.
+• Data leaves your device only when you share or export it yourself. Reports leave out the VIN and blur location by default.
+• Delete all your data from More at any time.
+
+SAFETY
+• Forms and settings lock while the car moves. Set things up when parked, or let a passenger do it.
+• Fault-code explanations are guidance, not a mechanic's diagnosis.
+
+This Kite is a car app by an independent developer. It is not related to Zerodha or its Kite trading app.

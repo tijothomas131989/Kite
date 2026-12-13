@@ -10,6 +10,10 @@ Spec: `docs/PROBE-SPEC.md`. Report format: `docs/PROBE-REPORT-SCHEMA.md`.
 
 Do not build anything beyond R0 (no 3D, no ML, no maps, no iOS) until the owner says the first field report has been reviewed.
 
+**Exception the owner approved (D38): daily car-care features** on top of the Probe: dashboard themes, car papers and reminders (PUC, insurance, RC, licence, FASTag, service), Parivahan links, expenses with FASTag and fuel SMS paste, and vehicle issues (fault codes explained, health verdict). Plan and progress: `docs/DAILY-FEATURES.md`. All rules below still apply: no INTERNET permission (official sites open in the browser), no SMS permission (paste or share only), OBD stays read-only.
+
+**Play release (D41):** the owner approved a first Google Play release. Two flavors: `play` (`in.kite.app`, "Kite", daily features, cameras, report export) and `fieldtest` (`app.kite.probe`, "Kite Probe", all Probe tests). Probe-only tools stay behind `BuildConfig.FIELD_TEST`. Play checklist and Console answers: `PLAY_READINESS.md`, `store/PLAY-CONSOLE.md`. Privacy policy: `docs/privacy.html`; change it whenever data handling changes.
+
 ## How we work
 
 - The owner uses Claude Code on a phone only. There is no laptop, no emulator and no ADB.
@@ -43,7 +47,7 @@ docs/                   spec, decisions, legal notes, field guide, prompts
 .claude/skills/         project skills for you
 ```
 
-Application id (provisional): `app.kite.probe`. Package: `app.kite.probe`. minSdk 26, compileSdk 35. Check against the first device report and record the final minSdk in `docs/DECISIONS.md`.
+Application id: `in.kite.app` (play) and `app.kite.probe` (fieldtest). Kotlin package and namespace: `app.kite.probe`. minSdk 26, compileSdk and targetSdk 36. Check against the first device report and record the final minSdk in `docs/DECISIONS.md`.
 
 ## Definition of done for any task
 

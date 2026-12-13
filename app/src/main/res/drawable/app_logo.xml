@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kite logo used inside the app (Welcome, Settings). The field-test build overrides it with the Kite logo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="96dp" android:height="96dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M24,0 h60 a24,24 0 0 1 24,24 v60 a24,24 0 0 1 -24,24 h-60 a24,24 0 0 1 -24,-24 v-60 a24,24 0 0 1 24,-24 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear"
+                android:startX="0" android:startY="0" android:endX="0" android:endY="108"
+                android:startColor="#FF16294A" android:endColor="#FF0A1220" />
+        </aapt:attr>
+    </path>
+    <group android:pivotX="54" android:pivotY="58" android:scaleX="1.32" android:scaleY="1.32">
+        <path android:pathData="M33.22,72 A24,24 0 0 1 72.39,44.57" android:strokeColor="#FF6EA8FE" android:strokeWidth="7" android:strokeLineCap="round" />
+        <path android:pathData="M73.66,46.23 A24,24 0 0 1 74.78,72" android:strokeColor="#FFFF6B3D" android:strokeWidth="7" android:strokeLineCap="round" />
+        <path android:pathData="M54,60 L63.5,43.55" android:strokeColor="#FFFFFFFF" android:strokeWidth="4.5" android:strokeLineCap="round" />
+        <path android:pathData="M49,60 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 Z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M44,79 h20" android:strokeColor="#FFA9B7C9" android:strokeWidth="3" android:strokeLineCap="round" />
+    </group>
+</vector>

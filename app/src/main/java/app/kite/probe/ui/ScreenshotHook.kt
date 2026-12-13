@@ -1,0 +1,72 @@
+package app.kite.probe.ui
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.kite.probe.BuildConfig
+import app.kite.probe.core.DashPalettes
+import app.kite.probe.core.Expense
+import app.kite.probe.core.ExpenseKind
+import app.kite.probe.core.PaperKind
+import app.kite.probe.log.AppLog
+import app.kite.probe.obd.ObdManager
+import app.kite.probe.trip.ExpensesStore
+import app.kite.probe.trip.PapersStore
+import java.time.LocalDate
+
+/**
+ * Store screenshots from the real app (D41). Debug builds only: CI starts the
+ * app on an emulator with extras, for example
+ * `--ez shot_seed true --es shot_screen PAPERS --ei shot_theme 2`, and takes
+ * a screenshot. Seeding adds sample papers and expenses, skips the welcome
+ * screen and starts the demo car. Release builds ignore all of this, and R8
+ * removes it because BuildConfig.DEBUG is false.
+ */
+object ScreenshotHook {
+    /** Back stack to open, e.g. "DASHBOARD,PAPERS". Read once by ProbeApp. */
+    var requestedStack: String? by mutableStateOf(null)
+
+    fun take(context: Context, intent: Intent?) {
+        if (!BuildConfig.DEBUG || intent == null) return
+        intent.getStringExtra("shot_welcome")?.let { if (it == "reset") WelcomeStore.reset(context) }
+        if (intent.getBooleanExtra("shot_seed", false)) seed(context)
+        val theme = intent.getIntExtra("shot_theme", -1)
+        if (theme in DashPalettes.all.indices) ThemeStore.choose(context, DashPalettes.all[theme])
+        intent.getStringExtra("shot_screen")?.let { s ->
+            if (runCatching { Screen.valueOf(s) }.isSuccess) {
+                requestedStack = if (s == Screen.DASHBOARD.name) s else "${Screen.DASHBOARD.name},$s"
+            }
+        }
+        AppLog.i("shot", "Screenshot extras taken")
+    }
+
+    private fun seed(context: Context) {
+        WelcomeStore.finish(context)
+        val today = LocalDate.now()
+        if (PapersStore.dates.values.all { it == null }) {
+            PapersStore.set(context, PaperKind.PUC, today.plusDays(9))
+            PapersStore.set(context, PaperKind.INSURANCE, today.plusDays(47))
+            PapersStore.set(context, PaperKind.SERVICE, today.plusDays(120))
+            PapersStore.set(context, PaperKind.RC, today.plusYears(11))
+            PapersStore.set(context, PaperKind.LICENCE, today.plusYears(6))
+            PapersStore.set(context, PaperKind.FASTAG, today.minusDays(2))
+        }
+        if (ExpensesStore.all.isEmpty()) {
+            fun d(days: Long) = today.minusDays(days).toString()
+            val sample = listOf(
+                Expense(1, d(40), ExpenseKind.FUEL, 2600.0, litres = 25.0, odometerKm = 41250.0, fullTank = true, place = "Kochi"),
+                Expense(2, d(31), ExpenseKind.TOLL, 135.0, place = "Paliyekkara Toll Plaza"),
+                Expense(3, d(26), ExpenseKind.WASH, 300.0),
+                Expense(4, d(18), ExpenseKind.FUEL, 2080.0, litres = 20.0, odometerKm = 41660.0, fullTank = true, place = "Thrissur"),
+                Expense(5, d(12), ExpenseKind.SERVICE, 4850.0, place = "Authorised service centre"),
+                Expense(6, d(9), ExpenseKind.TOLL, 135.0, place = "Paliyekkara Toll Plaza"),
+                Expense(7, d(5), ExpenseKind.PARKING, 40.0),
+                Expense(8, d(2), ExpenseKind.FUEL, 1976.0, litres = 19.0, odometerKm = 42040.0, fullTank = true, place = "Kochi"),
+            )
+            sample.forEach { ExpensesStore.add(context, it) }
+        }
+        ObdManager.connectDemo(context)
+    }
+}

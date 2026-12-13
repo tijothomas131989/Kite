@@ -1,0 +1,22 @@
+# R8 rules for the release build (D41).
+# No JNI, no Filament and no reflection of our own. Only kotlinx-serialization
+# needs help: it looks up generated serializers by name.
+
+-keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
+-dontnote kotlinx.serialization.AnnotationsKt
+
+-keepclassmembers class kotlinx.serialization.json.** { *** Companion; }
+-keepclasseswithmembers class kotlinx.serialization.json.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+
+# Our @Serializable classes (report, stores) and their generated serializers.
+-keep,includedescriptorclasses class app.kite.probe.**$$serializer { *; }
+-keepclassmembers class app.kite.probe.** { *** Companion; }
+-keepclasseswithmembers class app.kite.probe.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+
+# Readable crash stack traces: keep line numbers, hide the source file name.
+-keepattributes SourceFile, LineNumberTable
+-renamesourcefileattribute SourceFile
