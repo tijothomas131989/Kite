@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.widthIn
@@ -164,9 +165,15 @@ fun WelcomeScreen() {
     }
 }
 
+/** Full-screen background in the theme, kept clear of the status and navigation bars (edge-to-edge). */
 @Composable
 private fun Box0(content: @Composable () -> Unit) {
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { content() }
+    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxSize().safeDrawingPadding(),
+            contentAlignment = Alignment.TopCenter,
+        ) { content() }
+    }
 }
 
 /** Opens the email app with the version and device filled in. No internet permission needed. */

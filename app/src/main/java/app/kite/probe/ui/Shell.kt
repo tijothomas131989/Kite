@@ -85,6 +85,7 @@ fun AppShell(
     LaunchedEffect(moving, tab) { if (moving && tab.lockedWhileMoving) onTab(Tab.DASH) }
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = pal.text.c(),
         modifier = Modifier.background(Brush.verticalGradient(listOf(pal.background.c(), pal.background2.c()))),
         topBar = { KiteTopBar(onTheme, onObd, onGps) },
         bottomBar = { KiteBottomBar(tab, moving, onTab) },

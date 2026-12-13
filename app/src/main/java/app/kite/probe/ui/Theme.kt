@@ -2,6 +2,7 @@ package app.kite.probe.ui
 
 import android.content.Context
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -100,7 +101,9 @@ private fun scheme(p: Palette): ColorScheme {
 @Composable
 fun ProvidePalette(p: Palette, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme(p), typography = typography(p.font.family())) {
-        CompositionLocalProvider(LocalPalette provides p, content = content)
+        // Text without its own colour follows the theme, also on transparent containers
+        // (it was black on dark themes in the Papers, Expenses and Health tabs).
+        CompositionLocalProvider(LocalPalette provides p, LocalContentColor provides p.text.c(), content = content)
     }
 }
 
