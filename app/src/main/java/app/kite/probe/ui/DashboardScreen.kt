@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -146,14 +147,14 @@ private fun ConnectionBanner(onObd: () -> Unit) {
     val context = LocalContext.current
     when {
         ObdManager.isDemo -> Banner("Demo car: simulated values, not your car.", DashColors.warn) {
-            TextButton(onClick = { ObdManager.disconnect() }) { Text("Stop demo") }
+            BannerAction("Stop demo", { ObdManager.disconnect() })
         }
         ObdManager.state == ObdState.OFF -> Banner("No OBD connection (${ObdManager.statusText.removeSuffix(".")}). Speed comes from GPS only.", DashColors.cold) {
-            TextButton(onClick = onObd) { Text("Connect") }
-            TextButton(onClick = { ObdManager.connectDemo(context) }) { Text("Demo") }
+            BannerAction("Connect", onObd)
+            BannerAction("Demo", { ObdManager.connectDemo(context) })
         }
         ObdManager.state == ObdState.RETRYING || ObdManager.state == ObdState.FAILED -> Banner(ObdManager.statusText, DashColors.warn) {
-            TextButton(onClick = onObd) { Text("Details") }
+            BannerAction("Details", onObd)
         }
         else -> Unit
     }
@@ -167,6 +168,14 @@ private fun Banner(text: String, color: Color, actions: @Composable () -> Unit) 
     ) {
         Text(text, fontSize = 14.sp, modifier = Modifier.weight(1f))
         actions()
+    }
+}
+
+/** A banner button in the theme's text colour: the accent can clash with the banner (red on amber in Racing Red). */
+@Composable
+private fun BannerAction(label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onBackground)) {
+        Text(label, fontWeight = FontWeight.Bold)
     }
 }
 

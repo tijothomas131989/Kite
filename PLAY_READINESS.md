@@ -24,7 +24,7 @@ Your answers: package `in.Kite.app` (used as `in.kite.app`, see below), name Kit
 | 4 | Precise location justification | **Done** (text in `store/PLAY-CONSOLE.md`) |
 | 4 | USB via the system picker, no all-files access; hardware not required | **Done** |
 | 5 | Welcome and consent screen before any permission prompt | **Done** |
-| 5 | Privacy policy link in More, `docs/privacy.html` | **Done**, but GitHub Pages must be switched on by you |
+| 5 | Privacy policy link in More, `docs/privacy.html` | **Done**, but GitHub Pages must be switched on by you (`docs/.nojekyll` serves the files as they are) |
 | 5 | Delete all my data | **Done** |
 | 5 | Data safety answers and SDK list | **Done** (`store/PLAY-CONSOLE.md`) |
 | 6 | Demo mode on every main screen; reviewer instructions | **Done** (demo car with sample fault codes; Papers and Expenses need no car) |
@@ -37,7 +37,7 @@ Your answers: package `in.Kite.app` (used as `in.kite.app`, see below), name Kit
 | 8 | Phone and tablet screenshots | **Done by CI** (`store/screenshots/`) |
 | 8 | Title, short, full, release notes | **Done** (25/30, 79/80, ~2,500/4000, ~350/500) |
 | 8 | Licences screen | **Done** (More → Open-source licences; no Filament or map data in the app) |
-| — | Package case | **Please confirm `in.kite.app`** (lower case; open item O10). Permanent after the first upload. |
+| — | Package case | **Done**: `in.kite.app`, lower case, agreed by you. Permanent after the first upload. |
 | — | Name "Kite" | **Risk noted**: Zerodha's well-known trading app is "Kite". The listing title is "Kite: Car Dashboard" and says it is not affiliated with Zerodha. Play may still flag a similar name; not checked against trademarks. |
 
 ---
