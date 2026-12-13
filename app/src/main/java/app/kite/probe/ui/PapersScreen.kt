@@ -78,7 +78,7 @@ fun PapersScreen(onBack: () -> Unit) {
         }
         item {
             SectionTitle("Official sites")
-            PlainText("These open in your browser. ${AppBrand.name} itself never goes online.", muted = true)
+            PlainText("These open in your browser. ${AppBrand.name} itself never goes online and is not affiliated with any government body.", muted = true)
         }
         OfficialLinks.all.forEach { l ->
             item {

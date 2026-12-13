@@ -95,7 +95,10 @@ object Drive {
     /** True when either speed source says the car is moving: editing is locked then. */
     fun isMoving(): Boolean {
         val d = dash ?: return false
-        return (d.speedObd ?: 0.0) > 3 || (d.speedGps ?: 0.0) > 5
+        // The demo car's pretend speed never locks the app (D41): a reviewer or
+        // tester must reach every screen. Real GPS speed still counts.
+        val obd = if (ObdManager.isDemo) 0.0 else d.speedObd ?: 0.0
+        return obd > 3 || (d.speedGps ?: 0.0) > 5
     }
 
     private suspend fun loop() {

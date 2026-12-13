@@ -68,6 +68,10 @@ fun ProbeApp(buildLabel: String) {
     val screen = runCatching { Screen.valueOf(stack.substringAfterLast(',')) }.getOrDefault(Screen.DASHBOARD)
     val open = { s: Screen -> stack = "$stack,${s.name}" }
     val back = { stack = stack.substringBeforeLast(',', Screen.DASHBOARD.name) }
+    // Debug screenshots (D41): CI asks for a screen with an intent extra.
+    LaunchedEffect(ScreenshotHook.requestedStack) {
+        ScreenshotHook.requestedStack?.let { stack = it; ScreenshotHook.requestedStack = null }
+    }
     // First start: explain the app and each permission before Android asks (D41).
     if (!WelcomeStore.done) {
         WelcomeScreen()

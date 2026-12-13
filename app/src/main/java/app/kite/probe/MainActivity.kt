@@ -11,12 +11,14 @@ import app.kite.probe.trip.ExpensesStore
 import app.kite.probe.ui.KiteTheme
 import app.kite.probe.ui.ProbeApp
 import app.kite.probe.ui.ProbeRunner
+import app.kite.probe.ui.ScreenshotHook
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         takeShared(intent)
+        ScreenshotHook.take(this, intent)
         setContent {
             KiteTheme {
                 ProbeApp(BuildInfo.label(BuildConfig.VERSION_NAME, BuildConfig.COMMIT))
@@ -27,6 +29,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         takeShared(intent)
+        ScreenshotHook.take(this, intent)
     }
 
     /** A FASTag or fuel SMS shared from the messages app goes to the Expenses form (D38). */

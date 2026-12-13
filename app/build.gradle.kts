@@ -48,7 +48,8 @@ android {
             versionCode = playVersionCode
             versionName = playVersionName
             buildConfigField("boolean", "FIELD_TEST", "false")
-            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+            // Phones and car units are ARM. The screenshot build for the x86_64 emulator keeps all ABIs (-PkiteAllAbis).
+            if (!project.hasProperty("kiteAllAbis")) ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         }
         create("fieldtest") {
             dimension = "dist"

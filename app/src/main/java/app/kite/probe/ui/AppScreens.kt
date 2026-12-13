@@ -76,6 +76,12 @@ object WelcomeStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, true).apply()
         done = true
     }
+
+    /** Debug screenshots only: show the welcome screen again. */
+    fun reset(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).apply()
+        done = false
+    }
 }
 
 /** What each permission is for, shown before Android asks (D41). */
