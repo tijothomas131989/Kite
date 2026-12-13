@@ -1,7 +1,8 @@
 name: Store screenshots
 
 # Takes Play Store screenshots from the real app on an Android 16 emulator,
-# with the demo car and sample data (D41), and commits them to store/screenshots.
+# with the demo car and sample data (D41), and commits them to store/screenshots
+# on working branches (never on main, D42).
 # Also a smoke test: the run fails if the app crashes.
 on:
   push:
@@ -66,8 +67,11 @@ jobs:
           path: shots/${{ matrix.kind }}
           if-no-files-found: warn
 
+  # Commits the PNGs to working branches only. On main (and tags) the shots run
+  # as a crash test and stay as an artifact: no bot commits to main (D42).
   commit:
     needs: shots
+    if: github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch
     runs-on: ubuntu-latest
     permissions:
       contents: write
