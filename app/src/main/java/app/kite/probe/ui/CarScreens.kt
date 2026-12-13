@@ -70,10 +70,10 @@ fun ObdScreen(onBack: () -> Unit, onDashboard: () -> Unit) {
                 Text(m.source ?: "", fontSize = 16.sp, modifier = Modifier.padding(start = 12.dp))
             }
             PlainText(m.statusText)
-            PlainText("Read only. Kite never clears fault codes or changes anything in the car.", muted = true)
+            PlainText("Read only. ${AppBrand.name} never clears fault codes or changes anything in the car.", muted = true)
             if (m.state == ObdState.OFF || m.state == ObdState.FAILED) {
                 SectionTitle("Connect")
-                PermissionGate(Perms.BLUETOOTH, "Kite needs the \"Nearby devices\" permission to talk to the paired OBD adapter.") {
+                PermissionGate(Perms.BLUETOOTH, "${AppBrand.name} needs the \"Nearby devices\" permission to talk to the paired OBD adapter.") {
                     val problem = m.bluetoothState(context)
                     if (problem != null) {
                         PlainText(problem)
@@ -153,7 +153,7 @@ fun LocationScreen(onBack: () -> Unit) {
     val g = GpsMonitor
     Page(title = "Location", onBack = onBack) {
         item {
-            PermissionGate(Perms.LOCATION, "Kite uses GPS for speed and to judge GPS quality. Locations stay on this tablet.", onGranted = { g.start(context) }) {
+            PermissionGate(Perms.LOCATION, "${AppBrand.name} uses GPS for speed and to judge GPS quality. Locations stay on this tablet.", onGranted = { g.start(context) }) {
                 LaunchedEffect(Unit) { g.start(context) }
                 g.problem?.let { PlainText(it) }
                 val f = g.fix

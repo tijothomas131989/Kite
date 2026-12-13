@@ -81,7 +81,7 @@ fun CamerasScreen(onBack: () -> Unit) {
             KeyValue("Can run at the same time", if (s.concurrentCameraSets.isEmpty()) "not reported" else s.concurrentCameraSets.joinToString("; ") { it.joinToString("+") })
             KeyValue("External camera support", when (s.externalCameraFeature) { true -> "yes"; false -> "no"; null -> "—" })
             Notes(s.notes)
-            PermissionGate(Perms.CAMERA, "Kite needs the camera permission to show a preview and save one still per camera. Pictures stay on this tablet.") {
+            PermissionGate(Perms.CAMERA, "${AppBrand.name} needs the camera permission to show a preview and save one still per camera. Pictures stay on this tablet.") {
                 BigButton("Take a still from every camera", enabled = r.clipProgress == null) {
                     previewId = null
                     r.stillsFromAll(context)
@@ -256,7 +256,7 @@ private fun StillThumb(file: File) {
     }
 }
 
-/** "Can Kite reach the car cameras?" with the road found and the screen capture test (D40). */
+/** "Can the app reach the car cameras?" with the road found and the screen capture test (D40). */
 @Composable
 private fun AccessCard(a: CameraAccessInfo) {
     val context = LocalContext.current
@@ -278,7 +278,7 @@ private fun AccessCard(a: CameraAccessInfo) {
     }
     Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Column(Modifier.padding(12.dp)) {
-            Text("Can Kite reach the car cameras?", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text("Can ${AppBrand.name} reach the car cameras?", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
                 Chip(road?.title ?: a.road, color)
             }
@@ -294,7 +294,7 @@ private fun AccessCard(a: CameraAccessInfo) {
             if (BuildConfig.FIELD_TEST) {
                 SectionTitle("Screen capture test")
                 PlainText(
-                    "For a car unit whose cameras only the maker's 360 app can see. Kite records the screen for ${ScreenCapture.SECONDS} s while that app shows the cameras, then keeps one frame. Parked car only. Android asks first.",
+                    "For a car unit whose cameras only the maker's 360 app can see. ${AppBrand.name} records the screen for ${ScreenCapture.SECONDS} s while that app shows the cameras, then keeps one frame. Parked car only. Android asks first.",
                     muted = true,
                 )
                 if (a.cameraApps.isEmpty()) {

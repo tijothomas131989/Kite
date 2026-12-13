@@ -138,8 +138,9 @@ object ObdManager {
         }
     }
 
+    /** The demo car (D41): simulated drive with the check-engine lamp on and two sample codes, so every screen has something to show. */
     fun connectDemo(context: Context) {
-        run(context.applicationContext, DEMO) { SimulatedCar() }
+        run(context.applicationContext, DEMO) { SimulatedCar(checkEngineOn = true) }
     }
 
     fun disconnect() {

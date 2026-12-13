@@ -87,12 +87,12 @@ object CameraAccess {
 
     /** What to do next, in plain words. */
     fun advice(road: AccessRoad, listedCameras: Int, cameraApps: Int): String = when (road) {
-        AccessRoad.DIRECT -> "Android shows $listedCameras camera(s). Take a still from every camera: if the pictures show the car's cameras, Kite can record them directly at full quality."
+        AccessRoad.DIRECT -> "Android shows $listedCameras camera(s). Take a still from every camera: if the pictures show the car's cameras, the app can record them directly at full quality."
         AccessRoad.HIDDEN -> "Some cameras answer although Android does not list them. Take a still from every camera to see if they are the car's cameras."
-        AccessRoad.USB -> "A USB video camera is attached. Kite can use it; the AHD cameras themselves are not reachable."
-        AccessRoad.SCREEN -> "The car cameras are not open to apps, but Kite can record the maker's camera screen. Quality is limited to the screen size and what that app shows."
+        AccessRoad.USB -> "A USB video camera is attached. The app can use it; the AHD cameras themselves are not reachable."
+        AccessRoad.SCREEN -> "The car cameras are not open to apps, but the app can record the maker's camera screen. Quality is limited to the screen size and what that app shows."
         AccessRoad.TRY_SCREEN -> if (cameraApps > 0) {
-            "No camera is open to apps. Run the screen capture test: Kite records the screen while the maker's 360 app shows the cameras."
+            "No camera is open to apps. Run the screen capture test: it records the screen while the maker's 360 app shows the cameras."
         } else {
             "No camera is open to apps and no camera app was found. Open the maker's 360 view by its button, then run the screen capture test."
         }

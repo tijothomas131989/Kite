@@ -21,11 +21,13 @@ class KiteApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppLog.init(this)
+        app.kite.probe.ui.AppBrand.name = getString(R.string.app_name)
         CrashLog.install(this)
         AppLog.i("app", "Started ${BuildInfo.label(BuildConfig.VERSION_NAME, BuildConfig.COMMIT)} on ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}")
         Drive.ensureStarted(this)
         CrossCheckStore.load(this)
         ThemeStore.load(this)
+        app.kite.probe.ui.WelcomeStore.load(this)
         PapersStore.load(this)
         ExpensesStore.load(this)
         Reminders.schedule(this)

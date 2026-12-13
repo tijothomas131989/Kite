@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import app.kite.probe.trip.Drive
 
 object Perms {
     val BLUETOOTH: Array<String> =
@@ -21,12 +22,6 @@ object Perms {
         arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
 
     val CAMERA: Array<String> = arrayOf(Manifest.permission.CAMERA)
-
-    /** Asked together once at start. */
-    val STARTUP: List<String> = (LOCATION + BLUETOOTH + CAMERA).toList()
-
-    /** So a "no" at start is not asked again until the next app start. */
-    var askedThisRun = false
 
     fun granted(context: Context, perms: Array<String>): Boolean =
         perms.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
@@ -48,8 +43,11 @@ fun PermissionGate(permissions: Array<String>, why: String, onGranted: () -> Uni
     } else {
         Column {
             PlainText(why)
-            if (asked) PlainText("Not allowed yet. If Android stops asking, allow it in Settings → Apps → Kite Probe → Permissions.", muted = true)
-            BigButton("Allow") { launcher.launch(permissions) }
+            if (asked) PlainText("Not allowed yet. If Android stops asking, allow it in Settings → Apps → ${AppBrand.name} → Permissions.", muted = true)
+            // No permission prompts while the car moves (rule 4).
+            val moving = Drive.isMoving()
+            if (moving) PlainText("Park first, then allow it.", muted = true)
+            BigButton("Allow", enabled = !moving) { launcher.launch(permissions) }
         }
     }
 }

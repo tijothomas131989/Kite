@@ -1,8 +1,6 @@
 package app.kite.probe.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +37,6 @@ import app.kite.probe.BuildConfig
 import app.kite.probe.R
 import app.kite.probe.camera.CameraRunner
 import app.kite.probe.core.CodecNames
-import app.kite.probe.log.AppLog
 import app.kite.probe.log.CrashLog
 import app.kite.probe.log.SessionLog
 import app.kite.probe.export.Exporter
@@ -57,7 +54,7 @@ import app.kite.probe.trip.ExpensesStore
 import app.kite.probe.trip.Drive
 
 enum class Screen {
-    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH
+    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES
 }
 
 /**
@@ -71,6 +68,11 @@ fun ProbeApp(buildLabel: String) {
     val screen = runCatching { Screen.valueOf(stack.substringAfterLast(',')) }.getOrDefault(Screen.DASHBOARD)
     val open = { s: Screen -> stack = "$stack,${s.name}" }
     val back = { stack = stack.substringBeforeLast(',', Screen.DASHBOARD.name) }
+    // First start: explain the app and each permission before Android asks (D41).
+    if (!WelcomeStore.done) {
+        WelcomeScreen()
+        return
+    }
     StartupPermissions()
     // Keep the screen on while cameras record: Android takes the camera away
     // when the screen locks (the phone report lost camera 0 after 200 s).
@@ -122,32 +124,21 @@ fun ProbeApp(buildLabel: String) {
         Screen.STRESS -> StressScreen(back)
         Screen.REPORT -> ReportScreen(back)
         Screen.THEMES -> ThemesScreen(back)
+        Screen.LICENCES -> LicencesScreen(back)
         // Tabs are drawn by the shell above.
         Screen.DASHBOARD, Screen.SETTINGS, Screen.PAPERS, Screen.EXPENSES, Screen.HEALTH -> Unit
     }
 }
 
 /**
- * Asks once per app start for every permission the Probe uses (location,
- * nearby devices, camera), then starts GPS, OBD and the checks on its own.
- * A "no" is fine: each screen asks again with its reason.
+ * Starts GPS, OBD and the checks with whatever permissions were given. It never
+ * asks: the welcome screen explains and asks once, and each screen asks again
+ * with its reason, only when the car stands still (D41, rule 4).
  */
 @Composable
 private fun StartupPermissions() {
     val context = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        AppLog.i("perm", "Answers: " + result.entries.joinToString { "${it.key.substringAfterLast('.')}=${if (it.value) "yes" else "no"}" })
-        AutoStart.run(context)
-    }
-    LaunchedEffect(Unit) {
-        val missing = Perms.STARTUP.filterNot { Perms.granted(context, arrayOf(it)) }
-        if (missing.isEmpty() || Perms.askedThisRun) {
-            AutoStart.run(context)
-        } else {
-            Perms.askedThisRun = true
-            launcher.launch(missing.toTypedArray())
-        }
-    }
+    LaunchedEffect(Unit) { AutoStart.run(context) }
 }
 
 /** One row of the checklist. [note] replaces the status chip for screens that are tools, not tests. */
@@ -190,11 +181,11 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
     )
     Page(title = "More", onBack = onBack) {
         item {
-            // The Kite logo as drawn: transparent PNG, nothing behind it (D35).
+            // The app logo (Gaadi Dash vector, or the Kite PNG in the field-test build).
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
                 Image(
-                    painter = painterResource(R.drawable.kite_logo),
-                    contentDescription = "Kite",
+                    painter = painterResource(R.drawable.app_logo),
+                    contentDescription = AppBrand.name,
                     modifier = Modifier.size(64.dp),
                 )
                 Column(Modifier.padding(start = 12.dp)) {
@@ -212,15 +203,60 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
         }
         items(car) { check -> CheckRow(check) { check.screen?.let(onOpen) } }
         item {
-            SectionTitle("Probe checks")
+            SectionTitle(if (BuildConfig.FIELD_TEST) "Probe checks" else "Device checks")
             PlainText("These run by themselves at start. Cameras and the stress test start when you open them.", muted = true)
         }
         items(checks) { check -> CheckRow(check) { check.screen?.let(onOpen) } }
         item {
             BigButton("Run the tablet checks again", enabled = !r.deviceRunning && !r.graphicsRunning && !r.sensorsRunning) {
-                r.runAll(context, withRateTest = true)
+                r.runAll(context, withRateTest = BuildConfig.FIELD_TEST)
+            }
+            AppSection(onOpen)
+        }
+    }
+}
+
+/** Privacy, licences, feedback, demo car and delete-all (D41). Nothing here is usable while moving. */
+@Composable
+private fun AppSection(onOpen: (Screen) -> Unit) {
+    val context = LocalContext.current
+    val moving = Drive.isMoving()
+    SectionTitle("App")
+    AppRow("Privacy policy", "opens in the browser") { openLink(context, AppLinks.PRIVACY_URL) }
+    AppRow("Open-source licences", null) { onOpen(Screen.LICENCES) }
+    AppRow("Send feedback", "by email") { sendFeedback(context) }
+    if (ObdManager.isDemo) {
+        AppRow("Demo car", "on · tap to stop", enabled = !moving) { ObdManager.disconnect() }
+    } else {
+        AppRow("Demo car", "sample data, no car needed", enabled = !moving) { ObdManager.connectDemo(context) }
+    }
+    PlainText("Delete all data removes papers, expenses, car settings, photos, recordings, logs and report copies.", muted = true)
+    DeleteAllDataRow(enabled = !moving)
+}
+
+@Composable
+private fun AppRow(title: String, note: String?, enabled: Boolean = true, onClick: () -> Unit) {
+    Column {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .clickable(enabled = enabled, onClick = onClick)
+                .padding(vertical = 6.dp),
+        ) {
+            Text(
+                text = "$title  ›",
+                fontSize = 17.sp,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val right = if (enabled) note else "park first"
+            if (right != null) {
+                Text(right, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
             }
         }
+        HorizontalDivider()
     }
 }
 

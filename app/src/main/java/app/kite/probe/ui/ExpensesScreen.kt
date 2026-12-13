@@ -95,7 +95,7 @@ fun ExpensesScreen(onBack: () -> Unit) {
                 val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
                 if (text.isNullOrBlank()) message = "Copy a FASTag or fuel SMS first, then tap here." else fillFrom(text)
             }, modifier = Modifier.fillMaxWidth()) { Text("Paste a FASTag or fuel SMS", fontSize = 16.sp) }
-            PlainText("Or share an SMS to Kite from your messages app. Kite cannot read your messages by itself.", muted = true)
+            PlainText("Or share an SMS to ${AppBrand.name} from your messages app. ${AppBrand.name} cannot read your messages by itself.", muted = true)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ExpenseKind.entries.forEach { k -> FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k.label) }) }
             }

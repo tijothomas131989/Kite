@@ -236,7 +236,7 @@ object ScreenCapture {
             PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_kite)
+            .setSmallIcon(R.drawable.ic_stat_app)
             .setContentTitle("Kite screen capture test")
             .setContentText(text)
             .setContentIntent(open)
@@ -245,7 +245,7 @@ object ScreenCapture {
     }
 
     private fun notifyDone(context: Context, r: ScreenCaptureResult) {
-        val text = r.problem ?: "Done: ${CameraAccess.fmt(r.fps)} frames a second. Open Kite to see the result."
+        val text = r.problem ?: "Done: ${CameraAccess.fmt(r.fps)} frames a second. Open the app to see the result."
         runCatching {
             context.getSystemService(NotificationManager::class.java)?.notify(NOTIFY_DONE, notification(context, text))
         }

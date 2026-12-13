@@ -113,7 +113,7 @@ private fun KiteTopBar(onTheme: () -> Unit, onObd: () -> Unit, onGps: () -> Unit
     CenterAlignedTopAppBar(
         title = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Kite", fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(AppBrand.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Text(Drive.profile.name, fontSize = 12.sp, color = pal.muted.c(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },

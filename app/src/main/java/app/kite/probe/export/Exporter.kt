@@ -254,8 +254,11 @@ object Exporter {
         }
     }
 
-    /** Keeps only the newest [NEWEST_DOCUMENT_COPIES] Kite zips in Documents/Kite (ours only; Android 10+). */
-    private fun pruneDocuments(context: Context) {
+    /** Deletes every report zip this app put in Documents/Kite. For "Delete all my data". */
+    fun deleteDocumentCopies(context: Context) = pruneDocuments(context, keep = 0)
+
+    /** Keeps only the newest [keep] Kite zips in Documents/Kite (ours only; Android 10+). */
+    private fun pruneDocuments(context: Context, keep: Int = NEWEST_DOCUMENT_COPIES) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         runCatching {
             val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -269,7 +272,7 @@ object Exporter {
             )?.use { c ->
                 while (c.moveToNext()) found += c.getLong(0) to c.getString(1)
             }
-            val old = found.sortedBy { it.second }.dropLast(NEWEST_DOCUMENT_COPIES)
+            val old = found.sortedBy { it.second }.dropLast(keep)
             for ((id, name) in old) {
                 context.contentResolver.delete(android.content.ContentUris.withAppendedId(collection, id), null, null)
                 AppLog.i("export", "Removed old copy Documents/Kite/$name")

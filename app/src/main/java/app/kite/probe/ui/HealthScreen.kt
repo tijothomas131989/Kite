@@ -83,7 +83,7 @@ fun HealthScreen(onBack: () -> Unit, onObd: () -> Unit) {
             }
             if (ObdManager.isDemo) PlainText("Demo car: these are simulated codes, not your car.")
             if (h.verdict == Verdict.UNKNOWN) BigButton("Connect the OBD adapter") { onObd() }
-            PlainText("Kite only reads the car. It never clears codes or changes anything. Guidance only, not a mechanic's diagnosis.", muted = true)
+            PlainText("${AppBrand.name} only reads the car. It never clears codes or changes anything. Guidance only, not a mechanic's diagnosis.", muted = true)
             SectionTitle("Fault codes")
             if (ObdManager.startInfo == null) PlainText("Not read yet: codes are read when the adapter connects.", muted = true)
             else if (h.codes.isEmpty()) PlainText("None stored.")
@@ -109,7 +109,7 @@ fun HealthScreen(onBack: () -> Unit, onObd: () -> Unit) {
                 context.startActivity(Intent.createChooser(send, "Share car health").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 AppLog.i("health", "Summary shared (${h.codes.size} codes)")
             }
-            PlainText("Kite explains ${FaultCodes.knownCount} common codes in words; others show their system.", muted = true)
+            PlainText("${AppBrand.name} explains ${FaultCodes.knownCount} common codes in words; others show their system.", muted = true)
         }
     }
 }
@@ -122,7 +122,7 @@ private fun CodeCard(c: CodeInfo) {
                 Text(c.code, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Chip(c.severity.label, severityColor(c.severity))
             }
-            Text(c.meaning ?: "Not in Kite's list. System: ${c.system}.", fontSize = 17.sp, modifier = Modifier.padding(vertical = 4.dp))
+            Text(c.meaning ?: "Not in the app's list. System: ${c.system}.", fontSize = 17.sp, modifier = Modifier.padding(vertical = 4.dp))
             Text("${c.area} · ${if (c.generic) "same meaning on every car" else "the maker's own code"}", fontSize = 13.sp)
             Text("Check first:", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
             c.checks.forEachIndexed { i, t -> Text("${i + 1}. $t", fontSize = 15.sp) }

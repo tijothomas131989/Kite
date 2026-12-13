@@ -184,7 +184,7 @@ object HealthVerdict {
 
     /** Plain text to share with a mechanic, on WhatsApp or with an AI app. The user sends it. */
     fun shareText(car: String, verdict: Verdict, codes: List<CodeInfo>, monitors: List<Monitor>, readings: List<Pair<String, String>>): String = buildString {
-        append("Kite car health: ").append(car).append('\n')
+        append("Car health: ").append(car).append('\n')
         append("Verdict: ").append(verdict.title).append(". ").append(verdict.detail).append("\n\n")
         if (codes.isEmpty()) append("Fault codes: none stored.\n") else {
             append("Fault codes:\n")
@@ -201,6 +201,6 @@ object HealthVerdict {
         if (readings.isNotEmpty()) {
             append("\nReadings: ").append(readings.joinToString { "${it.first} ${it.second}" }).append(".\n")
         }
-        append("\nFrom Kite, read-only OBD. Guidance only, not a mechanic's diagnosis.")
+        append("\nRead-only OBD reading. Guidance only, not a mechanic's diagnosis.")
     }
 }

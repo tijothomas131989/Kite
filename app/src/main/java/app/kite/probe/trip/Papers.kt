@@ -84,9 +84,9 @@ object Reminders {
         )
         for (d in due) {
             val n = android.app.Notification.Builder(context, CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_kite)
+                .setSmallIcon(R.drawable.ic_stat_app)
                 .setContentTitle("${d.kind.label}: ${CarPapers.text(d.daysLeft)}")
-                .setContentText(if ((d.daysLeft ?: 0) < 0) "Renew it, then update the date in Kite." else "Due on ${d.due}.")
+                .setContentText(if ((d.daysLeft ?: 0) < 0) "Renew it, then update the date in ${context.getString(R.string.app_name)}." else "Due on ${d.due}.")
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build()

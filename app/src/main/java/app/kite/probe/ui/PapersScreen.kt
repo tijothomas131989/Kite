@@ -69,7 +69,7 @@ fun PapersScreen(onBack: () -> Unit) {
 
     Page(title = "Car papers and reminders", onBack = onBack) {
         item {
-            PlainText("Enter when each one is due. Kite reminds you 30, 15, 7, 3 and 1 days before, on the day, and weekly once it is overdue. Everything stays on this device.")
+            PlainText("Enter when each one is due. ${AppBrand.name} reminds you 30, 15, 7, 3 and 1 days before, on the day, and weekly once it is overdue. Everything stays on this device.")
             if (!Reminders.canNotify(context)) PlainText("Notifications are off for Kite, so reminders show only here and on the dashboard.", muted = true)
             SectionTitle("Due dates")
         }
@@ -78,7 +78,7 @@ fun PapersScreen(onBack: () -> Unit) {
         }
         item {
             SectionTitle("Official sites")
-            PlainText("These open in your browser. Kite itself never goes online.", muted = true)
+            PlainText("These open in your browser. ${AppBrand.name} itself never goes online.", muted = true)
         }
         OfficialLinks.all.forEach { l ->
             item {
