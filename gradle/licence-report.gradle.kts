@@ -9,7 +9,7 @@ import org.w3c.dom.Element
 import javax.xml.parsers.DocumentBuilderFactory
 
 val licenceConfiguration: String =
-    (findProperty("licenceConfiguration") as String?) ?: "releaseRuntimeClasspath"
+    (findProperty("licenceConfiguration") as String?) ?: "playReleaseRuntimeClasspath"
 
 fun pomFile(group: String, name: String, version: String): File? = try {
     configurations.detachedConfiguration(dependencies.create("$group:$name:$version@pom"))

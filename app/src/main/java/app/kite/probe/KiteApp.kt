@@ -29,7 +29,8 @@ class KiteApp : Application() {
         PapersStore.load(this)
         ExpensesStore.load(this)
         Reminders.schedule(this)
-        SensorLogger.start(this)
+        // Continuous sensor logs are a field-test tool (D41): the Play build saves battery and storage.
+        if (BuildConfig.FIELD_TEST) SensorLogger.start(this)
         // Storage budget: now, then every 5 minutes (D34).
         MainScope().launch(Dispatchers.IO) {
             while (true) {

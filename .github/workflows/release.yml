@@ -1,0 +1,119 @@
+name: Play release
+
+# Builds the signed Google Play bundle for Gaadi Dash (D41).
+# Start it by pushing a tag like v1.0.0, or by hand (Actions → Play release →
+# Run workflow) with a version. versionCode = major*10000 + minor*100 + patch.
+# Needs four repository secrets: KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS,
+# KEY_PASSWORD. The .aab is attached to the run; upload it in Play Console.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version name, for example 1.0.0"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then V="${GITHUB_REF_NAME#v}"; else V="$INPUT_VERSION"; fi
+          if ! echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Version must look like 1.0.0 (got '$V')."
+            exit 1
+          fi
+          echo "KITE_VERSION_NAME=$V" >> "$GITHUB_ENV"
+          echo "Version $V"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Unit tests and lint
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testPlayReleaseUnitTest lintPlayRelease
+
+      - name: Install NDK r28 (native debug symbols)
+        run: |
+          NDK=28.2.13676358
+          if [ ! -d "$ANDROID_HOME/ndk/$NDK" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
+          fi
+
+      - name: Upload key from secrets (required)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          for S in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!S:-}" ]; then
+              echo "::error::Repository secret $S is missing. Add it in Settings → Secrets and variables → Actions."
+              exit 1
+            fi
+          done
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          echo "KITE_UPLOAD_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+
+      - name: Build the signed Play bundle
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew --no-daemon bundlePlayRelease assemblePlayRelease
+
+      - name: Remove the upload key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+
+      - name: Collect files
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/bundle/playRelease/*.aab "dist/gaadidash-${KITE_VERSION_NAME}.aab"
+          cp app/build/outputs/apk/play/release/*.apk "dist/gaadidash-${KITE_VERSION_NAME}.apk"
+          cp app/build/outputs/mapping/playRelease/mapping.txt dist/ 2>/dev/null || true
+          cp app/build/outputs/native-debug-symbols/playRelease/native-debug-symbols.zip dist/ 2>/dev/null || true
+          ls -la dist
+
+      - name: Checks - no INTERNET, permission allow-list, 16 KB, signature
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          M=$(find app/build/intermediates -path "*merged_manifest*playRelease*" -name AndroidManifest.xml | head -n 1)
+          if [ -z "$M" ] || grep -E -q 'android:name="android\.permission\.INTERNET"' "$M"; then
+            echo "::error::INTERNET permission found or manifest missing."
+            exit 1
+          fi
+          tools/check_permissions.sh dist/*.apk "$BT/aapt2"
+          python3 tools/check_16kb.py dist/*.aab dist/*.apk
+          "$BT/zipalign" -c -P 16 -v 4 dist/*.apk | tail -n 1
+          "$BT/apksigner" verify dist/*.apk
+          jarsigner -verify dist/*.aab | tail -n 1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gaadidash-${{ env.KITE_VERSION_NAME }}-play
+          path: dist/
+          retention-days: 90

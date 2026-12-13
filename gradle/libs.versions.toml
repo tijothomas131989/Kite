@@ -1,6 +1,6 @@
 # Every library here must have a row in docs/LICENCES-AND-LEGAL.md.
 [versions]
-agp = "8.7.3"
+agp = "8.13.0"
 kotlin = "2.0.21"
 activityCompose = "1.9.3"
 composeBom = "2024.12.01"

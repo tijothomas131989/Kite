@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kite.probe.AutoStart
+import app.kite.probe.BuildConfig
 import app.kite.probe.R
 import app.kite.probe.camera.CameraRunner
 import app.kite.probe.core.CodecNames
@@ -178,13 +179,13 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
         Check("OBD-II adapter", Screen.OBD, obdStatus(), ObdManager.state == ObdState.CONNECTING || ObdManager.state == ObdState.STARTING, note = obdNote()),
         Check("Cross-check with the car", Screen.CROSS_CHECK, null, false, note = "${CrossCheckStore.entries.size} saved"),
     )
-    val checks = listOf(
+    val checks = listOfNotNull(
         Check("Device", Screen.DEVICE, r.device?.status, r.deviceRunning),
         Check("Graphics and codecs", Screen.GRAPHICS, r.graphics?.status, r.graphicsRunning),
         Check("Cameras", Screen.CAMERAS, CameraRunner.section?.status, CameraRunner.running),
         Check("Sensors and inputs", Screen.SENSORS, r.sensorsAndInputsStatus, r.sensorsRunning || r.rateTestRunning),
         Check("Location", Screen.LOCATION, locationStatus(), false),
-        Check("Stress test", Screen.STRESS, StressRunner.result?.status, StressRunner.running),
+        Check("Stress test", Screen.STRESS, StressRunner.result?.status, StressRunner.running).takeIf { BuildConfig.FIELD_TEST },
         Check("Report and logs", Screen.REPORT, null, false, note = storedMb?.let { "export · $it MB stored" } ?: "export"),
     )
     Page(title = "More", onBack = onBack) {
@@ -356,15 +357,18 @@ fun GraphicsScreen(onBack: () -> Unit) {
             val hwEnc = g.codecs.count { it.encoder && it.hardware == true }
             val hwDec = g.codecs.count { !it.encoder && it.hardware == true }
             PlainText("${g.codecs.size} video codecs: $hwEnc hardware encoders, $hwDec hardware decoders.")
-            PlainText(
-                "The concurrency test opens each hardware AVC, HEVC and AV1 codec again and again " +
-                    "until it refuses (at most 16), then closes them all. It takes up to a minute.",
-                muted = true,
-            )
-            BigButton(
-                if (r.codecTestRunning) "Testing…" else "Test how many can run at once",
-                enabled = !r.codecTestRunning && !r.graphicsRunning,
-            ) { r.runCodecTest() }
+            // The codec concurrency test is a field-test tool (D41).
+            if (BuildConfig.FIELD_TEST) {
+                PlainText(
+                    "The concurrency test opens each hardware AVC, HEVC and AV1 codec again and again " +
+                        "until it refuses (at most 16), then closes them all. It takes up to a minute.",
+                    muted = true,
+                )
+                BigButton(
+                    if (r.codecTestRunning) "Testing…" else "Test how many can run at once",
+                    enabled = !r.codecTestRunning && !r.graphicsRunning,
+                ) { r.runCodecTest() }
+            }
             if (r.codecTestProgress.isNotEmpty()) PlainText(r.codecTestProgress)
         }
         items(g.codecs) { CodecCard(it) }

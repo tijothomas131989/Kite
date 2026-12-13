@@ -21,7 +21,7 @@ object AutoStart {
         if (!checksStarted) {
             checksStarted = true
             AppLog.i("auto", "Running the tablet checks")
-            ProbeRunner.runAll(context, withRateTest = true)
+            ProbeRunner.runAll(context, withRateTest = BuildConfig.FIELD_TEST)
             CameraRunner.refresh(context)
         }
         if (GpsMonitor.hasPermission(context)) GpsMonitor.start(context)

@@ -11,28 +11,75 @@ val runNumber: Int = providers.environmentVariable("GITHUB_RUN_NUMBER").map { it
 // CI keeps one debug key between runs so a new APK installs over the old one (D36).
 val ciDebugKeystore: String? = providers.environmentVariable("KITE_DEBUG_KEYSTORE").orNull
 
+// Play release version (D41). CI passes the git tag without the "v", for example 1.0.0.
+// versionCode = major*10000 + minor*100 + patch, so every new tag is higher. KITE_VERSION_CODE overrides it.
+val playVersionName: String = providers.environmentVariable("KITE_VERSION_NAME").orElse("1.0.0").get()
+val playVersionCode: Int = providers.environmentVariable("KITE_VERSION_CODE").map { it.toInt() }.orNull
+    ?: playVersionName.split('.', '-').mapNotNull { it.toIntOrNull() }.let { p ->
+        p.getOrElse(0) { 1 } * 10000 + p.getOrElse(1) { 0 } * 100 + p.getOrElse(2) { 0 }
+    }
+
+// Upload key for Play (D41). CI writes it from the KEYSTORE_BASE64 secret to a temp file.
+// Without it the Play bundle is built unsigned. Never commit a keystore (rule 8).
+val uploadKeystore: String? = providers.environmentVariable("KITE_UPLOAD_KEYSTORE").orNull
+
 android {
     namespace = "app.kite.probe"
-    compileSdk = 35
+    compileSdk = 36
+    // No native code of our own. The NDK only strips library .so files and
+    // extracts their symbols for Play (native debug symbols).
+    ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        applicationId = "app.kite.probe"
         minSdk = 26
-        targetSdk = 35
-        versionCode = runNumber
-        versionName = "0.1.0"
+        targetSdk = 36
         buildConfigField("String", "COMMIT", "\"$commitSha\"")
+    }
+
+    // Two builds from one code base (D41):
+    //  play      - Gaadi Dash for Google Play: daily car features, cameras, report export.
+    //  fieldtest - Kite Probe for the field helper: everything, plus the stress, codec,
+    //              sensor-rate and screen capture tests. Keeps the old id so it updates in place.
+    flavorDimensions += "dist"
+    productFlavors {
+        create("play") {
+            dimension = "dist"
+            applicationId = "in.gaadidash.app"
+            versionCode = playVersionCode
+            versionName = playVersionName
+            buildConfigField("boolean", "FIELD_TEST", "false")
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        }
+        create("fieldtest") {
+            dimension = "dist"
+            applicationId = "app.kite.probe"
+            versionCode = runNumber
+            versionName = "0.2.0-fieldtest"
+            buildConfigField("boolean", "FIELD_TEST", "true")
+        }
     }
 
     signingConfigs {
         getByName("debug") {
             if (ciDebugKeystore != null) storeFile = file(ciDebugKeystore)
         }
+        create("upload") {
+            if (uploadKeystore != null) {
+                storeFile = file(uploadKeystore)
+                storePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
+                keyAlias = providers.environmentVariable("KEY_ALIAS").orNull
+                keyPassword = providers.environmentVariable("KEY_PASSWORD").orNull
+            }
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = if (uploadKeystore != null) signingConfigs.getByName("upload") else null
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         }
     }
 

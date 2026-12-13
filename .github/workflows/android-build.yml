@@ -1,14 +1,17 @@
 name: Android build
 
+# Every push: tests, lint, the field-test APK for the helper (Kite Probe) and
+# the Google Play bundle (Gaadi Dash) with its release checks (D41).
+# Play releases from a version tag use release.yml.
+
 on:
   push:
     branches: ["**"]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: build-${{ github.ref }}
@@ -17,42 +20,28 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check the Android project exists
-        id: project
-        run: |
-          if [ -f settings.gradle.kts ] || [ -f settings.gradle ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No Android project yet (settings.gradle.kts missing). Skipping the build."
-          fi
-
       - uses: actions/setup-java@v4
-        if: steps.project.outputs.exists == 'true'
         with:
           distribution: temurin
           java-version: "17"
 
       - uses: gradle/actions/setup-gradle@v4
-        if: steps.project.outputs.exists == 'true'
         with:
-          gradle-version: "8.10.2"
+          gradle-version: "8.13"
 
-      # One debug signing key for every build of this branch, so a new APK
+      # One debug signing key for every field-test build, so a new APK
       # installs over the old one without uninstalling (D36). Not a secret:
-      # it only signs debug test builds.
+      # it only signs debug test builds, never the Play build.
       - uses: actions/cache@v4
-        if: steps.project.outputs.exists == 'true'
         with:
           path: ~/.kite-ci/debug.keystore
           key: kite-debug-keystore-v2
 
       - name: Debug signing key (made once, then reused from the cache)
-        if: steps.project.outputs.exists == 'true'
         run: |
           KS="$HOME/.kite-ci/debug.keystore"
           if [ ! -f "$KS" ]; then
@@ -64,73 +53,113 @@ jobs:
             echo "Reusing the cached debug key."
           fi
           echo "KITE_DEBUG_KEYSTORE=$KS" >> "$GITHUB_ENV"
-
-      - name: Make sure the Gradle wrapper exists
-        if: steps.project.outputs.exists == 'true'
-        run: |
-          if [ ! -f gradlew ]; then
-            echo "::warning::gradlew is missing, generating it. Commit it to the repo."
-            gradle wrapper --gradle-version 8.10.2
-          fi
           chmod +x gradlew
 
       - name: Unit tests
-        if: steps.project.outputs.exists == 'true'
-        run: ./gradlew --no-daemon testDebugUnitTest
+        run: ./gradlew --no-daemon testPlayDebugUnitTest
 
-      - name: Lint
-        if: steps.project.outputs.exists == 'true'
-        run: ./gradlew --no-daemon lintDebug
+      - name: Lint (both builds)
+        run: ./gradlew --no-daemon lintPlayDebug lintFieldtestDebug
 
-      - name: Build debug APK
-        if: steps.project.outputs.exists == 'true'
-        run: ./gradlew --no-daemon assembleDebug
+      - name: Build the field-test APK (Kite Probe)
+        run: ./gradlew --no-daemon assembleFieldtestDebug
 
-      - name: Guard - the Probe must not ask for the INTERNET permission
-        if: steps.project.outputs.exists == 'true'
+      - name: Install NDK r28 (strips libraries and extracts native debug symbols)
         run: |
-          MANIFEST=$(find app/build/intermediates -name AndroidManifest.xml -path "*debug*" | head -n 1)
-          echo "Checking $MANIFEST"
-          if [ ! -f "$MANIFEST" ]; then
-            echo "::error::Merged manifest not found, cannot check the INTERNET permission."
+          NDK=28.2.13676358
+          if [ ! -d "$ANDROID_HOME/ndk/$NDK" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
+          fi
+          ls "$ANDROID_HOME/ndk"
+
+      # The upload key comes only from repository secrets and goes to a temp
+      # file. Nothing about it is printed. Without the secrets the Play bundle
+      # is built unsigned (fine for checks, not for upload).
+      - name: Upload key from secrets (if set)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "KITE_UPLOAD_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+            echo "Upload key found: the Play bundle will be signed."
+          else
+            echo "::notice::No upload key secrets yet. The Play bundle is unsigned. Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD."
+          fi
+
+      - name: Build the Play release (Gaadi Dash, R8 on)
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew --no-daemon bundlePlayRelease assemblePlayRelease
+
+      - name: Remove the upload key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+
+      - name: Guard - no INTERNET permission in any build
+        run: |
+          MANIFESTS=$(find app/build/intermediates -path "*merged_manifest*" -name AndroidManifest.xml)
+          if [ -z "$MANIFESTS" ]; then
+            echo "::error::No merged manifest found, cannot check the INTERNET permission."
             exit 1
           fi
-          # Match the permission entry itself, not comments that mention it.
-          if grep -E -q 'android:name="android\.permission\.INTERNET"' "$MANIFEST"; then
-            echo "::error::INTERNET permission found in the merged manifest. The Probe must stay offline."
-            exit 1
-          fi
+          for M in $MANIFESTS; do
+            echo "Checking $M"
+            # Match the permission entry itself, not comments that mention it.
+            if grep -E -q 'android:name="android\.permission\.INTERNET"' "$M"; then
+              echo "::error::INTERNET permission found in $M. The app must stay offline."
+              exit 1
+            fi
+          done
+
+      - name: Collect the Play files
+        run: |
+          mkdir -p dist/play
+          cp app/build/outputs/bundle/playRelease/*.aab dist/play/
+          cp app/build/outputs/apk/play/release/*.apk dist/play/
+          cp app/build/outputs/mapping/playRelease/mapping.txt dist/play/ 2>/dev/null || echo "::warning::No R8 mapping file."
+          cp app/build/outputs/native-debug-symbols/playRelease/native-debug-symbols.zip dist/play/ 2>/dev/null || echo "No native debug symbols file (no symbols to extract)."
+          ls -la dist/play
+
+      - name: Play permissions must be on the allow-list
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          tools/check_permissions.sh "$(ls dist/play/*.apk | head -n 1)" "$BT/aapt2"
+
+      - name: 16 KB page size check (fails if wrong)
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          python3 tools/check_16kb.py dist/play/*.aab dist/play/*.apk
+          "$BT/zipalign" -c -P 16 -v 4 "$(ls dist/play/*.apk | head -n 1)" | tail -n 3
 
       - name: Licence report (fails on a forbidden licence)
-        if: steps.project.outputs.exists == 'true'
         run: ./gradlew --no-daemon :app:licenceReport
 
-      - name: Name the APK
-        if: steps.project.outputs.exists == 'true'
+      - name: Name the field-test APK
         run: |
-          mkdir -p dist
-          APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          APK=$(find app/build/outputs/apk/fieldtest/debug -name "*.apk" | head -n 1)
           cp "$APK" "dist/kite-probe-build${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}.apk"
-          ls -la dist
-
-      - name: Show the app icon and signing key in the APK
-        if: steps.project.outputs.exists == 'true'
-        run: |
-          APK=$(ls dist/*.apk | head -n 1)
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
-          "$BT/aapt2" dump badging "$APK" | grep -E "^package:|application-icon|^application:" || true
-          unzip -l "$APK" | grep -E "ic_launcher|kite_logo" || true
+          "$BT/aapt2" dump badging "$APK" | grep -E "^package:|^application:|sdkVersion|targetSdkVersion" || true
+          "$BT/aapt2" dump badging "$(ls dist/play/*.apk | head -n 1)" | grep -E "^package:|^application:|sdkVersion|targetSdkVersion|native-code" || true
           "$BT/apksigner" verify --print-certs "$APK" | grep -i "SHA-256" || true
 
       - uses: actions/upload-artifact@v4
-        if: steps.project.outputs.exists == 'true'
         with:
           name: kite-probe-apk
           path: dist/*.apk
           retention-days: 30
 
       - uses: actions/upload-artifact@v4
-        if: always() && steps.project.outputs.exists == 'true'
+        with:
+          name: gaadidash-play
+          path: dist/play/
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: reports
           path: |
@@ -138,13 +167,3 @@ jobs:
             app/build/test-results/**
           retention-days: 7
           if-no-files-found: ignore
-
-      - name: Publish release APK (tags only)
-        if: startsWith(github.ref, 'refs/tags/v') && steps.project.outputs.exists == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "${GITHUB_REF_NAME}" dist/*.apk \
-            --title "Kite Probe ${GITHUB_REF_NAME}" \
-            --notes "Debug build for sideloading. See docs/FIELD-TEST-GUIDE.md." \
-            --verify-tag

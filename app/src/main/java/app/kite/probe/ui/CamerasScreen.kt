@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.RadioButton
+import app.kite.probe.BuildConfig
 import app.kite.probe.camera.AccessProbe
 import app.kite.probe.camera.ScreenCapture
 import app.kite.probe.core.AccessRoad
@@ -289,44 +290,47 @@ private fun AccessCard(a: CameraAccessInfo) {
             )
             KeyValue("Camera properties", if (a.systemProps.isEmpty()) "none readable" else "${a.systemProps.size} found (in the report)")
 
-            SectionTitle("Screen capture test")
-            PlainText(
-                "For a car unit whose cameras only the maker's 360 app can see. Kite records the screen for ${ScreenCapture.SECONDS} s while that app shows the cameras, then keeps one frame. Parked car only. Android asks first.",
-                muted = true,
-            )
-            if (a.cameraApps.isEmpty()) {
-                PlainText("No camera app found in the app list. After you tap Start, open the 360 view with its own button.", muted = true)
-            } else {
-                Text("App to open:", fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
-                a.cameraApps.forEach { app ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = chosen == app.packageName, onClick = { chosen = app.packageName })
-                        Text("${app.label} · ${app.packageName}", fontSize = 14.sp)
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = chosen == null, onClick = { chosen = null })
-                    Text("None: I will open it myself", fontSize = 14.sp)
-                }
-            }
-            BigButton(if (ScreenCapture.running) "Testing…" else "Start the screen capture test", enabled = !ScreenCapture.running && !Drive.isMoving()) {
-                launcher.launch(ScreenCapture.intent(context))
-            }
-            ScreenCapture.status?.let { PlainText(it) }
-            a.screenCapture?.let { r ->
-                KeyValue("Captured", "${r.width} × ${r.height}, ${r.frames} frames in ${CameraAccess.fmt(r.seconds)} s")
-                KeyValue("Frames a second", CameraAccess.fmt(r.fps))
-                KeyValue("Picture brightness", CameraAccess.fmt(r.meanLuma) + " of 255")
-                r.problem?.let { KeyValue("Problem", it) }
-                r.stillFile?.let { name ->
-                    val file = File(SessionLog.dir(context), name)
-                    var bmp by remember(name) { mutableStateOf<ImageBitmap?>(null) }
-                    LaunchedEffect(name) {
-                        bmp = withContext(Dispatchers.IO) {
-                            runCatching { BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap() }.getOrNull()
+            // Field-test build only (D41): the Play build has no screen capture service.
+            if (BuildConfig.FIELD_TEST) {
+                SectionTitle("Screen capture test")
+                PlainText(
+                    "For a car unit whose cameras only the maker's 360 app can see. Kite records the screen for ${ScreenCapture.SECONDS} s while that app shows the cameras, then keeps one frame. Parked car only. Android asks first.",
+                    muted = true,
+                )
+                if (a.cameraApps.isEmpty()) {
+                    PlainText("No camera app found in the app list. After you tap Start, open the 360 view with its own button.", muted = true)
+                } else {
+                    Text("App to open:", fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+                    a.cameraApps.forEach { app ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = chosen == app.packageName, onClick = { chosen = app.packageName })
+                            Text("${app.label} · ${app.packageName}", fontSize = 14.sp)
                         }
                     }
-                    bmp?.let { Image(it, contentDescription = "Captured frame", modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = chosen == null, onClick = { chosen = null })
+                        Text("None: I will open it myself", fontSize = 14.sp)
+                    }
+                }
+                BigButton(if (ScreenCapture.running) "Testing…" else "Start the screen capture test", enabled = !ScreenCapture.running && !Drive.isMoving()) {
+                    launcher.launch(ScreenCapture.intent(context))
+                }
+                ScreenCapture.status?.let { PlainText(it) }
+                a.screenCapture?.let { r ->
+                    KeyValue("Captured", "${r.width} × ${r.height}, ${r.frames} frames in ${CameraAccess.fmt(r.seconds)} s")
+                    KeyValue("Frames a second", CameraAccess.fmt(r.fps))
+                    KeyValue("Picture brightness", CameraAccess.fmt(r.meanLuma) + " of 255")
+                    r.problem?.let { KeyValue("Problem", it) }
+                    r.stillFile?.let { name ->
+                        val file = File(SessionLog.dir(context), name)
+                        var bmp by remember(name) { mutableStateOf<ImageBitmap?>(null) }
+                        LaunchedEffect(name) {
+                            bmp = withContext(Dispatchers.IO) {
+                                runCatching { BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap() }.getOrNull()
+                            }
+                        }
+                        bmp?.let { Image(it, contentDescription = "Captured frame", modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) }
+                    }
                 }
             }
         }

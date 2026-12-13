@@ -1,5 +1,7 @@
 package app.kite.probe.ui
 
+import app.kite.probe.BuildConfig
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,14 +75,17 @@ fun SensorsScreen(onBack: () -> Unit) {
         if (s != null) {
             item {
                 SectionTitle("Sensors (${s.list.size})")
-                PlainText(
-                    "The rate test runs every continuous sensor at full speed for 5 seconds and counts the readings.",
-                    muted = true,
-                )
-                BigButton(
-                    if (r.rateTestRunning) "Measuring…" else "Measure sensor rates (5 s)",
-                    enabled = !r.rateTestRunning && !r.sensorsRunning,
-                ) { r.runRateTest(context) }
+                // The sensor rate test is a field-test tool (D41).
+                if (BuildConfig.FIELD_TEST) {
+                    PlainText(
+                        "The rate test runs every continuous sensor at full speed for 5 seconds and counts the readings.",
+                        muted = true,
+                    )
+                    BigButton(
+                        if (r.rateTestRunning) "Measuring…" else "Measure sensor rates (5 s)",
+                        enabled = !r.rateTestRunning && !r.sensorsRunning,
+                    ) { r.runRateTest(context) }
+                }
             }
             items(s.list) { SensorCard(it) }
             item { Notes(s.notes) }
