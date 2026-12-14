@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Release smoke test (D43): installs the shrunk (R8) Play release build on an
+# emulator, opens it like a new user, taps through the main screens, and fails
+# with the de-obfuscated crash if the app dies.
+# Usage: tools/smoke.sh APK MAPPING OUT_DIR
+set -u
+APK="$1"; MAP="$2"; OUT="$3"
+PKG=in.kite.app
+mkdir -p "$OUT"
+adb wait-for-device
+adb logcat -c
+adb install -r "$APK" || { echo "::error::Install failed"; exit 1; }
+
+alive() { adb shell pidof $PKG > /dev/null; }
+
+crash_report() {
+  adb logcat -d -b crash > "$OUT/crash.txt"
+  adb logcat -d > "$OUT/logcat.txt"
+  echo "----- crash buffer (obfuscated) -----"
+  tail -n 80 "$OUT/crash.txt"
+  RT="$ANDROID_HOME/cmdline-tools/latest/bin/retrace"
+  if [ -x "$RT" ] && [ -f "$MAP" ]; then
+    "$RT" "$MAP" "$OUT/crash.txt" > "$OUT/crash-retraced.txt" 2>&1
+    echo "----- crash, de-obfuscated -----"
+    tail -n 80 "$OUT/crash-retraced.txt"
+  fi
+}
+
+# Tap the first view whose text starts with $1 (Compose text is visible to UI Automator).
+tap_text() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > "$OUT/ui.xml"
+  local b
+  b=$(python3 - "$1" "$OUT/ui.xml" <<'PY'
+import re, sys
+want, path = sys.argv[1], sys.argv[2]
+xml = open(path, encoding="utf-8", errors="ignore").read()
+for m in re.finditer(r'<node [^>]*>', xml):
+    n = m.group(0)
+    t = re.search(r' text="([^"]*)"', n); d = re.search(r' content-desc="([^"]*)"', n)
+    label = (t.group(1) if t else "") or (d.group(1) if d else "")
+    if label.startswith(want):
+        x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())
+        print((x1 + x2) // 2, (y1 + y2) // 2); break
+PY
+)
+  if [ -z "$b" ]; then echo "  (no '$1' on screen)"; return 1; fi
+  adb shell input tap $b
+  echo "  tapped '$1' at $b"
+}
+
+step() { # name, then wait
+  sleep "$2"
+  if alive; then echo "ok   $1"; adb exec-out screencap -p > "$OUT/$1.png"; return 0; fi
+  echo "::error::The app died at: $1"; crash_report; exit 1
+}
+
+echo "Start (first run, welcome screen)"
+adb shell am start -W -n $PKG/app.kite.probe.MainActivity > /dev/null
+step 01-start 6
+tap_text "Try the demo car" ; step 02-demo 8
+for t in Papers Expenses Health More Dash; do tap_text "$t"; step "03-$t" 4; done
+tap_text "More"; step 04-more 3
+tap_text "Open-source licences"; step 05-licences 4
+adb shell input keyevent KEYCODE_BACK; step 06-back 2
+echo "Restart (second run, welcome done)"
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/app.kite.probe.MainActivity > /dev/null
+step 07-restart 8
+echo "Rotate"
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1; step 08-landscape 4
+adb shell settings put system user_rotation 0; step 09-portrait 4
+crash_report > /dev/null
+if [ -s "$OUT/crash.txt" ]; then echo "::warning::Crash buffer is not empty"; tail -n 40 "$OUT/crash.txt"; fi
+echo "Release smoke test passed."
