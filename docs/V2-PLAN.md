@@ -271,6 +271,80 @@ The photo is kept only if the user wants it.
 - Nothing needs the driver while moving. The profile, car setup and scanning are for a parked car.
 - Every new data file goes into `docs/LICENCES-AND-LEGAL.md` before use.
 
+## Update 14 Dec 2026: internet only for setup AI and maps
+
+**Owner's direction:**
+- AI is needed only once, at first setup, to fill in the profile and car details. The user should not have to type everything.
+- Internet is also needed to download offline maps.
+- Everything else stays offline: OCR, remembered roads and so on.
+- Official-site fetching is dropped.
+
+### The best AI is AI at build time, not on the phone
+
+- Car specs, colours, RTO codes, states and districts are the **same for every user**. A Swift VXi 2024 is 3,860 mm long for everyone.
+- So the catalogue is generated with AI **once, during development**, checked against the makers' brochures, and shipped inside the app as `cars-in.json`.
+- **What the user does:** picks from dropdowns: make → model → variant → year → colour → RTO. Every spec field fills itself, offline, instantly, with no quota, no cost and no wrong guesses.
+- **Updates** come with app updates, or as a small "data pack" download (the same mechanism as maps).
+- Profile lists come from official open data (CLDR, India Post PIN directory). AI is not needed for them at all.
+
+Live AI is then only a **fallback for the rare car that is not in the catalogue**: about 1 request for some users, once.
+
+### Live AI fallback: provider comparison
+
+| Provider | Free quota | Key in APK? | Extra server? | Notes |
+|---|---|---|---|---|
+| **Firebase AI Logic + Gemini Flash-Lite** (pick) | Free Spark plan, shared by **all** users of the project; reported about 500 requests/day on Flash-Lite, about 20 on Flash (not published by Google; they vary) | No: Firebase config only, locked by App Check | No | Free-tier prompts may be used by Google to improve products, so we send only "make, model, variant, year", never personal data. Google calls the free tier "to get started". Link billing with a budget cap if it grows. |
+| Cloudflare Workers AI | 10,000 "neurons"/day, then the request fails | No (key stays in the Worker) | Yes, a small Worker | Open models (for example gpt-oss) know less about Indian car variants |
+| Groq / OpenRouter free models | Groq varies by model; OpenRouter 50/day | Yes, or a proxy | Proxy needed | A key in the APK can be stolen, so not suitable |
+| "Ask Gemini" handoff | The user's own plan | No | No | Always kept as the last fallback; also works offline-first |
+
+**Decision proposed:**
+- Firebase AI Logic on the free Spark plan, with the Flash-Lite `-latest` alias.
+- App Check with Play Integrity.
+- A client-side limit of 5 AI fills per device per day.
+- If the shared quota runs out, Kite shows "AI busy, try later, or Ask Gemini".
+- **No Google sign-in.**
+  - Firebase anonymous auth is enough to identify the app install.
+  - Backup to Drive already works through the file picker.
+  - With no account, the Play account-deletion rules do not apply, and nothing ties the user to us.
+
+### Offline maps
+
+- **Do not use the OpenStreetMap servers.** The OSM tile policy forbids "download area for offline use" from tile.openstreetmap.org, and its vector tile service forbids bulk download too.
+- **Use Protomaps** (code BSD-3, map data ODbL):
+  1. A monthly CI job takes the daily Protomaps world build.
+  2. It cuts one `.pmtiles` file per Indian state (and later per country) with `pmtiles extract`, capped at a sensible zoom.
+  3. It publishes the files as **GitHub Releases** assets on the Kite repo. GitHub sets no bandwidth limit for release downloads; each file must be under 2 GiB.
+- **In the app:**
+  - "Download Kerala map (≈ N MB)" over Wi-Fi.
+  - The map is drawn with **MapLibre Native** (BSD-2).
+  - The download resumes if cut, and its checksum is verified.
+- **Remembered roads, trips and OCR** all stay on the device.
+- **Must do:**
+  - Show "© OpenStreetMap contributors" on the map (ODbL).
+  - Licence-check MapLibre Native and confirm that it reads `.pmtiles` offline on Android.
+  - Measure the per-state file sizes.
+- **Risk:** India requires maps to show its official borders. Mitigation: road map only, at the state level, with no international borders drawn. Check this before release.
+
+### What changes in the rules (D44, needs the owner's yes)
+
+- **Rule 1 becomes:** "Offline by default. The Play build may use the internet for exactly two things: (1) downloading map and data packs from Kite's GitHub Releases, (2) the setup AI fallback through Firebase AI Logic. Nothing else. Still no analytics, crash reporting, ads or remote config."
+  - CI checks that INTERNET appears only in the Play build.
+  - Firebase is added **without** Analytics or Crashlytics, and CI checks that too.
+- **Rule 2 stays:** no user accounts. Anonymous app identity only.
+- **Updated by hand:**
+  - Privacy policy: the AI request content (car model only), map downloads (GitHub sees the IP address), App Check.
+  - Data safety: some data shared with Google for the AI fallback.
+  - `CLAUDE.md` (R0-only note and rule 1).
+
+### New phase order
+
+| Phase | What |
+|---|---|
+| **A** | Offline items from sections 1, 3, 5, 7, 8 and 9, plus the car catalogue v1 (top 15 brands, generated and checked at build time) and "Ask Gemini" |
+| **B** | OCR of DL, RC and FASTag; PDF import; full catalogue (all brands) |
+| **C** (after D44 yes) | Offline map download (Protomaps + MapLibre) and the Firebase AI fallback for unknown cars |
+
 ## Phase C checklist (only if approved)
 
 1. The owner's decision recorded in `docs/DECISIONS.md`. It replaces rules 1 and 2 for the Play build.
@@ -295,3 +369,11 @@ The photo is kept only if the user wants it.
 - Unicode CLDR: https://cldr.unicode.org/
 - Parivahan data sharing policy: https://parivahan.gov.in/ (data-sharing-policy PDF)
 - IFF on Vahan data sharing: https://internetfreedom.in/
+- Gemini free tier limits (third-party readings): https://www.aifreeapi.com/en/posts/gemini-api-rate-limits-per-tier
+- Gemini "-latest" alias: https://ai.google.dev/gemini-api/docs/generate-content/latest-model
+- Firebase AI Logic FAQ (shared free quota): https://firebase.google.com/docs/ai-logic/faq-and-troubleshooting
+- Cloudflare Workers AI pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
+- Free LLM API comparison: https://openrouter.ai/blog/tutorials/free-llm-apis-compared/
+- OSM tile usage policy: https://operations.osmfoundation.org/policies/tiles/
+- Protomaps downloads and licence: https://docs.protomaps.com/basemaps/downloads
+- GitHub release limits: https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases
