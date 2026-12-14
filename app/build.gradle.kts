@@ -79,7 +79,12 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = if (uploadKeystore != null) signingConfigs.getByName("upload") else null
+            // -PkiteDebugSign: the release smoke test signs the shrunk build with the debug key so an emulator can install it.
+            signingConfig = when {
+                uploadKeystore != null -> signingConfigs.getByName("upload")
+                project.hasProperty("kiteDebugSign") -> signingConfigs.getByName("debug")
+                else -> null
+            }
             ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         }
     }

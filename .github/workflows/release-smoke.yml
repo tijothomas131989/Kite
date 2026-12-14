@@ -1,0 +1,63 @@
+name: Release smoke test
+
+# Runs the shrunk (R8) Play release build on Android 15 and 16 emulators, and
+# the field-test APK the helper installs, and fails with a readable crash if
+# the app dies (D43). The store screenshots use only the Play debug build.
+on:
+  push:
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "tools/smoke.sh"
+      - ".github/workflows/release-smoke.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: play-api35, api: 35, task: assemblePlayRelease, apk: play/release, map: playRelease, pkg: in.kite.app }
+          - { name: play-api36, api: 36, task: assemblePlayRelease, apk: play/release, map: playRelease, pkg: in.kite.app }
+          - { name: fieldtest-api35, api: 35, task: assembleFieldtestDebug, apk: fieldtest/debug, map: none, pkg: app.kite.probe }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Build ${{ matrix.task }} (all ABIs; the release is debug-signed for the emulator)
+        run: ./gradlew --no-daemon :app:${{ matrix.task }} -PkiteAllAbis -PkiteDebugSign
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Smoke test on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -skin 1080x1920
+          script: tools/smoke.sh "$(ls app/build/outputs/apk/${{ matrix.apk }}/*.apk | head -n 1)" app/build/outputs/mapping/${{ matrix.map }}/mapping.txt smoke ${{ matrix.pkg }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-${{ matrix.name }}
+          path: smoke
+          if-no-files-found: warn

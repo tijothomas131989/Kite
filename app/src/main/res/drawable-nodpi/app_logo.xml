@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Kite logo used inside the app (Welcome, Settings). The field-test build overrides it with the Kite logo. -->
+<!-- Kite logo used inside the app (Welcome, More). In drawable-nodpi so the field-test build can override it with its PNG
+     (same folder). Compose can draw only vectors and plain images here, not <bitmap> XML (the field-test crash, D43). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="96dp" android:height="96dp"
