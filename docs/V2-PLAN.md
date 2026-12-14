@@ -61,6 +61,27 @@ It uses whatever plan and newest model the user has in Gemini, with no key and n
 
 Field test needed: does the Gemini app accept shared text as a prompt? If not, the fallback is copy plus open Gemini.
 
+**Cross-check: can Firebase do sign-in plus AI? (asked 14 Dec 2026)**
+
+Yes, technically. But the bill goes to the owner, never to the user's Google plan.
+
+- **Firebase Authentication:** "Sign in with Google" works.
+- **Firebase AI Logic:** the app calls Gemini directly, with no secret key and no server of our own.
+- **Who pays:**
+  - Every request is billed to the owner's Firebase project.
+  - On the free Spark plan there are limited models and quotas.
+  - Once billing is linked, all use is pay-as-you-go.
+  - Google AI Pro or Ultra subscriptions are not used.
+- **What sign-in adds:** each user gets a rate limit (default 100 requests per minute per user), and anonymous misuse of the owner's bill is blocked.
+- **Gemini API sign-in (OAuth) instead of a key:** developers report it is still billed to the app's project, not the user's. "Bill each user's own project" is an open, unanswered question on Google's forum.
+- **"Based on user plan" can still mean Kite's own plans:**
+  - Free: a few AI questions a day.
+  - Kite Plus (Google Play subscription): more.
+  - Counting each user's questions needs a small Firebase backend (Firestore or a Cloud Function).
+- **"Latest model":** Google's `gemini-flash-latest` alias always points to the newest Flash model, with 2 weeks' email notice before it changes. No app update is needed.
+
+So "Google sign-in + Firebase" = "AI paid by the owner, shared fairly among signed-in users". It is not "AI from the user's plan".
+
 **If (b) is chosen later:**
 
 - Add the INTERNET permission.
