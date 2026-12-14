@@ -1,8 +1,8 @@
 name: Release smoke test
 
-# Runs the shrunk (R8) Play release build on Android 15 and 16 emulators and
-# fails with a readable crash if the app dies (D43). The store screenshots use
-# the debug build, so they cannot catch release-only (R8) crashes.
+# Runs the shrunk (R8) Play release build on Android 15 and 16 emulators, and
+# the field-test APK the helper installs, and fails with a readable crash if
+# the app dies (D43). The store screenshots use only the Play debug build.
 on:
   push:
     paths:
@@ -26,7 +26,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [35, 36]
+        include:
+          - { name: play-api35, api: 35, task: assemblePlayRelease, apk: play/release, map: playRelease, pkg: in.kite.app }
+          - { name: play-api36, api: 36, task: assemblePlayRelease, apk: play/release, map: playRelease, pkg: in.kite.app }
+          - { name: fieldtest-api35, api: 35, task: assembleFieldtestDebug, apk: fieldtest/debug, map: none, pkg: app.kite.probe }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -36,8 +39,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
-      - name: Build the Play release (R8 on, all ABIs, debug-signed for the emulator)
-        run: ./gradlew --no-daemon :app:assemblePlayRelease -PkiteAllAbis -PkiteDebugSign
+      - name: Build ${{ matrix.task }} (all ABIs; the release is debug-signed for the emulator)
+        run: ./gradlew --no-daemon :app:${{ matrix.task }} -PkiteAllAbis -PkiteDebugSign
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -51,10 +54,10 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -skin 1080x1920
-          script: tools/smoke.sh "$(ls app/build/outputs/apk/play/release/*.apk | head -n 1)" app/build/outputs/mapping/playRelease/mapping.txt smoke
+          script: tools/smoke.sh "$(ls app/build/outputs/apk/${{ matrix.apk }}/*.apk | head -n 1)" app/build/outputs/mapping/${{ matrix.map }}/mapping.txt smoke ${{ matrix.pkg }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke-api${{ matrix.api }}
+          name: smoke-${{ matrix.name }}
           path: smoke
           if-no-files-found: warn

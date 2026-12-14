@@ -2,10 +2,9 @@
 # Release smoke test (D43): installs the shrunk (R8) Play release build on an
 # emulator, opens it like a new user, taps through the main screens, and fails
 # with the de-obfuscated crash if the app dies.
-# Usage: tools/smoke.sh APK MAPPING OUT_DIR
+# Usage: tools/smoke.sh APK MAPPING OUT_DIR PACKAGE
 set -u
-APK="$1"; MAP="$2"; OUT="$3"
-PKG=in.kite.app
+APK="$1"; MAP="$2"; OUT="$3"; PKG="$4"
 mkdir -p "$OUT"
 adb wait-for-device
 adb logcat -c
@@ -67,10 +66,18 @@ echo "Restart (second run, welcome done)"
 adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/app.kite.probe.MainActivity > /dev/null
 step 07-restart 8
+echo "With every permission allowed (the Continue path)"
+adb shell am force-stop $PKG
+for P in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION CAMERA BLUETOOTH_CONNECT POST_NOTIFICATIONS; do
+  adb shell pm grant $PKG android.permission.$P 2>/dev/null || true
+done
+adb shell am start -W -n $PKG/app.kite.probe.MainActivity > /dev/null
+step 10-granted 10
+for t in Papers Expenses Health More Dash; do tap_text "$t"; step "11-$t" 4; done
 echo "Rotate"
 adb shell settings put system accelerometer_rotation 0
-adb shell settings put system user_rotation 1; step 08-landscape 4
-adb shell settings put system user_rotation 0; step 09-portrait 4
+adb shell settings put system user_rotation 1; step 12-landscape 4
+adb shell settings put system user_rotation 0; step 13-portrait 4
 crash_report > /dev/null
 if [ -s "$OUT/crash.txt" ]; then echo "::warning::Crash buffer is not empty"; tail -n 40 "$OUT/crash.txt"; fi
 echo "Release smoke test passed."
