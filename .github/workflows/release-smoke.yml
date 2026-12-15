@@ -27,8 +27,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: play-api35, api: 35, task: assemblePlayRelease, apk: play/release, map: playRelease, pkg: in.kite.app }
-          - { name: play-api36, api: 36, task: assemblePlayRelease, apk: play/release, map: playRelease, pkg: in.kite.app }
+          - { name: play-api35, api: 35, task: assemblePlayRelease, apk: play/release, map: playRelease, pkg: app.kite.drive }
+          - { name: play-api36, api: 36, task: assemblePlayRelease, apk: play/release, map: playRelease, pkg: app.kite.drive }
           - { name: fieldtest-api35, api: 35, task: assembleFieldtestDebug, apk: fieldtest/debug, map: none, pkg: app.kite.probe }
     steps:
       - uses: actions/checkout@v4

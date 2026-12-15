@@ -1,10 +1,14 @@
 name: Play release
 
-# Builds the signed Google Play bundle for Kite (D41).
+# Builds the Google Play bundle for Kite (D41, D44).
 # Start it by pushing a tag like v1.0.0, or by hand (Actions → Play release →
-# Run workflow) with a version. versionCode = major*10000 + minor*100 + patch.
-# Needs four repository secrets: KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS,
-# KEY_PASSWORD. The .aab is attached to the run; upload it in Play Console.
+# Run workflow) with a version. versionCode = major*10000 + minor*100 + patch,
+# unless "version_code" is given (0.1.0 was shipped as code 1).
+# signing = "secrets": signs with the four repository secrets KEYSTORE_BASE64,
+#   KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD. The .aab is attached to the run.
+# signing = "unsigned-draft": builds the bundle unsigned and attaches it to a
+#   DRAFT GitHub release (only repo writers can see drafts), so it can be signed
+#   with the upload key outside CI. Never upload an unsigned bundle to Play.
 
 on:
   push:
@@ -14,9 +18,18 @@ on:
       version:
         description: "Version name, for example 1.0.0"
         required: true
+      version_code:
+        description: "versionCode (optional; empty = from the version name)"
+        required: false
+        default: ""
+      signing:
+        description: "How to sign"
+        type: choice
+        options: ["secrets", "unsigned-draft"]
+        default: "secrets"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: play-release
@@ -32,6 +45,8 @@ jobs:
       - name: Version
         env:
           INPUT_VERSION: ${{ github.event.inputs.version }}
+          INPUT_CODE: ${{ github.event.inputs.version_code }}
+          INPUT_SIGNING: ${{ github.event.inputs.signing }}
         run: |
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then V="${GITHUB_REF_NAME#v}"; else V="$INPUT_VERSION"; fi
           if ! echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
@@ -39,7 +54,16 @@ jobs:
             exit 1
           fi
           echo "KITE_VERSION_NAME=$V" >> "$GITHUB_ENV"
-          echo "Version $V"
+          if [ -n "${INPUT_CODE:-}" ]; then
+            if ! echo "$INPUT_CODE" | grep -Eq '^[1-9][0-9]{0,8}$'; then
+              echo "::error::version_code must be a whole number from 1 (got '$INPUT_CODE')."
+              exit 1
+            fi
+            echo "KITE_VERSION_CODE=$INPUT_CODE" >> "$GITHUB_ENV"
+          fi
+          S="${INPUT_SIGNING:-secrets}"
+          echo "SIGNING=$S" >> "$GITHUB_ENV"
+          echo "Version $V, code ${INPUT_CODE:-from name}, signing $S"
 
       - uses: actions/setup-java@v4
         with:
@@ -63,6 +87,7 @@ jobs:
           fi
 
       - name: Upload key from secrets (required)
+        if: env.SIGNING == 'secrets'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -78,7 +103,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
           echo "KITE_UPLOAD_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
 
-      - name: Build the signed Play bundle
+      - name: Build the Play bundle
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -109,8 +134,26 @@ jobs:
           tools/check_permissions.sh dist/*.apk "$BT/aapt2"
           python3 tools/check_16kb.py dist/*.aab dist/*.apk
           "$BT/zipalign" -c -P 16 -v 4 dist/*.apk | tail -n 1
-          "$BT/apksigner" verify dist/*.apk
-          jarsigner -verify dist/*.aab | tail -n 1
+          if [ "$SIGNING" = "secrets" ]; then
+            "$BT/apksigner" verify dist/*.apk
+            jarsigner -verify dist/*.aab | tail -n 1
+          else
+            echo "Unsigned bundle (signing=unsigned-draft)."
+          fi
+          "$BT/aapt2" dump badging dist/*.apk | head -n 1
+
+      - name: Attach the unsigned bundle to a draft release
+        if: env.SIGNING == 'unsigned-draft'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${KITE_VERSION_NAME}-unsigned-${GITHUB_RUN_NUMBER}"
+          cp dist/*.aab "dist/kite-${KITE_VERSION_NAME}-unsigned.aab"
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" \
+            --title "Kite ${KITE_VERSION_NAME} (unsigned, draft)" \
+            --notes "Unsigned bundle for signing outside CI. Not for Play as is. Delete after signing." \
+            "dist/kite-${KITE_VERSION_NAME}-unsigned.aab"
+          echo "Draft release $TAG"
 
       - uses: actions/upload-artifact@v4
         with:

@@ -326,7 +326,7 @@ Live AI is then only a **fallback for the rare car that is not in the catalogue*
   - Measure the per-state file sizes.
 - **Risk:** India requires maps to show its official borders. Mitigation: road map only, at the state level, with no international borders drawn. Check this before release.
 
-### What changes in the rules (D44, needs the owner's yes)
+### What changes in the rules (D45, needs the owner's yes)
 
 - **Rule 1 becomes:** "Offline by default. The Play build may use the internet for exactly two things: (1) downloading map and data packs from Kite's GitHub Releases, (2) the setup AI fallback through Firebase AI Logic. Nothing else. Still no analytics, crash reporting, ads or remote config."
   - CI checks that INTERNET appears only in the Play build.
@@ -343,7 +343,7 @@ Live AI is then only a **fallback for the rare car that is not in the catalogue*
 |---|---|
 | **A** | Offline items from sections 1, 3, 5, 7, 8 and 9, plus the car catalogue v1 (top 15 brands, generated and checked at build time) and "Ask Gemini" |
 | **B** | OCR of DL, RC and FASTag; PDF import; full catalogue (all brands) |
-| **C** (after D44 yes) | Offline map download (Protomaps + MapLibre) and the Firebase AI fallback for unknown cars |
+| **C** (after D45 yes) | Offline map download (Protomaps + MapLibre) and the Firebase AI fallback for unknown cars |
 
 ## Phase C checklist (only if approved)
 

@@ -44,7 +44,7 @@ android {
     productFlavors {
         create("play") {
             dimension = "dist"
-            applicationId = "in.kite.app"
+            applicationId = "app.kite.drive"
             versionCode = playVersionCode
             versionName = playVersionName
             buildConfigField("boolean", "FIELD_TEST", "false")

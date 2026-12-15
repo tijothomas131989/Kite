@@ -1,32 +1,25 @@
-# Play Console: what to fill in for Kite 1.0.0
+# Play Console: what to fill in for Kite
 
 Everything here is ready to copy. Files: `store/listing/` (texts), `store/graphics/` (icon, feature graphic), `store/screenshots/` (phone and tablet).
-Package: `in.kite.app` (permanent). Privacy policy: https://tijothomas131989.github.io/Kite/privacy.html
+Package: `app.kite.drive` (D44, permanent after the first upload). First build: 0.1.0, versionCode 1.
+Privacy policy: https://tijothomas131989.github.io/Kite/privacy.html
 
-## 1. Create the upload key (once, on your phone)
+## 1. Upload key
 
-Nothing in this repo can create or store the key for you, and the key must never be committed or printed.
-Use Termux (from F-Droid):
+The upload key is `kite-drive-upload.jks` (alias `upload`, one password for store and key, valid to 2054).
+Claude made it on 15 Dec 2026 and sent it, with its password file, to the owner in the Claude app. It is not in this repo and must never be.
+Keep the .jks and the password in two safe places (password manager plus a USB stick or private cloud folder).
+
+To let CI sign future releases, add the four secrets once, in Termux, from the folder that holds the .jks:
 
 ```
-pkg install openjdk-17
-keytool -genkeypair -v -keystore kite-upload.jks -storetype PKCS12 \
-  -keyalg RSA -keysize 4096 -validity 10000 -alias upload \
-  -dname "CN=Thomas K, C=IN"
-base64 -w0 kite-upload.jks > upload.b64
-termux-setup-storage && cp kite-upload.jks upload.b64 ~/storage/shared/Download/
+gh secret set KEYSTORE_BASE64 -R tijothomas131989/Kite < <(base64 -w0 kite-drive-upload.jks)
+gh secret set KEYSTORE_PASSWORD -R tijothomas131989/Kite < kite-drive-upload-password.txt
+gh secret set KEY_PASSWORD -R tijothomas131989/Kite < kite-drive-upload-password.txt
+gh secret set KEY_ALIAS -R tijothomas131989/Kite --body upload
 ```
 
-Then, on github.com → repo → Settings → Secrets and variables → Actions, add:
-
-| Secret | Value |
-|---|---|
-| `KEYSTORE_BASE64` | the text inside `upload.b64` |
-| `KEYSTORE_PASSWORD` | the store password you typed |
-| `KEY_ALIAS` | `upload` |
-| `KEY_PASSWORD` | the same password (PKCS12 uses one password) |
-
-Keep `kite-upload.jks` and the password in two safe places (for example your password manager and a USB stick). Then delete `upload.b64`.
+Until then, run Actions → Play release with signing `unsigned-draft`, and ask Claude to sign the bundle.
 If the upload key is ever lost, Play can reset it, because Google holds the real app-signing key (Play App Signing).
 
 ## 2. Build the release

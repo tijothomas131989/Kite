@@ -13,7 +13,7 @@ Your answers: package `in.Kite.app` (used as `in.kite.app`, see below), name Kit
 | # | Item | Status |
 |---|---|---|
 | 1 | compileSdk/targetSdk 36, minSdk **26**, AGP 8.13, Gradle 8.13 | **Done** |
-| 1 | Package `in.kite.app`; versionName from the tag, versionCode = major×10000+minor×100+patch | **Done** |
+| 1 | Package `app.kite.drive` (D44); first build 0.1.0 / code 1, later versionCode = major×10000+minor×100+patch | **Done** |
 | 1 | Signed .aab, R8 + resource shrinking, keep rules (kotlinx-serialization; no JNI/Filament exists) | **Done** (signed once the 4 secrets exist) |
 | 2 | arm64-v8a + armeabi-v7a, NDK r28, 16 KB check that fails the build | **Done** (passes: `libandroidx.graphics.path.so` aligned 16384) |
 | 2 | Rust release build | **N/A**: no Rust in the repo |
@@ -37,7 +37,7 @@ Your answers: package `in.Kite.app` (used as `in.kite.app`, see below), name Kit
 | 8 | Phone and tablet screenshots | **Done by CI** (`store/screenshots/`) |
 | 8 | Title, short, full, release notes | **Done** (25/30, 79/80, ~2,500/4000, ~350/500) |
 | 8 | Licences screen | **Done** (More → Open-source licences; no Filament or map data in the app) |
-| — | Package case | **Done**: `in.kite.app`, lower case, agreed by you. Permanent after the first upload. |
+| — | Package | **Done**: `app.kite.drive` (D44). Permanent after the first upload. |
 | — | Name "Kite" | **Risk noted**: Zerodha's well-known trading app is "Kite". The listing title is "Kite: Car Dashboard" and says it is not affiliated with Zerodha. Play may still flag a similar name; not checked against trademarks. |
 
 ---
