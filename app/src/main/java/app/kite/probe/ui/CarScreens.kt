@@ -59,7 +59,7 @@ internal fun duration(sec: Double): String {
 // ---------------------------------------------------------------- OBD-II
 
 @Composable
-fun ObdScreen(onBack: () -> Unit, onDashboard: () -> Unit) {
+fun ObdScreen(onBack: () -> Unit, onHelper: () -> Unit = {}, onDashboard: () -> Unit) {
     val context = LocalContext.current
     val m = ObdManager
     val info = m.startInfo
@@ -73,6 +73,7 @@ fun ObdScreen(onBack: () -> Unit, onDashboard: () -> Unit) {
             PlainText("Read only. ${AppBrand.name} never clears fault codes or changes anything in the car.", muted = true)
             if (m.state == ObdState.OFF || m.state == ObdState.FAILED) {
                 SectionTitle("Connect")
+                BigButton("Find and pair an adapter (helper)", onClick = onHelper)
                 PermissionGate(Perms.BLUETOOTH, "${AppBrand.name} needs the \"Nearby devices\" permission to talk to the paired OBD adapter.") {
                     val problem = m.bluetoothState(context)
                     if (problem != null) {
@@ -80,7 +81,7 @@ fun ObdScreen(onBack: () -> Unit, onDashboard: () -> Unit) {
                     } else {
                         val devices = m.pairedDevices(context)
                         if (devices.isEmpty()) {
-                            PlainText("No paired devices. Pair the adapter first: tablet Settings → Bluetooth → Android-Vlink, PIN 1234.")
+                            PlainText("No paired devices. Use the helper above to find and pair the adapter.")
                         }
                         devices.forEach { (name, address) ->
                             BigButton(if (m.looksLikeObd(name)) "Connect to $name" else "Connect to $name (not an OBD name)") {

@@ -8,12 +8,7 @@ package app.kite.probe.obd
  * look like OBD adapters; any other device must be picked by hand each time.
  */
 object AdapterNames {
-    private val HINTS = listOf("obd", "elm", "vlink", "v-link", "vgate", "v-gate", "icar", "veepeak", "konnwei", "kiwi", "carista", "obdlink")
-
-    fun looksLikeObd(name: String): Boolean {
-        val n = name.lowercase()
-        return HINTS.any { it in n }
-    }
+    fun looksLikeObd(name: String): Boolean = app.kite.probe.domain.usecase.ObdNames.looksLikeObd(name)
 
     /** What auto-connect should do with these paired devices (name, address). */
     sealed interface AutoTarget {

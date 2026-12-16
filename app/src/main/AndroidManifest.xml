@@ -4,12 +4,17 @@
   never add the internet permission. CI fails the build if a merged manifest asks for it.
   Field-test-only permissions live in src/fieldtest/AndroidManifest.xml (D41).
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- OBD adapter over Bluetooth Classic. Android 12+ asks for "Nearby devices". -->
+    <!-- OBD adapter over Bluetooth. Android 12+ asks for "Nearby devices".
+         SCAN finds adapters for the OBD helper (plan step 2.2); never used for location. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
 
     <!-- GPS speed and accuracy. Locations stay on the tablet. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />

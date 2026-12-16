@@ -59,7 +59,7 @@ import app.kite.probe.trip.ExpensesStore
 import app.kite.probe.trip.Drive
 
 enum class Screen {
-    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT
+    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER
 }
 
 /**
@@ -127,7 +127,7 @@ fun ProbeApp(buildLabel: String) {
         Screen.CAMERAS -> CamerasScreen(back)
         Screen.SENSORS -> SensorsScreen(back)
         Screen.LOCATION -> LocationScreen(back)
-        Screen.OBD -> ObdScreen(back) { stack = Screen.DASHBOARD.name }
+        Screen.OBD -> ObdScreen(back, onHelper = { open(Screen.OBD_HELPER) }) { stack = Screen.DASHBOARD.name }
         Screen.CAR_PROFILE -> CarProfileScreen(back)
         Screen.CROSS_CHECK -> CrossCheckScreen(back)
         Screen.STRESS -> StressScreen(back)
@@ -136,6 +136,7 @@ fun ProbeApp(buildLabel: String) {
         Screen.LICENCES -> LicencesScreen(back)
         Screen.PRIVACY -> PrivacyScreen(back)
         Screen.SCREEN_LAYOUT -> app.kite.probe.presentation.settings.ScreenLayoutScreen(back)
+        Screen.OBD_HELPER -> app.kite.probe.presentation.obd.ObdHelperScreen(back, onDashboard = { stack = Screen.DASHBOARD.name }, moving = { app.kite.probe.trip.Drive.isMoving() })
         // Tabs are drawn by the shell above.
         Screen.DASHBOARD, Screen.SETTINGS, Screen.PAPERS, Screen.EXPENSES, Screen.HEALTH -> Unit
     }
