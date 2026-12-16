@@ -24,6 +24,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import app.kite.probe.domain.model.ProfileDecision
+import app.kite.probe.domain.model.ScreenLayoutChoice
+import app.kite.probe.presentation.profile.LocalUiProfile
+import app.kite.probe.presentation.settings.choiceName
+import app.kite.probe.presentation.settings.profileName
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -54,7 +59,7 @@ import app.kite.probe.trip.ExpensesStore
 import app.kite.probe.trip.Drive
 
 enum class Screen {
-    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY
+    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT
 }
 
 /**
@@ -130,6 +135,7 @@ fun ProbeApp(buildLabel: String) {
         Screen.THEMES -> ThemesScreen(back)
         Screen.LICENCES -> LicencesScreen(back)
         Screen.PRIVACY -> PrivacyScreen(back)
+        Screen.SCREEN_LAYOUT -> app.kite.probe.presentation.settings.ScreenLayoutScreen(back)
         // Tabs are drawn by the shell above.
         Screen.DASHBOARD, Screen.SETTINGS, Screen.PAPERS, Screen.EXPENSES, Screen.HEALTH -> Unit
     }
@@ -147,6 +153,9 @@ private fun StartupPermissions() {
 }
 
 /** One row of the checklist. [note] replaces the status chip for screens that are tools, not tests. */
+private fun layoutNote(d: ProfileDecision): String =
+    if (d.choice == ScreenLayoutChoice.AUTO) "Auto: ${profileName(d.profile)}" else choiceName(d.choice)
+
 private class Check(val title: String, val screen: Screen?, val status: Status?, val running: Boolean, val note: String? = null)
 
 private fun locationStatus(): Status? = when {
@@ -171,6 +180,7 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
     LaunchedEffect(Unit) { storedMb = withContext(Dispatchers.IO) { Exporter.storedBytes(context) / 1_000_000 } }
     val car = listOf(
         Check("Dashboard theme", Screen.THEMES, null, false, note = ThemeStore.current.name),
+        Check("Screen layout", Screen.SCREEN_LAYOUT, null, false, note = layoutNote(LocalUiProfile.current)),
         Check("Car settings", Screen.CAR_PROFILE, null, false, note = Drive.profile.name),
         Check("OBD-II adapter", Screen.OBD, obdStatus(), ObdManager.state == ObdState.CONNECTING || ObdManager.state == ObdState.STARTING, note = obdNote()),
         Check("Cross-check with the car", Screen.CROSS_CHECK, null, false, note = "${CrossCheckStore.entries.size} saved"),

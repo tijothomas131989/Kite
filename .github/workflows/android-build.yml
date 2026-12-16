@@ -106,6 +106,9 @@ jobs:
           fi
           echo "Privacy policy copies match."
 
+      - name: Guard - clean-architecture layers (D48)
+        run: tools/check_layers.sh
+
       - name: Guard - no INTERNET permission in any build
         run: |
           MANIFESTS=$(find app/build/intermediates -path "*merged_manifest*" -name AndroidManifest.xml)

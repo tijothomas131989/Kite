@@ -1,0 +1,19 @@
+package app.kite.probe.di
+
+import android.content.Context
+import app.kite.probe.data.device.AndroidDeviceFeatures
+import app.kite.probe.data.settings.PrefsSettingsRepository
+import app.kite.probe.domain.repository.DeviceFeatures
+import app.kite.probe.domain.repository.SettingsRepository
+import app.kite.probe.domain.usecase.DetectUiProfile
+
+/**
+ * Manual wiring (D48): every repository and use case is made once here, in KiteApp.
+ * No Hilt or Dagger. Screens get what they need through their ViewModels.
+ * Code still in the older packages (obd, trip, ui, ...) moves here step by step.
+ */
+class AppContainer(context: Context) {
+    val settings: SettingsRepository = PrefsSettingsRepository(context)
+    val deviceFeatures: DeviceFeatures = AndroidDeviceFeatures(context)
+    val detectUiProfile = DetectUiProfile()
+}

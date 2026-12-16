@@ -1,6 +1,7 @@
 package app.kite.probe
 
 import android.app.Application
+import app.kite.probe.di.AppContainer
 import app.kite.probe.log.AppLog
 import app.kite.probe.log.CrashLog
 import app.kite.probe.log.SessionLog
@@ -18,8 +19,13 @@ import kotlinx.coroutines.launch
 
 /** Starts what must run whatever screen is open: logs, crash file, the car loop, sensor logging. */
 class KiteApp : Application() {
+    /** Manual wiring for the clean-architecture code (D48). */
+    lateinit var container: AppContainer
+        private set
+
     override fun onCreate() {
         super.onCreate()
+        container = AppContainer(this)
         AppLog.init(this)
         app.kite.probe.ui.AppBrand.name = getString(R.string.app_name)
         CrashLog.install(this)

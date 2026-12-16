@@ -6,6 +6,10 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
+import app.kite.probe.presentation.profile.LocalAppContainer
+import app.kite.probe.presentation.profile.LocalUiProfile
+import app.kite.probe.presentation.profile.rememberUiProfile
 import app.kite.probe.log.AppLog
 import app.kite.probe.trip.ExpensesStore
 import app.kite.probe.ui.KiteTheme
@@ -19,9 +23,14 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         takeShared(intent)
         ScreenshotHook.take(this, intent)
+        val container = (application as KiteApp).container
         setContent {
-            KiteTheme {
-                ProbeApp(BuildInfo.label(BuildConfig.VERSION_NAME, BuildConfig.COMMIT))
+            CompositionLocalProvider(LocalAppContainer provides container) {
+                CompositionLocalProvider(LocalUiProfile provides rememberUiProfile(container)) {
+                    KiteTheme {
+                        ProbeApp(BuildInfo.label(BuildConfig.VERSION_NAME, BuildConfig.COMMIT))
+                    }
+                }
             }
         }
     }
