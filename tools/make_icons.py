@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make every Kite icon from the owner's art (D46).
 
-Source: store/graphics/source/kite-art.png (512x512, Suzuki badge painted out).
+Source: store/graphics/source/kite-art.png (1024x1024, owner art of 16 Dec 2026 "190054"; tailgate badges painted out, corners filled with the background blue).
 Run from the repo root: python3 tools/make_icons.py
 Writes the adaptive-icon layers for both builds, the in-app logo, the Play icon,
 the TV banner, and the one-colour vectors (themed icon, notification icon).
