@@ -154,7 +154,7 @@ private fun CameraCard(cam: CameraInfo, previewing: Boolean, onPreview: () -> Un
                 }
                 if (previewing) LivePreview(cam.id)
                 cam.clipFile?.let { PlainText("Clip saved: $it", muted = true) }
-                cam.stillFile?.let { StillThumb(File(SessionLog.dir(context), it)) }
+                cam.stillFile?.let { StillThumb(File(SessionLog.dir(context), it), cam.id) }
             }
         }
     }
@@ -242,17 +242,52 @@ private fun transform(w: Float, h: Float, rotDeg: Int): Matrix {
 }
 
 @Composable
-private fun StillThumb(file: File) {
-    var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+private fun StillThumb(file: File, cameraId: String) {
+    val context = LocalContext.current
+    var bitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var split by remember { mutableStateOf(true) }
     LaunchedEffect(file.path, file.lastModified()) {
         bitmap = withContext(Dispatchers.IO) {
-            runCatching {
-                BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap()
-            }.getOrNull()
+            runCatching { BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 4 }) }.getOrNull()
         }
     }
-    bitmap?.let {
-        Image(it, contentDescription = "Still from this camera", modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().heightIn(max = 360.dp).padding(top = 8.dp))
+    val bmp = bitmap ?: return
+    val layout = CameraRunner.layouts[cameraId]
+    val tiles = layout?.let { app.kite.probe.core.QuadLayout.tiles(it) }.orEmpty()
+    if (layout != null && tiles.size > 1) {
+        PlainText("This camera shows ${layout.layout.plain}. Tap a view's name to say which camera it is.", muted = true)
+        OutlinedButton(onClick = { split = !split }) { Text(if (split) "Show as one picture" else "Split into ${tiles.size} views") }
+    }
+    if (layout == null || tiles.size <= 1 || !split) {
+        Image(bmp.asImageBitmap(), contentDescription = "Still from this camera", modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().heightIn(max = 360.dp).padding(top = 8.dp))
+        return
+    }
+    // One crop per view, made once per still.
+    val crops = remember(bmp, layout) {
+        tiles.map { t ->
+            val x = (t.left * bmp.width).toInt().coerceIn(0, bmp.width - 1)
+            val y = (t.top * bmp.height).toInt().coerceIn(0, bmp.height - 1)
+            val cw = ((t.right - t.left) * bmp.width).toInt().coerceIn(1, bmp.width - x)
+            val ch = ((t.bottom - t.top) * bmp.height).toInt().coerceIn(1, bmp.height - y)
+            android.graphics.Bitmap.createBitmap(bmp, x, y, cw, ch).asImageBitmap()
+        }
+    }
+    val names = remember(cameraId, tiles.size) { androidx.compose.runtime.mutableStateListOf(*Array(tiles.size) { app.kite.probe.camera.QuadCheck.tileName(context, cameraId, it) }) }
+    crops.chunked(2).forEachIndexed { row, pair ->
+        Row(Modifier.padding(top = 6.dp)) {
+            pair.forEachIndexed { col, img ->
+                val i = row * 2 + col
+                Column(Modifier.weight(1f).padding(horizontal = 3.dp)) {
+                    Image(img, contentDescription = "View ${i + 1}: ${names[i]}", modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp))
+                    OutlinedButton(onClick = {
+                        names[i] = app.kite.probe.camera.QuadCheck.nextTileName(context, cameraId, i)
+                        CameraRunner.setLayoutNote(cameraId, "Views: " + names.mapIndexed { n, v -> "${n + 1} ${v}" }.joinToString(", "))
+                        AppLog.i("camera", "$cameraId view ${i + 1} named ${names[i]}")
+                    }, modifier = Modifier.fillMaxWidth()) { Text("View ${i + 1}: ${names[i]}") }
+                }
+            }
+            if (pair.size == 1) Column(Modifier.weight(1f)) {}
+        }
     }
 }
 

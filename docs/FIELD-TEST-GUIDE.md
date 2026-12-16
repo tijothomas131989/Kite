@@ -16,10 +16,14 @@ Thank you for helping. This takes about an hour. You do not need to understand t
 
 ## Steps
 
+Which app: use the **test app** (`kite-probe-….apk`, named "Kite" with an orange **TEST** tag on its icon). The Play Store app has no stress test and fewer checks. Both can be installed side by side.
+
+The car unit (from the first report, 16 Dec 2026): a FlyAudio head unit, Android 10, no motion sensors, 3 cameras in Android. One camera shows the 360° system's four views in one picture.
+
 1. **Install.** Get `kite-probe-….apk` onto the tablet (USB stick, Nearby Share, or the phone's hotspot and a download). Open it and allow "install from this source" when asked.
 2. **Open Kite.** It opens on the car dashboard. Allow every permission it asks for (location, nearby devices, camera). The tablet checks then run by themselves; you can watch them under **More**.
 3. **Plug in** the cameras as they normally connect to the tablet. If the app shows a prompt about a USB device, tap OK.
-4. **Pair the OBD adapter** (Vgate iCar Pro 2S) in the tablet's Bluetooth settings first: choose `Android-Vlink` and enter `1234` (if that fails, try `0000`). After that Kite connects by itself every time it opens (or tap **Connect** on the dashboard and choose it). Do not install or run Vgate's firmware updater. Do not use **Demo car**: it is pretend data.
+4. **Pair the OBD adapter** (Vgate iCar Pro 2S) in the tablet's Bluetooth settings first: choose `Android-Vlink` and enter `1234` (if that fails, try `0000`). After that Kite connects by itself every time it opens (or tap **Connect** on the dashboard and choose it). Kite only connects by itself to names that look like an OBD adapter, never to a phone; it stops after 6 failed tries. If pairing in the unit's Bluetooth settings fails, note the message: the in-app pairing helper comes in the next version. Do not install or run Vgate's firmware updater. Do not use **Demo car**: it is pretend data.
 5. **Start the engine.** The dashboard should show speed and rpm, with "OBD: live" at the top. If it does not, note what it says and carry on.
 6. **Cross-check, three times.** With the car parked and engine running, then again with the car stopped after a short drive, and once more with a passenger doing it at a slow speed. Each time:
    - Tap **Take reading** in the app.
@@ -28,6 +32,7 @@ Thank you for helping. This takes about an hour. You do not need to understand t
 7. **Cameras.** Parked, engine on, all cameras connected:
    - **More → Cameras.** The top card says whether Kite can reach the car cameras.
    - Tap **Take a still from every camera**, then **Record 10 s clip** on each camera.
+   - A camera that shows 4 views in one picture gets **Split into 4 views**. Under each view, tap its name until it says what that camera looks at (Front, Rear, Left, Right).
    - **Screen capture test** (even if cameras were found): pick the 360 app in the list, or "None", tap **Start the screen capture test**, and allow Android's question ("Start recording or casting?", choose the whole screen). If you chose "None", press the unit's own floating **360** button now. Keep the 360 view on screen until Kite's notification says "Done" (about 20 s). Then open Kite again.
    - Take a phone photo of the 360 view on the screen, and of the unit's settings page that lists the cameras (often under Car settings → Camera, AHD or 360). Send them with the zip.
 8. **Drive a loop** of about 10 minutes (city and a faster road if possible) with Kite open on the dashboard. It logs GPS, sensors and OBD by itself. Do not touch the tablet while moving.
@@ -35,6 +40,7 @@ Thank you for helping. This takes about an hour. You do not need to understand t
 10. **Export.** **More → Report and logs → Build the report**. Leave "reduce location" and "leave out VIN" switched on. Then:
    - **Share** the zip to the phone (Nearby Share), and send it by WhatsApp or email to Thomas.
    - Also **Save to…** the USB stick as a backup.
+   - If Kite closed by itself at any point, open it again and wait 10 seconds before exporting: at each start it collects clues about the last stop, and the report includes them.
 11. **Tell Thomas** anything odd: a camera that did not show up, a gauge that did not move, a very hot tablet, any crash.
 
 ## If something goes wrong
