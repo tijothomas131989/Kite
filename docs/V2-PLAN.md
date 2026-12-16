@@ -353,14 +353,14 @@ Sizes: **S** is about one CI loop, **M** 2–4 loops, **L** 5 or more.
 
 | # | Step | Size | Done when |
 |---|---|---|---|
-| 1.1 | Paint the Suzuki badge out of the icon art; make a mask preview sheet (circle, squircle, rounded square, teardrop) for the owner | S | The owner approves the preview |
-| 1.2 | `tools/make_icons.py` (Pillow): every launcher size, the adaptive layers, the Play 512 icon, the TV banner and `app_logo`; hand-drawn monochrome and notification vectors; field-test "TEST" tag | M | Icons in both builds; the smoke test passes; screenshots show the new icon |
-| 1.3 | Name "Kite" in both builds; "Probe" words removed from the UI; Settings header centred (icon + Kite); version moved to About | S | Screenshots |
-| 1.4 | In-app privacy policy screen (offline) + CI date check | S | The screen opens offline; CI passes |
-| 1.5 | Licence check and add the lifecycle-viewmodel-compose, lifecycle-runtime-compose and coroutines-test libraries; register rows | S | Register updated; build green |
-| 1.6 | Architecture skeleton: `domain/`, `data/`, `presentation/`, `di/AppContainer`; `tools/check_layers.sh` in CI (warn-only at first) | M | CI shows the layer report |
-| 1.7 | `DetectUiProfile` use case + unit tests (phone 411×891, head unit 1280×720 at 160/213/240 dpi, tablet 1280×800, TV, no touchscreen); logged at start | S | Tests pass; the log shows the profile |
-| 1.8 | Settings → Display → Screen layout (Auto / Phone / Tablet / TV), saved | S | Switching changes the layout at once |
+| 1.1 | **Done 16 Dec.** Paint the Suzuki badge out of the icon art; make a mask preview sheet (circle, squircle, rounded square, teardrop) for the owner | S | The owner approves the preview |
+| 1.2 | **Done 16 Dec.** `tools/make_icons.py` (Pillow): every launcher size, the adaptive layers, the Play 512 icon, the TV banner and `app_logo`; hand-drawn monochrome and notification vectors; field-test "TEST" tag | M | Icons in both builds; the smoke test passes; screenshots show the new icon |
+| 1.3 | **Done 16 Dec.** Name "Kite" in both builds; "Probe" words removed from the UI; Settings header centred (icon + Kite); version moved to About | S | Screenshots |
+| 1.4 | **Done 16 Dec.** In-app privacy policy screen (offline) + CI date check | S | The screen opens offline; CI passes |
+| 1.5 | **Done 16 Dec.** Licence check and add the lifecycle-viewmodel-compose, lifecycle-runtime-compose and coroutines-test libraries; register rows | S | Register updated; build green |
+| 1.6 | **Done 16 Dec.** Architecture skeleton: `domain/`, `data/`, `presentation/`, `di/AppContainer`; `tools/check_layers.sh` in CI (warn-only at first) | M | CI shows the layer report |
+| 1.7 | **Done 16 Dec.** `DetectUiProfile` use case + unit tests (phone 411×891, head unit 1280×720 at 160/213/240 dpi, tablet 1280×800, TV, no touchscreen); logged at start | S | Tests pass; the log shows the profile |
+| 1.8 | **Done 16 Dec.** Settings → Display → Screen layout (Auto / Phone / Tablet / TV), saved | S | Switching changes the layout at once |
 | 1.9 | Developer preview frame (debug and field-test): draws a chosen dp size scaled to fit, in landscape | M | The owner sees the head-unit layout on the phone |
 | 1.10 | CI screenshots for the new profiles: 1280×720, 1024×600, TV 1920×1080 emulator | M | Screenshots for all profiles on each run |
 
