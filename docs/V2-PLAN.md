@@ -1,6 +1,6 @@
 # Kite v2: master plan
 
-Status: **plan only, nothing built yet.** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
+Status: **approved 16 Dec 2026 (D45–D50); Phase 1 in progress.** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
 Research and sources: `docs/V2-RESEARCH.md`. Current release: Play internal test 0.1.0 (`app.kite.drive`, D44).
 
 How to read this:
