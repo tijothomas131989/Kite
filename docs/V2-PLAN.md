@@ -428,7 +428,7 @@ Sizes: **S** is about one CI loop, **M** 2–4 loops, **L** 5 or more.
 | 0.8 | **Done 16 Dec.** **Stress test in Play build:** leave it out of the report and summary, not "red, not run"; field-test guide says the helper installs the field-test APK for the full Probe | S | Report unit test for the Play flavor |
 | 0.9 | **Done 16 Dec.** **Tablet detection fix:** use the full display size (window maximum bounds), not the window minus bars; test 853×480 and 853×432 | S | Unit tests; the unit opens in the tablet layout |
 | 0.10 | **Done 16 Dec.** **Docs:** correct the unit facts in `docs/CAMERA-ACCESS.md` and `docs/FIELD-TEST-GUIDE.md` (FlyAudio AC8257/MT6768, Android 10, no motion sensors); record D51 | S | Docs merged |
-| 0.11 | **Build 0.1.1** for internal testing (Play, versionCode 2), signed as in D44; plus the field-test APK for the helper | S | The owner downloads both |
+| 0.11 | **Done 16 Dec** (signed bundle sent; field-test APK on the CI run). **Build 0.1.1** for internal testing (Play, versionCode 2), signed as in D44; plus the field-test APK for the helper | S | The owner downloads both |
 
 ## Phase 1: foundation, icon and screen profiles (no rule changes)
 
