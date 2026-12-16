@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import app.kite.probe.di.AppContainer
 import app.kite.probe.domain.model.ProfileDecision
 import app.kite.probe.domain.model.ScreenFacts
@@ -24,14 +25,18 @@ val LocalUiProfile = staticCompositionLocalOf { ProfileDecision(UiProfile.PHONE,
 @Composable
 fun rememberUiProfile(container: AppContainer): ProfileDecision {
     val config = LocalConfiguration.current
+    val context = LocalContext.current
     val choice by container.settings.screenLayout.collectAsState()
-    val decision = remember(config.screenWidthDp, config.screenHeightDp, choice) {
+    val decision = remember(config.screenWidthDp, config.screenHeightDp, config.orientation, choice) {
+        val display = displaySizeDp(context)
         container.detectUiProfile(
             ScreenFacts(
                 widthDp = config.screenWidthDp,
                 heightDp = config.screenHeightDp,
                 isTelevision = container.deviceFeatures.isTelevision,
                 hasTouchscreen = container.deviceFeatures.hasTouchscreen,
+                displayWidthDp = display?.first,
+                displayHeightDp = display?.second,
             ),
             choice,
         )
@@ -39,3 +44,14 @@ fun rememberUiProfile(container: AppContainer): ProfileDecision {
     LaunchedEffect(decision) { AppLog.i("ui", "Screen profile ${decision.profile} (choice ${decision.choice}): ${decision.reason}") }
     return decision
 }
+
+/** The whole display in dp, bars included, in the current orientation; null if Android does not say. */
+@Suppress("DEPRECATION")
+private fun displaySizeDp(context: android.content.Context): Pair<Int, Int>? = runCatching {
+    val dm = context.getSystemService(android.hardware.display.DisplayManager::class.java) ?: return null
+    val display = dm.getDisplay(android.view.Display.DEFAULT_DISPLAY) ?: return null
+    val m = android.util.DisplayMetrics()
+    display.getRealMetrics(m)
+    if (m.density <= 0f || m.widthPixels <= 0) null
+    else Math.round(m.widthPixels / m.density) to Math.round(m.heightPixels / m.density)
+}.getOrNull()

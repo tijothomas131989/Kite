@@ -82,7 +82,7 @@ object Exporter {
         }
         // Judge from what happened, not from what the zip includes: leaving
         // photos out must not turn "stills taken" into "no still".
-        val answers = ReportAnswers.compute(ProbeRunner.device, ProbeRunner.graphics, allCameras, location, sensors, obd, StressRunner.liveSection())
+        val answers = ReportAnswers.compute(ProbeRunner.device, ProbeRunner.graphics, allCameras, location, sensors, obd, StressRunner.liveSection(), stressInBuild = BuildConfig.FIELD_TEST)
         val crossCheck = if (options.omitMedia) CrossCheckStore.entries.map { it.copy(photo = null) } else CrossCheckStore.entries
         return ProbeReport(
             createdAt = OffsetDateTime.now().truncatedTo(ChronoUnit.SECONDS).toString(),
@@ -98,7 +98,8 @@ object Exporter {
             crossCheck = crossCheck,
             stress = StressRunner.liveSection(),
             answers = answers,
-            crashes = CrashLog.earlierCrashes(context).map { it.name },
+            crashes = CrashLog.earlierCrashes(context).map { "${it.parentFile?.name}/${it.name}" },
+            unexpectedStops = app.kite.probe.log.StartupCheck.findings,
             carProfile = profileText(Drive.profile),
         )
     }
@@ -220,6 +221,19 @@ object Exporter {
                 }
             }
         }
+
+        // Crash clues from runs left out above still go in (field report 1: a crash file was missing).
+        val all = SessionLog.allSessions(context)
+        val extra = app.kite.probe.core.CrashScan.extraForExport(
+            all.associate { r -> r.name to r.listFiles().orEmpty().filter { it.isFile }.map { it.name } },
+            sessions.map { it.name }.toSet(),
+        )
+        for ((run, name) in extra) {
+            val f = File(all.first { it.name == run }, name)
+            val path = app.kite.probe.core.CrashScan.zipPath(run, name)
+            entries += if (options.omitVin && vin != null) PackEntry.lines(path, f) { Redact.vinText(it, vin) } else PackEntry.file(path, f)
+        }
+        if (extra.isNotEmpty()) AppLog.i("export", "Added ${extra.size} crash files from older runs")
 
         val dir = File(context.cacheDir, "exports").also { d ->
             d.mkdirs()

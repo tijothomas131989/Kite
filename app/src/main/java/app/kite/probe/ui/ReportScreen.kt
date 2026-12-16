@@ -71,6 +71,7 @@ fun ReportScreen(onBack: () -> Unit) {
             val a = remember(reduceLocation, omitVin, omitMedia, result) { Exporter.buildReport(context, options).answers }
             val names = listOf("Tablet", "Cameras", "OBD-II", "GPS and sensors", "Stress test")
             listOf(a.q1Tablet, a.q2Cameras, a.q3Obd, a.q4GpsSensors, a.q5Stress).forEachIndexed { i, light ->
+                if (light == app.kite.probe.report.ReportAnswers.NONE) return@forEachIndexed
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
                     Text(
                         light, color = contentOn(lightColor(light)), fontSize = 14.sp, fontWeight = FontWeight.Bold,

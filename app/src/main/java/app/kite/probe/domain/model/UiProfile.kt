@@ -11,10 +11,14 @@ enum class ScreenLayoutChoice { AUTO, PHONE, TABLET, TV }
  * Sizes are in dp, for the app's own window (system bars already taken off).
  */
 data class ScreenFacts(
+    /** The app window, without the status and navigation bars. */
     val widthDp: Int,
     val heightDp: Int,
     val isTelevision: Boolean,
     val hasTouchscreen: Boolean,
+    /** The whole display, bars included (field report 1: the bars made an 853×480 dp head unit look like a phone). */
+    val displayWidthDp: Int? = null,
+    val displayHeightDp: Int? = null,
 )
 
 /** The layout Kite picked, and why, in plain words for the log and the field report. */

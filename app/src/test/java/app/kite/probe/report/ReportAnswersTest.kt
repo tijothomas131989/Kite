@@ -62,4 +62,19 @@ class ReportAnswersTest {
         assertTrue(json.contains("\"schema\": 1"))
         assertEquals(r, ReportJson.decodeFromString(ProbeReport.serializer(), json))
     }
+
+    @Test
+    fun fieldReport1PlayBuildLeavesTheStressTestOut() {
+        val answers = ReportAnswers.compute(null, null, null, null, null, obd(), null, stressInBuild = false)
+        assertEquals(ReportAnswers.NONE, answers.q5Stress)
+        assertEquals(ReportAnswers.RED, ReportAnswers.compute(null, null, null, null, null, obd(), null).q5Stress)
+        val r = ProbeReport(
+            createdAt = "2026-12-16T10:00:00Z", app = AppInfo("0.1.1", "abc1234"),
+            options = ReportOptions(reduceLocation = true, omitVin = true, omitMedia = false),
+            device = null, graphics = null, cameras = null, location = null, sensors = null, inputs = null,
+            obd = obd(), crossCheck = emptyList(), stress = null, answers = answers,
+        )
+        assertFalse(SummaryMd.render(r).contains("Stress test"))
+        assertFalse(ReportHtml.render(r).contains("Stress test"))
+    }
 }

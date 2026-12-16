@@ -27,6 +27,16 @@ class DetectUiProfileTest {
         assertEquals(UiProfile.TABLET, auto(853, 480))
     }
 
+    @Test fun fieldReport1HeadUnitUsesTheWholeDisplayNotTheWindow() {
+        // FlyAudio MT6768 unit: 1280×720 px at 240 dpi = 853×480 dp; the bars leave a window of about 853×432 dp.
+        assertEquals(UiProfile.PHONE, auto(853, 432))
+        val d = detect(ScreenFacts(853, 432, isTelevision = false, hasTouchscreen = true, displayWidthDp = 853, displayHeightDp = 480))
+        assertEquals(UiProfile.TABLET, d.profile)
+        assertTrue(d.reason, d.reason.contains("display 853×480 dp"))
+        // A phone stays a phone when the display size is known too.
+        assertEquals(UiProfile.PHONE, detect(ScreenFacts(411, 840, false, true, 411, 891)).profile)
+    }
+
     @Test fun headUnit1024x600AndTablets() {
         assertEquals(UiProfile.TABLET, auto(1024, 600))
         assertEquals(UiProfile.TABLET, auto(1280, 800))

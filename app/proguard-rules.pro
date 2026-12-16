@@ -20,3 +20,7 @@
 # Readable crash stack traces: keep line numbers, hide the source file name.
 -keepattributes SourceFile, LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Field report 1: exception names showed as "q" in the logs. Keep the names of
+# every exception class (code is still shrunk), so a log says what went wrong.
+-keepnames class * extends java.lang.Throwable

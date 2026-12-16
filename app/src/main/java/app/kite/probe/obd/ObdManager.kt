@@ -91,10 +91,7 @@ object ObdManager {
         return if (!adapter.isEnabled) "Bluetooth is off. Turn it on in the tablet's settings." else null
     }
 
-    fun looksLikeObd(name: String): Boolean {
-        val n = name.lowercase()
-        return listOf("vlink", "obd", "elm", "vgate", "icar", "v-link", "obdii").any { it in n }
-    }
+    fun looksLikeObd(name: String): Boolean = AdapterNames.looksLikeObd(name)
 
     /**
      * Called at app start: connects to the adapter used last time, else to the
@@ -114,16 +111,16 @@ object ObdManager {
         }
         val paired = pairedDevices(context)
         val prefs = context.getSharedPreferences("obd", Context.MODE_PRIVATE)
-        val lastAddress = prefs.getString("address", null)
-        val target = paired.firstOrNull { it.second == lastAddress }
-            ?: paired.filter { looksLikeObd(it.first) }.singleOrNull()
-        if (target == null) {
-            statusText = if (paired.none { looksLikeObd(it.first) }) "No OBD adapter paired." else "Several adapters paired: pick one."
-            AppLog.i("obd", "Auto-connect: $statusText (${paired.size} paired devices)")
-            return
+        when (val t = AdapterNames.autoTarget(paired, prefs.getString("address", null))) {
+            is AdapterNames.AutoTarget.Skip -> {
+                statusText = t.why.substringBefore(" Skipped") + if (t.why.startsWith("No OBD")) " Open the OBD screen to pair and connect one." else ""
+                AppLog.i("obd", "Auto-connect: ${t.why} (${paired.size} paired devices)")
+            }
+            is AdapterNames.AutoTarget.Connect -> {
+                AppLog.i("obd", "Auto-connect to ${t.name}: ${t.why}")
+                connectBluetooth(context, t.name, t.address)
+            }
         }
-        AppLog.i("obd", "Auto-connect to ${target.first}")
-        connectBluetooth(context, target.first, target.second)
     }
 
     fun connectBluetooth(context: Context, name: String, address: String) {
@@ -167,6 +164,8 @@ object ObdManager {
         val decoded = SessionLog.csv(context, "obd.csv", "pid,name,value,unit,rtt_ms")
         job = scope.launch {
             var backoffMs = 1_000L
+            var failedTries = 0
+            var everConnected = false
             try {
                 while (isActive) {
                     var transport: ElmTransport? = null
@@ -181,6 +180,7 @@ object ObdManager {
                         p.useMultiPid = multiPid
                         val info = p.start()
                         startInfo = info
+                        everConnected = true
                         AppLog.i("obd", "Connected to $name. Adapter ${info.elmVersion}, protocol ${info.protocol}, ${info.supported.size} values supported, ${info.faultCodes.size} stored codes")
                         poller = p
                         state = ObdState.RUNNING
@@ -214,6 +214,14 @@ object ObdManager {
                         statusText = "Link lost (${e.message ?: e.javaClass.simpleName}). Retrying in ${backoffMs / 1000} s…"
                         log("error", "${e.javaClass.simpleName}: ${e.message}")
                         AppLog.i("obd", "Link lost: ${e.javaClass.simpleName} ${e.message.orEmpty()}")
+                        failedTries++
+                        if (!everConnected && failedTries >= AdapterNames.MAX_FAILED_TRIES) {
+                            // Field report 1: endless retries against a device that is not an adapter.
+                            state = ObdState.FAILED
+                            statusText = "Could not reach $name after $failedTries tries. Is the adapter plugged in, paired and the ignition on? Tap Connect to try again."
+                            AppLog.i("obd", "Stopped after $failedTries failed tries to $name")
+                            break
+                        }
                     } finally {
                         transport?.close()
                     }
