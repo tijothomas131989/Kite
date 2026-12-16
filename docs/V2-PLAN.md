@@ -1,12 +1,77 @@
 # Kite v2: master plan
 
-Status: **approved 16 Dec 2026 (D45–D50); Phase 1 in progress.** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
+Status: **approved 16 Dec 2026 (D45–D50); Phase 1 steps 1.1–1.8 done. Next: Phase 0 (stability, from field report 1), then Phase 2 (OBD).** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
 Research and sources: `docs/V2-RESEARCH.md`. Current release: Play internal test 0.1.0 (`app.kite.drive`, D44).
 
 How to read this:
 - **Part 1** lists every idea in one place.
 - **Part 2** is the build plan, in phases and small steps. Each step is one CI-sized change with a check that proves it works.
 - **Part 3** lists the decisions the owner still has to make.
+- **Part 0** (just below) is what the first real tablet report taught us. It changes the order of work.
+
+---
+
+# Part 0: field report 1 (16 Dec 2026)
+
+Source: `Kite-Probe-20261216-2216-MT6768.zip`, from the Play internal-test build 0.1.0 (commit e0779e7), plus the owner's notes. The owner also pasted two texts from another AI: a "feature blueprint" and a "report analysis". Both are reviewed in 0.4.
+
+## 0.1 What the car unit really is
+
+| Item | What the report says | What we thought |
+|---|---|---|
+| Unit | FlyAudio head unit. Board `spm8667p1_64`, MediaTek MT6768 (AC8257 car platform), build `ac8257_demo` | "X30" |
+| Android | **Android 10 (API 29)**, `userdebug` build with test keys | Android 15 |
+| CPU and memory | 6× Cortex-A55 + 2× Cortex-A75; 3.8 GB RAM, **only 755 MB free** at test time; app limit 384 MB | 4 GB |
+| Graphics | Mali-G52 MC2, OpenGL ES 3.2, Vulkan 1.1; hardware H.264 and H.265 | PowerVR GE8320 |
+| Screen | 1280×720 at 240 dpi = **853×480 dp** | 1280×720 |
+| Power | No battery; USB host port present | — |
+| GPS | Very good: median accuracy 2.6 m, 16 satellites, 5 systems | — |
+| Motion sensors | **None.** No accelerometer, gyroscope or compass in the sensor list, although the feature flags claim an accelerometer and gyroscope. Only MediaTek step, tilt and "motion" helpers | Expected an accelerometer |
+| Cameras | 3 cameras through the normal Camera2 interface, all LIMITED: id 0 back 1920×1080, id 1 front, id 2 back up to 4096×3072. `/dev/video0` and `/dev/video1` are video-codec nodes, not cameras | — |
+| 360 system | Vendor camera app `com.flyaudio.carvideo`; settings `persist.vendor.camera.avmbuf.type=2`, `persist.bird.view.*`; a `backcar_detect` service runs | — |
+
+What this means:
+- minSdk 26 is fine (the unit is API 29). Android 10 has no "why did my app die" history (that needs Android 11), so Kite must collect crash clues itself.
+- Memory is tight. Camera, GPS and export must not hold big buffers.
+- With no motion sensors, motion and harsh-braking checks must come from GPS speed and OBD speed. An external Bluetooth motion sensor is an optional extra later.
+
+## 0.2 What went wrong, and why
+
+| # | Problem | Cause (from the logs and the code) | Fix (step) |
+|---|---|---|---|
+| 1 | **The app crashes often** (cameras, GPS, sensors, export) | One run folder has only a "Started" line: the app died straight after start with no Java crash file. That points to a crash inside the camera or graphics driver, or Android killing the app for memory. Kite's crash catcher only sees Java crashes. The one Java crash it did catch (`crash-20261216-220801.txt`) is **listed in the report but not inside the zip** (export bug) | 0.1–0.5 |
+| 2 | **OBD did not connect** | Kite auto-connected to "Redmi Note 12 Pro+ 5G", the owner's phone, saved as the "last device" earlier. The OBD adapter was never paired with the unit, so there was nothing to connect to. `obd.csv` and `obd_raw.log` are empty | 0.6, then Phase 2 |
+| 3 | **"4 cameras in one picture"** on one camera, and "3 cameras found" | The 360 system (AVM) joins the four outside cameras into one 2×2 picture and gives it to Android as one camera. Kite saw 3 camera ids; one of them carries the 2×2 picture. No still photo was saved, so we do not yet know which id | 0.7 |
+| 4 | **Stress test missing, but the report says "red, not run"** | By design the Play build has no stress test (D41). The report and summary still list it | 0.8 |
+| 5 | **Exception names unreadable** in logs (e.g. "q") | The release build shrinks class names | 0.3 |
+| 6 | **Tablet layout would pick "Phone"** on this unit | The screen is 853×480 dp; after the status and navigation bars the app window is under 480 dp tall, below the tablet rule | 0.9 |
+
+## 0.3 What the field test proved
+
+- The Play build installs and starts on the real unit; the dashboard, GPS and report export all ran at least once.
+- GPS is strong enough for speed, trips and the map.
+- The unit's cameras are reachable through normal Android camera access. That is the best case in `docs/CAMERA-ACCESS.md`.
+- Mali-G52 with Vulkan 1.1 and hardware H.265 is enough for the later recorder and 3D steps.
+
+## 0.4 The pasted texts from another AI
+
+**Its "report analysis":** two corrections.
+- It says the crash file is missing because of the device. It is a Kite export bug (0.2 #1).
+- It says the OBD adapter failed. Kite tried the owner's phone; the adapter was never paired (0.2 #2).
+
+**Its "feature blueprint" (Flutter + Rust + Filament, OBD LAB, camera intelligence, memories, insights):**
+
+| Idea | Decision |
+|---|---|
+| Flutter + Rust + C++ bridge for the UI | **No.** Kotlin + Compose stays (owner, 16 Dec; D48). Rust or C++ only for a hot loop later, if a measurement shows the need |
+| OBD LAB: raw log of every command and reply, connection test, adapter info, PID support table | **Yes, already planned.** Phase 2 steps 2.7 and 2.11 (new) |
+| Vehicle, journey and road memory (trips, places, bumps, fuel history) | **Later.** Fits R1 (recorder) and Phase 4; needs no new rule. Bumps need GPS/OBD, since this unit has no accelerometer |
+| Dashcam incident buffer (keep the seconds before an event) | **Later, R1.** Needs a trigger without an accelerometer: hard GPS/OBD speed drop, or a button |
+| Insights (fuel trend, battery voltage trend, service due) | **Yes, Phase 4**, plain rules first; no ML |
+| Workshop invoice OCR | **Phase 5**, with the same on-device text reader as the papers |
+| Camera intelligence (lane, objects, depth) | **Waits** for the R0 gate (no ML until the owner reviews the report, D50). The 2×2 split (0.7) is plain image cutting, not ML, so it can go now |
+| External IMU | **Optional later** (Bluetooth sensor), because this unit has none |
+| Cloud AI or scraping official sites | **No** (rules 1 and 2; D45 allows only the setup AI fallback) |
 
 ---
 
@@ -48,7 +113,7 @@ How to read this:
 
 ## 1.3 Three screen profiles: phone, tablet, TV (auto-detected)
 
-**Problem seen on the car tablet:** the X30 head unit (Android 15, 1280×720 screen) shows the dashboard split over two pages. Head units have a wide, short screen. Depending on the unit's density setting, 1280×720 px is 1280×720, 960×540 or 853×480 dp. Today's layout is made for a tall phone and scrolls.
+**Problem seen on the car tablet:** the car head unit (FlyAudio, Android 10, 1280×720 at 240 dpi = 853×480 dp, see Part 0) shows the dashboard split over two pages. Head units have a wide, short screen. Depending on the unit's density setting, 1280×720 px is 1280×720, 960×540 or 853×480 dp. Today's layout is made for a tall phone and scrolls.
 
 **Auto-detect rule** (computed at start and on every rotation or resize):
 
@@ -212,7 +277,7 @@ Each icon is tappable when parked and opens its help (for example, OBD opens the
 ## 1.5 OBD-II connection helper (Bluetooth, Wi-Fi, USB)
 
 **Why it fails today:**
-- Kite only lists adapters that are **already paired** in Android Settings, and on the X30 pairing in Settings fails.
+- Kite only lists adapters that are **already paired** in Android Settings, and on the car unit pairing in Settings fails.
 - Kite cannot search, pair or use Bluetooth LE.
 - Many car head units handle Bluetooth through a separate module tuned for phone calls. Classic pairing to an OBD adapter can fail there even when the adapter is fine.
 
@@ -349,6 +414,22 @@ Rules for every step:
 
 Sizes: **S** is about one CI loop, **M** 2–4 loops, **L** 5 or more.
 
+## Phase 0: stability on the real unit (from field report 1; do first)
+
+| # | Step | Size | Done when |
+|---|---|---|---|
+| 0.1 | **Crash files in the export.** Put the text of every `crash-*.txt` in the zip (`logs/crashes/`), not only the names; show the last crash on the report screen | S | Unit test of the export list; a forced test crash appears in the next zip |
+| 0.2 | **Catch silent deaths.** At every start, mark the session "running"; at the next start, if it never closed cleanly, save Kite's own last log lines (`logcat -d` for our process only: "FATAL", "Fatal signal", "lowmemorykiller", camera errors) into that session's folder and flag "app stopped unexpectedly" in the report | M | A killed test run shows the flag and the saved lines |
+| 0.3 | **Readable crash logs:** keep exception class names in R8 (`-keepnames class * extends java.lang.Throwable`); log memory (free, app limit, low-memory flag) at start and before each camera step | S | Release smoke test log shows real names |
+| 0.4 | **Camera hardening:** one camera open at a time; every open, session and capture wrapped with error callbacks and time-outs; small preview sizes by default (≤1280×720, never 4096×3072 on id 2); close on pause; a "camera step" line in the log before and after every call, so the last line shows where it died | M | Unit tests for size choice; fake-camera tests for error paths |
+| 0.5 | **GPS, sensors and export hardening:** same "step" logging; export streams files into the zip (no whole files in memory); sensors screen says "this unit has no accelerometer or gyroscope" when the feature flag and the sensor list disagree | S | Export test with a large log; sensor note unit-tested |
+| 0.6 | **OBD auto-connect guard:** only auto-connect to a device whose name looks like an OBD adapter; drop a saved "last device" that does not (like a phone); log the reason; show "No OBD adapter paired — open the OBD helper" instead of retrying | S | Unit tests: a phone name is ignored, "OBDII" and "Vgate" are accepted |
+| 0.7 | **360 picture (2×2):** save one still per camera id with the id in the file name; detect a 2×2 layout (dark or sharp dividing lines through the centre); a "Split into 4" view that cuts the picture into front, rear, left and right tiles (the helper confirms which is which once; saved) | M | Detection unit-tested on sample images; screenshots |
+| 0.8 | **Stress test in Play build:** leave it out of the report and summary, not "red, not run"; field-test guide says the helper installs the field-test APK for the full Probe | S | Report unit test for the Play flavor |
+| 0.9 | **Tablet detection fix:** use the full display size (window maximum bounds), not the window minus bars; test 853×480 and 853×432 | S | Unit tests; the unit opens in the tablet layout |
+| 0.10 | **Docs:** correct the unit facts in `docs/CAMERA-ACCESS.md` and `docs/FIELD-TEST-GUIDE.md` (FlyAudio AC8257/MT6768, Android 10, no motion sensors); record D51 | S | Docs merged |
+| 0.11 | **Build 0.1.1** for internal testing (Play, versionCode 2), signed as in D44; plus the field-test APK for the helper | S | The owner downloads both |
+
 ## Phase 1: foundation, icon and screen profiles (no rule changes)
 
 | # | Step | Size | Done when |
@@ -370,13 +451,14 @@ Sizes: **S** is about one CI loop, **M** 2–4 loops, **L** 5 or more.
 |---|---|---|---|
 | 2.1 | Move OBD into clean layers: `ObdRepository` interface (domain), `ObdRepositoryImpl` + `ElmTransport` implementations (data), `ObdViewModel` (presentation). Same behaviour as today | M | All OBD unit tests green; the demo car works |
 | 2.2 | `BLUETOOTH_SCAN` (never for location) + permission explanation; Bluetooth "turn on" request | S | Allow-list and privacy text updated |
-| 2.3 | Scan Classic + BLE together; list with type icon, name, signal and "OBD adapter" badge; name-matching rules as a unit-tested function | M | Tested with a fake scanner; on the X30, the adapter appears |
+| 2.3 | Scan Classic + BLE together; list with type icon, name, signal and "OBD adapter" badge; name-matching rules as a unit-tested function | M | Tested with a fake scanner; on the car unit, the adapter appears |
 | 2.4 | In-app pairing for Classic: start the bond, auto-PIN (1234 → 0000 → 6789 → 1111), "Type 1234" fallback with copy, clear errors | M | Logged pairing steps in the field report |
 | 2.5 | `BleTransport`: connect, read the whole service table, pick the notify and write pair, split writes to the BLE packet size, rebuild replies up to `>` | L | ELM session works over BLE with the demo-style unit tests + a fake GATT |
 | 2.6 | Wizard UI: 8 steps with icons, progress, a "what to do" line per failure; reachable from Settings, the status bar OBD icon and the first start | M | Screenshots of every step; works on phone and tablet |
 | 2.7 | Adapter test screen: adapter version, protocol, voltage, live RPM, with ticks | S | Shown after connect |
 | 2.8 | Auto-connect to the saved adapter at start; reconnect with back-off (2 s, 5 s, 15 s, 30 s, then 60 s) | S | Simulated drop-outs in tests |
-| 2.9 | Troubleshooting screen + field-test guide update (BLE first on the X30, then Classic, then USB) | S | `docs/FIELD-TEST-GUIDE.md` updated |
+| 2.9 | Troubleshooting screen + field-test guide update (BLE first on the car unit, then Classic, then USB) | S | `docs/FIELD-TEST-GUIDE.md` updated |
+| 2.11 | OBD LAB view (field test and a hidden Play page): raw command and reply log, supported-PID table (Mode 01 PIDs 00/20/40/60), adapter info, export with the report. Still read-only | M | Raw log in the next field report |
 | 2.10 | `UsbTransport` for CH340/FTDI/CP210x adapters (after the licence check, or own minimal driver) | L | Unit tests with recorded byte streams; the helper tests it if they buy a USB adapter |
 
 ## Phase 3: new Home and swipe pages
@@ -427,8 +509,8 @@ Sizes: **S** is about one CI loop, **M** 2–4 loops, **L** 5 or more.
 | 6.4 | AI fallback for cars not in the catalogue (Firebase AI Logic, Flash-Lite `-latest`, App Check, 5 per day) | M |
 | 6.5 | Privacy policy, Data safety and `store/PLAY-CONSOLE.md` updated | S |
 
-**Suggested order:** Phase 1 (1.1–1.8), then Phase 2 (the car needs OBD), then the rest of Phase 1, Phase 3, 4, 5, and 6 only when approved.
-After Phase 2 and after Phase 3, a new Play internal-test build goes out (0.2.0, 0.3.0), signed as in D44.
+**Order:** Phase 1 (1.1–1.8, done), **Phase 0 (stability) now**, then Phase 2 (the car needs OBD), then the rest of Phase 1, Phase 3, 4, 5, and 6 only when approved.
+Builds: 0.1.1 after Phase 0, 0.2.0 after Phase 2, 0.3.0 after Phase 3, signed as in D44.
 
 ---
 

@@ -67,3 +67,4 @@ Newest at the bottom of each list. Add a line when you decide something. State t
 | O4 | Optional Google backup: what is saved and how. | Owner | After R5 |
 | O5 | Repository licence (all rights reserved for now). | Owner | Before any public release |
 | O8 | Allow Mode `07` (pending fault codes, read only)? Today's rules forbid it. | Owner | Before P5 |
+| D51 | Field report 1: the car unit is a FlyAudio AC8257/MT6768 head unit on Android 10 (API 29), 853×480 dp, no motion sensors, 3 Camera2 ids (one carries the 360° 2×2 picture). minSdk 26 stays. A new Phase 0 (stability: crash export, silent-death capture, camera hardening, OBD auto-connect guard, 2×2 split, tablet detection) comes before Phase 2. Flutter/Rust from the pasted blueprint stays rejected (D48). | Claude, 16 Dec 2026, from `Kite-Probe-20261216-2216-MT6768.zip`; plan in `docs/V2-PLAN.md` Part 0. |
