@@ -116,11 +116,9 @@ class ObdHelperViewModel(
 
     fun connect() {
         val d = _state.value.chosen ?: return
-        if (d.kind == BtKind.BLE) {
-            _state.update { it.copy(message = "This adapter uses Bluetooth Low Energy only. Kite reads it from the next version. For now, use an adapter with Bluetooth Classic, or its other name (for example \"Android-Vlink\" instead of \"IOS-Vlink\").") }
-            return
-        }
-        link.connectClassic(d.name ?: d.address, d.address)
+        // BLE-only adapters need no pairing; dual-mode ones that are paired use Classic (faster, proven).
+        if (d.kind == BtKind.BLE || (d.kind == BtKind.DUAL && !d.bonded)) link.connectBle(d.name ?: d.address, d.address)
+        else link.connectClassic(d.name ?: d.address, d.address)
         _state.update { it.copy(message = null) }
     }
 

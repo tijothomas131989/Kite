@@ -17,10 +17,20 @@ class ObdManagerLink(context: Context) : ObdLink {
     private val app = context.applicationContext
 
     override val status: StateFlow<LinkStatus> =
-        snapshotFlow { LinkStatus(map(ObdManager.state), ObdManager.statusText, ObdManager.source) }
-            .stateIn(MainScope(), SharingStarted.Eagerly, LinkStatus(map(ObdManager.state), ObdManager.statusText, ObdManager.source))
+        snapshotFlow { now() }
+            .stateIn(MainScope(), SharingStarted.Eagerly, now())
 
     override fun connectClassic(name: String, address: String) = ObdManager.connectBluetooth(app, name, address)
+    override fun connectBle(name: String, address: String) = ObdManager.connectBle(app, name, address)
+
+    private fun now(): LinkStatus {
+        val info = ObdManager.startInfo
+        return LinkStatus(
+            map(ObdManager.state), ObdManager.statusText, ObdManager.source,
+            elmVersion = info?.elmVersion, voltage = info?.adapterVoltage?.toString(), protocol = info?.protocol,
+            carAnswers = info?.supported?.isNotEmpty(),
+        )
+    }
 
     private fun map(s: ObdState) = when (s) {
         ObdState.OFF -> LinkState.OFF

@@ -109,8 +109,16 @@ object ObdManager {
             AppLog.i("obd", "Auto-connect skipped: $it")
             return
         }
-        val paired = pairedDevices(context)
         val prefs = context.getSharedPreferences("obd", Context.MODE_PRIVATE)
+        // A BLE adapter is never "paired": connect straight to the saved one if its name looks right.
+        val savedName = prefs.getString("name", null)
+        val savedAddress = prefs.getString("address", null)
+        if (prefs.getString("kind", null) == "ble" && savedName != null && savedAddress != null && looksLikeObd(savedName)) {
+            AppLog.i("obd", "Auto-connect to $savedName over BLE: the adapter used last time")
+            connectBle(context, savedName, savedAddress)
+            return
+        }
+        val paired = pairedDevices(context)
         when (val t = AdapterNames.autoTarget(paired, prefs.getString("address", null))) {
             is AdapterNames.AutoTarget.Skip -> {
                 statusText = t.why.substringBefore(" Skipped") + if (t.why.startsWith("No OBD")) " Open the OBD screen to pair and connect one." else ""
@@ -125,11 +133,22 @@ object ObdManager {
 
     fun connectBluetooth(context: Context, name: String, address: String) {
         val app = context.applicationContext
-        app.getSharedPreferences("obd", Context.MODE_PRIVATE).edit().putString("address", address).putString("name", name).apply()
+        app.getSharedPreferences("obd", Context.MODE_PRIVATE).edit().putString("address", address).putString("name", name).putString("kind", "classic").apply()
         run(app, "$name ($address)") {
             val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
                 ?: throw ObdLinkException("no Bluetooth on this tablet")
             val (transport, how) = BluetoothTransport.connect(adapter, address)
+            log("link", "Bluetooth open ($how)")
+            transport
+        }
+    }
+
+    /** An adapter over Bluetooth Low Energy (plan step 2.5). No pairing needed. */
+    fun connectBle(context: Context, name: String, address: String) {
+        val app = context.applicationContext
+        app.getSharedPreferences("obd", Context.MODE_PRIVATE).edit().putString("address", address).putString("name", name).putString("kind", "ble").apply()
+        run(app, "$name ($address, BLE)") {
+            val (transport, how) = BleTransport.connect(app, address)
             log("link", "Bluetooth open ($how)")
             transport
         }

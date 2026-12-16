@@ -27,4 +27,14 @@ sealed interface PairOutcome {
 /** The OBD link as the helper needs to see it. */
 enum class LinkState { OFF, CONNECTING, STARTING, RUNNING, RETRYING, FAILED }
 
-data class LinkStatus(val state: LinkState, val text: String, val adapter: String? = null)
+/** The link, with what the adapter test shows (plan step 2.7). */
+data class LinkStatus(
+    val state: LinkState,
+    val text: String,
+    val adapter: String? = null,
+    val elmVersion: String? = null,
+    val voltage: String? = null,
+    val protocol: String? = null,
+    /** True when the car answered (ignition on), false when only the adapter did. */
+    val carAnswers: Boolean? = null,
+)

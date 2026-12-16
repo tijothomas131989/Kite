@@ -133,11 +133,16 @@ private fun ObdHelperContent(s: ObdHelperViewModel.State, moving: Boolean, vm: O
             Step.CONNECT -> item {
                 val d = s.chosen
                 SectionTitle("4. Connect to ${d?.name ?: d?.address}")
-                if (d?.kind == BtKind.BLE) PlainText("This adapter uses Bluetooth Low Energy only. ${AppBrand.name} reads it from the next version.", muted = true)
+                if (d?.kind == BtKind.BLE) PlainText("Bluetooth Low Energy adapter: no pairing needed.", muted = true)
                 val busy = s.link.state == LinkState.CONNECTING || s.link.state == LinkState.STARTING
                 when (s.link.state) {
                     LinkState.RUNNING -> {
                         PlainText("Connected. ${s.link.text}")
+                        // Adapter test (plan step 2.7): each line ticks when it is known.
+                        Tick("Adapter answers", s.link.elmVersion?.let { "ELM $it" })
+                        Tick("Voltage at the port", s.link.voltage?.let { "$it V" })
+                        Tick("Car protocol", s.link.protocol)
+                        Tick("Car answers", if (s.link.carAnswers == true) "yes" else null, missing = "not yet: is the ignition on?")
                         BigButton("Open the car dashboard", onClick = onDashboard)
                     }
                     else -> {
@@ -150,6 +155,11 @@ private fun ObdHelperContent(s: ObdHelperViewModel.State, moving: Boolean, vm: O
             }
         }
     }
+}
+
+@Composable
+private fun Tick(label: String, value: String?, missing: String = "—") {
+    Text((if (value != null) "✓ " else "○ ") + "$label: ${value ?: missing}", fontSize = 16.sp, modifier = Modifier.padding(vertical = 2.dp))
 }
 
 @Composable

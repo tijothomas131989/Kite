@@ -27,9 +27,13 @@ class ObdHelperViewModelTest {
     private class FakeLink : ObdLink {
         override val status = MutableStateFlow(LinkStatus(LinkState.OFF, "Not connected"))
         val connects = ArrayList<String>()
+        val bleConnects = ArrayList<String>()
         override fun connectClassic(name: String, address: String) {
             connects += address
             status.value = LinkStatus(LinkState.RUNNING, "Connected: ISO 15765-4", name)
+        }
+        override fun connectBle(name: String, address: String) {
+            bleConnects += address
         }
     }
 
@@ -76,13 +80,13 @@ class ObdHelperViewModelTest {
         assertEquals(Step.CONNECT, vm.state.value.step)
     }
 
-    @Test fun bleOnlyAdapterIsNotSentToTheClassicLink() {
+    @Test fun bleOnlyAdapterSkipsPairingAndUsesBle() {
         val link = FakeLink()
         val vm = ObdHelperViewModel(FakeBluetooth(), link)
         vm.choose(FoundDevice("IOS-Vlink", "CC", BtKind.BLE, -60, bonded = false))
         assertEquals(Step.CONNECT, vm.state.value.step)
         vm.connect()
         assertTrue(link.connects.isEmpty())
-        assertTrue(vm.state.value.message!!.contains("Low Energy"))
+        assertEquals(listOf("CC"), link.bleConnects)
     }
 }

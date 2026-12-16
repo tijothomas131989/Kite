@@ -26,4 +26,5 @@ interface BluetoothAdapters {
 interface ObdLink {
     val status: StateFlow<LinkStatus>
     fun connectClassic(name: String, address: String)
+    fun connectBle(name: String, address: String)
 }
