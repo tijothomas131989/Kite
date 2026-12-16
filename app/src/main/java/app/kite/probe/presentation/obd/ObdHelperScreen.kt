@@ -154,6 +154,28 @@ private fun ObdHelperContent(s: ObdHelperViewModel.State, moving: Boolean, vm: O
                 OutlinedButton(onClick = vm::chooseAgain, modifier = Modifier.fillMaxWidth()) { Text("Choose another device") }
             }
         }
+        item { Troubleshooting() }
+    }
+}
+
+/** Plan step 2.9: the usual problems, in plain words. */
+@Composable
+private fun Troubleshooting() {
+    var open by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { open = !open }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+        Text(if (open) "Hide help" else "Not working? Help")
+    }
+    if (!open) return
+    listOf(
+        "No light on the adapter" to "Push it fully into the OBD port. Some cars power the port only with the ignition on.",
+        "Adapter not found" to "Switch the ignition off and on, wait 10 s, then look again. Disconnect it from any phone first: most adapters talk to one device at a time.",
+        "Two names (for example Android-Vlink and IOS-Vlink)" to "Both are the same adapter. Pick the Android or Classic one first; if pairing fails, try the other (Low Energy, no pairing).",
+        "Pairing fails" to "Try again with the ignition on. If Android shows a PIN box, type 1234, else 0000. You can also pair in Android's Bluetooth settings.",
+        "Connected, but no car values" to "Turn the ignition on (engine running is best). The adapter answers by itself, but the car answers only with the ignition on.",
+        "Still stuck" to "Build the report (More → Report and logs) and send it: every scan and pairing step is in the log.",
+    ).forEach { (q, a) ->
+        Text(q, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+        PlainText(a, muted = true)
     }
 }
 

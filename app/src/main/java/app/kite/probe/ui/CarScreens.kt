@@ -127,6 +127,19 @@ fun ObdScreen(onBack: () -> Unit, onHelper: () -> Unit = {}, onDashboard: () -> 
                 )
             }
         }
+        if (info != null && info.supported.isNotEmpty()) {
+            item {
+                // OBD LAB (plan step 2.11): every Mode 01 value the car offers, read or not.
+                SectionTitle("Values the car offers (${info.supported.size})")
+                val known = app.kite.probe.obd.Pids.ALL.associateBy { it.pid }
+                Text(
+                    info.supported.sorted().joinToString("\n") { pid ->
+                        String.format(Locale.ROOT, "01%02X  ", pid) + (known[pid]?.label ?: "not read by Kite yet")
+                    },
+                    fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         item {
             SectionTitle("Adapter conversation (latest)")
             m.rawTail.takeLast(30).forEach {

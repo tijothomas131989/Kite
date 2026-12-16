@@ -1,6 +1,6 @@
 # Kite v2: master plan
 
-Status: **approved 16 Dec 2026 (D45–D50); Phase 1 steps 1.1–1.8 and Phase 0 done (16 Dec); build 0.1.1 for the car unit. Next: Phase 2 (OBD).** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
+Status: **approved 16 Dec 2026 (D45–D50); Phase 1 steps 1.1–1.8 and Phase 0 done (16 Dec); build 0.1.1 for the car unit. Phase 2 (OBD helper) built 17 Dec, except USB (2.10); build 0.2.0 for the car. Next: rest of Phase 1 (1.9, 1.10), then Phase 3.** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
 Research and sources: `docs/V2-RESEARCH.md`. Current release: Play internal test 0.1.0 (`app.kite.drive`, D44).
 
 How to read this:
@@ -449,16 +449,16 @@ Sizes: **S** is about one CI loop, **M** 2–4 loops, **L** 5 or more.
 
 | # | Step | Size | Done when |
 |---|---|---|---|
-| 2.1 | Move OBD into clean layers: `ObdRepository` interface (domain), `ObdRepositoryImpl` + `ElmTransport` implementations (data), `ObdViewModel` (presentation). Same behaviour as today | M | All OBD unit tests green; the demo car works |
-| 2.2 | `BLUETOOTH_SCAN` (never for location) + permission explanation; Bluetooth "turn on" request | S | Allow-list and privacy text updated |
-| 2.3 | Scan Classic + BLE together; list with type icon, name, signal and "OBD adapter" badge; name-matching rules as a unit-tested function | M | Tested with a fake scanner; on the car unit, the adapter appears |
-| 2.4 | In-app pairing for Classic: start the bond, auto-PIN (1234 → 0000 → 6789 → 1111), "Type 1234" fallback with copy, clear errors | M | Logged pairing steps in the field report |
-| 2.5 | `BleTransport`: connect, read the whole service table, pick the notify and write pair, split writes to the BLE packet size, rebuild replies up to `>` | L | ELM session works over BLE with the demo-style unit tests + a fake GATT |
-| 2.6 | Wizard UI: 8 steps with icons, progress, a "what to do" line per failure; reachable from Settings, the status bar OBD icon and the first start | M | Screenshots of every step; works on phone and tablet |
-| 2.7 | Adapter test screen: adapter version, protocol, voltage, live RPM, with ticks | S | Shown after connect |
-| 2.8 | Auto-connect to the saved adapter at start; reconnect with back-off (2 s, 5 s, 15 s, 30 s, then 60 s) | S | Simulated drop-outs in tests |
-| 2.9 | Troubleshooting screen + field-test guide update (BLE first on the car unit, then Classic, then USB) | S | `docs/FIELD-TEST-GUIDE.md` updated |
-| 2.11 | OBD LAB view (field test and a hidden Play page): raw command and reply log, supported-PID table (Mode 01 PIDs 00/20/40/60), adapter info, export with the report. Still read-only | M | Raw log in the next field report |
+| 2.1 | **Started 17 Dec:** new helper code is in clean layers (`domain` BluetoothAdapters/ObdLink, `data/bluetooth`, `presentation/obd`); the older OBD code sits behind `ObdLink` until it moves. Move OBD into clean layers: `ObdRepository` interface (domain), `ObdRepositoryImpl` + `ElmTransport` implementations (data), `ObdViewModel` (presentation). Same behaviour as today | M | All OBD unit tests green; the demo car works |
+| 2.2 | **Done 17 Dec.** `BLUETOOTH_SCAN` (never for location) + permission explanation; Bluetooth "turn on" request | S | Allow-list and privacy text updated |
+| 2.3 | **Done 17 Dec** (Classic discovery + BLE scan, merged and ranked; unit-tested). Scan Classic + BLE together; list with type icon, name, signal and "OBD adapter" badge; name-matching rules as a unit-tested function | M | Tested with a fake scanner; on the car unit, the adapter appears |
+| 2.4 | **Done 17 Dec** (Kite answers Android's PIN request; tries 1234, 0000, 6789, 1111; every step logged). In-app pairing for Classic: start the bond, auto-PIN (1234 → 0000 → 6789 → 1111), "Type 1234" fallback with copy, clear errors | M | Logged pairing steps in the field report |
+| 2.5 | **Done 17 Dec** (known layouts FFF0, FFE0, 18F0, then any notify+write service; unit-tested picker and queue). `BleTransport`: connect, read the whole service table, pick the notify and write pair, split writes to the BLE packet size, rebuild replies up to `>` | L | ELM session works over BLE with the demo-style unit tests + a fake GATT |
+| 2.6 | **First version 17 Dec:** 4 steps (Bluetooth, Find, Pair, Connect) with a progress line; icons and screenshots later. Wizard UI: 8 steps with icons, progress, a "what to do" line per failure; reachable from Settings, the status bar OBD icon and the first start | M | Screenshots of every step; works on phone and tablet |
+| 2.7 | **Done 17 Dec** (ticks in the helper's last step; full details on the OBD screen). Adapter test screen: adapter version, protocol, voltage, live RPM, with ticks | S | Shown after connect |
+| 2.8 | **Done** (auto-connect at start; back-off 1, 2, 4 … 30 s; stops after 6 failed tries, Phase 0). Auto-connect to the saved adapter at start; reconnect with back-off (2 s, 5 s, 15 s, 30 s, then 60 s) | S | Simulated drop-outs in tests |
+| 2.9 | **Done 17 Dec** (help list in the helper; field-test guide step 4). Troubleshooting screen + field-test guide update (BLE first on the car unit, then Classic, then USB) | S | `docs/FIELD-TEST-GUIDE.md` updated |
+| 2.11 | **First part 17 Dec:** table of every value the car offers + the adapter conversation on the OBD screen; raw log in the report. OBD LAB view (field test and a hidden Play page): raw command and reply log, supported-PID table (Mode 01 PIDs 00/20/40/60), adapter info, export with the report. Still read-only | M | Raw log in the next field report |
 | 2.10 | `UsbTransport` for CH340/FTDI/CP210x adapters (after the licence check, or own minimal driver) | L | Unit tests with recorded byte streams; the helper tests it if they buy a USB adapter |
 
 ## Phase 3: new Home and swipe pages
