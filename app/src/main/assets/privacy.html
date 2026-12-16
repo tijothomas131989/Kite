@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kite privacy policy</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 760px; margin: 0 auto; padding: 24px 18px 60px; line-height: 1.55; color: #1b2330; }
+  h1 { font-size: 1.7rem; margin-bottom: 4px; }
+  h2 { font-size: 1.2rem; margin-top: 1.8em; border-bottom: 1px solid #dde3ea; padding-bottom: 4px; }
+  .meta { color: #5b6878; margin-top: 0; }
+  .box { background: #eef4ff; border-left: 4px solid #2f6fdf; padding: 12px 14px; border-radius: 6px; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+  th, td { text-align: left; vertical-align: top; border-bottom: 1px solid #e3e8ee; padding: 8px 6px; }
+  th { background: #f5f7fa; }
+  code { background: #f1f3f6; padding: 1px 4px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<h1>Kite privacy policy</h1>
+<p class="meta">App: Kite (Android, package <code>app.kite.drive</code>). Effective date: 13 December 2026.</p>
+
+<div class="box">
+  <strong>In short:</strong> Kite has no account, no server and no internet permission. Everything it reads or you enter stays on your device. We, the developer, receive nothing. Data leaves your device only when you choose to share or export it yourself.
+</div>
+
+<h2>Who we are</h2>
+<p>Kite is made by an individual developer, Thomas K. Contact: <a href="mailto:tijothomas13@gmail.com">tijothomas13@gmail.com</a>.</p>
+
+<h2>What the app does</h2>
+<p>Kite shows your car's live data on a dashboard (through an OBD-II Bluetooth adapter and the device's GPS), reminds you about car papers (PUC, insurance, registration, licence, FASTag, service), keeps a list of car expenses, explains engine fault codes, and can show the car's cameras where the device allows it. It also includes a demo car with sample data.</p>
+
+<h2>No internet, no accounts, no third parties</h2>
+<ul>
+  <li>The app does not ask for Android's internet permission, so it cannot send data anywhere by itself.</li>
+  <li>There is no sign-in and no cloud account.</li>
+  <li>The app contains no advertising, analytics, crash-reporting or tracking code, and no third-party software that collects data. The open-source libraries it uses (from Google and JetBrains) run only on your device.</li>
+  <li>Android backup of the app's data to the cloud is turned off.</li>
+</ul>
+
+<h2>What the app reads and stores on your device</h2>
+<table>
+  <tr><th>Data</th><th>Why</th><th>Where it stays</th></tr>
+  <tr><td><strong>Precise location</strong> (GPS), only while the app is open</td><td>Speed, trip distance and GPS quality on the dashboard.</td><td>On the device, in trip and log files. Never in the background.</td></tr>
+  <tr><td><strong>Camera</strong> pictures and short recordings, only when you open the Cameras screen</td><td>Preview and photos of the car's cameras, and a check of which cameras the device can reach.</td><td>On the device, in the app's private storage.</td></tr>
+  <tr><td><strong>Car data from OBD-II</strong>: speed, engine values, fault codes and the vehicle identification number (VIN)</td><td>Dashboard, car health and fault-code explanations. The app only reads from the car and never changes or clears anything.</td><td>On the device, in log files.</td></tr>
+  <tr><td><strong>Car papers dates and expenses</strong> you type in</td><td>Reminders and expense totals.</td><td>On the device.</td></tr>
+  <tr><td><strong>SMS text you share or paste</strong> (for example a FASTag or fuel message)</td><td>To fill in an expense for you. The app cannot read your messages; it sees only the text you share with it. The message text is not kept, only the details you save (amount, date, type and place, for example a toll plaza).</td><td>On the device.</td></tr>
+  <tr><td><strong>Device details</strong> (model, Android version, sensors, screen, memory, temperature) and app logs</td><td>Device checks, and to explain problems if you send a report.</td><td>On the device.</td></tr>
+</table>
+<p>Old logs and recordings are deleted automatically when they pass a storage limit.</p>
+
+<h2>When data leaves your device</h2>
+<p>Only when you act:</p>
+<ul>
+  <li><strong>Export or share a report</strong>, or share a car-health summary. Android's share sheet asks you where to send it (for example email or a messaging app). Before a report is made, two options are on by default: <em>reduce location precision</em> and <em>leave out the VIN</em>. A copy of the report is also saved in your device's <code>Documents/Kite</code> folder.</li>
+  <li><strong>Send feedback</strong> opens your own email app with a message to us. You see and send it yourself; it includes the app version and device model.</li>
+  <li><strong>Official websites</strong> such as Parivahan, e-Challan and the PUC portal open in your browser. Those sites have their own privacy policies.</li>
+</ul>
+
+<h2>Sharing between devices</h2>
+<p>This version does not connect to other phones, tablets or TVs and does not sync data between devices. If a later version adds this, it will work over your own home network without our servers, and this policy will be updated first.</p>
+
+<h2>Permissions</h2>
+<p>Every permission is optional. The app explains each one before Android asks, and never asks while the car is moving.</p>
+<ul>
+  <li><strong>Location (precise and approximate):</strong> speed and trips from GPS, while the app is open.</li>
+  <li><strong>Nearby devices (Bluetooth):</strong> connect to your paired OBD-II adapter.</li>
+  <li><strong>Camera:</strong> show the car's cameras when you open the Cameras screen.</li>
+  <li><strong>Notifications:</strong> reminders before papers are due.</li>
+  <li><strong>Run at start-up:</strong> to set the paper reminders again after the device restarts.</li>
+</ul>
+
+<h2>Keeping and deleting your data</h2>
+<ul>
+  <li>Data stays until you delete it or remove the app.</li>
+  <li>In the app: <em>More → Delete all my data</em> removes papers, expenses, car settings, photos, recordings, logs and the report copies in <code>Documents/Kite</code>.</li>
+  <li>Uninstalling the app removes everything except report copies you saved in <code>Documents/Kite</code>; delete those with your file manager.</li>
+  <li>Because we never receive your data, we cannot see, change or delete it for you, and we have nothing to hand over to anyone.</li>
+</ul>
+
+<h2>Children</h2>
+<p>The app is meant for car owners and drivers, not for children, and it collects nothing from anyone.</p>
+
+<h2>Safety</h2>
+<p>Do not use the app while driving. Screens that need typing or choices are locked while the car moves. Fault-code explanations are guidance only, not a mechanic's diagnosis.</p>
+
+<h2>Changes</h2>
+<p>If this policy changes, the new version will be published at this address with a new effective date, and the app's store listing will link to it.</p>
+
+<h2>Contact</h2>
+<p>Questions or requests: <a href="mailto:tijothomas13@gmail.com">tijothomas13@gmail.com</a>.</p>
+</body>
+</html>

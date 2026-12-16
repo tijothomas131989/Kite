@@ -98,6 +98,14 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.jks"
 
+      - name: Guard - in-app privacy policy is the same file as the web copy
+        run: |
+          if ! cmp -s docs/privacy.html app/src/main/assets/privacy.html; then
+            echo "::error::app/src/main/assets/privacy.html differs from docs/privacy.html. Copy docs/privacy.html over it."
+            exit 1
+          fi
+          echo "Privacy policy copies match."
+
       - name: Guard - no INTERNET permission in any build
         run: |
           MANIFESTS=$(find app/build/intermediates -path "*merged_manifest*" -name AndroidManifest.xml)

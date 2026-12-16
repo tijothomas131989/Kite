@@ -12,7 +12,7 @@ Do not build anything beyond R0 (no 3D, no ML, no maps, no iOS) until the owner 
 
 **Exception the owner approved (D38): daily car-care features** on top of the Probe: dashboard themes, car papers and reminders (PUC, insurance, RC, licence, FASTag, service), Parivahan links, expenses with FASTag and fuel SMS paste, and vehicle issues (fault codes explained, health verdict). Plan and progress: `docs/DAILY-FEATURES.md`. All rules below still apply: no INTERNET permission (official sites open in the browser), no SMS permission (paste or share only), OBD stays read-only.
 
-**Play release (D41):** the owner approved a first Google Play release. Two flavors: `play` (`app.kite.drive`, "Kite", D44, daily features, cameras, report export) and `fieldtest` (`app.kite.probe`, "Kite Probe", all Probe tests). Probe-only tools stay behind `BuildConfig.FIELD_TEST`. Play checklist and Console answers: `PLAY_READINESS.md`, `store/PLAY-CONSOLE.md`. Privacy policy: `docs/privacy.html`; change it whenever data handling changes.
+**Play release (D41):** the owner approved a first Google Play release. Two flavors: `play` (`app.kite.drive`, "Kite", D44, daily features, cameras, report export) and `fieldtest` (`app.kite.probe`, also named "Kite", icon with a TEST tag (D46), all Probe tests). Probe-only tools stay behind `BuildConfig.FIELD_TEST`. Play checklist and Console answers: `PLAY_READINESS.md`, `store/PLAY-CONSOLE.md`. Privacy policy: `docs/privacy.html` (web, for Play) and the same file in `app/src/main/assets/privacy.html` (shown offline in the app; CI fails if they differ); change both whenever data handling changes.
 
 ## How we work
 

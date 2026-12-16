@@ -54,7 +54,7 @@ import app.kite.probe.trip.ExpensesStore
 import app.kite.probe.trip.Drive
 
 enum class Screen {
-    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES
+    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY
 }
 
 /**
@@ -129,6 +129,7 @@ fun ProbeApp(buildLabel: String) {
         Screen.REPORT -> ReportScreen(back)
         Screen.THEMES -> ThemesScreen(back)
         Screen.LICENCES -> LicencesScreen(back)
+        Screen.PRIVACY -> PrivacyScreen(back)
         // Tabs are drawn by the shell above.
         Screen.DASHBOARD, Screen.SETTINGS, Screen.PAPERS, Screen.EXPENSES, Screen.HEALTH -> Unit
     }
@@ -185,17 +186,17 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
     )
     Page(title = "More", onBack = onBack) {
         item {
-            // The app logo (Kite vector, or the Kite PNG in the field-test build).
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+            // Header: the app icon and name, centred, nothing else (D46). The version is under About.
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            ) {
                 Image(
                     painter = painterResource(R.drawable.app_logo),
-                    contentDescription = AppBrand.name,
-                    modifier = Modifier.size(64.dp),
+                    contentDescription = null,
+                    modifier = Modifier.size(72.dp),
                 )
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text(buildLabel, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Offline. Nothing leaves this device until you export it.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Text(AppBrand.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
             }
             if (SessionLog.paused) {
                 PlainText("Logging is paused: less than 2 GB free. Export the report, then delete earlier runs.")
@@ -207,7 +208,7 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
         }
         items(car) { check -> CheckRow(check) { check.screen?.let(onOpen) } }
         item {
-            SectionTitle(if (BuildConfig.FIELD_TEST) "Probe checks" else "Device checks")
+            SectionTitle("Device checks")
             PlainText("These run by themselves at start. Cameras and the stress test start when you open them.", muted = true)
         }
         items(checks) { check -> CheckRow(check) { check.screen?.let(onOpen) } }
@@ -215,18 +216,18 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
             BigButton("Run the tablet checks again", enabled = !r.deviceRunning && !r.graphicsRunning && !r.sensorsRunning) {
                 r.runAll(context, withRateTest = BuildConfig.FIELD_TEST)
             }
-            AppSection(onOpen)
+            AppSection(onOpen, buildLabel)
         }
     }
 }
 
 /** Privacy, licences, feedback, demo car and delete-all (D41). Nothing here is usable while moving. */
 @Composable
-private fun AppSection(onOpen: (Screen) -> Unit) {
+private fun AppSection(onOpen: (Screen) -> Unit, buildLabel: String) {
     val context = LocalContext.current
     val moving = Drive.isMoving()
     SectionTitle("App")
-    AppRow("Privacy policy", "opens in the browser") { openLink(context, AppLinks.PRIVACY_URL) }
+    AppRow("Privacy policy", "works offline") { onOpen(Screen.PRIVACY) }
     AppRow("Open-source licences", null) { onOpen(Screen.LICENCES) }
     AppRow("Send feedback", "by email") { sendFeedback(context) }
     if (ObdManager.isDemo) {
@@ -236,6 +237,9 @@ private fun AppSection(onOpen: (Screen) -> Unit) {
     }
     PlainText("Delete all data removes papers, expenses, car settings, photos, recordings, logs and report copies.", muted = true)
     DeleteAllDataRow(enabled = !moving)
+    SectionTitle("About")
+    PlainText(buildLabel, muted = true)
+    PlainText("Offline. Nothing leaves this device until you export it.", muted = true)
 }
 
 @Composable
