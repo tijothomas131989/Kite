@@ -72,7 +72,7 @@ class BleTransport private constructor(
         private fun writeOnce(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, bytes: ByteArray, noResponse: Boolean): Boolean {
             val type = if (noResponse) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
             return if (Build.VERSION.SDK_INT >= 33) {
-                gatt.writeCharacteristic(c, bytes, type) == BluetoothGatt.GATT_SUCCESS
+                gatt.writeCharacteristic(c, bytes, type) == android.bluetooth.BluetoothStatusCodes.SUCCESS
             } else {
                 c.writeType = type
                 c.value = bytes
@@ -82,7 +82,7 @@ class BleTransport private constructor(
 
         @Suppress("DEPRECATION")
         private fun writeDescriptor(gatt: BluetoothGatt, d: BluetoothGattDescriptor, value: ByteArray): Boolean =
-            if (Build.VERSION.SDK_INT >= 33) gatt.writeDescriptor(d, value) == BluetoothGatt.GATT_SUCCESS
+            if (Build.VERSION.SDK_INT >= 33) gatt.writeDescriptor(d, value) == android.bluetooth.BluetoothStatusCodes.SUCCESS
             else { d.value = value; gatt.writeDescriptor(d) }
 
         /** Connects, reads the service table, subscribes to replies. Throws [ObdLinkException] with a plain reason. */
