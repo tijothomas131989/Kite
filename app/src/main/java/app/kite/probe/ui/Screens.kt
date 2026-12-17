@@ -62,7 +62,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 enum class Screen {
-    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP, MAPS
+    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP, MAPS, BACKUP
 }
 
 /**
@@ -164,6 +164,7 @@ fun ProbeApp(buildLabel: String) {
         Screen.THEMES -> ThemesScreen(back)
         Screen.LICENCES -> LicencesScreen(back)
         Screen.MAPS -> MapsScreen(back)
+        Screen.BACKUP -> BackupScreen(back)
         Screen.PRIVACY -> PrivacyScreen(back)
         Screen.SCREEN_LAYOUT -> app.kite.probe.presentation.settings.ScreenLayoutScreen(back)
         Screen.OBD_HELPER -> app.kite.probe.presentation.obd.ObdHelperScreen(back, onDashboard = { stack = Screen.DASHBOARD.name }, moving = { app.kite.probe.trip.Drive.isMoving() })
@@ -213,7 +214,7 @@ private fun settingsKpis(storedMb: Long?, layout: String): List<Kpi> = listOf(
         else -> Kpi("GPS", "Off")
     },
     Kpi("Storage used", storedMb?.let { "$it MB" } ?: "—", note = "logs and reports"),
-    Kpi("Last backup", "None yet", note = "not in this version"),
+    app.kite.probe.backup.Backups.lastBackup.let { t -> if (t == null) Kpi("Last backup", "None yet", DashColors.warn, note = "Settings → Backup") else Kpi("Last backup", backupTime(t)) },
     Kpi("Theme", ThemeStore.current.name),
     if (layout.startsWith("Auto: ")) Kpi("Screen layout", layout.removePrefix("Auto: "), note = "chosen by Kite") else Kpi("Screen layout", layout, note = "your choice"),
 )
@@ -246,6 +247,7 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
         Check("Maps", Screen.MAPS, null, false, note = mapsNote()),
         Check("OBD-II adapter", Screen.OBD, obdStatus(), ObdManager.state == ObdState.CONNECTING || ObdManager.state == ObdState.STARTING, note = obdNote()),
         Check("Cross-check with the car", Screen.CROSS_CHECK, null, false, note = "${CrossCheckStore.entries.size} saved"),
+        Check("Backup and restore", Screen.BACKUP, null, false, note = app.kite.probe.backup.Backups.lastBackup?.let { "last ${backupTime(it)}" } ?: "no backup yet"),
     )
     val checks = listOfNotNull(
         Check("Device", Screen.DEVICE, r.device?.status, r.deviceRunning),

@@ -60,6 +60,8 @@ shot 06-dashboard-racing 27 --ez shot_seed true --es shot_screen DASHBOARD --ei 
 shot 07-more 5 --ez shot_seed true --es shot_screen SETTINGS --ei shot_theme 0
 # Settings → Maps (D57): downloads in the Play build, map files in both.
 shot 21-maps 6 --ez shot_seed true --es shot_screen MAPS
+# Settings → Backup and restore (plan 4.1).
+shot 22-backup 5 --ez shot_seed true --es shot_screen BACKUP
 
 # Layout checks for car units and TV (plan step 1.10): the OBD helper and Screen layout.
 case "$KIND" in

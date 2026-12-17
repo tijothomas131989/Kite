@@ -482,8 +482,8 @@ Sizes: **S** is about one CI loop, **M** 2–4 loops, **L** 5 or more.
 
 | # | Step | Size |
 |---|---|---|
-| 4.1 | Backup file export and import (zip, optional AES password, preview, restore) | M |
-| 4.2 | Android automatic backup on, with include/exclude rules; `bmgr` test in CI | S |
+| 4.1 | **Done 17 Dec** (D59; Settings → Backup and restore, `docs/screens/*/22-backup.png`). Backup file export and import (zip, optional AES password, preview, restore) | M |
+| 4.2 | **Done 17 Dec** (D59; `res/xml` rules, unit test, smoke test reinstalls and checks). Android automatic backup on, with include/exclude rules; `bmgr` test in CI | S |
 | 4.3 | Profile screen + offline country, state and district lists + PIN lookup (data files built by a script; GODL-India and CLDR credits) | M |
 | 4.4 | Car catalogue v1 (top 15 brands, about 100 models; sizes, tank, engine, oil, tyres, colours; source and date per entry) + RTO lists per state + plate check | L |
 | 4.5 | "My car" picker flow using the catalogue; odometer and redline notes | M |

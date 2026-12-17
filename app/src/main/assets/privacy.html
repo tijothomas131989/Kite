@@ -35,7 +35,7 @@
   <li>The app uses the internet for one thing only: when you tap Download in Settings → Maps, it downloads offline map files on Wi-Fi (see "Map downloads" below). It sends nothing about you, your car or your location.</li>
   <li>There is no sign-in and no cloud account.</li>
   <li>The app contains no advertising, analytics, crash-reporting or tracking code, and no third-party software that collects data. The open-source libraries it uses (from Google and JetBrains) run only on your device.</li>
-  <li>Android backup of the app's data to the cloud is turned off.</li>
+  <li>Android's own backup may copy a small part of the app's data to your Google account (see "Backups" below). We cannot see it.</li>
 </ul>
 
 <h2>What the app reads and stores on your device</h2>
@@ -50,9 +50,13 @@
 </table>
 <p>Old logs and recordings are deleted automatically when they pass a storage limit.</p>
 
+<h2>Backups</h2>
+<p>Android's own backup is on for a small part of the app's data: papers dates, expenses, car settings, cross-checks, theme and screen choices. Logs, reports, recordings, location tracks, the OBD adapter and maps are never included. Android stores this backup in your Google account only when it is end-to-end encrypted with your screen lock, and uses it when you set up a new device or reinstall Kite. We cannot see it. You can turn it off in your device's backup settings.</p>
+
 <h2>When data leaves your device</h2>
 <p>Only when you act:</p>
 <ul>
+  <li><strong>Backup file</strong> (Settings → Backup and restore): you choose where to save it, for example on the device, a USB drive or your own cloud storage. It holds your papers dates, expenses, car settings, cross-checks and screen choices, with no logs, reports, recordings or location tracks. You can lock it with a password (AES-256).</li>
   <li><strong>Export or share a report</strong>, or share a car-health summary. Android's share sheet asks you where to send it (for example email or a messaging app). Before a report is made, two options are on by default: <em>reduce location precision</em> and <em>leave out the VIN</em>. A copy of the report is also saved in your device's <code>Documents/Kite</code> folder.</li>
   <li><strong>Send feedback</strong> opens your own email app with a message to us. You see and send it yourself; it includes the app version and device model.</li>
   <li><strong>Official websites</strong> such as Parivahan, e-Challan and the PUC portal open in your browser. Those sites have their own privacy policies.</li>

@@ -36,6 +36,7 @@ class KiteApp : Application() {
         app.kite.probe.ui.WelcomeStore.load(this)
         PapersStore.load(this)
         ExpensesStore.load(this)
+        app.kite.probe.backup.Backups.load(this)
         Reminders.schedule(this)
         // Continuous sensor logs are a field-test tool (D41): the Play build saves battery and storage.
         if (BuildConfig.FIELD_TEST) SensorLogger.start(this)

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android automatic backup from Android 12 (plan 4.2, D59). Cloud backup only
+  when the user's backup is end-to-end encrypted. Same list as backup_rules.xml.
+-->
+<data-extraction-rules>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <include domain="sharedpref" path="papers.xml" />
+        <include domain="sharedpref" path="ui.xml" />
+        <include domain="sharedpref" path="settings.xml" />
+        <include domain="file" path="car_profile.json" />
+        <include domain="file" path="expenses.json" />
+        <include domain="file" path="crosscheck.json" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="papers.xml" />
+        <include domain="sharedpref" path="ui.xml" />
+        <include domain="sharedpref" path="settings.xml" />
+        <include domain="file" path="car_profile.json" />
+        <include domain="file" path="expenses.json" />
+        <include domain="file" path="crosscheck.json" />
+    </device-transfer>
+</data-extraction-rules>
