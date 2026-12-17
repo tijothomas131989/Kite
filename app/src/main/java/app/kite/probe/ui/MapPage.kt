@@ -61,6 +61,7 @@ fun MapPage() {
     val track = if (demo) demoTrack else TrackStore.track
     BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
         val wide = maxWidth > maxHeight
+        val trackHeight = maxHeight * 0.55f
         val readings: @Composable (Modifier) -> Unit = { m ->
             Column(m.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val heading = fix?.bearingDeg?.takeIf { (fix.speedKmh ?: 0f) > 3f }
@@ -99,7 +100,7 @@ fun MapPage() {
             }
         } else {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TrackCanvas(track, demo, Modifier.fillMaxWidth().height(maxHeight * 0.55f))
+                TrackCanvas(track, demo, Modifier.fillMaxWidth().height(trackHeight))
                 readings(Modifier.fillMaxWidth().weight(1f))
             }
         }
