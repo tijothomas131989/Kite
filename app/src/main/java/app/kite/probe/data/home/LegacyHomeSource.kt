@@ -97,7 +97,7 @@ class LegacyHomeSource(context: Context) : HomeSource {
                     set = papers.count { it.due != null },
                     redline = Drive.profile.redlineRpm,
                     moving = Drive.isMoving(),
-                    heading = HeadingMonitor.now(),
+                    heading = HeadingMonitor.shown(ObdManager.isDemo),
                 )
             }
 

@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import app.kite.probe.domain.model.Heading
 import app.kite.probe.domain.model.HeadingSource
 import app.kite.probe.domain.usecase.HeadingRules
+import app.kite.probe.domain.usecase.TrackBuffer
+import app.kite.probe.domain.usecase.TrackMath
 import app.kite.probe.log.AppLog
 import kotlin.math.abs
 
@@ -47,6 +49,19 @@ object HeadingMonitor : SensorEventListener {
         val age = if (last == null) null else (SystemClock.elapsedRealtime() - lastAtMs) / 1000
         return HeadingRules.pick(f?.bearingDeg, f?.speedKmh, trackBearing, compassDeg, last, age)
     }
+
+    /** The demo car's heading: the end of the demo loop the Map draws. */
+    private val demoHeading: Heading by lazy {
+        val t = TrackBuffer(120).also { TrackMath.demoLoop(it) }
+        val n = t.size
+        Heading(HeadingRules.bearing(t.lat(n - 2), t.lon(n - 2), t.lat(n - 1), t.lon(n - 1)), HeadingSource.DEMO)
+    }
+
+    /**
+     * The heading to show. In demo mode with no real drive yet, the demo car's,
+     * so a phone's own compass never contradicts the demo dials.
+     */
+    fun shown(demo: Boolean): Heading? = if (demo && TrackStore.track.size < 2) demoHeading else now()
 
     /** Called by [GpsMonitor] for every fix: remembers a good moving heading. */
     fun onFix(f: GpsFix) {

@@ -38,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kite.probe.domain.model.Heading
-import app.kite.probe.domain.model.HeadingSource
 import app.kite.probe.domain.usecase.HeadingRules
 import app.kite.probe.domain.usecase.TrackBuffer
 import app.kite.probe.domain.usecase.TrackMath
@@ -68,12 +67,7 @@ fun MapPage() {
     val track = if (demo) demoTrack else TrackStore.track
     var headingUp by rememberSaveable { mutableStateOf(false) }
     HeadingSensorWhileShown()
-    val heading = HeadingMonitor.now() ?: if (demo) {
-        val n = demoTrack.size
-        Heading(HeadingRules.bearing(demoTrack.lat(n - 2), demoTrack.lon(n - 2), demoTrack.lat(n - 1), demoTrack.lon(n - 1)), HeadingSource.DEMO)
-    } else {
-        null
-    }
+    val heading = HeadingMonitor.shown(demo)
     BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
         val wide = maxWidth > maxHeight
         val trackHeight = maxHeight * 0.55f
