@@ -42,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -61,6 +63,7 @@ import app.kite.probe.domain.usecase.RtoList
 import app.kite.probe.location.GpsMonitor
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.ObdState
+import app.kite.probe.obd.PidGrid
 import app.kite.probe.obd.usb.UsbAccess
 import app.kite.probe.obd.usb.UsbSerialRules
 import app.kite.probe.obd.usb.UsbTransport
@@ -164,6 +167,7 @@ fun ObdScreen(onBack: () -> Unit, onHelper: () -> Unit = {}, onDashboard: () -> 
                 // OBD LAB (plan step 2.11): every Mode 01 value the car offers, read or not.
                 SectionTitle("Values the car offers (${info.supported.size})")
                 val known = app.kite.probe.obd.Pids.ALL.associateBy { it.pid }
+                PidTable(info.supported, known.keys)
                 Text(
                     info.supported.sorted().joinToString("\n") { pid ->
                         String.format(Locale.ROOT, "01%02X  ", pid) + (known[pid]?.label ?: "not read by Kite yet")
@@ -179,6 +183,38 @@ fun ObdScreen(onBack: () -> Unit, onHelper: () -> Unit = {}, onDashboard: () -> 
             }
         }
     }
+}
+
+/**
+ * OBD LAB supported-PID table (plan 2.11): Mode 01 in blocks of 32 (0100, 0120, 0140, 0160).
+ * Filled: the car offers it and Kite reads it. Outlined: offered, not read yet. Faded: not offered.
+ */
+@Composable
+private fun PidTable(supported: Set<Int>, read: Set<Int>) {
+    val c = MaterialTheme.colorScheme
+    PidGrid.blocks(supported).forEach { b ->
+        Text("Mode 01, PIDs ${b.range}: ${b.offered.size} of ${b.pids.size} offered", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+        b.pids.chunked(8).forEach { row ->
+            Row(Modifier.fillMaxWidth()) {
+                row.forEach { pid ->
+                    val offered = pid in b.offered
+                    val reads = offered && pid in read
+                    Box(
+                        Modifier.weight(1f).padding(1.dp).height(26.dp)
+                            .background(if (reads) c.primary else if (offered) c.secondaryContainer else c.surfaceVariant.copy(alpha = 0.4f))
+                            .semantics { contentDescription = "PID ${PidGrid.hex(pid)}: " + if (reads) "offered and read" else if (offered) "offered" else "not offered" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            PidGrid.hex(pid), fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+                            color = if (reads) c.onPrimary else if (offered) c.onSecondaryContainer else c.onSurfaceVariant.copy(alpha = 0.6f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+    PlainText("Dark: offered and read by ${AppBrand.name}. Light: offered, not read yet. Faded: not offered.", muted = true)
 }
 
 /** ELM327 cable adapters on the USB port (plan 2.10, D65). Asks Android for access only on tap. */

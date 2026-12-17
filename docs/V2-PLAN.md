@@ -458,7 +458,7 @@ Sizes: **S** is about one CI loop, **M** 2–4 loops, **L** 5 or more.
 | 2.7 | **Done 16 Dec** (ticks in the helper's last step; full details on the OBD screen). Adapter test screen: adapter version, protocol, voltage, live RPM, with ticks | S | Shown after connect |
 | 2.8 | **Done** (auto-connect at start; back-off 1, 2, 4 … 30 s; stops after 6 failed tries, Phase 0). Auto-connect to the saved adapter at start; reconnect with back-off (2 s, 5 s, 15 s, 30 s, then 60 s) | S | Simulated drop-outs in tests |
 | 2.9 | **Done 16 Dec** (help list in the helper; field-test guide step 4). Troubleshooting screen + field-test guide update (BLE first on the car unit, then Classic, then USB) | S | `docs/FIELD-TEST-GUIDE.md` updated |
-| 2.11 | **First part 16 Dec:** table of every value the car offers + the adapter conversation on the OBD screen; raw log in the report. OBD LAB view (field test and a hidden Play page): raw command and reply log, supported-PID table (Mode 01 PIDs 00/20/40/60), adapter info, export with the report. Still read-only | M | Raw log in the next field report |
+| 2.11 | ✅ 17 Dec: table of every value the car offers, the adapter conversation and adapter info on the OBD screen (both builds); supported-PID table in blocks 01–20, 21–40, 41–60, 61–80 (`PidGrid`, unit-tested) on screen and in `report.html`; raw log `obd_raw.log` in the report. Still read-only | M | Raw log in the next field report |
 | 2.10 | ✅ 17 Dec (D65): `UsbTransport`, Kite's own driver for FTDI, CH340, CP210x, PL2303 and standard USB serial adapters; speed found with `ATI` | L | Unit tests with recorded byte streams; the helper tests it if they buy a USB adapter |
 
 ## Phase 3: new Home and swipe pages
