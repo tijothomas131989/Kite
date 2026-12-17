@@ -1,6 +1,6 @@
 # Kite v2: master plan
 
-Status: **approved 16 Dec 2026 (D45–D50); Phase 1 steps 1.1–1.8 and Phase 0 done (16 Dec); build 0.1.1 for the car unit. Phase 2 (OBD helper) built 16 Dec, except USB (2.10); build 0.2.0 for the car. Next: rest of Phase 1 (1.9, 1.10), then Phase 3.** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
+Status: **approved 16 Dec 2026 (D45–D50); Phase 1 steps 1.1–1.8 and Phase 0 done (16 Dec); build 0.1.1 for the car unit. Phase 2 (OBD helper) built 16 Dec, except USB (2.10); build 0.2.0 for the car. Phase 1 finished 17 Dec. Phase 3 started 17 Dec: 3.1–3.3 done (no-scroll Home). Next: 3.4 detail cards, then 3.5 swipe pages.** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
 Research and sources: `docs/V2-RESEARCH.md`. Current release: Play internal test 0.1.0 (`app.kite.drive`, D44).
 
 How to read this:
@@ -465,9 +465,9 @@ Sizes: **S** is about one CI loop, **M** 2–4 loops, **L** 5 or more.
 
 | # | Step | Size | Done when |
 |---|---|---|---|
-| 3.1 | `HomeViewModel` + `HomeUiState` (speed, rpm, fuel, temps, trip, odometer, lamps, status icons) from use cases | M | ViewModel tests with fake repos |
-| 3.2 | Status bar component (time, date, day, GPS, OBD, BT, voltage, temperature, warnings, demo) | S | Screenshots in 3 profiles |
-| 3.3 | Tablet Home: no scrolling, sized from the screen (gauge and text scale rules), warning lamps, card dock | L | Fits 853×480, 960×540, 1024×600, 1280×720 and 1280×800 with no scroll and no cut text (screenshot test) |
+| 3.1 | **Done 17 Dec.** `HomeViewModel` + `HomeUiState` (speed, rpm, fuel, temps, trip, odometer, lamps, status icons) from use cases | M | ViewModel tests with fake repos |
+| 3.2 | **Done 17 Dec.** Status bar component (time, date, day, GPS, OBD, BT, voltage, temperature, warnings, demo) | S | Screenshots in 3 profiles |
+| 3.3 | **Done 17 Dec** (side rail until 3.5, D52; `docs/screens/car853`, `car1024`, `tv`). Tablet Home: no scrolling, sized from the screen (gauge and text scale rules), warning lamps, card dock | L | Fits 853×480, 960×540, 1024×600, 1280×720 and 1280×800 with no scroll and no cut text (screenshot test) |
 | 3.4 | Detail card overlay + the 8 cards (Engine, Fuel, Temps, Trip, Electrical, Motion, Cameras, Codes) | L | Each card in screenshots |
 | 3.5 | Swipe pager: Map · Home · Health · Settings · Expenses; page dots; opens on Home; "Park to use" lock while moving | M | Swipe works; the moving lock is tested with a fake speed |
 | 3.6 | Car Health page: KPI row + sections; Papers moved in here | M | Screenshots |
