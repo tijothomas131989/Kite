@@ -129,7 +129,11 @@ fun ProfileScreen(onBack: () -> Unit) {
                 val hit = lists.lookUp(p.pin)
                 when {
                     hit != null -> PlainText("PIN ${hit.pin}: ${hit.district}, ${lists.state("IN", hit.state)?.name ?: hit.state}", muted = true)
-                    !lists.hasPins -> PlainText("This version cannot fill the district from the PIN yet. Type it below.", muted = true)
+                    !lists.hasPins -> PlainText(
+                        "This version cannot fill the district from the PIN yet. " +
+                            if (lists.districtsOf(p.state).isNotEmpty()) "Choose it below." else "Type it below.",
+                        muted = true,
+                    )
                 }
             }
             val districts = if (p.country == "IN") lists.districtsOf(p.state) else emptyList()
@@ -157,7 +161,7 @@ fun ProfileScreen(onBack: () -> Unit) {
             p = p.copy(state = s.code, district = if (s.code == p.state) p.district else "")
             picking = null
         }
-        "district" -> PickDialog("District", lists.districtsOf(p.state).map { Place(it, it) }, onDismiss = { picking = null }) { d ->
+        "district" -> PickDialog("District", lists.districtsOf(p.state).map { Place(it, it) }, allowTyped = true, onDismiss = { picking = null }) { d ->
             p = p.copy(district = d.name)
             picking = null
         }
@@ -191,9 +195,12 @@ private fun Choice(label: String, value: String, enabled: Boolean, onClick: () -
     }
 }
 
-/** A searchable list in a dialog: type a few letters, tap a name. */
+/**
+ * A searchable list in a dialog: type a few letters, tap a name. With [allowTyped]
+ * the typed text can be used as it is, for a name the list does not have yet.
+ */
 @Composable
-private fun PickDialog(title: String, options: List<Place>, onDismiss: () -> Unit, onPick: (Place) -> Unit) {
+internal fun PickDialog(title: String, options: List<Place>, allowTyped: Boolean = false, onDismiss: () -> Unit, onPick: (Place) -> Unit) {
     var q by remember { mutableStateOf("") }
     val shown = remember(q, options) {
         val t = q.trim()
@@ -206,6 +213,12 @@ private fun PickDialog(title: String, options: List<Place>, onDismiss: () -> Uni
             Column {
                 OutlinedTextField(value = q, onValueChange = { q = it }, singleLine = true, label = { Text("Search") }, modifier = Modifier.fillMaxWidth())
                 LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 8.dp)) {
+                    val typed = q.trim()
+                    if (allowTyped && typed.isNotEmpty() && shown.none { it.name.equals(typed, ignoreCase = true) }) {
+                        item(key = "typed") {
+                            Text("Use \u201C$typed\u201D", fontSize = 17.sp, modifier = Modifier.fillMaxWidth().clickable { onPick(Place(typed, typed)) }.padding(vertical = 12.dp))
+                        }
+                    }
                     items(shown, key = { it.code + it.name }) { o ->
                         Text(o.name, fontSize = 17.sp, modifier = Modifier.fillMaxWidth().clickable { onPick(o) }.padding(vertical = 12.dp))
                     }

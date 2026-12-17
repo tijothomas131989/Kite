@@ -24,6 +24,7 @@ object AssetPlaces {
                 states = read("states.tsv").orEmpty(),
                 districts = read("in-districts.tsv"),
                 pins = read("in-pins.tsv"),
+                moreDistricts = read("in-districts-rto.tsv"),
             )
             cached = lists
             return lists

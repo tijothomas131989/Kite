@@ -20,6 +20,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -33,6 +34,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kite.probe.core.Show
+import app.kite.probe.domain.model.CatalogueCar
+import app.kite.probe.domain.usecase.CarCatalogue
+import app.kite.probe.domain.usecase.CatalogueFill
+import app.kite.probe.domain.usecase.Place
+import app.kite.probe.domain.usecase.RtoList
+import app.kite.probe.presentation.profile.LocalAppContainer
 import app.kite.probe.location.GpsMonitor
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.ObdState
@@ -193,6 +200,14 @@ fun CarProfileScreen(onBack: () -> Unit) {
     val p = Drive.profile
     val moving = Drive.isMoving()
     val context = LocalContext.current
+    val carData = LocalAppContainer.current.carData
+    val catalogue by produceState(CarCatalogue.EMPTY) { value = carData.catalogue() }
+    val rto by produceState(RtoList.EMPTY) { value = carData.rtoList() }
+    var carId by remember { mutableStateOf(p.catalogueId) }
+    var picking by remember { mutableStateOf<String?>(null) }
+    var pickBrand by remember { mutableStateOf("") }
+    var pickModel by remember { mutableStateOf("") }
+    var listNote by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf(p.name) }
     var plate by remember { mutableStateOf(p.plate ?: "") }
     var make by remember { mutableStateOf(p.make ?: "") }
@@ -220,11 +235,20 @@ fun CarProfileScreen(onBack: () -> Unit) {
             PlainText("Things the car cannot report over OBD. Saved on this tablet only.", muted = true)
             Field("Car name", name, KeyboardType.Text) { name = it }
             Field("Registration number (as on the plate)", plate, KeyboardType.Text) { plate = it.uppercase().take(16) }
-            if (plate.isNotBlank()) PlainText(plateNote(plate), muted = true)
+            if (plate.isNotBlank()) PlainText(plateNote(plate, rto), muted = true)
+            SectionTitle("Your car")
+            if (!catalogue.isEmpty) {
+                PlainText("Pick your car from Kite's list (${catalogue.brands().size} brands, ${catalogue.cars.size} variants), or type it below.", muted = true)
+                OutlinedButton(enabled = !moving, onClick = { picking = "brand" }) { Text("Choose from the list") }
+            }
             Field("Make (for example Maruti Suzuki)", make, KeyboardType.Text) { make = it }
             Field("Model (for example Swift)", model, KeyboardType.Text) { model = it }
             Field("Variant (for example VXi)", variant, KeyboardType.Text) { variant = it }
             Field("Year", year, KeyboardType.Number) { year = it.filter(Char::isDigit).take(4) }
+            listNote?.let { PlainText(it) }
+            val listed = catalogue.byId(carId)?.takeIf { it.brand == make.trim() && it.model == model.trim() && it.variant == variant.trim() }
+                ?: catalogue.find(make, model, variant)
+            listed?.let { CatalogueCarCard(it) }
             SectionTitle("Fill in with your AI app")
             PlainText("Kite writes a question about this model for your own Gemini app (or any AI app). Copy its whole answer, paste it below, and check each value before saving.", muted = true)
             OutlinedButton(enabled = make.isNotBlank() && model.isNotBlank(), onClick = {
@@ -310,6 +334,7 @@ fun CarProfileScreen(onBack: () -> Unit) {
                         make = make.trim().ifEmpty { null },
                         model = model.trim().ifEmpty { null },
                         variant = variant.trim().ifEmpty { null },
+                        catalogueId = listed?.id,
                         year = year.toIntOrNull()?.takeIf { it in 1950..2100 },
                         plate = plate.trim().ifEmpty { null }?.let { t -> (app.kite.probe.domain.usecase.Plates.check(t) as? app.kite.probe.domain.usecase.PlateCheck.State)?.text ?: (app.kite.probe.domain.usecase.Plates.check(t) as? app.kite.probe.domain.usecase.PlateCheck.Bharat)?.text ?: t },
                         fuelType = fuel,
@@ -327,6 +352,68 @@ fun CarProfileScreen(onBack: () -> Unit) {
                 )
                 message = "Saved."
             }
+        }
+    }
+
+    when (picking) {
+        "brand" -> PickDialog("Brand", catalogue.brands().map { Place(it, it) }, onDismiss = { picking = null }) { b ->
+            pickBrand = b.name
+            picking = "model"
+        }
+        "model" -> PickDialog("$pickBrand: model", catalogue.models(pickBrand).map { Place(it, it) }, onDismiss = { picking = null }) { m ->
+            pickModel = m.name
+            picking = "variant"
+        }
+        "variant" -> PickDialog(
+            "$pickBrand $pickModel: variant",
+            catalogue.variants(pickBrand, pickModel).map { Place(it.id, "${it.variant} · ${it.fuel} · ${it.gearbox}") },
+            onDismiss = { picking = null },
+        ) { v ->
+            picking = null
+            val car = catalogue.byId(v.code) ?: return@PickDialog
+            carId = car.id
+            make = car.brand
+            model = car.model
+            variant = car.variant
+            val f = CatalogueFill.from(car)
+            f.fuel?.let { fuel = it }
+            f.tankLitres?.let { tank = it.toString() }
+            f.engineLitres?.let { engine = it.toString() }
+            f.kmPerLitre?.let { typical = it.toString() }
+            listNote = (if (f.filled.isEmpty()) "Make, model and variant filled in." else "From Kite's list, please check: " + f.filled.joinToString() + ". Not saved yet.") +
+                f.notes.joinToString("") { " $it" }
+            app.kite.probe.log.AppLog.i("car", "Catalogue car picked: ${car.id}, filled ${f.filled.size}")
+        }
+    }
+}
+
+/** Brochure facts for the picked car (plan 4.4). Read-only; the fields above are what Kite uses. */
+@Composable
+private fun CatalogueCarCard(c: CatalogueCar) {
+    Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text(c.name, fontWeight = FontWeight.SemiBold)
+            val lines = listOfNotNull(
+                listOf(c.body, c.fuel, c.gearbox, c.drive).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null },
+                if (c.electric) {
+                    listOfNotNull(c.batteryKwh?.let { "battery ${f1(it)} kWh" }, c.evRangeKm?.let { "claimed range $it km" }).joinToString(", ").ifEmpty { null }
+                } else {
+                    listOfNotNull(c.engineCc?.let { "$it cc" }, c.cylinders?.let { "$it cylinders" }, c.engineCode).joinToString(", ").ifEmpty { null }
+                },
+                listOfNotNull(c.powerPs?.let { "${f0(it)} PS" }, c.torqueNm?.let { "${f0(it)} Nm" }).joinToString(", ").ifEmpty { null },
+                c.tankLitres?.let { "Tank ${f0(it)} L" + (c.claimedKmpl?.let { k -> ", claimed ${f1(k)} ${if (c.cng) "km/kg" else "km/L"}" } ?: "") },
+                c.tyreFront?.let { "Tyres $it" + (c.tyreRear?.takeIf { r -> r != it }?.let { r -> " front, $r rear" } ?: "") },
+                if (c.lengthMm != null && c.widthMm != null && c.heightMm != null) "Size ${c.lengthMm} × ${c.widthMm} × ${c.heightMm} mm" else null,
+                listOfNotNull(c.wheelbaseMm?.let { "wheelbase $it mm" }, c.groundClearanceMm?.let { "ground clearance $it mm" }).joinToString(", ").ifEmpty { null },
+                listOfNotNull(c.kerbKg?.let { "Kerb weight $it kg" }, c.bootLitres?.let { "boot $it L" }, c.turningRadiusM?.let { "turning radius ${f1(it)} m" }).joinToString(", ").ifEmpty { null },
+            )
+            lines.forEach { Text(it, fontSize = 14.sp) }
+            Text(
+                "Brochure figures" + (c.specYear?.let { " for the $it model" } ?: "") + ". Older cars of the same name may differ; your RC and owner's manual come first.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }
@@ -423,10 +510,11 @@ fun CrossCheckScreen(onBack: () -> Unit) {
     }
 }
 
-/** One line under the plate field: the tidy form, or what looks wrong. */
-private fun plateNote(text: String): String = when (val c = app.kite.probe.domain.usecase.Plates.check(text)) {
+/** One line under the plate field: the tidy form and its RTO, or what looks wrong. */
+private fun plateNote(text: String, rto: RtoList): String = when (val c = app.kite.probe.domain.usecase.Plates.check(text)) {
     is app.kite.probe.domain.usecase.PlateCheck.State ->
-        "Looks right: ${c.text}" + if (c.oldCode) " (an older state code, still valid)" else ""
+        "Looks right: ${c.text}" + (if (c.oldCode) " (an older state code, still valid)" else "") +
+            (rto.forPlate(c)?.let { ". ${it.code}: ${RtoList.describe(it)}" } ?: if (rto.isEmpty) "" else ". Kite's list has no office for this code.")
     is app.kite.probe.domain.usecase.PlateCheck.Bharat -> "Looks right: ${c.text}, Bharat series from ${c.year}"
     is app.kite.probe.domain.usecase.PlateCheck.Problem -> c.reason + " You can still save it."
 }

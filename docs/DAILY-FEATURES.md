@@ -46,12 +46,14 @@ Built in this order, one CI-checked step at a time.
 - [x] Android's own backup on, with the same list (papers, theme and screen choices, car profile, expenses, cross-checks). Cloud only when end-to-end encrypted.
 - [ ] Field check: back up on the tablet, restore on a phone.
 
-## 7. Profile, plate and reminders (plan 4.3, 4.4, 4.6; D60, D61)
+## 7. Profile, plate, car list and reminders (plan 4.3–4.6; D60, D61, D63)
 
 - [x] Settings → My profile: photo, name, mobile, email, country, state (Unicode CLDR), district, city, PIN. Gentle checks; locked while moving.
 - [ ] PIN → district and state: waits for India Post's file from data.gov.in.
 - [x] Car settings: registration number with a format check (state and Bharat series).
-- [ ] RTO names per state and the car catalogue: wait for primary sources.
+- [x] District list for every Indian state (781 districts), with a typed name allowed when missing (D63).
+- [x] RTO office under the plate, for example "KL 05: Kottayam RTO" (1,356 codes, D63).
+- [x] Car settings → Choose from the list: brand → model → variant (136 variants, 25 brands) fills fuel, tank, engine size and claimed economy for checking, and shows brochure facts. Analysis: `docs/CAR-DATA.md` (D63).
 - [x] Daily reminder check at about 4 am, silent before 7 am; monthly "check challans"; taps open Papers; e-Challan copies the car number.
 - [x] Car settings: make, model, variant, year; "Ask Gemini" handoff and paste-back with range checks (D62). Field check: does the Gemini app take the shared question?
 - [x] Car settings: red line learned from OBD; "use the car's own odometer" when the car reports it (plan 4.5 part).

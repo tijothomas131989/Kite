@@ -16,6 +16,8 @@ data class CarProfile(
     val model: String? = null,
     val variant: String? = null,
     val year: Int? = null,
+    /** The catalogue entry picked or matched (plan 4.5, D63), for example "IN_MARUTI_SUZUKI_SWIFT_...". */
+    val catalogueId: String? = null,
     /** petrol, diesel, cng, lpg */
     val fuelType: String = "petrol",
     val tankLitres: Double = 35.0,

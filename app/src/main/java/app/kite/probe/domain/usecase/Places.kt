@@ -18,6 +18,8 @@ class PlaceLists(
     /** PIN codes as numbers, sorted, with the district line for each. */
     private val pins: IntArray,
     private val pinDistrict: IntArray,
+    /** District names per state from the RTO list (D63), used when the PIN list lacks them. */
+    private val moreDistricts: Map<String, List<String>> = emptyMap(),
 ) {
     fun country(code: String?): Place? = countries.firstOrNull { it.code == code }
 
@@ -28,8 +30,15 @@ class PlaceLists(
     /** True when this build can fill district and state from a PIN code. */
     val hasPins: Boolean get() = pins.isNotEmpty()
 
-    /** District names of one Indian state, A to Z (empty when the build has no PIN list). */
-    fun districtsOf(state: String?): List<String> = districts.filter { it.first == state }.map { it.second }
+    /**
+     * District names of one Indian state, A to Z: India Post's names when the build
+     * has the PIN list, plus the RTO list's names (D63). Same names in other spelling
+     * (case, spaces, dots) appear once.
+     */
+    fun districtsOf(state: String?): List<String> {
+        val all = districts.filter { it.first == state }.map { it.second } + moreDistricts[state].orEmpty()
+        return all.distinctBy { key(it) }.sortedBy { it.lowercase() }
+    }
 
     fun lookUp(pin: String): PinPlace? {
         val p = ProfileRules.cleanPin(pin) ?: return null
@@ -46,7 +55,7 @@ class PlaceLists(
          * Reads the asset texts. Bad lines are skipped, so a damaged file gives
          * shorter lists, never a crash.
          */
-        fun parse(countries: String, states: String, districts: String?, pins: String?): PlaceLists {
+        fun parse(countries: String, states: String, districts: String?, pins: String?, moreDistricts: String? = null): PlaceLists {
             val c = lines(countries).mapNotNull { f -> if (f.size >= 2 && f[0].length == 2) Place(f[0], f[1]) else null }
             val s = lines(states).mapNotNull { f -> if (f.size >= 3) f[0] to Place(f[1], f[2]) else null }
                 .groupBy({ it.first }, { it.second })
@@ -71,8 +80,12 @@ class PlaceLists(
                 d,
                 IntArray(order.size) { keys[order[it]] },
                 IntArray(order.size) { values[order[it]] },
+                moreDistricts?.let { t -> lines(t).mapNotNull { f -> if (f.size >= 2 && f[1].isNotEmpty()) f[0] to f[1] else null } }
+                    .orEmpty().groupBy({ it.first }, { it.second }),
             )
         }
+
+        private fun key(s: String): String = s.lowercase().filter { it.isLetterOrDigit() }
 
         private fun lines(text: String): List<List<String>> =
             text.lineSequence().filter { it.isNotBlank() }.map { it.split('\t').map(String::trim) }.toList()

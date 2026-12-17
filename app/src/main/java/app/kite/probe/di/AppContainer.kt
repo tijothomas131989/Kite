@@ -3,10 +3,12 @@ package app.kite.probe.di
 import android.content.Context
 import app.kite.probe.data.bluetooth.AndroidBluetoothAdapters
 import app.kite.probe.data.bluetooth.ObdManagerLink
+import app.kite.probe.data.cars.AssetCarData
 import app.kite.probe.data.device.AndroidDeviceFeatures
 import app.kite.probe.data.home.LegacyHomeSource
 import app.kite.probe.data.settings.PrefsSettingsRepository
 import app.kite.probe.domain.repository.BluetoothAdapters
+import app.kite.probe.domain.repository.CarData
 import app.kite.probe.domain.repository.DeviceFeatures
 import app.kite.probe.domain.repository.HomeSource
 import app.kite.probe.domain.repository.ObdLink
@@ -29,4 +31,7 @@ class AppContainer(context: Context) {
 
     // Home (plan Phase 3).
     val homeSource: HomeSource by lazy { LegacyHomeSource(context) }
+
+    // Car catalogue and RTO codes (plan 4.4, D63), read from assets on first use.
+    val carData: CarData by lazy { AssetCarData(context) }
 }

@@ -71,6 +71,7 @@ class PlacesTest {
             File(dir, "states.tsv").readText(),
             File(dir, "in-districts.tsv").takeIf { it.exists() }?.readText(),
             File(dir, "in-pins.tsv").takeIf { it.exists() }?.readText(),
+            File(dir, "in-districts-rto.tsv").takeIf { it.exists() }?.readText(),
         )
         assertTrue(l.countries.size > 240)
         assertEquals("India", l.country("IN")?.name)
@@ -78,5 +79,29 @@ class PlacesTest {
         assertEquals(36, l.statesOf("IN").size)
         assertEquals("Kerala", l.state("IN", "KL")?.name)
         if (l.hasPins) assertEquals("Kottayam", l.lookUp("686001")?.district)
+    }
+
+    /** Every Indian state code in the district list is one the state picker knows (D63). */
+    @Test
+    fun shippedDistrictsMatchStates() {
+        val dir = listOf(File("src/main/assets/places"), File("app/src/main/assets/places")).first { it.exists() }
+        val l = PlaceLists.parse(
+            File(dir, "countries.tsv").readText(),
+            File(dir, "states.tsv").readText(),
+            null,
+            null,
+            File(dir, "in-districts-rto.tsv").readText(),
+        )
+        for (s in l.statesOf("IN")) assertTrue("${s.name} has districts", l.districtsOf(s.code).isNotEmpty())
+        assertEquals(14, l.districtsOf("KL").size)
+        assertTrue("Kottayam" in l.districtsOf("KL"))
+        assertTrue("Telangana is TS in CLDR", l.districtsOf("TS").size > 30)
+    }
+
+    @Test
+    fun districtsMergeWithoutDoubles() {
+        val l = PlaceLists.parse("", "", "KL\tKottayam\n", null, "KL\tKOTTAYAM\nKL\tAlappuzha\nTN\tChennai\n")
+        assertEquals(listOf("Alappuzha", "Kottayam"), l.districtsOf("KL"))
+        assertEquals(listOf("Chennai"), l.districtsOf("TN"))
     }
 }
