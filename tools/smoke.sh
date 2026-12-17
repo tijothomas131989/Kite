@@ -81,13 +81,15 @@ adb shell settings put system user_rotation 0; step 13-portrait 4
 echo "Android backup (plan 4.2): back up, reinstall, and the welcome must not come back"
 adb shell bmgr enable true > /dev/null
 adb shell settings put secure backup_auto_restore 1
-adb shell bmgr transport com.android.localtransport/.LocalTransport | tee "$OUT/bmgr.txt"
 # The rules back up to the cloud only when it is end-to-end encrypted; the test transport says so on request.
-adb shell settings put secure backup_local_transport_parameters "fake_encryption_flag=true"
+adb shell settings put secure backup_local_transport_parameters "fake_encryption_flag=true,is_encrypted=true"
+adb shell bmgr transport com.android.localtransport/.LocalTransport | tee "$OUT/bmgr.txt"
 # Android skips an app that is on screen, and one that was force-stopped: go Home and wait.
 adb shell input keyevent KEYCODE_HOME
 sleep 6
 adb shell bmgr backupnow $PKG 2>&1 | tee -a "$OUT/bmgr.txt"
+adb shell dumpsys backup > "$OUT/dumpsys-backup.txt" 2>&1 || true
+grep -iE "encrypt|$PKG" "$OUT/dumpsys-backup.txt" | head -8
 adb uninstall $PKG > /dev/null
 adb install -r "$APK" > /dev/null || { echo "::error::Reinstall failed"; exit 1; }
 welcome_shown() {
