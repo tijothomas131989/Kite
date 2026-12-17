@@ -243,13 +243,14 @@ private fun PhoneStatus(s: HomeUiState) {
         Modifier.fillMaxWidth().height(30.dp).horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Most important first: a narrow phone scrolls the rest sideways.
         Text(s.time, fontSize = textSize(20.dp), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-        Text(s.day, fontSize = small, color = p.muted.c(), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
+        if (s.warnings > 0) Badge("⚠ ${s.warnings}", DashColors.warn, small)
+        if (s.demo) Badge("DEMO", DashColors.warn, small)
         s.voltage?.let { Chip(it.label, it.tone, small) }
         s.deviceTemp?.let { Chip(it.label, it.tone, small) }
         s.bluetooth?.let { Chip(it.label, it.tone, small) }
-        if (s.warnings > 0) Badge("⚠ ${s.warnings}", DashColors.warn, small)
-        if (s.demo) Badge("DEMO", DashColors.warn, small)
+        Text(s.day, fontSize = small, color = p.muted.c(), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 10.dp))
     }
 }
 

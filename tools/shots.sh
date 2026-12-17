@@ -33,6 +33,9 @@ adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 093
 adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false
 adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4
 adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false
+# Home hides the system bars on wide screens (plan 3.12). Android's one-time
+# "Viewing full screen" tip would cover the screenshots, so mark it as seen.
+adb shell settings put secure immersive_mode_confirmations confirmed
 
 adb install -r -g "$APK" || exit 1
 
