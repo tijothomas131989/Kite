@@ -63,6 +63,7 @@ import app.kite.probe.trip.Drive
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 
 /** True inside the app shell: [Page] then draws no bar of its own. */
 val LocalInShell = compositionLocalOf { false }
@@ -165,7 +166,9 @@ private fun PagerShell(
     }
     // Swiped by hand: tell the app which place is open.
     LaunchedEffect(pager) {
-        snapshotFlow { pager.settledPage }.collect { i ->
+        // drop(1): the first value is where the pager started, not a swipe. Acting on it
+        // could undo a jump made at the same moment (the TV screenshot opened Home, not Map).
+        snapshotFlow { pager.settledPage }.drop(1).collect { i ->
             if (pages[i] != currentTab.page) onTab(Tab.of(pages[i]))
         }
     }
