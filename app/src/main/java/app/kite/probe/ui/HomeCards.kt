@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kite.probe.core.ExpenseMath
 import app.kite.probe.domain.usecase.CarLimits
+import app.kite.probe.domain.usecase.TrackMath
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.presentation.home.HomeCard
 import app.kite.probe.sensors.MotionMonitor
@@ -219,17 +220,12 @@ private fun MotionCard() {
                 "g-force" to (g?.let { String.format(Locale.ENGLISH, "%.2f g", it) } ?: "—"),
                 "Tilt front/back" to (r?.pitchDeg?.let { "${f0(it.toDouble())}°" } ?: "—"),
                 "Tilt side" to (r?.rollDeg?.let { "${f0(it.toDouble())}°" } ?: "—"),
-                "Compass" to (r?.headingDeg?.let { "${f0(it.toDouble())}° ${compass(it)}" } ?: "no compass"),
+                "Compass" to (r?.headingDeg?.let { "${f0(it.toDouble())}° ${TrackMath.compassName(it)}" } ?: "no compass"),
                 "Turning" to (r?.turnRateDegPerSec?.let { "${f0(it.toDouble())}°/s" } ?: "—"),
             ),
         )
         Note("Measured by this device, so mount it firmly for steady numbers.")
     }
-}
-
-private fun compass(deg: Float): String {
-    val names = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
-    return names[(((deg % 360 + 360) % 360 + 22.5f) / 45f).toInt() % 8]
 }
 
 @Composable

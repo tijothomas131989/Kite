@@ -97,6 +97,7 @@ object GpsMonitor {
             if (fix == null) AppLog.i("gps", "First fix: accuracy ${f.accuracyM} m, ${satellitesUsed ?: "?"} satellites")
             fix = f
             fixCount++
+            TrackStore.onFix(f)
             f.accuracyM?.let { a ->
                 synchronized(this@GpsMonitor) {
                     accuracies[accuracyCount % accuracies.size] = a

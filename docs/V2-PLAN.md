@@ -471,8 +471,8 @@ Sizes: **S** is about one CI loop, **M** 2–4 loops, **L** 5 or more.
 | 3.4 | **Done 17 Dec** (`docs/screens/car853/10…17-card-*.png`; Cameras lists the cameras and opens the Cameras page when parked; live tiles come with the R1 recorder work). Detail card overlay + the 8 cards (Engine, Fuel, Temps, Trip, Electrical, Motion, Cameras, Codes) | L | Each card in screenshots |
 | 3.5 | **Done 17 Dec** (D53; moving lock tested in `MovingRuleTest`; Papers beside Car health until 3.6; Map shows GPS until 3.9). Swipe pager: Map · Home · Health · Settings · Expenses; page dots; opens on Home; "Park to use" lock while moving | M | Swipe works; the moving lock is tested with a fake speed |
 | 3.6 | **Done 17 Dec** (`docs/screens/car853/04-health.png`, `19-papers-in-health.png`; the Papers lamp scrolls to Papers). Car Health page: KPI row + sections; Papers moved in here | M | Screenshots |
-| 3.7 | Settings page: KPI row + sections (1.4 layout) | M | Screenshots |
-| 3.8 | Expenses page: KPI row + sections | S | Screenshots |
+| 3.7 | **Done 17 Dec** (`docs/screens/car853/07-more.png`; backup shows "None yet" until 4.1). Settings page: KPI row + sections (1.4 layout) | M | Screenshots |
+| 3.8 | **Done 17 Dec** (`docs/screens/car853/03-expenses.png`). Expenses page: KPI row + sections | S | Screenshots |
 | 3.9 | Map page, offline trip view (track on a grid, compass, GPS data) | M | Demo trip draws a track |
 | 3.10 | Phone profile: same parts, stacked and scrolling; bottom tabs kept | M | Phone screenshots |
 | 3.11 | TV profile: D-pad focus on every control, focus ring, safe margins, D-pad left/right between pages, TV banner + leanback launcher entry (touchscreen not required) | M | TV emulator screenshots; D-pad smoke test in CI |

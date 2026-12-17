@@ -151,8 +151,8 @@ fun ProbeApp(buildLabel: String) {
                     HealthScreen(back) { open(Screen.OBD) }
                 }
                 Tab.MORE -> SettingsScreen(buildLabel, back, open)
-                // Until the trip view (plan 3.9): the live GPS readings.
-                Tab.MAP -> LocationScreen(back)
+                // The offline trip view (plan 3.9).
+                Tab.MAP -> MapPage()
             }
         }
         return
@@ -221,7 +221,7 @@ private fun settingsKpis(storedMb: Long?, layout: String): List<Kpi> = listOf(
     Kpi("Storage used", storedMb?.let { "$it MB" } ?: "—", note = "logs and reports"),
     Kpi("Last backup", "None yet", note = "not in this version"),
     Kpi("Theme", ThemeStore.current.name),
-    Kpi("Screen layout", layout),
+    if (layout.startsWith("Auto: ")) Kpi("Screen layout", layout.removePrefix("Auto: "), note = "chosen by Kite") else Kpi("Screen layout", layout, note = "your choice"),
 )
 
 private fun obdNote(): String? = when {
