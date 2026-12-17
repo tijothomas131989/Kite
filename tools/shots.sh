@@ -64,6 +64,18 @@ case "$KIND" in
     ;;
 esac
 
+# The Home detail cards (plan 3.4): all 8 on the car unit's size, two on the others.
+case "$KIND" in
+  car853) CARDS="ENGINE FUEL TEMPS TRIP ELECTRICAL MOTION CAMERAS CODES" ;;
+  car1024|tv) CARDS="ENGINE CODES" ;;
+  *) CARDS="" ;;
+esac
+n=10
+for c in $CARDS; do
+  shot "$n-card-$(echo "$c" | tr 'A-Z' 'a-z')" 12 --ez shot_seed true --es shot_screen DASHBOARD --es shot_card "$c"
+  n=$((n + 1))
+done
+
 # No crash: the app must still be running.
 adb shell pidof $PKG > /dev/null || { echo "::error::The app is not running after the screenshots"; adb logcat -d -b crash | tail -50; exit 1; }
 adb logcat -d -b crash > "$OUT/crash-log.txt"

@@ -112,6 +112,8 @@ fun ProbeApp(buildLabel: String) {
             when (tab) {
                 Tab.DASH -> if (LocalUiProfile.current.profile != UiProfile.PHONE) {
                     TabletHome(
+                        requestedCard = ScreenshotHook.requestedCard,
+                        onRequestTaken = { ScreenshotHook.requestedCard = null },
                         onTheme = { open(Screen.THEMES) },
                         onObd = { open(Screen.OBD) },
                         onGps = { open(Screen.LOCATION) },
@@ -122,7 +124,14 @@ fun ProbeApp(buildLabel: String) {
                                 else -> selectTab(Tab.HEALTH)
                             }
                         },
-                        card = { c -> HomeCardContent(c) { open(Screen.CAR_PROFILE) } },
+                        card = { c ->
+                            HomeCardContent(
+                                c,
+                                onCarSettings = { open(Screen.CAR_PROFILE) },
+                                onCameras = { open(Screen.CAMERAS) },
+                                onHealth = { selectTab(Tab.HEALTH) },
+                            )
+                        },
                     )
                 } else {
                     DashboardScreen(

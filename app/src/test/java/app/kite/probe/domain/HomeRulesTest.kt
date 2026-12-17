@@ -6,6 +6,7 @@ import app.kite.probe.domain.model.LampKind
 import app.kite.probe.domain.model.LampState
 import app.kite.probe.domain.model.ObdLinkState
 import app.kite.probe.domain.model.ServiceDue
+import app.kite.probe.domain.usecase.CarLimits
 import app.kite.probe.domain.usecase.HomeRules
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -69,5 +70,12 @@ class HomeRulesTest {
     @Test fun revDialTop() {
         assertEquals(8000.0, HomeRules.rpmMax(6000), 0.0)
         assertEquals(9500.0, HomeRules.rpmMax(8500), 0.0)
+    }
+
+    @Test fun chargingInPlainWords() {
+        assertEquals("Charging normally", CarLimits.charging(14.1, true))
+        assertEquals("Not charging enough: have the alternator and belt checked", CarLimits.charging(12.6, true))
+        assertEquals("Battery healthy (engine off)", CarLimits.charging(12.5, false))
+        assertEquals(null, CarLimits.charging(null, true))
     }
 }

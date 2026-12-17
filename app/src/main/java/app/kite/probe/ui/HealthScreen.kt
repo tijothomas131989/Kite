@@ -115,7 +115,7 @@ fun HealthScreen(onBack: () -> Unit, onObd: () -> Unit) {
 }
 
 @Composable
-private fun CodeCard(c: CodeInfo) {
+internal fun CodeCard(c: CodeInfo) {
     Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

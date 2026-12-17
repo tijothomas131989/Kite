@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,12 +61,15 @@ import app.kite.probe.ui.LocalPalette
 import app.kite.probe.ui.c
 import app.kite.probe.ui.contentOn
 
-/** The detail cards behind the dock (plan 1.4). 3.4 brings Temps, Motion and Cameras. */
+/** The 8 detail cards behind the dock (plan 1.4, 3.4). */
 enum class HomeCard(val icon: String, val label: String) {
     ENGINE("⚙", "Engine"),
     FUEL("⛽", "Fuel"),
+    TEMPS("🌡", "Temps"),
     TRIP("🧭", "Trip"),
-    SERVICE("🔧", "Service"),
+    ELECTRICAL("🔋", "Electrical"),
+    MOTION("📈", "Motion"),
+    CAMERAS("📷", "Cameras"),
     CODES("⚠", "Codes"),
 }
 
@@ -80,6 +84,9 @@ enum class HomeCard(val icon: String, val label: String) {
 @Composable
 fun TabletHome(
     onTheme: () -> Unit,
+    /** A card to open at once, by name (debug screenshots only). */
+    requestedCard: String? = null,
+    onRequestTaken: () -> Unit = {},
     onObd: () -> Unit,
     onGps: () -> Unit,
     onLamp: (LampKind) -> Unit,
@@ -94,6 +101,12 @@ fun TabletHome(
         onDispose { view.keepScreenOn = false }
     }
     var open by rememberSaveable { mutableStateOf<HomeCard?>(null) }
+    LaunchedEffect(requestedCard) {
+        requestedCard?.let { name ->
+            HomeCard.entries.firstOrNull { it.name == name }?.let { open = it }
+            onRequestTaken()
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         TabletHomeContent(s, onTheme, onObd, onGps, onLamp) { open = it }
         open?.let { c -> CardOverlay(c, onClose = { open = null }) { card(c) } }

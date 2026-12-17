@@ -42,7 +42,6 @@ import app.kite.probe.core.CarPapers
 import app.kite.probe.location.GpsMonitor
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.ObdState
-import app.kite.probe.presentation.home.HomeCard
 import app.kite.probe.trip.DashState
 import app.kite.probe.trip.Drive
 import app.kite.probe.trip.Level
@@ -141,28 +140,6 @@ fun DashboardScreen(onObd: () -> Unit, onCarSettings: () -> Unit, onPapers: () -
     }
 }
 
-// ---------------------------------------------------------------- Home cards
-
-/** The detail cards behind the tablet Home dock (plan 3.3; 3.4 replaces them with the 8 new cards). */
-@Composable
-fun HomeCardContent(card: HomeCard, onCarSettings: () -> Unit) {
-    val d = Drive.dash
-    val moving = Drive.isMoving()
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (d == null) {
-            PlainText("Starting…", muted = true)
-            return@Column
-        }
-        when (card) {
-            HomeCard.ENGINE -> EngineCard(d, columns = 2)
-            HomeCard.FUEL -> FuelCard(d)
-            HomeCard.TRIP -> TripCard(d, moving)
-            HomeCard.SERVICE -> ServiceCard(d, moving, onCarSettings)
-            HomeCard.CODES -> CarDataCard(d)
-        }
-    }
-}
-
 // ---------------------------------------------------------------- top
 
 @Composable
@@ -205,7 +182,7 @@ private fun BannerAction(label: String, onClick: () -> Unit) {
 // ---------------------------------------------------------------- cards
 
 @Composable
-private fun DashCard(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun DashCard(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalPalette.current
     Card(
         modifier.fillMaxWidth(),
@@ -293,7 +270,7 @@ private fun LampsCard(d: DashState, moving: Boolean, onHealth: () -> Unit) {
 private fun frac(v: Double?, lo: Double, hi: Double) = v?.let { ((it - lo) / (hi - lo)).toFloat() }
 
 @Composable
-private fun EngineCard(d: DashState, columns: Int, modifier: Modifier = Modifier) {
+internal fun EngineCard(d: DashState, columns: Int, modifier: Modifier = Modifier) {
     val bars: List<@Composable (Modifier) -> Unit> = listOf(
         { m ->
             BarGauge(
@@ -341,7 +318,7 @@ private fun EngineCard(d: DashState, columns: Int, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun FuelCard(d: DashState, modifier: Modifier = Modifier) {
+internal fun FuelCard(d: DashState, modifier: Modifier = Modifier) {
     val p = Drive.profile
     DashCard("Fuel", modifier) {
         BarGauge(
@@ -367,7 +344,7 @@ private fun FuelCard(d: DashState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TripCard(d: DashState, moving: Boolean, modifier: Modifier = Modifier) {
+internal fun TripCard(d: DashState, moving: Boolean, modifier: Modifier = Modifier) {
     DashCard("Trip", modifier) {
         Row {
             Tile("Distance", "${f1(d.tripKm)} km", Modifier.weight(1f))
@@ -391,7 +368,7 @@ private fun TripCard(d: DashState, moving: Boolean, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun ServiceCard(d: DashState, moving: Boolean, onCarSettings: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ServiceCard(d: DashState, moving: Boolean, onCarSettings: () -> Unit, modifier: Modifier = Modifier) {
     DashCard("Service", modifier) {
         val oil = d.oil
         val oilText = when (oil.state) {
@@ -444,7 +421,7 @@ private fun PapersCard(moving: Boolean, onPapers: () -> Unit, modifier: Modifier
 }
 
 @Composable
-private fun CarDataCard(d: DashState, modifier: Modifier = Modifier) {
+internal fun CarDataCard(d: DashState, modifier: Modifier = Modifier) {
     val info = ObdManager.startInfo
     val rpmHz = ObdManager.rows.firstOrNull { it.pid == 0x0C }?.hz
     DashCard("Car and data", modifier) {
@@ -460,7 +437,7 @@ private fun CarDataCard(d: DashState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Line(label: String, value: String) {
+internal fun Line(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)) {
         Text(label, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.45f))
         Text(value, fontSize = 16.sp, modifier = Modifier.weight(0.55f), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -468,7 +445,7 @@ private fun Line(label: String, value: String) {
 }
 
 @Composable
-private fun Note(text: String) {
+internal fun Note(text: String) {
     Text(text, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
 }
 

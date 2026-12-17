@@ -28,6 +28,9 @@ object ScreenshotHook {
     /** Back stack to open, e.g. "DASHBOARD,PAPERS". Read once by ProbeApp. */
     var requestedStack: String? by mutableStateOf(null)
 
+    /** A Home detail card to open (plan 3.4), e.g. "ENGINE". Read once by the tablet Home. */
+    var requestedCard: String? by mutableStateOf(null)
+
     fun take(context: Context, intent: Intent?) {
         if (!BuildConfig.DEBUG || intent == null) return
         intent.getStringExtra("shot_welcome")?.let { if (it == "reset") WelcomeStore.reset(context) }
@@ -39,6 +42,7 @@ object ScreenshotHook {
                 requestedStack = if (s == Screen.DASHBOARD.name) s else "${Screen.DASHBOARD.name},$s"
             }
         }
+        requestedCard = intent.getStringExtra("shot_card")
         AppLog.i("shot", "Screenshot extras taken")
     }
 

@@ -23,6 +23,16 @@ object CarLimits {
     fun coolantCold(c: Double?): Boolean? = c?.let { it < COOLANT_COLD }
     fun fuelLow(pct: Double?): Boolean? = pct?.let { it < FUEL_LOW_PCT }
 
+    /** The charging system in plain words, from the battery voltage the adapter reads. */
+    fun charging(v: Double?, engineRunning: Boolean): String? = when {
+        v == null -> null
+        engineRunning && v < CHARGING_MIN -> "Not charging enough: have the alternator and belt checked"
+        engineRunning && v > CHARGING_MAX -> "Charging too high: have the regulator checked"
+        engineRunning -> "Charging normally"
+        v < RESTING_MIN -> "Battery low with the engine off: it may not start next time"
+        else -> "Battery healthy (engine off)"
+    }
+
     fun voltageBad(v: Double?, engineRunning: Boolean): Boolean? = v?.let {
         if (engineRunning) it < CHARGING_MIN || it > CHARGING_MAX else it < RESTING_MIN
     }
