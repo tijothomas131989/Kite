@@ -64,6 +64,7 @@ import app.kite.probe.ui.KiteIcons
 import app.kite.probe.ui.LocalPalette
 import app.kite.probe.ui.c
 import app.kite.probe.ui.contentOn
+import app.kite.probe.ui.focusRing
 
 /** The 8 detail cards behind the dock (plan 1.4, 3.4). */
 enum class HomeCard(val icon: String, val label: String) {
@@ -262,6 +263,7 @@ private fun MapRow(s: HomeUiState, onMap: () -> Unit) {
             .fillMaxWidth()
             .height(48.dp)
             .background(p.card.c(), RoundedCornerShape(p.corner.dp))
+            .focusRing(RoundedCornerShape(p.corner.dp))
             .clickable(onClick = onMap)
             .padding(horizontal = 14.dp)
             .semantics { contentDescription = "Open the map and compass" },
@@ -288,7 +290,7 @@ internal fun StatusBar(s: HomeUiState, height: Dp, onTheme: () -> Unit, onObd: (
     BoxWithConstraints(Modifier.fillMaxWidth().height(height)) {
         val roomy = maxWidth > 700.dp
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onTheme, modifier = Modifier.size(height)) {
+            IconButton(onClick = onTheme, modifier = Modifier.focusRing(CircleShape).size(height)) {
                 Icon(KiteIcons.Palette, contentDescription = "Dashboard theme", tint = p.accent.c(), modifier = Modifier.size(height * 0.6f))
             }
             Text(s.time, fontSize = big, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
@@ -315,7 +317,7 @@ private fun Chip(label: String, tone: Tone, size: TextUnit, enabled: Boolean = f
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .padding(start = 6.dp)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (enabled) Modifier.focusRing().clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 4.dp, vertical = 2.dp)
             .semantics { contentDescription = "$label, ${tone.name.lowercase()}" },
     ) {
@@ -410,7 +412,7 @@ private fun LampLine(lamps: List<HomeLamp>, slots: Int, height: Dp, moving: Bool
                     .fillMaxHeight()
                     .background(if (lit) color else Color.Transparent, RoundedCornerShape(minOf(p.corner, 10).dp))
                     .border(BorderStroke(1.dp, if (lit) color else p.lampOff.c()), RoundedCornerShape(minOf(p.corner, 10).dp))
-                    .then(if (!moving) Modifier.clickable { onLamp(l.kind) } else Modifier)
+                    .then(if (!moving) Modifier.focusRing().clickable { onLamp(l.kind) } else Modifier)
                     .semantics { contentDescription = "${l.kind.label} lamp, ${l.state.name.lowercase()}" },
             ) {
                 Text(text, fontSize = size, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
@@ -446,7 +448,7 @@ private fun DockLine(cards: List<HomeCard>, height: Dp, onCard: (HomeCard) -> Un
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
-                modifier = Modifier.weight(1f).fillMaxHeight().clickable { onCard(c) },
+                modifier = Modifier.weight(1f).fillMaxHeight().focusRing().clickable { onCard(c) },
             ) {
                 Text(c.icon, fontSize = icon, maxLines = 1)
                 Text(c.label, fontSize = label, color = p.muted.c(), maxLines = 1, softWrap = false)

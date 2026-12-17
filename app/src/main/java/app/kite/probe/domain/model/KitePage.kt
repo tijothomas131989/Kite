@@ -12,6 +12,9 @@ enum class KitePage(val title: String, val parkedOnly: Boolean) {
     EXPENSES("Expenses", true),
     ;
 
+    /** The page beside this one: [step] -1 is left, +1 right. Null at the ends (no wrap). */
+    fun beside(step: Int): KitePage? = entries.getOrNull(ordinal + step)
+
     companion object {
         /** Kite opens here. */
         val START = HOME

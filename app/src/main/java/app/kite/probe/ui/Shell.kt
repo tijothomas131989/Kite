@@ -47,7 +47,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -179,10 +186,30 @@ private fun PagerShell(
         }
     }
     val onHome = pages[pager.settledPage] == KitePage.HOME
+    val tv = LocalUiProfile.current.profile == UiProfile.TV
+    val focus = LocalFocusManager.current
+    // D-pad left/right (plan 3.11): move focus inside the page; at its edge, open the page beside it.
+    val pageKeys = Modifier.onKeyEvent { e ->
+        if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+        val (dir, step) = when (e.key) {
+            Key.DirectionLeft -> FocusDirection.Left to -1
+            Key.DirectionRight -> FocusDirection.Right to 1
+            else -> return@onKeyEvent false
+        }
+        if (!focus.moveFocus(dir)) {
+            currentTab.page.beside(step)?.let { next ->
+                // The old page's focus would stay behind; the next key press starts on the new page.
+                focus.clearFocus()
+                onTab(Tab.of(next))
+            }
+        }
+        true
+    }
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = pal.text.c(),
-        modifier = background,
+        // TV safe margins (plan 3.11): keep clear of the screen edge some TVs cut off.
+        modifier = background.then(if (tv) Modifier.padding(horizontal = 48.dp, vertical = 27.dp) else Modifier),
         topBar = { if (!onHome) KiteTopBar(onTheme, onObd, onGps) },
         bottomBar = { PageDots(pages[pager.settledPage]) { onTab(Tab.of(it)) } },
     ) { padding ->
@@ -191,7 +218,7 @@ private fun PagerShell(
         // swipe, dots or code; focus still scrolls the lists inside a page.
         val inside = LocalBringIntoViewSpec.current
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoPageScroll) {
-            HorizontalPager(pager, Modifier.fillMaxSize().padding(padding), key = { pages[it].name }) { i ->
+            HorizontalPager(pager, Modifier.fillMaxSize().padding(padding).then(pageKeys), key = { pages[it].name }) { i ->
                 val page = pages[i]
                 CompositionLocalProvider(LocalBringIntoViewSpec provides inside) {
                     Box(Modifier.fillMaxSize()) {
@@ -240,6 +267,7 @@ private fun PageDots(current: KitePage, onPage: (KitePage) -> Unit) {
             val on = p == current
             Box(
                 Modifier
+                    .focusRing(CircleShape)
                     .clickable(onClickLabel = p.title) { onPage(p) }
                     .padding(horizontal = 6.dp, vertical = 8.dp)
                     .size(width = if (on) 22.dp else 8.dp, height = 8.dp)

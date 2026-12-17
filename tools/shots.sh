@@ -70,6 +70,17 @@ case "$KIND" in
     ;;
 esac
 
+# TV remote smoke test (plan 3.11): from Home, D-pad left until the page changes.
+# The first press only puts focus on Home; at its left edge the next opens Map.
+if [ "$KIND" = tv ]; then
+  adb shell am start -S -W -n "$ACT" --ez shot_seed true --es shot_screen DASHBOARD > /dev/null
+  sleep 8
+  for i in 1 2 3 4 5 6; do adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1; done
+  sleep 2
+  adb exec-out screencap -p > "$OUT/20-dpad-left-to-map.png"
+  echo "shot 20-dpad-left-to-map"
+fi
+
 # The Home detail cards (plan 3.4): all 8 on the car unit's size, two on the others.
 case "$KIND" in
   car853) CARDS="ENGINE FUEL TEMPS TRIP ELECTRICAL MOTION CAMERAS CODES" ;;

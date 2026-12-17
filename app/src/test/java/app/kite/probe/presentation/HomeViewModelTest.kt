@@ -104,6 +104,10 @@ class HomeViewModelTest {
             assertTrue("$w×$h: two dials leave ${width - z.gauge * 2} for the middle", width - z.gauge * 2 >= 180.dp)
             assertTrue("$w×$h: dial ${z.gauge} too small", z.gauge >= 180.dp)
         }
+        // TV: full screen, but 48 × 27 dp safe margins and the page dots (plan 3.11).
+        val tv = homeSizes((960 - 96).dp, (540 - 54 - 28).dp)
+        assertTrue(tv.status + tv.lamps + tv.dock + tv.gauge + tv.gap * 5 <= (540 - 54 - 28).dp)
+        assertTrue(tv.gauge >= 180.dp)
     }
 
     @Test fun headingChip() {

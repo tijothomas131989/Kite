@@ -113,3 +113,7 @@ Personal developer accounts must run a **closed test with at least 12 testers op
 ## 10. Later releases
 
 Run the Release workflow with the next version (`1.0.1`, `1.1.0`, …). The version code is calculated from it (1.0.1 → 10001), so it always goes up.
+
+## Android TV (D55)
+
+The app now has a TV banner and a TV launcher entry, and does not need a touchscreen. This alone does not put Kite on Google TV. In Play Console, under Advanced settings → Form factors, leave Android TV off until you decide to offer it. Turning it on needs TV screenshots and a separate TV review.

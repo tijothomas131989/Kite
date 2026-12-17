@@ -33,4 +33,11 @@ class MovingRuleTest {
         assertEquals(listOf("Map", "Home", "Car health", "Settings", "Expenses"), KitePage.entries.map { it.title })
         assertEquals(KitePage.HOME, KitePage.START)
     }
+
+    @Test fun dpadPagesStopAtTheEnds() {
+        assertEquals(KitePage.MAP, KitePage.HOME.beside(-1))
+        assertEquals(KitePage.HEALTH, KitePage.HOME.beside(1))
+        assertEquals(null, KitePage.MAP.beside(-1))
+        assertEquals(null, KitePage.EXPENSES.beside(1))
+    }
 }
