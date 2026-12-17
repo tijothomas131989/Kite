@@ -278,12 +278,20 @@ def main():
     ap.add_argument("--dem-cache", default=os.path.join(os.path.expanduser("~"), ".cache", "kite-dem"))
     ap.add_argument("--osm-cache", help="keep Overpass answers here (reruns are faster)")
     ap.add_argument("--osm-json", help="with --only: use this saved Overpass answer instead of fetching")
+    ap.add_argument("--imagery", action="store_true",
+                    help="also make each tile's satellite picture and land cover (build_imagery.py, MAP-PLAN M4)")
+    ap.add_argument("--add-imagery", metavar="CATALOG",
+                    help="add pictures to the tiles of a published catalog.json, without rebuilding the maps")
+    ap.add_argument("--img-cache", help="keep the pictures here (reruns skip them; they change once a year)")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
         self_test()
         return
     os.makedirs(a.out, exist_ok=True)
+    if a.add_imagery:
+        add_imagery(a.add_imagery, a.out, a.img_cache)
+        return
     if a.only:
         build_tile(*parse_id(a.only), a.out, a.dem_cache, a.osm_cache, a.osm_json)
         return
@@ -298,27 +306,72 @@ def main():
             wanted[tile_id(*t)] = t
     tiles = {}
     osm_dates = set()
+    sat_years = set()
+    if a.imagery:
+        import build_imagery as bi
     for tid in sorted(wanted):
         tid, box, stats = build_tile(*wanted[tid], a.out, a.dem_cache, a.osm_cache)
         osm_dates.add(stats["osm"])
         tiles[tid] = {"s": box[0], "w": box[1], "n": box[2], "e": box[3],
                       "map": {"file": tid + ".kmap", "bytes": stats["bytes"], "sha256": stats["sha256"]},
                       "roads": stats["roads"], "buildings": stats["buildings"], "places": stats["places"]}
+        if a.imagery:
+            try:
+                img = bi.build(tid, box, a.out, a.img_cache)
+                tiles[tid]["sat"] = img["sat"]
+                tiles[tid]["landcover"] = img["landcover"]
+                sat_years.update(img.get("sat_years", []))
+            except Exception as e:  # a tile without pictures still has its map
+                print(f"::warning::{tid}: no pictures ({e})", flush=True)
     osm_dates = sorted(d for d in osm_dates if d)
     catalog = {
         "format": CATALOG_FORMAT,
         "built": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
         "osm": osm_dates[-1] if osm_dates else "",
-        "credits": [bp.OSM_CREDIT, bp.DEM_CREDIT],
+        "credits": [bp.OSM_CREDIT, bp.DEM_CREDIT] + ([
+            bi.SAT_CREDIT.format(years="–".join(sorted(sat_years)[:1] + sorted(sat_years)[-1:]) if sat_years else ""),
+            bi.LC_CREDIT] if a.imagery else []),
         "licence": "The map files are offered under the Open Database License (ODbL 1.0).",
         "areas": [{"id": ar["id"], "name": ar["name"], "note": ar.get("note", ""), "tiles": ids,
-                   "bytes": sum(tiles[t]["map"]["bytes"] for t in ids)} for ar, ids in areas],
+                   "bytes": sum(tiles[t]["map"]["bytes"] for t in ids),
+                   "sat_bytes": sum(tiles[t].get("sat", {}).get("bytes", 0) for t in ids),
+                   "landcover_bytes": sum(tiles[t].get("landcover", {}).get("bytes", 0) for t in ids)}
+                  for ar, ids in areas],
         "tiles": tiles,
     }
     with open(os.path.join(a.out, "catalog.json"), "w") as f:
         json.dump(catalog, f, ensure_ascii=False, indent=1)
     for ar in catalog["areas"]:
-        print(f"area {ar['id']}: {len(ar['tiles'])} tiles, {ar['bytes'] / 1e6:.1f} MB")
+        print(f"area {ar['id']}: {len(ar['tiles'])} tiles, map {ar['bytes'] / 1e6:.1f} MB, "
+              f"satellite {ar['sat_bytes'] / 1e6:.1f} MB, land cover {ar['landcover_bytes'] / 1e6:.1f} MB")
+
+
+def add_imagery(catalog_path, out_dir, img_cache):
+    """Pictures for every tile of an existing catalog; writes the new catalog.json to out_dir."""
+    import build_imagery as bi
+    with open(catalog_path) as f:
+        catalog = json.load(f)
+    years = set()
+    for tid in sorted(catalog["tiles"]):
+        t = catalog["tiles"][tid]
+        try:
+            img = bi.build(tid, (t["s"], t["w"], t["n"], t["e"]), out_dir, img_cache)
+        except Exception as e:
+            print(f"::warning::{tid}: no pictures ({e})", flush=True)
+            continue
+        t["sat"] = img["sat"]
+        t["landcover"] = img["landcover"]
+        years.update(img.get("sat_years", []))
+    ys = sorted(years)
+    catalog["credits"] = [c for c in catalog.get("credits", []) if "Sentinel" not in c and "WorldCover" not in c] + [
+        bi.SAT_CREDIT.format(years="–".join(ys[:1] + ys[-1:])), bi.LC_CREDIT]
+    for ar in catalog["areas"]:
+        ar["sat_bytes"] = sum(catalog["tiles"][t].get("sat", {}).get("bytes", 0) for t in ar["tiles"])
+        ar["landcover_bytes"] = sum(catalog["tiles"][t].get("landcover", {}).get("bytes", 0) for t in ar["tiles"])
+        print(f"area {ar['id']}: {len(ar['tiles'])} tiles, satellite {ar['sat_bytes'] / 1e6:.1f} MB, "
+              f"land cover {ar['landcover_bytes'] / 1e6:.1f} MB")
+    with open(os.path.join(out_dir, "catalog.json"), "w") as f:
+        json.dump(catalog, f, ensure_ascii=False, indent=1)
 
 
 def self_test():

@@ -16,9 +16,14 @@ on:
         description: "Build every download tile (tools/map/areas.json) and publish them to the GitHub Release 'maps'"
         type: boolean
         default: false
+      imagery_only:
+        description: "With publish: only add satellite pictures and land cover to the tiles already published (no map rebuild)"
+        type: boolean
+        default: false
 
+# A publish run (hours) has its own group, so an ordinary push never cancels it.
 concurrency:
-  group: map-pack-${{ github.ref }}
+  group: map-pack-${{ github.ref }}-${{ inputs.publish && 'publish' || 'build' }}
   cancel-in-progress: true
 
 permissions:
@@ -34,7 +39,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install tools (CI only, not in the app)
-        run: pip install --quiet numpy tifffile imagecodecs
+        run: pip install --quiet numpy tifffile imagecodecs rasterio pyproj pillow
       - name: Licence pages of the data sources (read before shipping; licence-check skill)
         continue-on-error: true
         run: |
@@ -96,6 +101,7 @@ jobs:
         run: |
           python3 tools/map/build_pack.py --self-test
           python3 tools/map/build_tiles.py --self-test
+          python3 tools/map/build_imagery.py --self-test
       - name: Test file matches the one in the unit tests
         run: |
           python3 tools/map/build_pack.py --tiny /tmp/tiny.kmap
@@ -121,6 +127,10 @@ jobs:
           for f in out/*.kmap; do s=$(stat -c %s "$f"); echo "$f $s bytes"; [ "$s" -lt 15000000 ] || { echo "::error::$f is over 15 MB"; exit 1; }; done
       - name: One download tile (smoke test, Kottayam town; reuses the town's map data)
         run: python3 tools/map/build_tiles.py --only n095e0765 --out out/smoke-tile --osm-json out/kottayam.kmap.osm.json
+      - name: Smoke test - satellite picture and land cover of the same tile (MAP-PLAN M4)
+        run: |
+          python3 tools/map/build_imagery.py --tile n095e0765 --out out/smoke-tile
+          ls -la out/smoke-tile
       - uses: actions/upload-artifact@v4
         with:
           name: map-packs
@@ -157,7 +167,7 @@ jobs:
   tiles:
     if: (github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-maps]'))
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 330
     permissions:
       contents: write
     steps:
@@ -166,16 +176,70 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install tools (CI only, not in the app)
-        run: pip install --quiet numpy tifffile imagecodecs
+        run: pip install --quiet numpy tifffile imagecodecs rasterio pyproj pillow
+      # The public Overpass server can be slow for hours. Each tile's OpenStreetMap answer
+      # and the ground-height files are cached, also when the build fails or runs out of
+      # time, so a rerun in the same month carries on where the last one stopped.
+      - name: Month (OpenStreetMap answers are reused only within a month)
+        id: month
+        run: echo "m=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: out/osm
+          key: osm-tiles-${{ steps.month.outputs.m }}-${{ github.run_id }}
+          restore-keys: osm-tiles-${{ steps.month.outputs.m }}-
+      # Satellite pictures and land cover change once a year: kept between runs.
+      - uses: actions/cache/restore@v4
+        with:
+          path: out/img
+          key: imagery-v1-${{ github.run_id }}
+          restore-keys: imagery-v1-
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/kite-dem
+          key: dem-v1-${{ github.run_id }}
+          restore-keys: dem-v1-
+      - name: Pictures for the published tiles (imagery only)
+        if: inputs.imagery_only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out/prev out/img out/tiles
+          gh release download maps -p catalog.json -D out/prev
+          python3 tools/map/build_tiles.py --add-imagery out/prev/catalog.json --out out/tiles --img-cache out/img
       - name: Build every tile and the catalog
-        run: python3 tools/map/build_tiles.py --areas tools/map/areas.json --out out/tiles --osm-cache out/osm
+        if: ${{ !inputs.imagery_only }}
+        timeout-minutes: 270
+        run: |
+          mkdir -p out/osm out/img
+          echo "OpenStreetMap answers already here: $(ls out/osm | wc -l)"
+          python3 tools/map/build_tiles.py --areas tools/map/areas.json --out out/tiles --osm-cache out/osm \
+            --imagery --img-cache out/img
+      - name: Keep the OpenStreetMap answers for a rerun
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: out/osm
+          key: osm-tiles-${{ steps.month.outputs.m }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Keep the satellite pictures and land cover
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: out/img
+          key: imagery-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Keep the ground-height files
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/kite-dem
+          key: dem-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Sizes
         run: |
           ls -la out/tiles | head -80
           du -sh out/tiles
           python3 -c "import json;c=json.load(open('out/tiles/catalog.json'));[print(a['id'],len(a['tiles']),'tiles',round(a['bytes']/1e6,1),'MB') for a in c['areas']]"
           # Guard: one tile must stay small enough for a weak Wi-Fi.
-          for f in out/tiles/*.kmap; do s=$(stat -c %s "$f"); [ "$s" -lt 20000000 ] || { echo "::error::$f is over 20 MB"; exit 1; }; done
+          for f in out/tiles/*.kmap; do [ -e "$f" ] || continue; s=$(stat -c %s "$f"); [ "$s" -lt 20000000 ] || { echo "::error::$f is over 20 MB"; exit 1; }; done
       - uses: actions/upload-artifact@v4
         with:
           name: map-tiles
@@ -189,11 +253,12 @@ jobs:
           if ! gh release view maps >/dev/null 2>&1; then
             gh release create maps --title "Kite maps" --notes "$NOTES" --prerelease --latest=false --target "$GITHUB_SHA"
           fi
-          gh release upload maps out/tiles/*.kmap --clobber
+          shopt -s nullglob
+          gh release upload maps out/tiles/*.kmap out/tiles/*.sat.webp out/tiles/*.klc --clobber
           # The catalog goes last, so the app never sees a catalog whose files are not there yet.
           gh release upload maps out/tiles/catalog.json --clobber
-          # Remove tiles that are no longer in any area.
-          keep=$(ls out/tiles)
+          # Remove files that the new catalog no longer lists.
+          keep=$( (echo catalog.json; python3 -c "import json;c=json.load(open('out/tiles/catalog.json'));[print(f['file']) for t in c['tiles'].values() for k in ('map','sat','landcover') for f in [t.get(k)] if f]") )
           gh release view maps --json assets --jq '.assets[].name' | while read -r a; do
             echo "$keep" | grep -qx "$a" || gh release delete-asset maps "$a" --yes
           done
