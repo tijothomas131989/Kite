@@ -34,6 +34,8 @@ data class WizardInput(
     val carAnswers: Boolean?,
     /** The user asked to set up another adapter while one already works. */
     val restart: Boolean = false,
+    /** The running link is the demo car, so it proves nothing about a real adapter. */
+    val demo: Boolean = false,
 )
 
 /** Which step to show and what to do when a step goes wrong. Pure, unit-tested. */
@@ -48,7 +50,7 @@ object ObdWizard {
 
     fun step(i: WizardInput): WizardStep {
         // Opened while an adapter already works: show the test straight away.
-        if (i.way == null) return if (i.link == LinkState.RUNNING && !i.restart) WizardStep.TEST else WizardStep.TYPE
+        if (i.way == null) return if (i.link == LinkState.RUNNING && !i.restart && !i.demo) WizardStep.TEST else WizardStep.TYPE
         if (i.way == AdapterWay.BLUETOOTH) {
             when (i.bt) {
                 BtStatus.NO_PERMISSION -> return WizardStep.ALLOW

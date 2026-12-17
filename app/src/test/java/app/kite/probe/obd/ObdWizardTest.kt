@@ -59,6 +59,8 @@ class ObdWizardTest {
         // Opened while connected, no choice made yet: show the test.
         assertEquals(WizardStep.TEST, ObdWizard.step(start.copy(link = LinkState.RUNNING)))
         assertEquals(WizardStep.TYPE, ObdWizard.step(start.copy(link = LinkState.RUNNING, restart = true)))
+        // The demo car proves nothing about a real adapter: start at step 1.
+        assertEquals(WizardStep.TYPE, ObdWizard.step(start.copy(link = LinkState.RUNNING, demo = true)))
     }
 
     @Test fun adviceForFailures() {

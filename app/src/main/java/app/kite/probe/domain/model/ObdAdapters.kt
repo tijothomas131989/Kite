@@ -37,6 +37,8 @@ data class LinkStatus(
     val protocol: String? = null,
     /** True when the car answered (ignition on), false when only the adapter did. */
     val carAnswers: Boolean? = null,
+    /** The demo car (pretend data), not a real adapter. */
+    val demo: Boolean = false,
 )
 
 /** A USB serial adapter plugged in now (plan 2.10, D65). */

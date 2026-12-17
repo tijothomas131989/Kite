@@ -164,7 +164,9 @@ private fun ObdHelperContent(s: ObdHelperViewModel.State, moving: Boolean, vm: O
                 PlainText("How does your adapter connect?")
                 WayCard(KiteIcons.Bluetooth, "Bluetooth", "Most adapters (Vgate, ELM327 mini). No cable.", enabled = !moving) { vm.chooseWay(AdapterWay.BLUETOOTH) }
                 WayCard(KiteIcons.Usb, "USB cable", "A cable from the OBD port to the tablet's USB port. A phone may need an OTG adapter.", enabled = !moving) { vm.chooseWay(AdapterWay.USB) }
-                if (s.link.state == LinkState.RUNNING) PlainText("Connected now: ${s.link.text}", muted = true)
+                if (s.link.state == LinkState.RUNNING) {
+                    PlainText(if (s.link.demo) "The demo car is running now: pretend data, not your car. Connecting an adapter replaces it." else "Connected now: ${s.link.text}", muted = true)
+                }
             }
             WizardStep.ALLOW -> item {
                 PermissionGate(Perms.BLUETOOTH_FIND, "${AppBrand.name} needs \"Nearby devices\" to find and pair the adapter. On Android 11 and older, Android calls this Location. ${AppBrand.name} does not use it to find where you are.", onGranted = vm::refresh) {
@@ -240,7 +242,7 @@ private fun ObdHelperContent(s: ObdHelperViewModel.State, moving: Boolean, vm: O
                 OutlinedButton(onClick = vm::chooseAgain, modifier = Modifier.fillMaxWidth()) { Text("Choose another device") }
             }
             WizardStep.TEST -> item {
-                PlainText("Connected. ${s.link.text}")
+                PlainText(if (s.link.text.startsWith("Connected")) s.link.text else "Connected. ${s.link.text}")
                 // Adapter test (plan step 2.7): each line ticks when it is known.
                 Tick("Adapter answers", s.link.elmVersion?.let { "ELM $it" })
                 Tick("Voltage at the port", s.link.voltage?.let { "$it V" })

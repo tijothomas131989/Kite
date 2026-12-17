@@ -53,7 +53,7 @@ class ObdHelperViewModel(
         val link: LinkStatus = LinkStatus(LinkState.OFF, ""),
     ) {
         val input: WizardInput
-            get() = WizardInput(way, bt, pluggedIn, chosen, chosenUsb, link.state, connectAsked, link.carAnswers, restart)
+            get() = WizardInput(way, bt, pluggedIn, chosen, chosenUsb, link.state, connectAsked, link.carAnswers, restart, link.demo)
         val step: WizardStep get() = ObdWizard.step(input)
         /** The "what to do" line when something is wrong on this step. */
         val advice: String? get() = ObdWizard.advice(input)

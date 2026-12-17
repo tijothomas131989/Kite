@@ -48,6 +48,7 @@ class ObdManagerLink(context: Context) : ObdRepository {
             map(ObdManager.state), ObdManager.statusText, ObdManager.source,
             elmVersion = info?.elmVersion, voltage = info?.adapterVoltage?.toString(), protocol = info?.protocol,
             carAnswers = info?.supported?.isNotEmpty(),
+            demo = ObdManager.isDemo,
         )
     }
 
