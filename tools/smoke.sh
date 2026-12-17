@@ -102,7 +102,15 @@ step 20-after-reinstall 8
 if welcome_shown; then
   echo "  not restored on install; asking bmgr to restore"
   adb shell am force-stop $PKG
-  adb shell bmgr restore $PKG 2>&1 | tee -a "$OUT/bmgr.txt"
+  # Newer Android wants the restore set token: "bmgr list sets" prints "<token> : <name>".
+  adb shell bmgr list sets 2>&1 | tee -a "$OUT/bmgr.txt"
+  TOKEN=$(adb shell bmgr list sets 2>/dev/null | tr -d '\r' | awk '$2 == ":" { print $1; exit }')
+  if [ -n "$TOKEN" ]; then
+    adb shell bmgr restore "$TOKEN" $PKG 2>&1 | tee -a "$OUT/bmgr.txt"
+  else
+    adb shell bmgr restore $PKG 2>&1 | tee -a "$OUT/bmgr.txt"
+  fi
+  sleep 3
   adb shell am start -W -n $PKG/app.kite.probe.MainActivity > /dev/null
   step 21-after-restore 8
 fi
