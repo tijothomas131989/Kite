@@ -58,6 +58,8 @@ shot 04-health 12 --ez shot_seed true --es shot_screen HEALTH
 shot 05-themes 5 --ez shot_seed true --es shot_screen THEMES
 shot 06-dashboard-racing 27 --ez shot_seed true --es shot_screen DASHBOARD --ei shot_theme 2
 shot 07-more 5 --ez shot_seed true --es shot_screen SETTINGS --ei shot_theme 0
+# Settings → Maps (D57): downloads in the Play build, map files in both.
+shot 21-maps 6 --ez shot_seed true --es shot_screen MAPS
 
 # Layout checks for car units and TV (plan step 1.10): the OBD helper and Screen layout.
 case "$KIND" in

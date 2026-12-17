@@ -122,21 +122,27 @@ def overpass_query(s, w, n, e):
 out geom qt;"""
 
 
-def fetch_osm(s, w, n, e):
+def fetch_osm(s, w, n, e, attempts=10):
+    """Overpass answer for the box. The public servers are shared and busy: wait and retry
+    (up to about 40 minutes), rotating between mirrors."""
     body = urllib.parse.urlencode({"data": overpass_query(s, w, n, e)}).encode()
     last = None
-    for attempt in range(6):
+    for attempt in range(attempts):
         url = OVERPASS[attempt % len(OVERPASS)]
         try:
             req = urllib.request.Request(url, data=body, headers={"User-Agent": "kite-map-pack/1 (offline car app; CI build)"})
             with urllib.request.urlopen(req, timeout=300) as r:
                 data = json.loads(r.read())
-            print(f"overpass: {len(data.get('elements', []))} elements from {url}", file=sys.stderr)
+            if "elements" not in data:
+                raise ValueError("no elements in the answer")
+            if data.get("remark"):  # Overpass reports timeouts and memory limits here
+                raise ValueError("server remark: " + str(data["remark"])[:200])
+            print(f"overpass: {len(data['elements'])} elements from {url}", file=sys.stderr)
             return data
-        except Exception as ex:  # busy servers answer 429/504: wait and try the next one
+        except Exception as ex:  # busy servers answer 429/502/504: wait and try the next one
             last = ex
             print(f"overpass: {url} failed: {ex}", file=sys.stderr)
-            time.sleep(20 * (attempt + 1))
+            time.sleep(min(30 * (attempt + 1), 300))
     raise SystemExit(f"Overpass failed: {last}")
 
 

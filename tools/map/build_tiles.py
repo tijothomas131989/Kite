@@ -240,11 +240,14 @@ def area_tiles(area):
 
 # ------------------------------------------------------------------ build
 
-def build_tile(la, lo, out_dir, dem_cache, osm_cache):
+def build_tile(la, lo, out_dir, dem_cache, osm_cache, osm_json=None):
     tid = tile_id(la, lo)
     box = tile_box(la, lo)
     cached = os.path.join(osm_cache, tid + ".json") if osm_cache else None
-    if cached and os.path.exists(cached):
+    if osm_json:  # a saved Overpass answer (CI smoke test reuses the town's)
+        with open(osm_json) as f:
+            osm = json.load(f)
+    elif cached and os.path.exists(cached):
         with open(cached) as f:
             osm = json.load(f)
     else:
@@ -253,7 +256,7 @@ def build_tile(la, lo, out_dir, dem_cache, osm_cache):
             os.makedirs(osm_cache, exist_ok=True)
             with open(cached, "w") as f:
                 json.dump(osm, f)
-        time.sleep(3)  # be kind to the public Overpass servers
+        time.sleep(30)  # be kind to the public Overpass servers (one slot per client)
     feats = cut_to_tile(bp.collect(osm), box)
     dem = bp.dem_grid(*box, dem_cache)
     data, stats = bp.write_pack(tid, box, feats, dem)
@@ -274,6 +277,7 @@ def main():
     ap.add_argument("--only", help="build just this tile id (smoke test), no catalog")
     ap.add_argument("--dem-cache", default=os.path.join(os.path.expanduser("~"), ".cache", "kite-dem"))
     ap.add_argument("--osm-cache", help="keep Overpass answers here (reruns are faster)")
+    ap.add_argument("--osm-json", help="with --only: use this saved Overpass answer instead of fetching")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
@@ -281,7 +285,7 @@ def main():
         return
     os.makedirs(a.out, exist_ok=True)
     if a.only:
-        build_tile(*parse_id(a.only), a.out, a.dem_cache, a.osm_cache)
+        build_tile(*parse_id(a.only), a.out, a.dem_cache, a.osm_cache, a.osm_json)
         return
 
     cfg = json.load(open(a.areas))
