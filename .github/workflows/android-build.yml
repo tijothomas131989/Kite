@@ -55,6 +55,9 @@ jobs:
           echo "KITE_DEBUG_KEYSTORE=$KS" >> "$GITHUB_ENV"
           chmod +x gradlew
 
+      # NDK r28 (strips libraries, native debug symbols) and Rust for the world core (D58).
+      - uses: ./.github/actions/rust-android
+
       - name: Unit tests
         run: ./gradlew --no-daemon testPlayDebugUnitTest
 
@@ -63,14 +66,6 @@ jobs:
 
       - name: Build the field-test APK (Kite Probe)
         run: ./gradlew --no-daemon assembleFieldtestDebug
-
-      - name: Install NDK r28 (strips libraries and extracts native debug symbols)
-        run: |
-          NDK=28.2.13676358
-          if [ ! -d "$ANDROID_HOME/ndk/$NDK" ]; then
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
-          fi
-          ls "$ANDROID_HOME/ndk"
 
       # The upload key comes only from repository secrets and goes to a temp
       # file. Nothing about it is printed. Without the secrets the Play bundle
@@ -157,6 +152,12 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           python3 tools/check_16kb.py dist/play/*.aab dist/play/*.apk
           "$BT/zipalign" -c -P 16 -v 4 "$(ls dist/play/*.apk | head -n 1)" | tail -n 3
+          # The Rust world core (D58) must be in the Play build for both ARM ABIs.
+          for abi in arm64-v8a armeabi-v7a; do
+            unzip -l "$(ls dist/play/*.apk | head -n 1)" | grep -q "lib/$abi/libkite_core.so" \
+              || { echo "::error::libkite_core.so missing for $abi"; exit 1; }
+          done
+          unzip -l "$(ls dist/play/*.apk | head -n 1)" | grep libkite_core
 
       - name: Licence report (fails on a forbidden licence)
         run: ./gradlew --no-daemon :app:licenceReport

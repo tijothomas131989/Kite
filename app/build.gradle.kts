@@ -23,11 +23,59 @@ val playVersionCode: Int = providers.environmentVariable("KITE_VERSION_CODE").ma
 // Without it the Play bundle is built unsigned. Never commit a keystore (rule 8).
 val uploadKeystore: String? = providers.environmentVariable("KITE_UPLOAD_KEYSTORE").orNull
 
+// Rust world core (D58, core/). CI builds it into every APK and bundle: libkite_core.so
+// for each ABI through cargo-ndk, with 16 KB pages, and a host copy for the JVM unit
+// tests (WorldNativeTest). Without CI the build skips it unless -PkiteRust is given;
+// the app then runs without terrain answers (WorldCore.available is false).
+val buildRust: Boolean = providers.environmentVariable("CI").isPresent || project.hasProperty("kiteRust")
+val rustDir = rootProject.file("core")
+val rustAbis = if (project.hasProperty("kiteAllAbis")) listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+    else listOf("arm64-v8a", "armeabi-v7a")
+
+/** cargo-ndk into a folder the Android plugin adds to every variant's native libraries. */
+abstract class CargoNdk : Exec() {
+    @get:OutputDirectory
+    abstract val outDir: DirectoryProperty
+}
+
+val rustAndroid = tasks.register<CargoNdk>("rustAndroid") {
+    description = "Builds libkite_core.so for ${rustAbis.joinToString()} with cargo-ndk"
+    onlyIf { buildRust }
+    workingDir = rustDir
+    inputs.files(fileTree(rustDir.resolve("src")), rustDir.resolve("Cargo.toml"), rustDir.resolve("Cargo.lock"))
+    inputs.property("abis", rustAbis)
+    environment("RUSTFLAGS", "-C link-arg=-Wl,-z,max-page-size=16384")
+    executable = "cargo"
+    val out = outDir
+    doFirst {
+        args(listOf("ndk") + rustAbis.flatMap { listOf("-t", it) } +
+            listOf("-o", out.get().asFile.path, "build", "--release", "--locked"))
+    }
+}
+
+val rustHost = tasks.register<Exec>("rustHost") {
+    description = "Builds libkite_core for this machine, for the JVM unit tests"
+    onlyIf { buildRust }
+    workingDir = rustDir
+    inputs.files(fileTree(rustDir.resolve("src")), rustDir.resolve("Cargo.toml"), rustDir.resolve("Cargo.lock"))
+    outputs.dir(rustDir.resolve("target/release"))
+    commandLine("cargo", "build", "--release", "--locked")
+}
+
+androidComponents {
+    onVariants { variant -> variant.sources.jniLibs?.addGeneratedSourceDirectory(rustAndroid, CargoNdk::outDir) }
+}
+
+tasks.withType<Test>().configureEach {
+    dependsOn(rustHost)
+    systemProperty("java.library.path", rustDir.resolve("target/release").path)
+}
+
 android {
     namespace = "app.kite.probe"
     compileSdk = 36
-    // No native code of our own. The NDK only strips library .so files and
-    // extracts their symbols for Play (native debug symbols).
+    // Native code of our own: the Rust world core (D58), built by cargo-ndk below.
+    // The NDK also strips library .so files and extracts their symbols for Play.
     ndkVersion = "28.2.13676358"
 
     defaultConfig {

@@ -8,12 +8,28 @@
 use crate::kmap::DemGrid;
 use crate::proj::EARTH_R;
 
+/// Anything that knows the ground height at a point: one tile's grid, or the
+/// world made of several tiles (crate::world::World).
+pub trait Ground {
+    /// Metres above sea level, or None where there is no value.
+    fn height_m(&self, lat: f64, lon: f64) -> Option<f32>;
+}
+
+impl Ground for DemGrid {
+    fn height_m(&self, lat: f64, lon: f64) -> Option<f32> {
+        height_m(self, lat, lon)
+    }
+}
+
 /// Metres above sea level by bilinear interpolation, or None outside the grid or
 /// where it has no value. The same numbers as Ground.heightM in the app.
 pub fn height_m(g: &DemGrid, lat: f64, lon: f64) -> Option<f32> {
+    if g.rows < 2 || g.cols < 2 || g.dm.len() < g.rows * g.cols {
+        return None;
+    }
     let r = (g.lat - lat) / g.step;
     let c = (lon - g.lon) / g.step;
-    if r < 0.0 || c < 0.0 || r > (g.rows - 1) as f64 || c > (g.cols - 1) as f64 {
+    if r.is_nan() || c.is_nan() || r < 0.0 || c < 0.0 || r > (g.rows - 1) as f64 || c > (g.cols - 1) as f64 {
         return None;
     }
     let r0 = (r.floor() as usize).min(g.rows - 2);
@@ -42,14 +58,14 @@ pub fn offset(lat: f64, lon: f64, heading_deg: f32, dist_m: f32) -> (f64, f64) {
 
 /// Grade in percent along `heading_deg`: from `behind_m` behind the point to
 /// `ahead_m` in front. Positive is uphill. None if either end has no height.
-pub fn grade_percent(g: &DemGrid, lat: f64, lon: f64, heading_deg: f32, ahead_m: f32, behind_m: f32) -> Option<f32> {
+pub fn grade_percent<G: Ground + ?Sized>(g: &G, lat: f64, lon: f64, heading_deg: f32, ahead_m: f32, behind_m: f32) -> Option<f32> {
     let span = ahead_m + behind_m;
     if span <= 0.0 {
         return None;
     }
     let (la, lo) = offset(lat, lon, heading_deg, ahead_m);
     let (lb, lob) = offset(lat, lon, heading_deg, -behind_m);
-    Some((height_m(g, la, lo)? - height_m(g, lb, lob)?) / span * 100.0)
+    Some((g.height_m(la, lo)? - g.height_m(lb, lob)?) / span * 100.0)
 }
 
 /// Pitch angle in degrees for a grade in percent (nose up is positive).
@@ -59,7 +75,7 @@ pub fn pitch_deg(grade_percent: f32) -> f32 {
 
 /// Steepest slope of the ground around a point, measured `half_m` metres to each
 /// side: (percent, downhill direction in degrees from north, clockwise).
-pub fn slope(g: &DemGrid, lat: f64, lon: f64, half_m: f32) -> Option<(f32, f32)> {
+pub fn slope<G: Ground + ?Sized>(g: &G, lat: f64, lon: f64, half_m: f32) -> Option<(f32, f32)> {
     let east = grade_percent(g, lat, lon, 90.0, half_m, half_m)?;
     let north = grade_percent(g, lat, lon, 0.0, half_m, half_m)?;
     let pct = (east * east + north * north).sqrt();

@@ -9,6 +9,8 @@ on:
       - "app/**"
       - "gradle/**"
       - "tools/smoke.sh"
+      - "core/**"
+      - ".github/actions/rust-android/**"
       - ".github/workflows/release-smoke.yml"
   workflow_dispatch:
 
@@ -39,6 +41,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
+      - uses: ./.github/actions/rust-android
       - name: Build ${{ matrix.task }} (all ABIs; the release is debug-signed for the emulator)
         run: ./gradlew --no-daemon :app:${{ matrix.task }} -PkiteAllAbis -PkiteDebugSign
       - name: Enable KVM

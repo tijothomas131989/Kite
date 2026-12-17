@@ -1,6 +1,6 @@
 # R8 rules for the release build (D41).
-# No JNI, no Filament and no reflection of our own. Only kotlinx-serialization
-# needs help: it looks up generated serializers by name.
+# One JNI bridge of our own (the Rust world core, D58); no Filament and no
+# reflection. kotlinx-serialization needs help: it looks up generated serializers by name.
 
 -keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
 -dontnote kotlinx.serialization.AnnotationsKt
@@ -24,3 +24,8 @@
 # Field report 1: exception names showed as "q" in the logs. Keep the names of
 # every exception class (code is still shrunk), so a log says what went wrong.
 -keepnames class * extends java.lang.Throwable
+
+# Rust world core (D58): core/src/jni.rs finds these by their exact class and method names.
+-keep class app.kite.probe.data.world.WorldNative {
+    native <methods>;
+}

@@ -6,8 +6,11 @@
 //! per-sample functions (terrain queries), so they can run every GPS fix.
 
 pub mod gzip;
+pub mod jni;
 pub mod kmap;
 pub mod proj;
 pub mod terrain;
+pub mod world;
 
 pub use kmap::{read_kmap, MapPack};
+pub use world::World;

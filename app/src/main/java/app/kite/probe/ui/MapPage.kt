@@ -43,6 +43,8 @@ import app.kite.probe.domain.model.Heading
 import app.kite.probe.domain.model.HeadingSource
 import app.kite.probe.domain.model.UiProfile
 import app.kite.probe.domain.usecase.Ground
+import app.kite.probe.domain.usecase.TerrainWords
+import app.kite.probe.data.world.WorldCore
 import app.kite.probe.location.MapStore
 import app.kite.probe.presentation.profile.LocalUiProfile
 import androidx.compose.ui.platform.LocalContext
@@ -103,6 +105,17 @@ fun MapPage() {
             else -> null
         }
     }
+    // Terrain from the Rust world core (D58): the grade ahead while moving, the ground slope when still.
+    val terrain: Pair<String, String>? = draw?.takeIf { WorldCore.grounds > 0 }?.let { d ->
+        val lat = mapDemo?.let { d.proj.lat(it.y) } ?: fix?.latitude
+        val lon = mapDemo?.let { d.proj.lon(it.x) } ?: fix?.longitude
+        val dir = mapDemo?.heading ?: fix?.takeIf { (it.speedKmh ?: 0f) >= 5f }?.bearingDeg
+        when {
+            lat == null || lon == null -> "Road grade" to "—"
+            dir != null -> "Road ahead" to (WorldCore.gradePercent(lat, lon, dir)?.let { TerrainWords.grade(it) } ?: "—")
+            else -> "Ground slope here" to (WorldCore.slope(lat, lon)?.let { TerrainWords.slope(it.percent, it.downhillDeg) } ?: "—")
+        }
+    }
     val awayKm = draw?.let { d ->
         if (fix == null || car != null) null
         else TrackMath.distanceM(fix.latitude, fix.longitude, d.pack.lat0, d.pack.lon0) / 1000
@@ -135,6 +148,7 @@ fun MapPage() {
                 if (draw?.pack?.ground != null) {
                     Tile("Ground height (map)", ground?.let { "${f0(it.toDouble())} m" } ?: "—", Modifier.fillMaxWidth())
                 }
+                terrain?.let { (title, value) -> Tile(title, value, Modifier.fillMaxWidth()) }
                 Tile(
                     "Satellites",
                     when {

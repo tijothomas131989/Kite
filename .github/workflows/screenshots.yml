@@ -54,6 +54,7 @@ jobs:
         with:
           gradle-version: "8.13"
 
+      - uses: ./.github/actions/rust-android
       - name: Build the Play debug APK (all ABIs, for the x86_64 emulator)
         run: ./gradlew --no-daemon :app:assemblePlayDebug -PkiteAllAbis
 

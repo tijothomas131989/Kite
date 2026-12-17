@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.kite.probe.data.map.KmapReader
+import app.kite.probe.data.world.WorldCore
 import app.kite.probe.domain.model.MapPack
 import app.kite.probe.domain.usecase.MapMerge
 import app.kite.probe.domain.usecase.TileGrid
@@ -64,12 +65,14 @@ object MapStore {
             target.parentFile?.mkdirs()
             context.contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } }
                 ?: return@withContext "Could not open that file"
-            val p = tmp.inputStream().use { KmapReader.read(it) } // throws on a bad file
+            val bytes = tmp.readBytes()
+            val p = KmapReader.read(bytes.inputStream()) // throws on a bad file
             if (!tmp.renameTo(target)) {
                 tmp.copyTo(target, overwrite = true)
                 tmp.delete()
             }
             use(p, imported = true, ms = 0)
+            WorldCore.load(listOf(bytes), p.name)
             "Loaded “${p.name}”"
         } catch (e: Exception) {
             tmp.delete()
@@ -111,8 +114,10 @@ object MapStore {
             val file = File(context.filesDir, IMPORTED)
             if (file.isFile) {
                 try {
-                    val p = file.inputStream().use { KmapReader.read(it) }
+                    val bytes = file.readBytes()
+                    val p = KmapReader.read(bytes.inputStream())
                     use(p, imported = true, ms = SystemClock.elapsedRealtime() - t0)
+                    WorldCore.load(listOf(bytes), p.name)
                     return
                 } catch (e: Exception) {
                     AppLog.i(TAG, "loaded map file unreadable, using the built-in map: ${e.message}")
@@ -124,14 +129,17 @@ object MapStore {
                 pack = null
                 imported = false
                 tiles = emptyList()
+                WorldCore.clear()
                 status = if (MapDownloads.enabled) "No map yet. Download your area in Settings → Maps (Wi-Fi)."
                 else "No map in this build. Load a map file in Settings → Maps."
                 AppLog.i(TAG, "no map")
                 return
             }
-            val p = context.assets.open("maps/$name").use { KmapReader.read(it) }
+            val bytes = context.assets.open("maps/$name").use { it.readBytes() }
+            val p = KmapReader.read(bytes.inputStream())
             tiles = emptyList()
             use(p, imported = false, ms = SystemClock.elapsedRealtime() - t0)
+            WorldCore.load(listOf(bytes), p.name)
         } catch (e: Exception) {
             pack = null
             status = "The map could not be loaded (${e.message ?: e.javaClass.simpleName})"
@@ -164,9 +172,12 @@ object MapStore {
             want = TileGrid.block(c[0], c[1]).filter { it in have }
         }
         if (want == tiles && pack != null) return true
+        // The same bytes go to the Kotlin reader (drawing) and the Rust world core (terrain, D58).
+        val files = ArrayList<ByteArray>(want.size)
         val packs = want.mapNotNull { t ->
             try {
-                File(dir, "$t.kmap").inputStream().use { KmapReader.read(it) }
+                val bytes = File(dir, "$t.kmap").readBytes()
+                KmapReader.read(bytes.inputStream()).also { files += bytes }
             } catch (e: Exception) {
                 AppLog.i(TAG, "tile $t unreadable: ${e.message}")
                 null
@@ -176,6 +187,7 @@ object MapStore {
         val merged = MapMerge.merge(packs, "Downloaded map (${packs.size} of ${want.size} tiles)")
         tiles = want
         use(merged, imported = false, ms = SystemClock.elapsedRealtime() - t0)
+        WorldCore.load(files, merged.name)
         return true
     }
 

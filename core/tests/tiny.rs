@@ -78,3 +78,23 @@ fn refuses_other_files() {
     cut.truncate(TINY.len() / 2);
     assert!(read_kmap(&cut).is_err());
 }
+
+#[test]
+fn world_answers_like_the_tile() {
+    let bytes = include_bytes!("../../app/src/test/resources/maps/tiny.kmap");
+    let mut w = kite_core::World::new();
+    w.add_kmap(bytes).unwrap();
+    assert_eq!((w.maps(), w.grounds()), (1, 1));
+    assert!(w.add_kmap(b"not a map").is_err());
+    let pack = kite_core::read_kmap(bytes).unwrap();
+    let g = pack.ground.as_ref().unwrap();
+    use kite_core::terrain::{self, Ground};
+    for (lat, lon) in [(pack.lat0, pack.lon0), (pack.south + 0.0003, pack.west + 0.0004), (pack.north + 1.0, pack.lon0)] {
+        assert_eq!(w.height_m(lat, lon), terrain::height_m(g, lat, lon));
+    }
+    assert_eq!(
+        terrain::grade_percent(&w, pack.lat0, pack.lon0, 90.0, 60.0, 40.0),
+        terrain::grade_percent(g, pack.lat0, pack.lon0, 90.0, 60.0, 40.0)
+    );
+    assert_eq!(w.height_m(f64::NAN, pack.lon0), None);
+}
