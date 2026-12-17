@@ -143,6 +143,10 @@ object Drive {
             val dEngine = trip.engineSeconds - lastEngine
             lastDistance = trip.distanceKm
             lastEngine = trip.engineSeconds
+            // The red line is learned from OBD (plan 4.5): keep the highest believable RPM of a real car.
+            if (rpm != null && rpm in 1000.0..10000.0 && !ObdManager.isDemo && rpm > profile.highestRpmSeen + 50) {
+                profile = profile.copy(highestRpmSeen = rpm)
+            }
             if (dKm > 0 || dEngine > 0) {
                 // Read the profile again here, so an edit saved from the settings screen is not overwritten.
                 val current = profile

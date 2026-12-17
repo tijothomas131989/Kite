@@ -267,9 +267,16 @@ fun CarProfileScreen(onBack: () -> Unit) {
             Field("Tank size (litres)", tank, KeyboardType.Decimal) { tank = it }
             Field("Engine size (litres, e.g. 1.2)", engine, KeyboardType.Decimal) { engine = it }
             Field("Red line (rpm)", redline, KeyboardType.Number) { redline = it }
+            PlainText(redlineNote(p.highestRpmSeen, redline.toIntOrNull()), muted = true)
             Field("Typical economy (km/L, for range)", typical, KeyboardType.Decimal) { typical = it }
             SectionTitle("Odometer and oil")
             Field("Odometer now (km, from the car's display)", odometer, KeyboardType.Number) { odometer = it }
+            val obdOdo = ObdManager.poller?.fresh(0xA6)?.takeIf { !ObdManager.isDemo }
+            if (obdOdo != null) {
+                OutlinedButton(onClick = { odometer = obdOdo.roundToInt().toString() }) { Text("Use the car's own reading: ${obdOdo.roundToInt()} km") }
+            } else {
+                PlainText("Most cars do not report the odometer over OBD; type it from the display.", muted = true)
+            }
             Field("Odometer at last oil change (km)", oilKm, KeyboardType.Number) { oilKm = it }
             Field("Date of last oil change (YYYY-MM-DD)", oilDate, KeyboardType.Text) { oilDate = it }
             OutlinedButton(onClick = {
@@ -444,3 +451,10 @@ private fun askAiApp(context: android.content.Context, prompt: String) {
 private fun clipboardText(context: android.content.Context): String? =
     context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
         ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.takeIf { it.isNotBlank() }
+
+/** Under the red-line field: what Kite has seen over OBD (plan 4.5). */
+private fun redlineNote(highest: Double, typed: Int?): String = when {
+    highest < 1000 -> "Kite learns the highest engine speed it sees over OBD. Brochures rarely give the red line; the rev counter's red band shows it."
+    typed != null && highest > typed -> "Seen up to ${highest.roundToInt()} rpm, above this red line. Check the rev counter's red band."
+    else -> "Highest seen over OBD so far: ${highest.roundToInt()} rpm."
+}

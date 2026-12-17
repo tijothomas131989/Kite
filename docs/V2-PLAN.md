@@ -486,7 +486,7 @@ Sizes: **S** is about one CI loop, **M** 2–4 loops, **L** 5 or more.
 | 4.2 | **Done 17 Dec** (D59; `res/xml` rules, unit test, smoke test reinstalls and checks). Android automatic backup on, with include/exclude rules; `bmgr` test in CI | S |
 | 4.3 | **Mostly done 17 Dec** (D60; screen, CLDR lists, checks; the India Post PIN list waits for data.gov.in). Profile screen + offline country, state and district lists + PIN lookup (data files built by a script; GODL-India and CLDR credits) | M |
 | 4.4 | **Plate check done 17 Dec** (D61; catalogue and RTO names wait for a reachable primary source). Car catalogue v1 (top 15 brands, about 100 models; sizes, tank, engine, oil, tyres, colours; source and date per entry) + RTO lists per state + plate check | L |
-| 4.5 | "My car" picker flow using the catalogue; odometer and redline notes | M |
+| 4.5 | **Part done 17 Dec**: red line learned from OBD (highest real RPM, never the demo), the car's own odometer offered when it reports PID A6; make/model typed (D62). The picker waits for the catalogue. "My car" picker flow using the catalogue; odometer and redline notes | M |
 | 4.6 | **Done 17 Dec** (D61). Reminders: daily about 4 am check, 30/7/1-day alerts, monthly challan nudge | S |
 | 4.7 | **Done 17 Dec** (D62; Car settings). "Ask Gemini" handoff + paste-back parser with range checks | M |
 | 4.8 | Official links fixed after the helper's test from India | S |

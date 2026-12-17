@@ -23,6 +23,8 @@ data class CarProfile(
     val displacementLitres: Double = 1.2,
     val volumetricEfficiency: Double = 0.85,
     val redlineRpm: Int = 6000,
+    /** Highest engine speed a real car (never the demo) reported over OBD (plan 4.5). */
+    val highestRpmSeen: Double = 0.0,
     /** Used for range until the current trip is long enough to measure. */
     val typicalKmPerLitre: Double = 15.0,
     /** Odometer reading the owner typed in, and Kite's own distance counter at that moment. */

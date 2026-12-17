@@ -54,3 +54,4 @@ Built in this order, one CI-checked step at a time.
 - [ ] RTO names per state and the car catalogue: wait for primary sources.
 - [x] Daily reminder check at about 4 am, silent before 7 am; monthly "check challans"; taps open Papers; e-Challan copies the car number.
 - [x] Car settings: make, model, variant, year; "Ask Gemini" handoff and paste-back with range checks (D62). Field check: does the Gemini app take the shared question?
+- [x] Car settings: red line learned from OBD; "use the car's own odometer" when the car reports it (plan 4.5 part).
