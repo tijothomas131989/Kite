@@ -1,7 +1,10 @@
 package app.kite.probe.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -145,6 +148,7 @@ fun AppShell(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PagerShell(
     tab: Tab,
@@ -182,17 +186,30 @@ private fun PagerShell(
         topBar = { if (!onHome) KiteTopBar(onTheme, onObd, onGps) },
         bottomBar = { PageDots(pages[pager.settledPage]) { onTab(Tab.of(it)) } },
     ) { padding ->
-        HorizontalPager(pager, Modifier.fillMaxSize().padding(padding), key = { pages[it].name }) { i ->
-            val page = pages[i]
-            Box(Modifier.fillMaxSize()) {
-                if (MovingRule.locked(page, moving)) {
-                    ParkToUse(page)
-                } else {
-                    CompositionLocalProvider(LocalInShell provides true) { content(Tab.of(page)) }
+        // On TV the focused button would pull its page back into view and undo a
+        // page change (the TV screenshot of Map showed Home). Pages change only by
+        // swipe, dots or code; focus still scrolls the lists inside a page.
+        val inside = LocalBringIntoViewSpec.current
+        CompositionLocalProvider(LocalBringIntoViewSpec provides NoPageScroll) {
+            HorizontalPager(pager, Modifier.fillMaxSize().padding(padding), key = { pages[it].name }) { i ->
+                val page = pages[i]
+                CompositionLocalProvider(LocalBringIntoViewSpec provides inside) {
+                    Box(Modifier.fillMaxSize()) {
+                        if (MovingRule.locked(page, moving)) {
+                            ParkToUse(page)
+                        } else {
+                            CompositionLocalProvider(LocalInShell provides true) { content(Tab.of(page)) }
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private object NoPageScroll : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
 }
 
 /** Shown instead of a form page while the car moves (rule 4). */
