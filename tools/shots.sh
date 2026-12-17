@@ -63,6 +63,8 @@ shot 21-maps 6 --ez shot_seed true --es shot_screen MAPS
 # Settings → Backup and restore (plan 4.1).
 shot 22-backup 5 --ez shot_seed true --es shot_screen BACKUP
 shot 23-profile 5 --ez shot_seed true --es shot_screen PROFILE
+# Car settings: plate with its RTO, the car picked from Kite's list (plan 4.4–4.5, D63).
+shot 24-car 5 --ez shot_seed true --es shot_screen CAR_PROFILE
 
 # Layout checks for car units and TV (plan step 1.10): the OBD helper and Screen layout.
 case "$KIND" in

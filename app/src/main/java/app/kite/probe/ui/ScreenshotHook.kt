@@ -12,6 +12,7 @@ import app.kite.probe.core.ExpenseKind
 import app.kite.probe.core.PaperKind
 import app.kite.probe.log.AppLog
 import app.kite.probe.obd.ObdManager
+import app.kite.probe.trip.Drive
 import app.kite.probe.trip.ExpensesStore
 import app.kite.probe.trip.PapersStore
 import java.time.LocalDate
@@ -70,6 +71,20 @@ object ScreenshotHook {
                 Expense(8, d(2), ExpenseKind.FUEL, 1976.0, litres = 19.0, odometerKm = 42040.0, fullTank = true, place = "Kochi"),
             )
             sample.forEach { ExpensesStore.add(context, it) }
+        }
+        if (Drive.profile.plate == null && Drive.profile.make == null) {
+            // A sample car for the Car settings shot (plan 4.4–4.5): plate with its RTO, picked from the list.
+            Drive.updateProfile(
+                Drive.profile.copy(
+                    plate = "KL 05 AB 1234",
+                    make = "Maruti Suzuki",
+                    model = "Swift",
+                    variant = "ZXi+ 1.2L Z-Series MT",
+                    catalogueId = "IN_MARUTI_SUZUKI_SWIFT_ZXI_1_2L_Z_SERIES_MT_2025",
+                    tankLitres = 37.0,
+                    typicalKmPerLitre = 24.8,
+                ),
+            )
         }
         ObdManager.connectDemo(context)
     }
