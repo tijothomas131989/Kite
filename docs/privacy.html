@@ -45,18 +45,19 @@
   <tr><td><strong>Camera</strong> pictures and short recordings, only when you open the Cameras screen</td><td>Preview and photos of the car's cameras, and a check of which cameras the device can reach.</td><td>On the device, in the app's private storage.</td></tr>
   <tr><td><strong>Car data from OBD-II</strong>: speed, engine values, fault codes and the vehicle identification number (VIN)</td><td>Dashboard, car health and fault-code explanations. The app only reads from the car and never changes or clears anything.</td><td>On the device, in log files.</td></tr>
   <tr><td><strong>Car papers dates and expenses</strong> you type in</td><td>Reminders and expense totals.</td><td>On the device.</td></tr>
+  <tr><td><strong>Your profile</strong> if you fill it in: name, photo, mobile number, email, and where you live (country, state, district, city, PIN)</td><td>So the app can greet you, and fill in forms and reminders for your area. The PIN code is looked up in a list inside the app, not online.</td><td>On the device.</td></tr>
   <tr><td><strong>SMS text you share or paste</strong> (for example a FASTag or fuel message)</td><td>To fill in an expense for you. The app cannot read your messages; it sees only the text you share with it. The message text is not kept, only the details you save (amount, date, type and place, for example a toll plaza).</td><td>On the device.</td></tr>
   <tr><td><strong>Device details</strong> (model, Android version, sensors, screen, memory, temperature) and app logs</td><td>Device checks, and to explain problems if you send a report.</td><td>On the device.</td></tr>
 </table>
 <p>Old logs and recordings are deleted automatically when they pass a storage limit.</p>
 
 <h2>Backups</h2>
-<p>Android's own backup is on for a small part of the app's data: papers dates, expenses, car settings, cross-checks, theme and screen choices. Logs, reports, recordings, location tracks, the OBD adapter and maps are never included. Android stores this backup in your Google account only when it is end-to-end encrypted with your screen lock, and uses it when you set up a new device or reinstall Kite. We cannot see it. You can turn it off in your device's backup settings.</p>
+<p>Android's own backup is on for a small part of the app's data: your profile and photo, papers dates, expenses, car settings, cross-checks, theme and screen choices. Logs, reports, recordings, location tracks, the OBD adapter and maps are never included. Android stores this backup in your Google account only when it is end-to-end encrypted with your screen lock, and uses it when you set up a new device or reinstall Kite. We cannot see it. You can turn it off in your device's backup settings.</p>
 
 <h2>When data leaves your device</h2>
 <p>Only when you act:</p>
 <ul>
-  <li><strong>Backup file</strong> (Settings → Backup and restore): you choose where to save it, for example on the device, a USB drive or your own cloud storage. It holds your papers dates, expenses, car settings, cross-checks and screen choices, with no logs, reports, recordings or location tracks. You can lock it with a password (AES-256).</li>
+  <li><strong>Backup file</strong> (Settings → Backup and restore): you choose where to save it, for example on the device, a USB drive or your own cloud storage. It holds your profile and photo, papers dates, expenses, car settings, cross-checks and screen choices, with no logs, reports, recordings or location tracks. You can lock it with a password (AES-256).</li>
   <li><strong>Export or share a report</strong>, or share a car-health summary. Android's share sheet asks you where to send it (for example email or a messaging app). Before a report is made, two options are on by default: <em>reduce location precision</em> and <em>leave out the VIN</em>. A copy of the report is also saved in your device's <code>Documents/Kite</code> folder.</li>
   <li><strong>Send feedback</strong> opens your own email app with a message to us. You see and send it yourself; it includes the app version and device model.</li>
   <li><strong>Official websites</strong> such as Parivahan, e-Challan and the PUC portal open in your browser. Those sites have their own privacy policies.</li>

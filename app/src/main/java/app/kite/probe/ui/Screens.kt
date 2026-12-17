@@ -62,7 +62,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 enum class Screen {
-    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP, MAPS, BACKUP
+    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP, MAPS, BACKUP, PROFILE
 }
 
 /**
@@ -165,6 +165,7 @@ fun ProbeApp(buildLabel: String) {
         Screen.LICENCES -> LicencesScreen(back)
         Screen.MAPS -> MapsScreen(back)
         Screen.BACKUP -> BackupScreen(back)
+        Screen.PROFILE -> ProfileScreen(back)
         Screen.PRIVACY -> PrivacyScreen(back)
         Screen.SCREEN_LAYOUT -> app.kite.probe.presentation.settings.ScreenLayoutScreen(back)
         Screen.OBD_HELPER -> app.kite.probe.presentation.obd.ObdHelperScreen(back, onDashboard = { stack = Screen.DASHBOARD.name }, moving = { app.kite.probe.trip.Drive.isMoving() })
@@ -241,6 +242,7 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
     var storedMb by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(Unit) { storedMb = withContext(Dispatchers.IO) { Exporter.storedBytes(context) / 1_000_000 } }
     val car = listOf(
+        Check("My profile", Screen.PROFILE, null, false, note = app.kite.probe.profile.ProfileStore.profile.name.ifBlank { "not filled in" }),
         Check("Dashboard theme", Screen.THEMES, null, false, note = ThemeStore.current.name),
         Check("Screen layout", Screen.SCREEN_LAYOUT, null, false, note = layoutNote(LocalUiProfile.current)),
         Check("Car settings", Screen.CAR_PROFILE, null, false, note = Drive.profile.name),

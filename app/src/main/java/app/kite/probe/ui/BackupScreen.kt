@@ -76,7 +76,7 @@ fun BackupScreen(onBack: () -> Unit) {
                 when (e) {
                     is BackupCodec.NeedsPassword -> { needsPassword = true; message = "This backup has a password. Type it below." }
                     is BackupCodec.WrongPassword -> { needsPassword = true; message = "Wrong password, or the file was changed." }
-                    else -> { message = "Not a Kite backup, or a newer version: ${e.message ?: "unreadable"}"; AppLog.w("backup", "Open failed: $e") }
+                    else -> { message = "Not a Kite backup, or a newer version: ${e.message ?: "unreadable"}"; AppLog.i("backup", "Open failed: $e") }
                 }
             }
         }
@@ -92,7 +92,7 @@ fun BackupScreen(onBack: () -> Unit) {
             busy = false
             message = result.fold(
                 { if (pw != null) "Backup saved with a password. Keep the password safe: without it the file cannot be opened." else "Backup saved." },
-                { e -> AppLog.w("backup", "Save failed: $e"); "Could not save: ${e.message ?: "unknown error"}" },
+                { e -> AppLog.i("backup", "Save failed: $e"); "Could not save: ${e.message ?: "unknown error"}" },
             )
         }
     }
@@ -105,7 +105,7 @@ fun BackupScreen(onBack: () -> Unit) {
 
     Page("Backup and restore", onBack) {
         item {
-            PlainText("A backup file holds your papers dates, expenses, car settings, cross-checks, theme and screen choices. Logs, reports, the OBD adapter and maps stay out.", muted = true)
+            PlainText("A backup file holds your profile and photo, papers dates, expenses, car settings, cross-checks, theme and screen choices. Logs, reports, the OBD adapter and maps stay out.", muted = true)
         }
         item { KeyValue("Last backup", Backups.lastBackup?.let { backupTime(it) } ?: "None yet") }
         item { SectionTitle("Save a backup") }
@@ -142,6 +142,7 @@ fun BackupScreen(onBack: () -> Unit) {
         summary?.let { s ->
             item { SectionTitle("In this backup") }
             item { KeyValue("Saved", s.created?.let { backupTime(it) } ?: "unknown") }
+            item { KeyValue("Profile", s.person?.let { if (s.photo) "$it, with photo" else it } ?: "not filled in") }
             item { KeyValue("Car", s.car ?: "no car settings") }
             item { KeyValue("Papers dates", s.papers.toString()) }
             item { KeyValue("Expenses", s.expenses.toString()) }
@@ -158,7 +159,7 @@ fun BackupScreen(onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { ask = false },
             title = { Text("Restore this backup?") },
-            text = { Text("Your papers dates, expenses, car settings and cross-checks on this device are replaced by the ones in the backup. Kite starts again.") },
+            text = { Text("Your profile, papers dates, expenses, car settings and cross-checks on this device are replaced by the ones in the backup. Kite starts again.") },
             confirmButton = {
                 TextButton(onClick = {
                     ask = false
@@ -167,7 +168,7 @@ fun BackupScreen(onBack: () -> Unit) {
                     scope.launch {
                         val r = withContext(Dispatchers.IO) { runCatching { Backups.restore(context, c) } }
                         busy = false
-                        r.onFailure { e -> AppLog.w("backup", "Restore failed: $e"); message = "Could not restore: ${e.message ?: "unknown error"}" }
+                        r.onFailure { e -> AppLog.i("backup", "Restore failed: $e"); message = "Could not restore: ${e.message ?: "unknown error"}" }
                     }
                 }) { Text("Restore", color = DashColors.bad) }
             },

@@ -283,6 +283,10 @@ fun LicencesScreen(onBack: () -> Unit) {
                     "(2021) processed by ESA WorldCover consortium",
                 "CC BY 4.0",
             )
+            KeyValue(
+                "Country and state names (My profile): Unicode CLDR 49, © 1991–2026 Unicode, Inc.",
+                "Unicode License v3",
+            )
             PlainText("No 3D engine, analytics or advertising code is included.", muted = true)
             SectionTitle("Apache License 2.0")
         }

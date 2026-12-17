@@ -1,0 +1,17 @@
+{
+ "format": 1,
+ "cldr": {
+  "version": "49.0.0",
+  "licence": "Unicode-3.0",
+  "credit": "Unicode CLDR, Unicode, Inc."
+ },
+ "pins": null,
+ "counts": {
+  "countries": 258,
+  "states": 3590,
+  "india_states_with_pins": 0,
+  "districts": 0,
+  "pins": 0,
+  "districts_with_pins": 0
+ }
+}

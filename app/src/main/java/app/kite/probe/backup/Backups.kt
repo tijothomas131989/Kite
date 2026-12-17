@@ -26,7 +26,8 @@ import java.time.format.DateTimeFormatter
 
 /**
  * Backup and restore of the owner's own data (plan 4.1): car papers, expenses,
- * the car profile, cross-check entries, theme and screen settings. Logs,
+ * the car profile, cross-check entries, theme and screen settings, and the
+ * owner's profile and photo. Logs,
  * reports, OBD pairing, camera notes and map files stay out: they belong to
  * this device or can be downloaded again.
  */
@@ -70,7 +71,7 @@ object Backups {
         val now = System.currentTimeMillis()
         context.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit().putLong("last", now).apply()
         lastBackup = Instant.ofEpochMilli(now)
-        AppLog.i("backup", "Saved ${bytes.size} bytes, password ${if (password.isNullOrEmpty()) "no" else "yes"}")
+        AppLog.i("backup", "Saved ${bytes.size} bytes, password ${if (password == null || password.isEmpty()) "no" else "yes"}")
     }
 
     /** Reads a backup file. Throws [BackupCodec.NeedsPassword] or [BackupCodec.WrongPassword]. */
@@ -149,6 +150,8 @@ object Backups {
             created = created,
             app = content.app,
             car = car,
+            person = (content.prefs["profile"]?.get("name") as? PrefValue.Str)?.v?.takeIf { it.isNotBlank() },
+            photo = content.files.containsKey("profile_photo.jpg"),
             papers = content.prefs["papers"]?.size ?: 0,
             expenses = count("expenses.json"),
             crossChecks = count("crosscheck.json"),
@@ -170,6 +173,8 @@ class BackupSummary(
     val created: Instant?,
     val app: String,
     val car: String?,
+    val person: String?,
+    val photo: Boolean,
     val papers: Int,
     val expenses: Int,
     val crossChecks: Int,

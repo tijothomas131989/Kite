@@ -1,15 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Android automatic backup up to Android 11 (plan 4.2, D59). Only the owner's own
-  entries: papers dates, theme and screen choices, car settings, expenses and
-  cross-checks. The same list as Backups.PREFS and Backups.FILES.
+  entries: papers dates, theme and screen choices, profile and photo, car settings,
+  expenses and cross-checks. The same list as Backups.PREFS and Backups.FILES.
   Logs, reports, recordings, OBD pairing, camera notes and maps stay out.
 -->
 <full-backup-content>
     <include domain="sharedpref" path="papers.xml" />
     <include domain="sharedpref" path="ui.xml" />
     <include domain="sharedpref" path="settings.xml" />
+    <include domain="sharedpref" path="profile.xml" />
     <include domain="file" path="car_profile.json" />
     <include domain="file" path="expenses.json" />
     <include domain="file" path="crosscheck.json" />
+    <include domain="file" path="profile_photo.jpg" />
 </full-backup-content>
