@@ -202,6 +202,28 @@ private fun locationStatus(): Status? = when {
     else -> null
 }
 
+/** Settings key numbers (plan 1.4): OBD, GPS, storage, backup, theme and layout. */
+private fun settingsKpis(storedMb: Long?, layout: String): List<Kpi> = listOf(
+    when {
+        ObdManager.isDemo -> Kpi("OBD adapter", "Demo car", DashColors.warn)
+        ObdManager.state == ObdState.RUNNING -> Kpi("OBD adapter", "Live", note = ObdManager.source)
+        ObdManager.state == ObdState.RETRYING -> Kpi("OBD adapter", "Reconnecting", DashColors.warn)
+        ObdManager.state == ObdState.FAILED -> Kpi("OBD adapter", "Stopped", DashColors.bad)
+        ObdManager.state == ObdState.OFF -> Kpi("OBD adapter", "Not connected")
+        else -> Kpi("OBD adapter", "Connecting")
+    },
+    when {
+        GpsMonitor.fix != null -> Kpi("GPS", "Fix", note = "${GpsMonitor.satellitesUsed ?: 0} satellites")
+        GpsMonitor.problem != null -> Kpi("GPS", "Problem", DashColors.bad)
+        GpsMonitor.running -> Kpi("GPS", "Searching")
+        else -> Kpi("GPS", "Off")
+    },
+    Kpi("Storage used", storedMb?.let { "$it MB" } ?: "—", note = "logs and reports"),
+    Kpi("Last backup", "None yet", note = "not in this version"),
+    Kpi("Theme", ThemeStore.current.name),
+    Kpi("Screen layout", layout),
+)
+
 private fun obdNote(): String? = when {
     ObdManager.isDemo -> "demo car, not a real result"
     ObdManager.state == ObdState.OFF -> "not connected"
@@ -231,7 +253,10 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
         Check("Stress test", Screen.STRESS, StressRunner.result?.status, StressRunner.running).takeIf { BuildConfig.FIELD_TEST },
         Check("Report and logs", Screen.REPORT, null, false, note = storedMb?.let { "export · $it MB stored" } ?: "export"),
     )
-    Page(title = "More", onBack = onBack) {
+    // Swipe pages (plan 3.7): the page is "Settings", with key numbers under the header.
+    val wide = LocalUiProfile.current.profile != UiProfile.PHONE
+    val layout = layoutNote(LocalUiProfile.current)
+    Page(title = if (wide) "Settings" else "More", onBack = onBack) {
         item {
             // Header: the app icon and name, centred, nothing else (D46). The version is under About.
             Column(
@@ -250,6 +275,10 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
             }
             if (crashes.isNotEmpty()) {
                 PlainText("The app crashed ${crashes.size}× before (latest ${crashes.first().name}). The report includes it.")
+            }
+            if (wide) {
+                KpiGrid(settingsKpis(storedMb, layout))
+                BigButton("Connect an OBD adapter") { onOpen(Screen.OBD_HELPER) }
             }
             SectionTitle("Car")
         }

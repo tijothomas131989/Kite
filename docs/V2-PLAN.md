@@ -1,6 +1,6 @@
 # Kite v2: master plan
 
-Status: **approved 16 Dec 2026 (D45–D50); Phase 1 steps 1.1–1.8 and Phase 0 done (16 Dec); build 0.1.1 for the car unit. Phase 2 (OBD helper) built 16 Dec, except USB (2.10); build 0.2.0 for the car. Phase 1 finished 17 Dec. Phase 3 started 17 Dec: 3.1–3.5 done (no-scroll Home, 8 detail cards, swipe pages). Next: 3.6 Car health page with Papers inside.** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
+Status: **approved 16 Dec 2026 (D45–D50); Phase 1 steps 1.1–1.8 and Phase 0 done (16 Dec); build 0.1.1 for the car unit. Phase 2 (OBD helper) built 16 Dec, except USB (2.10); build 0.2.0 for the car. Phase 1 finished 17 Dec. Phase 3 started 17 Dec: 3.1–3.6 done (no-scroll Home, 8 detail cards, swipe pages, Car health with Papers). Next: 3.7 Settings and 3.8 Expenses key numbers.** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
 Research and sources: `docs/V2-RESEARCH.md`. Current release: Play internal test 0.1.0 (`app.kite.drive`, D44).
 
 How to read this:
@@ -470,7 +470,7 @@ Sizes: **S** is about one CI loop, **M** 2–4 loops, **L** 5 or more.
 | 3.3 | **Done 17 Dec** (side rail until 3.5, D52; `docs/screens/car853`, `car1024`, `tv`). Tablet Home: no scrolling, sized from the screen (gauge and text scale rules), warning lamps, card dock | L | Fits 853×480, 960×540, 1024×600, 1280×720 and 1280×800 with no scroll and no cut text (screenshot test) |
 | 3.4 | **Done 17 Dec** (`docs/screens/car853/10…17-card-*.png`; Cameras lists the cameras and opens the Cameras page when parked; live tiles come with the R1 recorder work). Detail card overlay + the 8 cards (Engine, Fuel, Temps, Trip, Electrical, Motion, Cameras, Codes) | L | Each card in screenshots |
 | 3.5 | **Done 17 Dec** (D53; moving lock tested in `MovingRuleTest`; Papers beside Car health until 3.6; Map shows GPS until 3.9). Swipe pager: Map · Home · Health · Settings · Expenses; page dots; opens on Home; "Park to use" lock while moving | M | Swipe works; the moving lock is tested with a fake speed |
-| 3.6 | Car Health page: KPI row + sections; Papers moved in here | M | Screenshots |
+| 3.6 | **Done 17 Dec** (`docs/screens/car853/04-health.png`, `19-papers-in-health.png`; the Papers lamp scrolls to Papers). Car Health page: KPI row + sections; Papers moved in here | M | Screenshots |
 | 3.7 | Settings page: KPI row + sections (1.4 layout) | M | Screenshots |
 | 3.8 | Expenses page: KPI row + sections | S | Screenshots |
 | 3.9 | Map page, offline trip view (track on a grid, compass, GPS data) | M | Demo trip draws a track |
