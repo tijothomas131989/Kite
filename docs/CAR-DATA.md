@@ -2,7 +2,7 @@
 
 The owner supplied two SQLite files on 17 Dec 2026, made with Google Gemini. This note says what is in them, what Kite uses, what it leaves out and why, and how the data reaches the app.
 
-**The car list stops at December 2026.** Cars launched after that are not in it. The owner adds them in Car settings with "Ask Gemini" (section 6).
+**The car list stops at December 2026.** Cars launched after that are not in it. The owner adds them in Car settings with "Ask Gemini" (section 5).
 
 ## 1. `india_states_districts_rto.sqlite` (188 KB)
 
@@ -94,7 +94,7 @@ No new library: the app reads small text files, the same way as the place lists.
   - **CNG cars:** the claimed economy is per kg, so it is not used.
 - The red line is never filled from the list. OBD learns it.
 
-## 6. New cars and missing details: "Ask Gemini" (D64)
+## 5. New cars and missing details: "Ask Gemini" (D64)
 
 Car settings → "Not in the list? Ask Gemini" (or "Add or correct details with Gemini" for a car already in the list):
 
@@ -109,7 +109,7 @@ Car settings → "Not in the list? Ask Gemini" (or "Add or correct details with 
 
 The question holds only car facts: no plate, no VIN, nothing personal. Kite never goes online; the owner carries the question to Gemini and the answer back.
 
-## 7. Colour cards and the RTO list (D64)
+## 6. Colour cards and the RTO list (D64)
 
 - **Colour cards.** The car's colours show as cards. Tap one to set your car's colour (saved in Car settings; later used for the 3D car).
   - A colour from Gemini has its own screen colour.
@@ -119,7 +119,7 @@ The question holds only car facts: no plate, no VIN, nothing personal. Kite neve
   - Picking one puts the code in front of the number already typed.
   - "Other RTO codes…" searches all 1,356.
 
-## 5. Updating
+## 7. Updating
 
 1. Replace the file in `tools/data/sources/`.
 2. Run `python3 tools/data/build_cars.py`. The self-test runs with `--self-test`.
