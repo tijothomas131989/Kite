@@ -325,7 +325,8 @@ fun RealMap(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(chrome)
-                .padding(6.dp)
+                // Keep clear of the distance scale in the right corner (it was covered on phones).
+                .padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 100.dp)
                 .background(androidx.compose.ui.graphics.Color(colors.halo).copy(alpha = 0.85f), RoundedCornerShape(4.dp))
                 .focusRing(RoundedCornerShape(4.dp))
                 .clickable { credits = !credits }
