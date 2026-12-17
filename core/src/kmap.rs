@@ -311,7 +311,7 @@ pub fn read_kmap(file: &[u8]) -> Result<MapPack, Error> {
                     return Err(Error::Bad("ground grid size"));
                 }
                 let bytes = d.take(rows * cols * 2)?;
-                let dm = bytes.chunks_exact(2).map(|c| i16::from_be_bytes([c[0], c[1]])).collect();
+                let dm = bytes.as_chunks::<2>().0.iter().map(|c| i16::from_be_bytes(*c)).collect();
                 pack.ground = Some(DemGrid { lat, lon, step, rows, cols, dm });
             }
             t => return Err(Error::UnknownSection(t)),
