@@ -33,6 +33,9 @@ object ScreenshotHook {
     /** A Home detail card to open (plan 3.4), e.g. "ENGINE". Read once by the tablet Home. */
     var requestedCard: String? by mutableStateOf(null)
 
+    /** OBD wizard (plan 2.6): "usb" or "bluetooth" picks the adapter type for a screenshot. Read once. */
+    var obdWay: String? = null
+
     fun take(context: Context, intent: Intent?) {
         if (!BuildConfig.DEBUG || intent == null) return
         intent.getStringExtra("shot_welcome")?.let { if (it == "reset") WelcomeStore.reset(context) }
@@ -45,6 +48,7 @@ object ScreenshotHook {
             }
         }
         requestedCard = intent.getStringExtra("shot_card")
+        obdWay = intent.getStringExtra("shot_obd")
         AppLog.i("shot", "Screenshot extras taken")
     }
 

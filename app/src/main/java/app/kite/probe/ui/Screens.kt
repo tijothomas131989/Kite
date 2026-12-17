@@ -86,6 +86,19 @@ fun ProbeApp(buildLabel: String) {
         return
     }
     StartupPermissions()
+    val appContext = LocalContext.current
+    // First start (plan 2.6): after the welcome, open the OBD connect wizard once.
+    LaunchedEffect(Unit) {
+        if (WelcomeStore.openObdWizard) {
+            WelcomeStore.openObdWizard = false
+            open(Screen.OBD_HELPER)
+        }
+    }
+    // The status bar OBD icon opens the wizard until an adapter is set up, then the OBD screen.
+    val openObd = {
+        val none = ObdManager.state == ObdState.OFF && !ObdManager.isDemo && !ObdManager.hasSavedAdapter(appContext)
+        open(if (none) Screen.OBD_HELPER else Screen.OBD)
+    }
     // Keep the screen on while cameras record: Android takes the camera away
     // when the screen locks (the phone report lost camera 0 after 200 s).
     val view = LocalView.current
@@ -106,7 +119,7 @@ fun ProbeApp(buildLabel: String) {
             tab = tab,
             onTab = selectTab,
             onTheme = { open(Screen.THEMES) },
-            onObd = { open(Screen.OBD) },
+            onObd = openObd,
             onGps = { open(Screen.LOCATION) },
         ) { page ->
             val wide = LocalUiProfile.current.profile != UiProfile.PHONE
@@ -116,7 +129,7 @@ fun ProbeApp(buildLabel: String) {
                     requestedCard = ScreenshotHook.requestedCard,
                     onRequestTaken = { ScreenshotHook.requestedCard = null },
                     onTheme = { open(Screen.THEMES) },
-                    onObd = { open(Screen.OBD) },
+                    onObd = openObd,
                     onGps = { open(Screen.LOCATION) },
                     onLamp = { lamp ->
                         when (lamp) {

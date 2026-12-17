@@ -22,6 +22,7 @@ class ObdManagerLink(context: Context) : ObdLink {
 
     override fun connectClassic(name: String, address: String) = ObdManager.connectBluetooth(app, name, address)
     override fun connectBle(name: String, address: String) = ObdManager.connectBle(app, name, address)
+    override fun connectUsb(label: String, deviceName: String) = ObdManager.connectUsb(app, label, deviceName)
 
     private fun now(): LinkStatus {
         val info = ObdManager.startInfo

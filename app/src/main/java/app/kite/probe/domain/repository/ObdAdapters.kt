@@ -4,6 +4,7 @@ import app.kite.probe.domain.model.BtStatus
 import app.kite.probe.domain.model.FoundDevice
 import app.kite.probe.domain.model.LinkStatus
 import app.kite.probe.domain.model.PairOutcome
+import app.kite.probe.domain.model.UsbAdapter
 import kotlinx.coroutines.flow.StateFlow
 
 /** Bluetooth for the OBD helper: find adapters and pair them (plan step 2.3, 2.4). */
@@ -27,4 +28,14 @@ interface ObdLink {
     val status: StateFlow<LinkStatus>
     fun connectClassic(name: String, address: String)
     fun connectBle(name: String, address: String)
+    fun connectUsb(label: String, deviceName: String)
+}
+
+/** USB cable adapters (plan 2.10, D65). */
+interface UsbAdapters {
+    /** USB serial adapters plugged in now. */
+    fun list(): List<UsbAdapter>
+
+    /** Asks Android for access to one adapter (Android shows its own question once). */
+    fun requestAccess(deviceName: String, onResult: (Boolean) -> Unit)
 }

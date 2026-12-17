@@ -38,3 +38,14 @@ data class LinkStatus(
     /** True when the car answered (ignition on), false when only the adapter did. */
     val carAnswers: Boolean? = null,
 )
+
+/** A USB serial adapter plugged in now (plan 2.10, D65). */
+data class UsbAdapter(
+    /** Android's device name, for example /dev/bus/usb/001/002. */
+    val deviceName: String,
+    /** The product name it reports, or the chip family. */
+    val label: String,
+    /** Vendor and product id, for example 1A86:7523. */
+    val ids: String,
+    val chip: String,
+)

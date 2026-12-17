@@ -7,40 +7,58 @@ import app.kite.probe.domain.model.BtStatus
 import app.kite.probe.domain.model.FoundDevice
 import app.kite.probe.domain.model.LinkState
 import app.kite.probe.domain.model.LinkStatus
+import app.kite.probe.domain.model.UsbAdapter
 import app.kite.probe.domain.repository.BluetoothAdapters
 import app.kite.probe.domain.repository.ObdLink
+import app.kite.probe.domain.repository.UsbAdapters
+import app.kite.probe.domain.usecase.AdapterWay
 import app.kite.probe.domain.usecase.ObdNames
+import app.kite.probe.domain.usecase.ObdWizard
 import app.kite.probe.domain.usecase.PairWithAutoPin
 import app.kite.probe.domain.usecase.RankAdapters
+import app.kite.probe.domain.usecase.WizardInput
+import app.kite.probe.domain.usecase.WizardStep
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * The OBD connection helper (plan Phase 2): Bluetooth on → find → pair → connect.
- * State in, events out; Android stays behind [BluetoothAdapters] and [ObdLink].
+ * The OBD connect wizard (plan 2.6): type → allow → Bluetooth → plug in → find → pair →
+ * connect → test. A USB cable skips allow, Bluetooth and pair. The step itself comes from
+ * [ObdWizard] (pure, unit-tested); Android stays behind [BluetoothAdapters], [UsbAdapters] and [ObdLink].
  */
 class ObdHelperViewModel(
     private val bt: BluetoothAdapters,
     private val link: ObdLink,
+    private val usb: UsbAdapters,
 ) : ViewModel() {
-    enum class Step { BLUETOOTH, FIND, PAIR, CONNECT }
-
     data class State(
-        val step: Step = Step.BLUETOOTH,
+        val way: AdapterWay? = null,
+        val restart: Boolean = false,
         val bt: BtStatus = BtStatus.NO_BLUETOOTH,
+        val pluggedIn: Boolean = false,
         val scanning: Boolean = false,
         /** Devices whose name looks like an OBD adapter, best first. */
         val adapters: List<FoundDevice> = emptyList(),
         /** Everything else that was found (phones, speakers, unnamed). */
         val others: List<FoundDevice> = emptyList(),
         val chosen: FoundDevice? = null,
+        val usbList: List<UsbAdapter> = emptyList(),
+        val chosenUsb: UsbAdapter? = null,
+        val connectAsked: Boolean = false,
         val pairing: Boolean = false,
         val pairLines: List<String> = emptyList(),
         val message: String? = null,
         val link: LinkStatus = LinkStatus(LinkState.OFF, ""),
-    )
+    ) {
+        val input: WizardInput
+            get() = WizardInput(way, bt, pluggedIn, chosen, chosenUsb, link.state, connectAsked, link.carAnswers, restart)
+        val step: WizardStep get() = ObdWizard.step(input)
+        /** The "what to do" line when something is wrong on this step. */
+        val advice: String? get() = ObdWizard.advice(input)
+        val skipped: Set<WizardStep> get() = ObdWizard.skipped(way)
+    }
 
     private val rank = RankAdapters()
     private val autoPin = PairWithAutoPin(bt)
@@ -48,7 +66,7 @@ class ObdHelperViewModel(
     val state: StateFlow<State> = _state
 
     init {
-        refresh()
+        _state.update { it.copy(bt = bt.status()) }
         viewModelScope.launch { bt.found.collect { list -> setDevices(list) } }
         viewModelScope.launch { bt.scanning.collect { s -> _state.update { it.copy(scanning = s) } } }
         viewModelScope.launch { link.status.collect { l -> _state.update { it.copy(link = l) } } }
@@ -59,40 +77,74 @@ class ObdHelperViewModel(
         _state.update { s ->
             // Keep the chosen device up to date (it may have been paired meanwhile).
             val chosen = s.chosen?.let { c -> ranked.firstOrNull { it.address.equals(c.address, true) }?.let { n -> n.copy(bonded = n.bonded || c.bonded) } ?: c }
-            s.copy(adapters = ranked.filter { ObdNames.looksLikeObd(it.name) }, others = ranked.filterNot { ObdNames.looksLikeObd(it.name) }, chosen = chosen).withStep()
+            s.copy(adapters = ranked.filter { ObdNames.looksLikeObd(it.name) }, others = ranked.filterNot { ObdNames.looksLikeObd(it.name) }, chosen = chosen)
         }
     }
 
-    private fun State.withStep(): State = copy(
-        step = when {
-            bt != BtStatus.READY -> Step.BLUETOOTH
-            chosen == null -> Step.FIND
-            !chosen.bonded && chosen.kind != BtKind.BLE -> Step.PAIR
-            else -> Step.CONNECT
-        },
-    )
+    /** Step 1: Bluetooth or USB cable. */
+    fun chooseWay(way: AdapterWay) {
+        _state.update { it.copy(way = way, restart = false, message = null) }
+        refresh()
+        if (way == AdapterWay.USB) refreshUsb()
+    }
+
+    /** Back to step 1, for another adapter or the other way. */
+    fun startAgain() {
+        bt.stopScan()
+        _state.update {
+            it.copy(way = null, restart = true, pluggedIn = false, chosen = null, chosenUsb = null, connectAsked = false, pairLines = emptyList(), message = null)
+        }
+    }
 
     /** Reads Bluetooth again (after a permission, turning it on, or Location). Starts a scan when it becomes ready. */
     fun refresh() {
         val status = bt.status()
         val wasReady = _state.value.bt == BtStatus.READY
-        _state.update { it.copy(bt = status).withStep() }
-        if (status == BtStatus.READY && !wasReady && _state.value.chosen == null) scan()
+        _state.update { it.copy(bt = status) }
+        val s = _state.value
+        if (status == BtStatus.READY && !wasReady && s.way == AdapterWay.BLUETOOTH && s.pluggedIn && s.chosen == null) scan()
+    }
+
+    /** Step 4: the adapter is in the port and the ignition is on. */
+    fun plugged() {
+        _state.update { it.copy(pluggedIn = true, message = null) }
+        val s = _state.value
+        when (s.way) {
+            AdapterWay.BLUETOOTH -> if (s.bt == BtStatus.READY && s.chosen == null) scan()
+            AdapterWay.USB -> refreshUsb()
+            null -> Unit
+        }
     }
 
     fun scan() {
         val problem = bt.startScan()
-        _state.update { it.copy(message = problem).withStep() }
+        _state.update { it.copy(message = problem) }
+    }
+
+    /** USB adapters plugged in now; a single one is chosen by itself. */
+    fun refreshUsb() {
+        val list = usb.list()
+        _state.update { s ->
+            val still = s.chosenUsb?.let { c -> list.firstOrNull { it.deviceName == c.deviceName } }
+            s.copy(usbList = list, chosenUsb = still)
+        }
     }
 
     fun choose(device: FoundDevice) {
         bt.stopScan()
-        _state.update { it.copy(chosen = device, pairLines = emptyList(), message = null).withStep() }
+        _state.update { it.copy(chosen = device, connectAsked = false, pairLines = emptyList(), message = null) }
+    }
+
+    fun chooseUsb(adapter: UsbAdapter) {
+        _state.update { it.copy(chosenUsb = adapter, connectAsked = false, message = null) }
     }
 
     fun chooseAgain() {
-        _state.update { it.copy(chosen = null, pairLines = emptyList(), message = null).withStep() }
-        scan()
+        _state.update { it.copy(chosen = null, chosenUsb = null, connectAsked = false, pairLines = emptyList(), message = null) }
+        when (_state.value.way) {
+            AdapterWay.USB -> refreshUsb()
+            else -> scan()
+        }
     }
 
     fun pair() {
@@ -109,17 +161,31 @@ class ObdHelperViewModel(
                     pairLines = s.pairLines + r.tries,
                     message = r.advice,
                     chosen = if (r.paired) s.chosen?.copy(bonded = true) else s.chosen,
-                ).withStep()
+                )
             }
         }
     }
 
     fun connect() {
-        val d = _state.value.chosen ?: return
+        val s = _state.value
+        if (s.way == AdapterWay.USB) {
+            val a = s.chosenUsb ?: return
+            _state.update { it.copy(message = null) }
+            usb.requestAccess(a.deviceName) { ok ->
+                if (ok) {
+                    link.connectUsb(a.label, a.deviceName)
+                    _state.update { it.copy(connectAsked = true) }
+                } else {
+                    _state.update { it.copy(message = "Android did not allow USB access. Tap Connect again and choose Allow.") }
+                }
+            }
+            return
+        }
+        val d = s.chosen ?: return
         // BLE-only adapters need no pairing; dual-mode ones that are paired use Classic (faster, proven).
         if (d.kind == BtKind.BLE || (d.kind == BtKind.DUAL && !d.bonded)) link.connectBle(d.name ?: d.address, d.address)
         else link.connectClassic(d.name ?: d.address, d.address)
-        _state.update { it.copy(message = null) }
+        _state.update { it.copy(connectAsked = true, message = null) }
     }
 
     override fun onCleared() {

@@ -69,6 +69,9 @@ object WelcomeStore {
     var done by mutableStateOf(false)
         private set
 
+    /** Set when the welcome ends with "Continue": the OBD connect wizard opens once (plan 2.6). */
+    var openObdWizard = false
+
     fun load(context: Context) {
         done = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
     }
@@ -111,6 +114,7 @@ fun WelcomeScreen() {
     val moving = Drive.isMoving()
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         AppLog.i("perm", "Welcome answers: " + result.entries.joinToString { "${it.key.substringAfterLast('.')}=${if (it.value) "yes" else "no"}" })
+        WelcomeStore.openObdWizard = !ObdManager.hasSavedAdapter(context)
         WelcomeStore.finish(context)
         AutoStart.run(context)
     }

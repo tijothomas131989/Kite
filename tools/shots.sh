@@ -72,6 +72,10 @@ sleep 2
 adb exec-out screencap -p > "$OUT/25-car-colours.png"
 echo "shot 25-car-colours"
 
+# OBD connect wizard (plan 2.6) on every screen: USB cable at "Find", Bluetooth after the type step.
+shot 08b-obd-usb 6 --ez shot_seed true --es shot_screen OBD_HELPER --es shot_obd usb
+shot 08c-obd-bluetooth 6 --ez shot_seed true --es shot_screen OBD_HELPER --es shot_obd bluetooth
+
 # Layout checks for car units and TV (plan step 1.10): the OBD helper and Screen layout.
 case "$KIND" in
   car853|car1024|tv)

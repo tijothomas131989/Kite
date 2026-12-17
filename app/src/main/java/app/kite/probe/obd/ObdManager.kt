@@ -15,6 +15,9 @@ import app.kite.probe.core.RateGate
 import app.kite.probe.log.AppLog
 import app.kite.probe.log.CsvWriter
 import app.kite.probe.log.SessionLog
+import app.kite.probe.obd.usb.UsbAccess
+import app.kite.probe.obd.usb.UsbSerialRules
+import app.kite.probe.obd.usb.UsbTransport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -93,6 +96,12 @@ object ObdManager {
 
     fun looksLikeObd(name: String): Boolean = AdapterNames.looksLikeObd(name)
 
+    /** True when an adapter was set up before (Bluetooth or USB), so Kite can connect by itself. */
+    fun hasSavedAdapter(context: Context): Boolean {
+        val p = context.getSharedPreferences("obd", Context.MODE_PRIVATE)
+        return p.getString("kind", null) != null || p.getString("address", null) != null
+    }
+
     /**
      * Called at app start: connects to the adapter used last time, else to the
      * only paired device that looks like an OBD adapter. Never starts the demo
@@ -104,8 +113,8 @@ object ObdManager {
         if (saved.getString("kind", null) == "usb") {
             // A cable adapter used last time (plan 2.10): connect if it is plugged in and Kite may use it.
             val ids = saved.getString("usb_ids", null)
-            val hit = app.kite.probe.obd.usb.UsbTransport.devices(context).firstOrNull { (d, _) ->
-                app.kite.probe.obd.usb.UsbSerialRules.ids(d.vendorId, d.productId) == ids && app.kite.probe.obd.usb.UsbAccess.has(context, d)
+            val hit = UsbTransport.devices(context).firstOrNull { (d, _) ->
+                UsbSerialRules.ids(d.vendorId, d.productId) == ids && UsbAccess.has(context, d)
             }
             if (hit != null) {
                 AppLog.i("obd", "Auto-connect to the USB adapter $ids")
@@ -177,11 +186,11 @@ object ObdManager {
     fun connectUsb(context: Context, label: String, deviceName: String) {
         val app = context.applicationContext
         val ids = app.getSystemService(android.hardware.usb.UsbManager::class.java)?.deviceList?.get(deviceName)
-            ?.let { app.kite.probe.obd.usb.UsbSerialRules.ids(it.vendorId, it.productId) }
+            ?.let { UsbSerialRules.ids(it.vendorId, it.productId) }
         app.getSharedPreferences("obd", Context.MODE_PRIVATE).edit()
             .putString("address", deviceName).putString("name", label).putString("kind", "usb").putString("usb_ids", ids).apply()
         run(app, "$label (USB)") {
-            val (transport, how) = app.kite.probe.obd.usb.UsbTransport.connect(app, deviceName)
+            val (transport, how) = UsbTransport.connect(app, deviceName)
             log("link", "USB open ($how)")
             transport
         }

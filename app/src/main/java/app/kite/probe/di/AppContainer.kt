@@ -3,6 +3,7 @@ package app.kite.probe.di
 import android.content.Context
 import app.kite.probe.data.bluetooth.AndroidBluetoothAdapters
 import app.kite.probe.data.bluetooth.ObdManagerLink
+import app.kite.probe.data.usb.AndroidUsbAdapters
 import app.kite.probe.data.cars.AssetCarData
 import app.kite.probe.data.device.AndroidDeviceFeatures
 import app.kite.probe.data.home.LegacyHomeSource
@@ -13,6 +14,7 @@ import app.kite.probe.domain.repository.DeviceFeatures
 import app.kite.probe.domain.repository.HomeSource
 import app.kite.probe.domain.repository.ObdLink
 import app.kite.probe.domain.repository.SettingsRepository
+import app.kite.probe.domain.repository.UsbAdapters
 import app.kite.probe.domain.usecase.DetectUiProfile
 
 /**
@@ -28,6 +30,7 @@ class AppContainer(context: Context) {
     // OBD helper (plan Phase 2). Made on first use: Bluetooth is not touched at start.
     val bluetooth: BluetoothAdapters by lazy { AndroidBluetoothAdapters(context) }
     val obdLink: ObdLink by lazy { ObdManagerLink(context) }
+    val usbAdapters: UsbAdapters by lazy { AndroidUsbAdapters(context) }
 
     // Home (plan Phase 3).
     val homeSource: HomeSource by lazy { LegacyHomeSource(context) }

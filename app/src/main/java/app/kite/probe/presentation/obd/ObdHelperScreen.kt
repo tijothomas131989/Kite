@@ -6,6 +6,30 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import app.kite.probe.domain.usecase.AdapterWay
+import app.kite.probe.domain.usecase.WizardStep
+import app.kite.probe.ui.KiteIcons
+import app.kite.probe.ui.ScreenshotHook
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,7 +59,6 @@ import app.kite.probe.domain.model.BtKind
 import app.kite.probe.domain.model.BtStatus
 import app.kite.probe.domain.model.FoundDevice
 import app.kite.probe.domain.model.LinkState
-import app.kite.probe.presentation.obd.ObdHelperViewModel.Step
 import app.kite.probe.presentation.profile.LocalAppContainer
 import app.kite.probe.ui.AppBrand
 import app.kite.probe.ui.BigButton
@@ -46,23 +69,80 @@ import app.kite.probe.ui.PlainText
 import app.kite.probe.ui.SectionTitle
 import kotlinx.coroutines.delay
 
-/** Settings → OBD-II → "Find and pair an adapter" (plan steps 2.2–2.4, 2.6). For a parked car (rule 4). */
+/**
+ * The OBD connect wizard (plan 2.6): 8 steps with icons, opened from Settings, the status
+ * bar OBD icon (when no adapter is set up) and the first start. For a parked car (rule 4).
+ */
 @Composable
 fun ObdHelperScreen(onBack: () -> Unit, onDashboard: () -> Unit, moving: () -> Boolean) {
     val container = LocalAppContainer.current
-    val vm: ObdHelperViewModel = viewModel { ObdHelperViewModel(container.bluetooth, container.obdLink) }
+    val vm: ObdHelperViewModel = viewModel { ObdHelperViewModel(container.bluetooth, container.obdLink, container.usbAdapters) }
     val s by vm.state.collectAsState()
-    // Bluetooth, permission and Location can change outside the app: look again every 2 s on that step.
-    LaunchedEffect(s.step) {
-        while (s.step == Step.BLUETOOTH) {
+    // Debug screenshots only: start on a chosen adapter type.
+    LaunchedEffect(Unit) {
+        when (ScreenshotHook.obdWay) {
+            "usb" -> { vm.chooseWay(AdapterWay.USB); vm.plugged() }
+            "bluetooth" -> vm.chooseWay(AdapterWay.BLUETOOTH)
+        }
+        ScreenshotHook.obdWay = null
+    }
+    // Bluetooth, permission, Location and USB plugs change outside the app: look again every 2 s on those steps.
+    LaunchedEffect(s.step, s.way) {
+        while (s.step == WizardStep.ALLOW || s.step == WizardStep.BLUETOOTH || (s.step == WizardStep.FIND && s.way == AdapterWay.USB)) {
             delay(2_000)
-            vm.refresh()
+            if (s.way == AdapterWay.USB) vm.refreshUsb() else vm.refresh()
         }
     }
     ObdHelperContent(s, moving(), vm, onBack, onDashboard)
 }
 
-private val STEPS = listOf("Bluetooth", "Find", "Pair", "Connect")
+private fun WizardStep.icon(way: AdapterWay?): ImageVector = when (this) {
+    WizardStep.TYPE -> Icons.Filled.Build
+    WizardStep.ALLOW -> Icons.Filled.Lock
+    WizardStep.BLUETOOTH -> KiteIcons.Bluetooth
+    WizardStep.PLUG_IN -> if (way == AdapterWay.USB) KiteIcons.Usb else KiteIcons.Plug
+    WizardStep.FIND -> Icons.Filled.Search
+    WizardStep.PAIR -> KiteIcons.Link
+    WizardStep.CONNECT -> Icons.Filled.PlayArrow
+    WizardStep.TEST -> Icons.Filled.CheckCircle
+}
+
+/** The 8 steps in a row: done ones ticked, the current one filled, skipped ones faded. */
+@Composable
+private fun StepRail(current: WizardStep, way: AdapterWay?, skipped: Set<WizardStep>) {
+    val c = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        val labels = maxWidth >= 560.dp
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            WizardStep.entries.forEach { step ->
+                val done = step.ordinal < current.ordinal && step !in skipped
+                val now = step == current
+                val off = step in skipped
+                val bg = when { now -> c.primary; done -> c.primaryContainer; else -> c.surfaceVariant }
+                val fg = when { now -> c.onPrimary; done -> c.onPrimaryContainer; else -> c.onSurfaceVariant }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.weight(1f).alpha(if (off) 0.35f else 1f)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "Step ${step.ordinal + 1}, ${step.title}" +
+                                when { off -> ", not needed"; done -> ", done"; now -> ", now"; else -> "" }
+                        },
+                ) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+                        Icon(if (done) Icons.Filled.Check else step.icon(way), contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
+                    }
+                    Text(
+                        if (labels) step.title else "${step.ordinal + 1}",
+                        fontSize = 12.sp, maxLines = 1,
+                        fontWeight = if (now) FontWeight.Bold else FontWeight.Normal,
+                        color = if (now) c.primary else c.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+        }
+    }
+}
 
 @android.annotation.SuppressLint("MissingPermission") // Bluetooth is turned on only after the permission step
 @Composable
@@ -70,45 +150,63 @@ private fun ObdHelperContent(s: ObdHelperViewModel.State, moving: Boolean, vm: O
     val enableBt = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.refresh() }
     val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.refresh() }
     var showOthers by remember { mutableStateOf(false) }
+    val step = s.step
     Page(title = "Connect an OBD adapter", onBack = onBack) {
         item {
-            val n = s.step.ordinal
-            Text(
-                STEPS.mapIndexed { i, t -> if (i < n) "✓ $t" else if (i == n) "● $t" else "○ $t" }.joinToString("   "),
-                fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 8.dp),
-            )
+            StepRail(step, s.way, s.skipped)
+            Text("Step ${step.ordinal + 1} of 8: ${step.title}", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             if (moving) PlainText("Park first. This helper is for a parked car.")
+            s.advice?.let { Advice(it) }
             s.message?.let { PlainText(it) }
         }
-        when (s.step) {
-            Step.BLUETOOTH -> item {
-                SectionTitle("1. Bluetooth")
+        when (step) {
+            WizardStep.TYPE -> item {
+                PlainText("How does your adapter connect?")
+                WayCard(KiteIcons.Bluetooth, "Bluetooth", "Most adapters (Vgate, ELM327 mini). No cable.", enabled = !moving) { vm.chooseWay(AdapterWay.BLUETOOTH) }
+                WayCard(KiteIcons.Usb, "USB cable", "A cable from the OBD port to the tablet's USB port. A phone may need an OTG adapter.", enabled = !moving) { vm.chooseWay(AdapterWay.USB) }
+                if (s.link.state == LinkState.RUNNING) PlainText("Connected now: ${s.link.text}", muted = true)
+            }
+            WizardStep.ALLOW -> item {
+                PermissionGate(Perms.BLUETOOTH_FIND, "${AppBrand.name} needs \"Nearby devices\" to find and pair the adapter. On Android 11 and older, Android calls this Location. ${AppBrand.name} does not use it to find where you are.", onGranted = vm::refresh) {
+                    PlainText("Allowed.")
+                }
+            }
+            WizardStep.BLUETOOTH -> item {
                 when (s.bt) {
-                    BtStatus.NO_BLUETOOTH -> PlainText("This device has no Bluetooth. A USB adapter will work in a later version.")
-                    BtStatus.NO_PERMISSION -> PermissionGate(Perms.BLUETOOTH_FIND, "${AppBrand.name} needs \"Nearby devices\" to find and pair the adapter. On Android 11 and older, Android calls this Location. ${AppBrand.name} does not use it to find where you are.", onGranted = vm::refresh) {
-                        PlainText("Allowed.")
+                    BtStatus.OFF -> BigButton("Turn on Bluetooth", enabled = !moving) {
+                        runCatching { enableBt.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+                            .onFailure { settings.launch(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
                     }
-                    BtStatus.OFF -> {
-                        PlainText("Bluetooth is off.")
-                        BigButton("Turn on Bluetooth", enabled = !moving) {
-                            runCatching { enableBt.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
-                                .onFailure { settings.launch(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
-                        }
-                    }
-                    BtStatus.LOCATION_OFF -> {
-                        PlainText("Turn on Location. On Android ${android.os.Build.VERSION.RELEASE}, Bluetooth devices can only be found while Location is on. ${AppBrand.name} does not use it for this.")
-                        BigButton("Open Location settings", enabled = !moving) { settings.launch(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
-                    }
-                    BtStatus.READY -> PlainText("Ready.")
+                    BtStatus.LOCATION_OFF -> BigButton("Open Location settings", enabled = !moving) { settings.launch(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+                    else -> Unit
                 }
                 OutlinedButton(onClick = vm::refresh, modifier = Modifier.fillMaxWidth()) { Text("Check again") }
             }
-            Step.FIND -> {
+            WizardStep.PLUG_IN -> item {
+                if (s.way == AdapterWay.USB) {
+                    PlainText("1. Plug the adapter into the car's OBD port (under the dashboard, driver's side).")
+                    PlainText("2. Plug its USB cable into this tablet.")
+                    PlainText("3. Switch the ignition on.")
+                } else {
+                    PlainText("1. Plug the adapter into the car's OBD port (under the dashboard, driver's side).")
+                    PlainText("2. Switch the ignition on. The adapter's light should glow.")
+                    PlainText("3. If a phone was connected to it before, turn that phone's Bluetooth off.")
+                }
+                BigButton("Done: it is plugged in", enabled = !moving) { vm.plugged() }
+            }
+            WizardStep.FIND -> if (s.way == AdapterWay.USB) {
                 item {
-                    SectionTitle("2. Find the adapter")
-                    PlainText("Plug the adapter into the car's OBD port (under the dashboard, driver's side) and switch the ignition on. Its light should glow.")
+                    if (s.usbList.isEmpty()) PlainText("Looking for a USB adapter…")
+                    else PlainText("Tap your adapter:")
+                }
+                items(s.usbList, key = { it.deviceName }) { a ->
+                    WayCard(KiteIcons.Usb, a.label, "${a.chip} · ${a.ids}", enabled = !moving) { vm.chooseUsb(a) }
+                }
+                item { OutlinedButton(onClick = vm::refreshUsb, modifier = Modifier.fillMaxWidth()) { Text("Look again") } }
+            } else {
+                item {
                     if (s.scanning) PlainText("Looking for adapters… (about 15 s)") else BigButton("Look for adapters", enabled = !moving) { vm.scan() }
-                    if (!s.scanning && s.adapters.isEmpty()) PlainText("No adapter found yet. Check the adapter's light, move closer, and look again. Some adapters only show up for a minute after the ignition goes on.", muted = true)
+                    if (!s.scanning && s.adapters.isEmpty()) PlainText("No adapter found yet. Some adapters only show up for a minute after the ignition goes on.", muted = true)
                 }
                 items(s.adapters, key = { it.address }) { d -> DeviceCard(d, true, enabled = !moving) { vm.choose(d) } }
                 item {
@@ -120,9 +218,9 @@ private fun ObdHelperContent(s: ObdHelperViewModel.State, moving: Boolean, vm: O
                 }
                 if (showOthers) items(s.others, key = { "o" + it.address }) { d -> DeviceCard(d, false, enabled = !moving) { vm.choose(d) } }
             }
-            Step.PAIR -> item {
+            WizardStep.PAIR -> item {
                 val d = s.chosen
-                SectionTitle("3. Pair with ${d?.name ?: d?.address}")
+                SectionTitle("Pair with ${d?.name ?: d?.address}")
                 PlainText("${AppBrand.name} pairs the adapter itself and tries the usual PINs (1234, 0000, 6789, 1111).")
                 BigButton(if (s.pairing) "Pairing…" else "Pair", enabled = !s.pairing && !moving) { vm.pair() }
                 s.pairLines.forEach { PlainText(it, muted = true) }
@@ -130,31 +228,60 @@ private fun ObdHelperContent(s: ObdHelperViewModel.State, moving: Boolean, vm: O
                 OutlinedButton(onClick = { settings.launch(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("Pair in Android's Bluetooth settings instead") }
                 OutlinedButton(onClick = vm::chooseAgain, modifier = Modifier.fillMaxWidth()) { Text("Choose another device") }
             }
-            Step.CONNECT -> item {
-                val d = s.chosen
-                SectionTitle("4. Connect to ${d?.name ?: d?.address}")
-                if (d?.kind == BtKind.BLE) PlainText("Bluetooth Low Energy adapter: no pairing needed.", muted = true)
-                val busy = s.link.state == LinkState.CONNECTING || s.link.state == LinkState.STARTING
-                when (s.link.state) {
-                    LinkState.RUNNING -> {
-                        PlainText("Connected. ${s.link.text}")
-                        // Adapter test (plan step 2.7): each line ticks when it is known.
-                        Tick("Adapter answers", s.link.elmVersion?.let { "ELM $it" })
-                        Tick("Voltage at the port", s.link.voltage?.let { "$it V" })
-                        Tick("Car protocol", s.link.protocol)
-                        Tick("Car answers", if (s.link.carAnswers == true) "yes" else null, missing = "not yet: is the ignition on?")
-                        BigButton("Open the car dashboard", onClick = onDashboard)
-                    }
-                    else -> {
-                        if (s.link.state != LinkState.OFF) PlainText(s.link.text)
-                        BigButton(if (busy) "Connecting…" else "Connect", enabled = !busy && !moving) { vm.connect() }
-                    }
-                }
+            WizardStep.CONNECT -> item {
+                val name = if (s.way == AdapterWay.USB) s.chosenUsb?.let { "${it.label} (USB)" } else s.chosen?.let { it.name ?: it.address }
+                SectionTitle("Connect to $name")
+                if (s.way == AdapterWay.USB) PlainText("Android asks once whether ${AppBrand.name} may use this USB device. Choose Allow.", muted = true)
+                else if (s.chosen?.kind == BtKind.BLE) PlainText("Bluetooth Low Energy adapter: no pairing needed.", muted = true)
+                val busy = s.connectAsked && (s.link.state == LinkState.CONNECTING || s.link.state == LinkState.STARTING)
+                if (s.connectAsked && s.link.state != LinkState.OFF) PlainText(s.link.text)
+                BigButton(if (busy) "Connecting…" else "Connect", enabled = !busy && !moving) { vm.connect() }
                 PlainText("Read only: ${AppBrand.name} never clears fault codes or changes anything in the car.", muted = true)
                 OutlinedButton(onClick = vm::chooseAgain, modifier = Modifier.fillMaxWidth()) { Text("Choose another device") }
             }
+            WizardStep.TEST -> item {
+                PlainText("Connected. ${s.link.text}")
+                // Adapter test (plan step 2.7): each line ticks when it is known.
+                Tick("Adapter answers", s.link.elmVersion?.let { "ELM $it" })
+                Tick("Voltage at the port", s.link.voltage?.let { "$it V" })
+                Tick("Car protocol", s.link.protocol)
+                Tick("Car answers", if (s.link.carAnswers == true) "yes" else null, missing = "not yet: is the ignition on?")
+                if (s.link.carAnswers == true) PlainText("All set. ${AppBrand.name} connects by itself from now on.")
+                BigButton("Open the car dashboard", onClick = onDashboard)
+            }
         }
-        item { Troubleshooting() }
+        item {
+            if (step != WizardStep.TYPE) {
+                OutlinedButton(onClick = vm::startAgain, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Text(if (step == WizardStep.TEST) "Set up another adapter" else "Start again")
+                }
+            }
+            Troubleshooting()
+        }
+    }
+}
+
+/** The "what to do" line for a step that went wrong (plan 2.6). */
+@Composable
+private fun Advice(text: String) {
+    Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(20.dp))
+            Text(text, fontSize = 15.sp, modifier = Modifier.padding(start = 10.dp))
+        }
+    }
+}
+
+@Composable
+private fun WayCard(icon: ImageVector, title: String, detail: String, enabled: Boolean, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).heightIn(min = 64.dp).clickable(enabled = enabled, onClick = onClick)) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(32.dp))
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(detail, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
@@ -172,6 +299,7 @@ private fun Troubleshooting() {
         "Two names (for example Android-Vlink and IOS-Vlink)" to "Both are the same adapter. Pick the Android or Classic one first; if pairing fails, try the other (Low Energy, no pairing).",
         "Pairing fails" to "Try again with the ignition on. If Android shows a PIN box, type 1234, else 0000. You can also pair in Android's Bluetooth settings.",
         "Connected, but no car values" to "Turn the ignition on (engine running is best). The adapter answers by itself, but the car answers only with the ignition on.",
+        "USB cable adapter not listed" to "Use a data cable, push it in fully, and try another USB port. A phone needs an OTG adapter. Kite knows FTDI, CH340, CP210x, PL2303 and standard USB serial chips.",
         "Still stuck" to "Build the report (More → Report and logs) and send it: every scan and pairing step is in the log.",
     ).forEach { (q, a) ->
         Text(q, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
