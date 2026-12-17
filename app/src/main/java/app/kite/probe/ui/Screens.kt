@@ -318,7 +318,7 @@ private fun AppSection(onOpen: (Screen) -> Unit, buildLabel: String) {
     } else {
         AppRow("Demo car", "sample data, no car needed", enabled = !moving) { ObdManager.connectDemo(context) }
     }
-    PlainText("Delete all data removes papers, expenses, car settings, photos, recordings, logs and report copies.", muted = true)
+    PlainText("Delete all data removes papers, expenses, car settings, your profile and photo, reminders, recordings, logs and report copies. Backup files you saved elsewhere stay.", muted = true)
     DeleteAllDataRow(enabled = !moving)
     SectionTitle("About")
     PlainText(buildLabel, muted = true)

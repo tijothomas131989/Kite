@@ -199,7 +199,9 @@ fun sendFeedback(context: Context) {
 
 /**
  * Deletes everything this app stored: logs, recordings, photos, papers,
- * expenses, settings and the report copies in Documents/Kite. Android then
+ * expenses, settings, the profile and photo, backup and reminder records,
+ * and the report copies in Documents/Kite. Backup files the user saved
+ * elsewhere are theirs and stay. Android then
  * closes the app.
  */
 suspend fun deleteAllData(context: Context) {
@@ -231,7 +233,7 @@ fun DeleteAllDataRow(enabled: Boolean) {
         AlertDialog(
             onDismissRequest = { ask = false },
             title = { Text("Delete all data?") },
-            text = { Text("This deletes your papers dates, expenses, car settings, photos, recordings, logs and report copies in Documents/Kite. It cannot be undone. The app closes afterwards.") },
+            text = { Text("This deletes your papers dates, expenses, car settings, your profile and photo, reminders, recordings, logs and report copies in Documents/Kite. Backup files you saved elsewhere are not touched. It cannot be undone. The app closes afterwards.") },
             confirmButton = {
                 TextButton(onClick = {
                     ask = false
