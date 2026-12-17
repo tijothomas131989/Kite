@@ -40,8 +40,12 @@ DEM_URL = "https://copernicus-dem-30m.s3.amazonaws.com/{n}/{n}.tif"
 
 OSM_CREDIT = "Map data © OpenStreetMap contributors, available under the Open Database License (ODbL 1.0): openstreetmap.org/copyright"
 # The notice the Copernicus DEM page asks for when the data is adapted (we resample and shade it).
+# Copernicus WorldDEM-30 "Full, Free & Open" licence (COP-DEM-GLO-30-F): notice (b) for adapted data,
+# and the liability sentence it asks for in any notice covering redistribution.
 DEM_CREDIT = ("Ground height produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH "
-              "2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved")
+              "2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. "
+              "The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability "
+              "for any use of the Copernicus WorldDEM-30.")
 
 # ------------------------------------------------------------------ kinds
 # The numbers are part of the file format: keep them in step with domain/model/MapPack.kt.
@@ -244,7 +248,10 @@ def collect(osm):
                 width = num(t.get("width"))
                 lanes = num(t.get("lanes"))
                 speed = num(t.get("maxspeed"))
-                roads.append((ROAD[hw], flags, width or 0.0, int(lanes or 0), int(speed or 0), t.get("name") or t.get("ref", ""), pts))
+                width = width if width is not None and 0 < width < 100 else 0.0
+                lanes = int(lanes) if lanes is not None and 0 < lanes < 20 else 0
+                speed = int(speed) if speed is not None and 0 < speed < 200 else 0
+                roads.append((ROAD[hw], flags, width, lanes, speed, t.get("name") or t.get("ref", ""), pts))
                 continue
             closed = pts[0] == pts[-1] and len(pts) >= 4
             if "building" in t and closed:
@@ -275,7 +282,10 @@ def building_attrs(t):
     kind = BUILDING.get(t.get("building"), 0)
     if kind == 0 and t.get("amenity") in ("hospital", "school", "place_of_worship"):
         kind = {"hospital": 7, "school": 6, "place_of_worship": 5}[t["amenity"]]
-    return (height or 0.0, int(min(levels or 0, 255)), kind)
+    # Mapping mistakes (negative or absurd values) count as "not mapped".
+    height = height if height is not None and 0 < height < 1000 else 0.0
+    levels = int(levels) if levels is not None and 0 < levels < 256 else 0
+    return (height, levels, kind)
 
 
 # ------------------------------------------------------------------ ground height
@@ -521,6 +531,8 @@ def self_test():
     rings = ring_from_members([half1, half2])
     assert len(rings) == 1 and len(rings[0]) == 5, rings
     assert num("5 m") == 5.0 and num("7,5") == 7.5 and num("wide") is None
+    assert building_attrs({"building": "house", "height": "-3", "building:levels": "2"}) == (0.0, 2, 1)
+    assert building_attrs({"building": "yes", "height": "12 m"}) == (12.0, 0, 0)
     p = Proj(9.5, 76.5)
     x, y = p.xy(9.5 + 1 / 111.195, 76.5)
     assert abs(y - 1000) < 0.5 and abs(x) < 1e-6, (x, y)
