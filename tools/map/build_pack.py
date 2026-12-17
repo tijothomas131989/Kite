@@ -38,11 +38,10 @@ OVERPASS = [
 ]
 DEM_URL = "https://copernicus-dem-30m.s3.amazonaws.com/{n}/{n}.tif"
 
-SOURCES = (
-    "Map data © OpenStreetMap contributors, ODbL 1.0 (openstreetmap.org/copyright)\n"
-    "Ground height: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, "
-    "provided under COPERNICUS by the European Union and ESA; all rights reserved"
-)
+OSM_CREDIT = "Map data © OpenStreetMap contributors, available under the Open Database License (ODbL 1.0): openstreetmap.org/copyright"
+# The notice the Copernicus DEM page asks for when the data is adapted (we resample and shade it).
+DEM_CREDIT = ("Ground height produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH "
+              "2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved")
 
 # ------------------------------------------------------------------ kinds
 # The numbers are part of the file format: keep them in step with domain/model/MapPack.kt.
@@ -407,7 +406,7 @@ def write_pack(name, box, feats, dem, built=None):
     o.u16(VERSION)
     o.text(name)
     o.text(built or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"))
-    o.text(SOURCES)
+    o.text(OSM_CREDIT + ("\n" + DEM_CREDIT if dem is not None else ""))
     for v in (lat0, lon0, s, w, n, e):
         o.f64(v)
     o.var(len(names))
@@ -536,7 +535,7 @@ def main():
     ap.add_argument("--osm-json", help="saved Overpass answer instead of fetching")
     ap.add_argument("--save-osm", help="also save the Overpass answer here")
     ap.add_argument("--dem-cache", default=os.path.join(os.path.expanduser("~"), ".cache", "kite-dem"))
-    ap.add_argument("--no-dem", action="store_true")
+    ap.add_argument("--no-dem", action="store_true", help="leave out ground height (until its licence is confirmed: D56)")
     ap.add_argument("--tiny", help="write the made-up test file here")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()

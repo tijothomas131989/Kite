@@ -298,7 +298,8 @@ fun RealMap(
         // The credit line is required by the data licences: always visible. Tap for the full licence lines.
         var credits by remember { mutableStateOf(false) }
         Text(
-            if (credits) draw.pack.sources else "© OpenStreetMap contributors (ODbL) · Copernicus DEM  ⓘ",
+            if (credits) draw.pack.sources
+            else "© OpenStreetMap contributors (ODbL)" + (if (draw.pack.ground != null) " · Copernicus DEM" else "") + "  ⓘ",
             fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(colors.label),
             modifier = Modifier
                 .align(Alignment.BottomStart)

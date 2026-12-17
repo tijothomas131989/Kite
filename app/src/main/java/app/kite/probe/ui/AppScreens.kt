@@ -259,11 +259,6 @@ fun LicencesScreen(onBack: () -> Unit) {
                     "Kite's map files are made from it and are offered under the same licence.",
                 muted = true,
             )
-            KeyValue(
-                "Ground height: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, " +
-                    "provided under COPERNICUS by the European Union and ESA; all rights reserved",
-                "Copernicus DEM licence",
-            )
             PlainText("No 3D engine, analytics or advertising code is included.", muted = true)
             SectionTitle("Apache License 2.0")
         }

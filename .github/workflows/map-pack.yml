@@ -61,15 +61,27 @@ jobs:
           import re, urllib.request, io
           from pypdf import PdfReader
           src = open("out/licences/copernicus-cop-dem.txt").read() if __import__("os").path.exists("out/licences/copernicus-cop-dem.txt") else ""
-          urls = ["https://spacedata.copernicus.eu/documents/20123/121286/CSCDA_ESA_Mission-specific+Annex_31_Oct_22.pdf"]
-          for url in urls:
+          raw = ""
+          try:
+              raw = urllib.request.urlopen(urllib.request.Request(
+                  "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
+                  headers={"User-Agent": "Mozilla/5.0"}), timeout=90).read().decode("utf-8", "replace")
+          except Exception as ex:
+              print("page FAILED", ex)
+          links = sorted(set(re.findall(r'href="([^"]+)"', raw)))
+          lic = [l for l in links if re.search(r"(?i)licen|annex|\.pdf|terms", l)]
+          print("== licence links on the COP-DEM page:"); [print("   ", l) for l in lic]
+          urls = [l if l.startswith("http") else "https://dataspace.copernicus.eu" + l for l in lic if ".pdf" in l.lower()]
+          urls += ["https://spacedata.copernicus.eu/documents/20123/121286/CSCDA_ESA_Mission-specific+Annex_31_Oct_22.pdf"]
+          for url in urls[:6]:
               try:
-                  data = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60).read()
+                  print("== fetching", url)
+                  data = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=180).read()
                   text = " ".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(data)).pages)
                   text = re.sub(r"\s+", " ", text)
-                  open("out/licences/copernicus-annex.txt", "w").write(text)
-                  print("== annex", len(text), "chars")
-                  for m in re.finditer(r"(?i)[^.]{0,300}(COP-DEM|Copernicus DEM|GLO-30|DLR|Airbus|commercial)[^.]{0,300}\.", text):
+                  open("out/licences/" + url.rsplit("/", 1)[-1][:60] + ".txt", "w").write(text)
+                  print("== pdf", len(text), "chars")
+                  for m in re.finditer(r"(?i)[^.]{0,300}(COP-DEM|Copernicus DEM|GLO-30|WorldDEM|commercial|any purpose|free of charge|redistribut)[^.]{0,300}\.", text):
                       print("  -", m.group(0).strip()[:600])
               except Exception as ex:
                   print("== annex FAILED", ex)
@@ -79,7 +91,8 @@ jobs:
       - name: Test file matches the one in the unit tests
         run: |
           python3 tools/map/build_pack.py --tiny /tmp/tiny.kmap
-          cmp /tmp/tiny.kmap app/src/test/resources/maps/tiny.kmap
+          # Compare the content, not the gzip bytes (zlib versions differ).
+          cmp <(gzip -dc /tmp/tiny.kmap) <(gzip -dc app/src/test/resources/maps/tiny.kmap)
       - name: Build the map files
         run: |
           mkdir -p out
@@ -89,8 +102,11 @@ jobs:
           for r in cfg["regions"]:
               bbox = ",".join(str(v) for v in r["bbox"])
               print("building", r["name"], bbox, flush=True)
-              subprocess.run(["python3", "tools/map/build_pack.py", "--name", r["name"], "--bbox", bbox,
-                              "--out", "out/" + r["file"], "--save-osm", "out/" + r["file"] + ".osm.json"], check=True)
+              cmd = ["python3", "tools/map/build_pack.py", "--name", r["name"], "--bbox", bbox,
+                     "--out", "out/" + r["file"], "--save-osm", "out/" + r["file"] + ".osm.json"]
+              if not r.get("dem", False):
+                  cmd.append("--no-dem")
+              subprocess.run(cmd, check=True)
           PY
           ls -la out
           # Guard: the APK must stay small.
