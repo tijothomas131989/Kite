@@ -233,7 +233,7 @@ fun DeleteAllDataRow(enabled: Boolean) {
         AlertDialog(
             onDismissRequest = { ask = false },
             title = { Text("Delete all data?") },
-            text = { Text("This deletes your papers dates, expenses, car settings, your profile and photo, reminders, recordings, logs and report copies in Documents/Kite. Backup files you saved elsewhere are not touched. It cannot be undone. The app closes afterwards.") },
+            text = { Text("This deletes your papers dates, expenses, car settings, cars you added, your profile and photo, reminders, recordings, logs and report copies in Documents/Kite. Backup files you saved elsewhere are not touched. It cannot be undone. The app closes afterwards.") },
             confirmButton = {
                 TextButton(onClick = {
                     ask = false

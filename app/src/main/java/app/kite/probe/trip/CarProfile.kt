@@ -18,6 +18,9 @@ data class CarProfile(
     val year: Int? = null,
     /** The catalogue entry picked or matched (plan 4.5, D63), for example "IN_MARUTI_SUZUKI_SWIFT_...". */
     val catalogueId: String? = null,
+    /** The car's paint colour, picked from the maker's colours (D64), and its screen colour "#RRGGBB". */
+    val colourName: String? = null,
+    val colourHex: String? = null,
     /** petrol, diesel, cng, lpg */
     val fuelType: String = "petrol",
     val tankLitres: Double = 35.0,

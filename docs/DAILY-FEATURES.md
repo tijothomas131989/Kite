@@ -54,6 +54,8 @@ Built in this order, one CI-checked step at a time.
 - [x] District list for every Indian state (781 districts), with a typed name allowed when missing (D63).
 - [x] RTO office under the plate, for example "KL 05: Kottayam RTO" (1,356 codes, D63).
 - [x] Car settings → Choose from the list: brand → model → variant (136 variants, 25 brands) fills fuel, tank, engine size and claimed economy for checking, and shows brochure facts. Analysis: `docs/CAR-DATA.md` (D63).
+- [x] List up to December 2026; newer cars or missing details: "Ask Gemini" question with Copy button, paste answer saves to the owner's own list and fills the form (D64).
+- [x] RTO list for the profile's district above the plate; colour cards for the car's colours (D64).
 - [x] Daily reminder check at about 4 am, silent before 7 am; monthly "check challans"; taps open Papers; e-Challan copies the car number.
 - [x] Car settings: make, model, variant, year; "Ask Gemini" handoff and paste-back with range checks (D62). Field check: does the Gemini app take the shared question?
 - [x] Car settings: red line learned from OBD; "use the car's own odometer" when the car reports it (plan 4.5 part).

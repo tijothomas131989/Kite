@@ -64,7 +64,12 @@ COLUMNS = [
     ("kmpl", "fuel_economy_claimed_kmpl", "num", 5, 40),
     ("battery_kwh", "battery_capacity_kwh", "num", 10, 150),
     ("ev_range_km", "ev_range_km", "int", 100, 1000),
+    ("colours", "body_colours", "colours", None, None),
 ]
+
+# The month the owner's list was compiled (D64). Newer cars come in through "Ask Gemini".
+LIST_UP_TO = "2026-12"
+
 
 TYRE = re.compile(r"^[0-9]{3}/[0-9]{2} ?Z?R ?[0-9]{2}$")
 RTO_CODE = re.compile(r"^([A-Z]{2}) ?([0-9]{2,3})([A-Z]?)$")
@@ -80,6 +85,10 @@ def value(kind, v, low, high):
         return "", False
     if kind == "text":
         return clean_text(v), False
+    if kind == "colours":
+        # Names only, "|"-separated; the app draws a close screen colour from the name.
+        names = [clean_text(n).replace("|", "/").replace("=", "-") for n in str(v).split(",")]
+        return "|".join(n for n in names if n), False
     if kind == "tyre":
         t = clean_text(v)
         return (t, False) if TYRE.match(t) else ("", True)
@@ -104,7 +113,11 @@ def catalogue(db):
         raise SystemExit(f"vehicle_profiles lacks columns {missing}")
     sel = ", ".join(f'"{src}"' for _, src, *_ in COLUMNS)
     rows, dropped, ids = [], {}, set()
+    # A colour list that several brands share is a template, not the car's colours (docs/CAR-DATA.md).
+    shared = {cl for (cl,) in c.execute(
+        "select body_colours from vehicle_profiles where body_colours is not null group by body_colours having count(distinct Brand) > 1")}
     for r in c.execute(f"select {sel} from vehicle_profiles order by Brand, model, variant"):
+        r = tuple(None if (name == "colours" and v in shared) else v for (name, *_), v in zip(COLUMNS, r))
         out = []
         for (name, _, kind, low, high), v in zip(COLUMNS, r):
             t, bad = value(kind, v, low, high)
@@ -194,15 +207,23 @@ def self_test():
     base.update(profile_id="A", Brand="Maruti Suzuki", model="Swift", variant="ZXi\t1.2", model_year=2025,
                 fuel_type="Petrol", front_tyre_size="185/65 R15", rear_tyre_size="185/65R15x",
                 fuel_tank_capacity_l=37.0, displacement_cc=1197, max_power_ps=82.0, fuel_economy_claimed_kmpl=24.8,
-                battery_capacity_kwh=0.0, length_mm=99999, seat_count=5)
+                battery_capacity_kwh=0.0, length_mm=99999, seat_count=5, body_colours="Pearl White, Red")
+    v.execute(f"insert into vehicle_profiles values ({', '.join('?' * len(COLUMNS))})", [base[src] for _, src, *_ in COLUMNS])
+    v.execute("insert into brands values (2, 'Tata', 'Y', 'India')")
+    base.update(profile_id="B", Brand="Tata", model="Nexon", body_colours="Pearl White, Red")
+    v.execute(f"insert into vehicle_profiles values ({', '.join('?' * len(COLUMNS))})", [base[src] for _, src, *_ in COLUMNS])
+    base.update(profile_id="C", Brand="Tata", model="Punch", body_colours="Tropical Mist, Calypso Red")
     v.execute(f"insert into vehicle_profiles values ({', '.join('?' * len(COLUMNS))})", [base[src] for _, src, *_ in COLUMNS])
     v.commit()
     rows, dropped = catalogue(d / "v.sqlite")
-    row = dict(zip([n for n, *_ in COLUMNS], rows[0]))
+    by_id = {r[0]: dict(zip([n for n, *_ in COLUMNS], r)) for r in rows}
+    row = by_id["A"]
+    assert row["colours"] == "" and by_id["B"]["colours"] == "", "shared template dropped"
+    assert by_id["C"]["colours"] == "Tropical Mist|Calypso Red", by_id["C"]
     assert row["variant"] == "ZXi 1.2", row
     assert row["tank_l"] == "37" and row["engine_cc"] == "1197" and row["kmpl"] == "24.8", row
     assert row["battery_kwh"] == "" and row["length_mm"] == "" and row["tyre_rear"] == "", row
-    assert set(dropped) == {"length_mm", "tyre_rear"}, dropped
+    assert set(dropped) == {"length_mm", "tyre_rear"}, dropped  # rows A, B, C share the bad values
     r = sqlite3.connect(d / "r.sqlite")
     r.executescript("""
         create table states_uts (id integer primary key, name text, type text, state_code text, old_state_code text);
@@ -241,9 +262,10 @@ def main():
         raise SystemExit(f"too many RTO problems: {problems[:20]}")
     meta = {
         "format": 1,
-        "source": "Owner-supplied lists (D63), compiled from public brochures and transport department lists",
+        "list_up_to": LIST_UP_TO,
+        "source": "Owner-supplied lists (D63), made with Google Gemini from public brochures and transport department lists; not checked line by line",
         "files": {vdb.name: sha256(vdb), rdb.name: sha256(rdb)},
-        "counts": {"variants": len(cat_rows), "brands": len({r[1] for r in cat_rows}),
+        "counts": {"variants": len(cat_rows), "with_colours": sum(1 for r in cat_rows if r[-1]), "brands": len({r[1] for r in cat_rows}),
                    "models": len({(r[1], r[2]) for r in cat_rows}), "rto_offices": len(offices),
                    "districts": len(districts), "states": len({s for s, _ in districts})},
         "dropped_values": {k: len(v) for k, v in sorted(dropped.items())},

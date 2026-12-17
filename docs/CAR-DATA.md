@@ -1,6 +1,8 @@
 # Car catalogue and RTO list: analysis (D63)
 
-The owner supplied two SQLite files on 17 Dec 2026. This note says what is in them, what Kite uses, what it leaves out and why, and how the data reaches the app.
+The owner supplied two SQLite files on 17 Dec 2026, made with Google Gemini. This note says what is in them, what Kite uses, what it leaves out and why, and how the data reaches the app.
+
+**The car list stops at December 2026.** Cars launched after that are not in it. The owner adds them in Car settings with "Ask Gemini" (section 6).
 
 ## 1. `india_states_districts_rto.sqlite` (188 KB)
 
@@ -29,7 +31,7 @@ Not verified: codes outside Kerala, the Tamil Nadu letter codes, and DL 14 to DL
 | `brands` | 25 | brand, company, country |
 | `vehicle_profiles` | 136 | one variant per row, 231 columns |
 
-There are 25 brands and 121 models. The biggest are Maruti Suzuki (22 variants), Hyundai (16), Tata (14) and Mahindra (13). By fuel: petrol 75, diesel 29, electric 23, strong hybrid 7 and CNG 2. Brochure years: 2025 (133), 2026 (3).
+The list covers cars on sale in India up to December 2026. There are 25 brands and 121 models. The biggest are Maruti Suzuki (22 variants), Hyundai (16), Tata (14) and Mahindra (13). By fuel: petrol 75, diesel 29, electric 23, strong hybrid 7 and CNG 2. Brochure years: 2025 (133), 2026 (3).
 
 ### Real per-car facts: shipped
 
@@ -50,7 +52,7 @@ Many columns hold one template value for almost every car, so they are defaults,
 | gear ratios, final drive | 2–3 | template |
 | engine oil, coolant capacity | 3–4 | template; wrong oil quantity is a real risk |
 | tyre pressures | 2 (32/33 psi) | Real values are on the door sticker, often different. |
-| body colours | 4 lists | the same colour list is copied across brands |
+| body colours | 4 lists | 133 of 136 cars share one list (Pearl White, Metallic Silver, Magma Grey, Midnight Black, Red), even Audi and Porsche. It is a template, so it is dropped. Only 3 Maruti cars (Alto K10, Swift, WagonR ZXi) keep their own list. Names only, no colour codes. |
 | ABS, ESP, brakes, steering type | 1 | the same value for every car |
 | camera rig, lens, intrinsics | 1 or derived from size | A parametric guess. Real values come from R3 calibration. |
 | 3D model, light positions | derived | The `.glb` files do not exist. This belongs to R6/R7. |
@@ -91,6 +93,31 @@ No new library: the app reads small text files, the same way as the place lists.
   - **Electric cars:** the fuel and engine fields stay as they are.
   - **CNG cars:** the claimed economy is per kg, so it is not used.
 - The red line is never filled from the list. OBD learns it.
+
+## 6. New cars and missing details: "Ask Gemini" (D64)
+
+Car settings → "Not in the list? Ask Gemini" (or "Add or correct details with Gemini" for a car already in the list):
+
+1. Type the make, model, variant and year.
+2. Kite shows a detailed question, the same fields as the list plus the red line, the oil change interval and the colours with a screen colour (`#RRGGBB`). Two buttons: **Copy question**, and **Open Gemini** (which also copies).
+3. Copy Gemini's whole answer and tap **Paste and save**, or paste it into the field and tap **Save to my list**.
+4. Kite reads the JSON with the same range checks as the build script and says what it skipped.
+   - It saves the car in the owner's own list (`user_cars.tsv` in the app's files, in backups), on top of Kite's list.
+   - For a car already in the list, it updates the entry. Values the answer leaves out keep the old ones.
+   - It fills fuel, tank, engine, economy, red line and oil interval in the form for checking. Nothing in Car settings changes until Save.
+5. An added car shows "In your own list, from Gemini" and can be removed.
+
+The question holds only car facts: no plate, no VIN, nothing personal. Kite never goes online; the owner carries the question to Gemini and the answer back.
+
+## 7. Colour cards and the RTO list (D64)
+
+- **Colour cards.** The car's colours show as cards. Tap one to set your car's colour (saved in Car settings; later used for the 3D car).
+  - A colour from Gemini has its own screen colour.
+  - A name alone gets a close match from its last colour word: "Bluish Black" is black, "Pearl Arctic White" is white.
+  - Unknown names show "?". The cards are screen colours, not paint codes.
+- **RTO list.** The RTO list above the registration number lists the codes of the district chosen in My profile, for example Kottayam: KL 05, 33, 34, 35, 36, 67.
+  - Picking one puts the code in front of the number already typed.
+  - "Other RTO codes…" searches all 1,356.
 
 ## 5. Updating
 

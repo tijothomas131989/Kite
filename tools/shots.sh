@@ -65,6 +65,12 @@ shot 22-backup 5 --ez shot_seed true --es shot_screen BACKUP
 shot 23-profile 5 --ez shot_seed true --es shot_screen PROFILE
 # Car settings: plate with its RTO, the car picked from Kite's list (plan 4.4–4.5, D63).
 shot 24-car 5 --ez shot_seed true --es shot_screen CAR_PROFILE
+# The same screen scrolled to the car card and its colour cards (D64).
+SIDE=$(adb shell wm size | tr -d '\r' | awk -F'[ x]' '/size/{a=$3; b=$4} END{print (a<b)?a:b}')
+for _ in 1 2; do adb shell input swipe $((SIDE/2)) $((SIDE*3/4)) $((SIDE/2)) $((SIDE/6)) 500; sleep 1; done
+sleep 2
+adb exec-out screencap -p > "$OUT/25-car-colours.png"
+echo "shot 25-car-colours"
 
 # Layout checks for car units and TV (plan step 1.10): the OBD helper and Screen layout.
 case "$KIND" in

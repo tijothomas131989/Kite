@@ -1,15 +1,27 @@
 package app.kite.probe.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -22,10 +34,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
@@ -34,15 +48,21 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kite.probe.core.Show
+import app.kite.probe.domain.model.CarColour
 import app.kite.probe.domain.model.CatalogueCar
 import app.kite.probe.domain.usecase.CarCatalogue
+import app.kite.probe.domain.usecase.CarColours
 import app.kite.probe.domain.usecase.CatalogueFill
+import app.kite.probe.domain.usecase.NewCarAi
 import app.kite.probe.domain.usecase.Place
+import app.kite.probe.domain.usecase.PlateCheck
+import app.kite.probe.domain.usecase.Plates
 import app.kite.probe.domain.usecase.RtoList
-import app.kite.probe.presentation.profile.LocalAppContainer
 import app.kite.probe.location.GpsMonitor
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.ObdState
+import app.kite.probe.presentation.profile.LocalAppContainer
+import app.kite.probe.profile.ProfileStore
 import app.kite.probe.report.CrossCheckApp
 import app.kite.probe.report.CrossCheckCar
 import app.kite.probe.trip.CrossCheckStore
@@ -55,6 +75,7 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 internal fun f0(v: Double?) = v?.roundToInt()?.toString() ?: "—"
 internal fun f1(v: Double?) = if (v == null) "—" else String.format(Locale.ROOT, "%.1f", v)
@@ -201,7 +222,12 @@ fun CarProfileScreen(onBack: () -> Unit) {
     val moving = Drive.isMoving()
     val context = LocalContext.current
     val carData = LocalAppContainer.current.carData
-    val catalogue by produceState(CarCatalogue.EMPTY) { value = carData.catalogue() }
+    var catalogue by remember { mutableStateOf(CarCatalogue.EMPTY) }
+    LaunchedEffect(carData) { catalogue = carData.catalogue() }
+    val scope = rememberCoroutineScope()
+    var rtoMenu by remember { mutableStateOf(false) }
+    var colourName by remember { mutableStateOf(p.colourName) }
+    var colourHex by remember { mutableStateOf(p.colourHex) }
     val rto by produceState(RtoList.EMPTY) { value = carData.rtoList() }
     var carId by remember { mutableStateOf(p.catalogueId) }
     var picking by remember { mutableStateOf<String?>(null) }
@@ -229,16 +255,86 @@ fun CarProfileScreen(onBack: () -> Unit) {
     var intervalMonths by remember { mutableStateOf(p.oilIntervalMonths.toString()) }
     var message by remember { mutableStateOf<String?>(null) }
 
+    /** Reads Gemini's answer, saves the car in the owner's list (D64) and fills the form for checking. */
+    fun saveAnswer(text: String) {
+        val r = NewCarAi.read(text)
+        val got = r.car
+        if (got == null) {
+            aiNote = r.notes.joinToString(" ")
+            return
+        }
+        scope.launch {
+            val old = catalogue.cars.firstOrNull { CarCatalogue.sameCarKey(it) == CarCatalogue.sameCarKey(got) }
+            val car = CarCatalogue.update(old, got)
+            carData.saveUserCar(car)
+            catalogue = carData.catalogue()
+            carId = car.id
+            make = car.brand
+            model = car.model
+            variant = car.variant
+            val f = CatalogueFill.from(car)
+            f.fuel?.let { fuel = it }
+            f.tankLitres?.let { tank = it.toString() }
+            f.engineLitres?.let { engine = it.toString() }
+            f.kmPerLitre?.let { typical = it.toString() }
+            r.redlineRpm?.let { redline = it.toString() }
+            r.oilIntervalKm?.let { intervalKm = it.roundToInt().toString() }
+            r.oilIntervalMonths?.let { intervalMonths = it.toString() }
+            val filled = f.filled + listOfNotNull(r.redlineRpm?.let { "red line" }, r.oilIntervalKm?.let { "oil change km" }, r.oilIntervalMonths?.let { "oil change months" })
+            aiNote = (if (old == null) "Added to your car list: " else "Updated in your car list: ") + "${car.name} (${r.valueCount} values from Gemini). " +
+                (if (filled.isEmpty()) "" else "Filled below for checking: ${filled.joinToString()}. Tap Save at the bottom to keep them. ") +
+                (f.notes + r.notes).joinToString(" ")
+            answer = ""
+            app.kite.probe.log.AppLog.i("car", "Gemini car saved: ${car.id}, ${r.valueCount} values, ${r.notes.size} skipped, update=${old != null}")
+        }
+    }
+
     Page(title = "Car settings", onBack = onBack) {
         item {
             if (moving) PlainText("The car is moving. Park to change settings.")
             PlainText("Things the car cannot report over OBD. Saved on this tablet only.", muted = true)
             Field("Car name", name, KeyboardType.Text) { name = it }
+            SectionTitle("Registration")
+            val me = ProfileStore.profile
+            val near = rto.officesIn(me.state, me.district)
+            val plateOffice = (Plates.check(plate) as? PlateCheck.State)?.let { rto.forPlate(it) }
+            Box {
+                OutlinedButton(enabled = !moving && !rto.isEmpty, onClick = { if (near.isEmpty()) picking = "rto" else rtoMenu = true }) {
+                    Text(plateOffice?.let { "RTO: ${it.code} ${it.office} ▾" } ?: "Choose the RTO code ▾")
+                }
+                DropdownMenu(expanded = rtoMenu, onDismissRequest = { rtoMenu = false }) {
+                    near.forEach { o ->
+                        DropdownMenuItem(
+                            text = { Text("${o.code}   ${RtoList.describe(o)}") },
+                            onClick = {
+                                plate = RtoList.plateWith(o, plate)
+                                rtoMenu = false
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Other RTO codes…") },
+                        onClick = {
+                            rtoMenu = false
+                            picking = "rto"
+                        },
+                    )
+                }
+            }
+            PlainText(
+                if (near.isNotEmpty()) "The list shows the RTO codes of ${me.district} district, from My profile."
+                else "Set your district in My profile to list its RTO codes here, or search all codes.",
+                muted = true,
+            )
             Field("Registration number (as on the plate)", plate, KeyboardType.Text) { plate = it.uppercase().take(16) }
             if (plate.isNotBlank()) PlainText(plateNote(plate, rto), muted = true)
             SectionTitle("Your car")
             if (!catalogue.isEmpty) {
-                PlainText("Pick your car from Kite's list (${catalogue.brands().size} brands, ${catalogue.cars.size} variants), or type it below.", muted = true)
+                PlainText(
+                    "Pick your car from Kite's list: ${catalogue.brands().size} brands, ${catalogue.cars.size} variants, cars on sale in India up to " +
+                        "${CarCatalogue.LIST_UP_TO}. A newer car is not in it: add it with Gemini below.",
+                    muted = true,
+                )
                 OutlinedButton(enabled = !moving, onClick = { picking = "brand" }) { Text("Choose from the list") }
             }
             Field("Make (for example Maruti Suzuki)", make, KeyboardType.Text) { make = it }
@@ -248,36 +344,62 @@ fun CarProfileScreen(onBack: () -> Unit) {
             listNote?.let { PlainText(it) }
             val listed = catalogue.byId(carId)?.takeIf { it.brand == make.trim() && it.model == model.trim() && it.variant == variant.trim() }
                 ?: catalogue.find(make, model, variant)
-            listed?.let { CatalogueCarCard(it) }
-            SectionTitle("Fill in with your AI app")
-            PlainText("Kite writes a question about this model for your own Gemini app (or any AI app). Copy its whole answer, paste it below, and check each value before saving.", muted = true)
-            OutlinedButton(enabled = make.isNotBlank() && model.isNotBlank(), onClick = {
-                askAiApp(context, app.kite.probe.domain.usecase.AskAi.carPrompt(app.kite.probe.domain.usecase.CarAsk(make, model, variant, year, fuel)))
-            }) { Text("Ask Gemini") }
+            listed?.let { car ->
+                CatalogueCarCard(car, onRemove = if (car.addedByUser && !moving) ({
+                    scope.launch {
+                        carData.removeUserCar(car.id)
+                        catalogue = carData.catalogue()
+                        listNote = "Removed ${car.name} from your list."
+                    }
+                }) else null)
+            }
+            val choices = listed?.colours.orEmpty().ifEmpty { colourName?.let { listOf(CarColour(it, colourHex)) }.orEmpty() }
+            if (choices.isNotEmpty()) {
+                Text("Colour" + (colourName?.let { ": $it" } ?: ""), fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
+                ColourCards(choices, colourName) { c ->
+                    colourName = c.name
+                    colourHex = CarColours.hexFor(c)
+                }
+                PlainText("Screen colours are close matches; real paint looks different in daylight.", muted = true)
+            } else if (listed != null) {
+                PlainText("Kite's list has no colours for this car. Ask Gemini below to add them.", muted = true)
+            }
+            SectionTitle(if (listed == null) "Not in the list? Ask Gemini" else "Add or correct details with Gemini")
+            PlainText(
+                "1. Type the make, model, variant and year above. 2. Copy the question and paste it in Gemini (or tap Open Gemini). " +
+                    "3. Copy Gemini's whole answer and tap Paste and save. Kite saves the car in your own list on this device and fills the values below for checking.",
+                muted = true,
+            )
+            if (make.isBlank() || model.isBlank()) {
+                PlainText("Type the make and model first.", muted = true)
+            } else {
+                val question = NewCarAi.prompt(make, model, variant, year, fuel)
+                Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    Box(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(10.dp)) {
+                        Text(question, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                    }
+                }
+                Row {
+                    OutlinedButton(onClick = { copyText(context, question) }, modifier = Modifier.padding(end = 6.dp)) { Text("Copy question") }
+                    OutlinedButton(onClick = { askAiApp(context, question) }) { Text("Open Gemini") }
+                }
+            }
             OutlinedTextField(
                 value = answer,
-                onValueChange = { answer = it.take(8000) },
-                label = { Text("Paste the answer here") },
+                onValueChange = { answer = it.take(12000) },
+                label = { Text("Paste Gemini's answer here") },
                 minLines = 2,
                 maxLines = 6,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             )
             Row {
-                OutlinedButton(onClick = { clipboardText(context)?.let { answer = it.take(8000) } }, modifier = Modifier.padding(end = 6.dp)) { Text("Paste") }
-                OutlinedButton(enabled = answer.isNotBlank(), onClick = {
-                    val r = app.kite.probe.domain.usecase.AskAi.read(answer)
-                    val sp = r.specs
-                    sp.fuel?.let { fuel = it }
-                    sp.tankLitres?.let { tank = it.toString() }
-                    sp.engineLitres?.let { engine = it.toString() }
-                    sp.redlineRpm?.let { redline = it.toString() }
-                    sp.kmPerLitre?.let { typical = it.toString() }
-                    sp.oilIntervalKm?.let { intervalKm = it.roundToInt().toString() }
-                    sp.oilIntervalMonths?.let { intervalMonths = it.toString() }
-                    aiNote = (if (sp.filled.isEmpty()) "Nothing filled in." else "From the AI, please check: " + sp.filled.joinToString() + ". Not saved yet.") +
-                        r.notes.joinToString("") { " $it" }
-                    app.kite.probe.log.AppLog.i("car", "AI answer read: filled ${sp.filled.size}, skipped ${r.notes.size}")
-                }) { Text("Use these values") }
+                OutlinedButton(enabled = !moving, onClick = {
+                    clipboardText(context)?.let { t ->
+                        answer = t.take(12000)
+                        saveAnswer(answer)
+                    } ?: run { aiNote = "The clipboard is empty. Copy Gemini's answer first." }
+                }, modifier = Modifier.padding(end = 6.dp)) { Text("Paste and save") }
+                OutlinedButton(enabled = !moving && answer.isNotBlank(), onClick = { saveAnswer(answer) }) { Text("Save to my list") }
             }
             aiNote?.let { PlainText(it) }
             Text("Fuel", fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
@@ -335,6 +457,8 @@ fun CarProfileScreen(onBack: () -> Unit) {
                         model = model.trim().ifEmpty { null },
                         variant = variant.trim().ifEmpty { null },
                         catalogueId = listed?.id,
+                        colourName = colourName,
+                        colourHex = colourHex,
                         year = year.toIntOrNull()?.takeIf { it in 1950..2100 },
                         plate = plate.trim().ifEmpty { null }?.let { t -> (app.kite.probe.domain.usecase.Plates.check(t) as? app.kite.probe.domain.usecase.PlateCheck.State)?.text ?: (app.kite.probe.domain.usecase.Plates.check(t) as? app.kite.probe.domain.usecase.PlateCheck.Bharat)?.text ?: t },
                         fuelType = fuel,
@@ -356,6 +480,14 @@ fun CarProfileScreen(onBack: () -> Unit) {
     }
 
     when (picking) {
+        "rto" -> {
+            val me = ProfileStore.profile
+            val all = rto.offices.sortedBy { if (it.state == me.state) 0 else 1 }
+            PickDialog("RTO code", all.map { Place(it.code, "${it.code}   ${RtoList.describe(it)}") }, onDismiss = { picking = null }) { pick ->
+                all.firstOrNull { it.code == pick.code }?.let { plate = RtoList.plateWith(it, plate) }
+                picking = null
+            }
+        }
         "brand" -> PickDialog("Brand", catalogue.brands().map { Place(it, it) }, onDismiss = { picking = null }) { b ->
             pickBrand = b.name
             picking = "model"
@@ -389,7 +521,7 @@ fun CarProfileScreen(onBack: () -> Unit) {
 
 /** Brochure facts for the picked car (plan 4.4). Read-only; the fields above are what Kite uses. */
 @Composable
-private fun CatalogueCarCard(c: CatalogueCar) {
+private fun CatalogueCarCard(c: CatalogueCar, onRemove: (() -> Unit)? = null) {
     Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Column(Modifier.padding(12.dp)) {
             Text(c.name, fontWeight = FontWeight.SemiBold)
@@ -408,12 +540,44 @@ private fun CatalogueCarCard(c: CatalogueCar) {
                 listOfNotNull(c.kerbKg?.let { "Kerb weight $it kg" }, c.bootLitres?.let { "boot $it L" }, c.turningRadiusM?.let { "turning radius ${f1(it)} m" }).joinToString(", ").ifEmpty { null },
             )
             lines.forEach { Text(it, fontSize = 14.sp) }
+            if (c.addedByUser) Text("In your own list, from Gemini.", fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
             Text(
                 "Brochure figures" + (c.specYear?.let { " for the $it model" } ?: "") + ". Older cars of the same name may differ; your RC and owner's manual come first.",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
             )
+            onRemove?.let { OutlinedButton(onClick = it, modifier = Modifier.padding(top = 6.dp)) { Text("Remove from my list") } }
+        }
+    }
+}
+
+/** The maker's colours as cards (D64); tap one to choose your car's colour. */
+@Composable
+private fun ColourCards(colours: List<CarColour>, chosen: String?, onPick: (CarColour) -> Unit) {
+    LazyRow(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        items(colours, key = { it.name }) { c ->
+            val hex = CarColours.hexFor(c)
+            val selected = c.name.equals(chosen, ignoreCase = true)
+            Column(
+                Modifier.width(96.dp).padding(end = 8.dp).clickable { onPick(c) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().height(60.dp)
+                        .background(if (hex != null) Color(CarColours.argb(hex)) else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp))
+                        .border(
+                            if (selected) 3.dp else 1.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                            RoundedCornerShape(10.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (hex == null) Text("?", fontSize = 18.sp)
+                    if (selected) Text("✓", fontSize = 22.sp, color = if (hex != null && CarColours.isDark(hex)) Color.White else Color.Black)
+                }
+                Text(c.name, fontSize = 12.sp, maxLines = 2, modifier = Modifier.padding(top = 4.dp))
+            }
         }
     }
 }
@@ -534,6 +698,13 @@ private fun askAiApp(context: android.content.Context, prompt: String) {
         context.startActivity(android.content.Intent.createChooser(send, "Ask an AI app").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         app.kite.probe.log.AppLog.i("car", "No Gemini app; question shared through the share sheet")
     }
+}
+
+/** Copies the question to the clipboard and says so (D64). */
+private fun copyText(context: android.content.Context, text: String) {
+    context.getSystemService(android.content.ClipboardManager::class.java)
+        ?.setPrimaryClip(android.content.ClipData.newPlainText("Question for Gemini", text))
+    android.widget.Toast.makeText(context, "Question copied. Paste it in Gemini.", android.widget.Toast.LENGTH_SHORT).show()
 }
 
 private fun clipboardText(context: android.content.Context): String? =

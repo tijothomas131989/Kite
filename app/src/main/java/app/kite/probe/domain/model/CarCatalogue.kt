@@ -37,11 +37,18 @@ data class CatalogueCar(
     val claimedKmpl: Double?,
     val batteryKwh: Double?,
     val evRangeKm: Int?,
+    /** The maker's colours; often empty in Kite's list (docs/CAR-DATA.md), filled by "Ask Gemini". */
+    val colours: List<CarColour> = emptyList(),
+    /** True when the owner added or updated this car through "Ask Gemini" (D64). */
+    val addedByUser: Boolean = false,
 ) {
     val electric: Boolean get() = fuel.startsWith("Electric", ignoreCase = true)
     val cng: Boolean get() = fuel.contains("CNG", ignoreCase = true)
     val name: String get() = "$brand $model $variant"
 }
+
+/** A paint colour: the maker's name and, when known, a close screen colour "#RRGGBB". */
+data class CarColour(val name: String, val hex: String? = null)
 
 /**
  * A regional transport office code, for example KL 05 Kottayam (plan 4.4, D63).

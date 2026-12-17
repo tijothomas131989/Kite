@@ -1,5 +1,6 @@
 package app.kite.probe.domain.usecase
 
+import app.kite.probe.domain.model.CarColour
 import app.kite.probe.domain.model.CatalogueCar
 import app.kite.probe.domain.model.RtoOffice
 import kotlin.math.roundToInt
@@ -38,11 +39,88 @@ class CarCatalogue(val cars: List<CatalogueCar>) {
         return same.filter { key(it.variant) == v }.singleOrNull()
     }
 
+    /**
+     * Kite's list with the owner's own entries on top (D64): an added car with the
+     * same id, or the same brand, model and variant, replaces the shipped one.
+     */
+    fun withUserCars(user: List<CatalogueCar>): CarCatalogue {
+        if (user.isEmpty()) return this
+        val ids = user.map { it.id }.toSet()
+        val keys = user.map { sameCarKey(it) }.toSet()
+        return CarCatalogue(cars.filter { it.id !in ids && sameCarKey(it) !in keys } + user)
+    }
+
     companion object {
         val EMPTY = CarCatalogue(emptyList())
 
+        /** The month Kite's shipped list was compiled (D64); newer cars are added with "Ask Gemini". */
+        const val LIST_UP_TO = "December 2026"
+
+        /** The file columns, in order (tools/data/build_cars.py writes the same). */
+        val COLUMNS = listOf(
+            "id", "brand", "model", "variant", "body", "spec_year", "fuel", "gearbox", "drive", "seats",
+            "length_mm", "width_mm", "height_mm", "wheelbase_mm", "ground_mm", "kerb_kg", "turning_m", "boot_l",
+            "tyre_front", "tyre_rear", "tank_l", "engine_cc", "cylinders", "engine_code", "power_ps", "torque_nm",
+            "kmpl", "battery_kwh", "ev_range_km", "colours",
+        )
+
+        /**
+         * Gemini's answer laid over the entry already in the list (D64): values the
+         * answer leaves out keep the old ones, and the id stays, so Car settings still
+         * points at it. Without an old entry the answer is taken as it is.
+         */
+        fun update(old: CatalogueCar?, new: CatalogueCar): CatalogueCar {
+            if (old == null) return new
+            fun t(n: String, o: String) = n.ifBlank { o }
+            return new.copy(
+                id = old.id,
+                body = t(new.body, old.body), fuel = t(new.fuel, old.fuel), gearbox = t(new.gearbox, old.gearbox), drive = t(new.drive, old.drive),
+                specYear = new.specYear ?: old.specYear, seats = new.seats ?: old.seats,
+                lengthMm = new.lengthMm ?: old.lengthMm, widthMm = new.widthMm ?: old.widthMm, heightMm = new.heightMm ?: old.heightMm,
+                wheelbaseMm = new.wheelbaseMm ?: old.wheelbaseMm, groundClearanceMm = new.groundClearanceMm ?: old.groundClearanceMm,
+                kerbKg = new.kerbKg ?: old.kerbKg, turningRadiusM = new.turningRadiusM ?: old.turningRadiusM, bootLitres = new.bootLitres ?: old.bootLitres,
+                tyreFront = new.tyreFront ?: old.tyreFront, tyreRear = new.tyreRear ?: old.tyreRear,
+                tankLitres = new.tankLitres ?: old.tankLitres, engineCc = new.engineCc ?: old.engineCc, cylinders = new.cylinders ?: old.cylinders,
+                engineCode = new.engineCode ?: old.engineCode, powerPs = new.powerPs ?: old.powerPs, torqueNm = new.torqueNm ?: old.torqueNm,
+                claimedKmpl = new.claimedKmpl ?: old.claimedKmpl, batteryKwh = new.batteryKwh ?: old.batteryKwh, evRangeKm = new.evRangeKm ?: old.evRangeKm,
+                colours = new.colours.ifEmpty { old.colours },
+                addedByUser = true,
+            )
+        }
+
+        /** Brand + model + variant, ignoring case, spaces and punctuation. */
+        fun sameCarKey(c: CatalogueCar): String = key(c.brand) + "|" + key(c.model) + "|" + key(c.variant)
+
+        /** "Pearl White=#F2F2EE|Magma Grey" <-> colours. */
+        fun coloursText(colours: List<CarColour>): String =
+            colours.joinToString("|") { c -> clean(c.name).replace("|", "/").replace("=", "-") + (c.hex?.let { "=$it" } ?: "") }
+
+        fun parseColours(text: String?): List<CarColour> =
+            text.orEmpty().split('|').mapNotNull { part ->
+                val name = part.substringBefore('=').trim()
+                if (name.isEmpty()) null else CarColour(name, CarColours.cleanHex(part.substringAfter('=', "")))
+            }
+
+        /** Writes cars in the catalogue file format (header row first), for the owner's own list. */
+        fun toTsv(cars: List<CatalogueCar>): String = buildString {
+            append(COLUMNS.joinToString("\t")).append('\n')
+            for (c in cars) {
+                val v = listOf(
+                    c.id, c.brand, c.model, c.variant, c.body, c.specYear, c.fuel, c.gearbox, c.drive, c.seats,
+                    c.lengthMm, c.widthMm, c.heightMm, c.wheelbaseMm, c.groundClearanceMm, c.kerbKg, c.turningRadiusM, c.bootLitres,
+                    c.tyreFront, c.tyreRear, c.tankLitres, c.engineCc, c.cylinders, c.engineCode, c.powerPs, c.torqueNm,
+                    c.claimedKmpl, c.batteryKwh, c.evRangeKm, coloursText(c.colours),
+                )
+                append(v.joinToString("\t") { x -> when (x) { null -> ""; is Double -> num(x); else -> clean(x.toString()) } }).append('\n')
+            }
+        }
+
+        private fun clean(s: String) = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ').trim()
+
+        private fun num(d: Double) = if (d == Math.floor(d) && !d.isInfinite()) d.toLong().toString() else d.toString()
+
         /** Reads catalogue.tsv (header row first). Bad lines are skipped, never a crash. */
-        fun parse(text: String): CarCatalogue {
+        fun parse(text: String, addedByUser: Boolean = false): CarCatalogue {
             val lines = text.lineSequence().filter { it.isNotBlank() }.toList()
             if (lines.isEmpty()) return EMPTY
             val head = lines[0].split('\t').map(String::trim)
@@ -68,6 +146,7 @@ class CarCatalogue(val cars: List<CatalogueCar>) {
                     tankLitres = d("tank_l"), engineCc = i("engine_cc"), cylinders = i("cylinders"),
                     engineCode = s("engine_code"), powerPs = d("power_ps"), torqueNm = d("torque_nm"),
                     claimedKmpl = d("kmpl"), batteryKwh = d("battery_kwh"), evRangeKm = i("ev_range_km"),
+                    colours = parseColours(s("colours")), addedByUser = addedByUser,
                 )
             }
             return CarCatalogue(out)
@@ -119,6 +198,16 @@ class RtoList(val offices: List<RtoOffice>) {
     fun officesOf(state: String?): List<RtoOffice> = offices.filter { it.state == state }
 
     /**
+     * The offices of one district, for the RTO list in Car settings (D64). The profile's
+     * district may come from India Post or this list, so spelling is compared loosely.
+     */
+    fun officesIn(state: String?, district: String?): List<RtoOffice> {
+        val d = district.orEmpty().lowercase().filter { it.isLetterOrDigit() }
+        if (state.isNullOrEmpty() || d.isEmpty()) return emptyList()
+        return offices.filter { it.state == state && it.district.lowercase().filter { c -> c.isLetterOrDigit() } == d }
+    }
+
+    /**
      * The office a plate's code belongs to: KL 05 → Kottayam. Matches the plate's
      * letters first, then any code of the same state (old letters such as OR, TS).
      * A Tamil Nadu unit office with a letter (TN 15 M) wins when the series starts with it.
@@ -149,6 +238,16 @@ class RtoList(val offices: List<RtoOffice>) {
                 RtoOffice(letters, num.toInt(), suffix, state, f.getOrNull(2).orEmpty(), office, f.getOrNull(4).orEmpty(), f.getOrNull(5).orEmpty())
             }.toList(),
         )
+
+        /**
+         * The plate with this office's code in front: keeps the series and number
+         * already typed ("KL 07 AB 1234" + KL 05 -> "KL 05 AB 1234"), else "KL 05 ".
+         */
+        fun plateWith(o: RtoOffice, typed: String): String {
+            val c = Plates.check(typed) as? PlateCheck.State ?: return o.code + " "
+            val series = c.series.removePrefix(o.suffix)
+            return listOf(o.code, series, c.number.toString().padStart(4, '0')).filter { it.isNotEmpty() }.joinToString(" ")
+        }
 
         /** "Kottayam RTO", "Pala SRTO, Kottayam district", "Thiruvananthapuram (KSRTC)". */
         fun describe(o: RtoOffice): String {

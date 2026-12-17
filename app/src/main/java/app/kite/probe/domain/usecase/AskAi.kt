@@ -102,7 +102,7 @@ object AskAi {
     }
 
     /** The first {...} block that parses, also inside ```json fences. */
-    private fun findObject(text: String): JsonObject? {
+    internal fun findObject(text: String): JsonObject? {
         var start = text.indexOf('{')
         while (start >= 0) {
             var depth = 0

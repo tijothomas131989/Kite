@@ -12,6 +12,7 @@ import app.kite.probe.core.ExpenseKind
 import app.kite.probe.core.PaperKind
 import app.kite.probe.log.AppLog
 import app.kite.probe.obd.ObdManager
+import app.kite.probe.profile.ProfileStore
 import app.kite.probe.trip.Drive
 import app.kite.probe.trip.ExpensesStore
 import app.kite.probe.trip.PapersStore
@@ -83,8 +84,14 @@ object ScreenshotHook {
                     catalogueId = "IN_MARUTI_SUZUKI_SWIFT_ZXI_1_2L_Z_SERIES_MT_2025",
                     tankLitres = 37.0,
                     typicalKmPerLitre = 24.8,
+                    colourName = "Luster Blue",
+                    colourHex = "#2D5DA8",
                 ),
             )
+        }
+        if (ProfileStore.profile.district.isBlank()) {
+            // Kottayam district, so Car settings lists its RTO codes (D64).
+            ProfileStore.save(context, ProfileStore.profile.copy(country = "IN", state = "KL", district = "Kottayam", city = "Kottayam"))
         }
         ObdManager.connectDemo(context)
     }

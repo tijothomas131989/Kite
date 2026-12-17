@@ -229,5 +229,5 @@ object BackupScope {
     val PREFS = setOf("papers", "ui", "settings", "profile")
 
     /** Files in the app's files folder. */
-    val FILES = setOf("car_profile.json", "expenses.json", "crosscheck.json", "profile_photo.jpg")
+    val FILES = setOf("car_profile.json", "expenses.json", "crosscheck.json", "profile_photo.jpg", "user_cars.tsv")
 }

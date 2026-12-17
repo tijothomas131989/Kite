@@ -2,7 +2,7 @@
 <!--
   Android automatic backup up to Android 11 (plan 4.2, D59). Only the owner's own
   entries: papers dates, theme and screen choices, profile and photo, car settings,
-  expenses and cross-checks. The same list as Backups.PREFS and Backups.FILES.
+  expenses, cross-checks and cars added with Gemini. The same list as Backups.PREFS and Backups.FILES.
   Logs, reports, recordings, OBD pairing, camera notes and maps stay out.
 -->
 <full-backup-content>
@@ -14,4 +14,5 @@
     <include domain="file" path="expenses.json" />
     <include domain="file" path="crosscheck.json" />
     <include domain="file" path="profile_photo.jpg" />
+    <include domain="file" path="user_cars.tsv" />
 </full-backup-content>

@@ -13,6 +13,7 @@
         <include domain="file" path="expenses.json" />
         <include domain="file" path="crosscheck.json" />
         <include domain="file" path="profile_photo.jpg" />
+        <include domain="file" path="user_cars.tsv" />
     </cloud-backup>
     <device-transfer>
         <include domain="sharedpref" path="papers.xml" />
@@ -23,5 +24,6 @@
         <include domain="file" path="expenses.json" />
         <include domain="file" path="crosscheck.json" />
         <include domain="file" path="profile_photo.jpg" />
+        <include domain="file" path="user_cars.tsv" />
     </device-transfer>
 </data-extraction-rules>
