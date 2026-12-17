@@ -61,6 +61,9 @@ import app.kite.probe.domain.usecase.RtoList
 import app.kite.probe.location.GpsMonitor
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.ObdState
+import app.kite.probe.obd.usb.UsbAccess
+import app.kite.probe.obd.usb.UsbSerialRules
+import app.kite.probe.obd.usb.UsbTransport
 import app.kite.probe.presentation.profile.LocalAppContainer
 import app.kite.probe.profile.ProfileStore
 import app.kite.probe.report.CrossCheckApp
@@ -118,6 +121,7 @@ fun ObdScreen(onBack: () -> Unit, onHelper: () -> Unit = {}, onDashboard: () -> 
                         }
                     }
                 }
+                UsbAdapters()
                 OutlinedButton(onClick = { m.connectDemo(context) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 4.dp)) {
                     Text("Use the demo car (simulated, no adapter needed)", fontSize = 16.sp)
                 }
@@ -175,6 +179,31 @@ fun ObdScreen(onBack: () -> Unit, onHelper: () -> Unit = {}, onDashboard: () -> 
             }
         }
     }
+}
+
+/** ELM327 cable adapters on the USB port (plan 2.10, D65). Asks Android for access only on tap. */
+@Composable
+private fun UsbAdapters() {
+    val context = LocalContext.current
+    var tick by remember { mutableStateOf(0) }
+    val list = remember(tick) { UsbTransport.devices(context) }
+    var note by remember { mutableStateOf<String?>(null) }
+    Text("USB cable adapter", fontSize = 16.sp, modifier = Modifier.padding(top = 10.dp))
+    if (list.isEmpty()) {
+        PlainText("No USB serial adapter is plugged in. Plug the cable into the tablet (a phone may need an OTG adapter), then tap Look again.", muted = true)
+    }
+    list.forEach { (d, chip) ->
+        val ids = UsbSerialRules.ids(d.vendorId, d.productId)
+        val label = runCatching { d.productName }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: chip.label
+        BigButton("Connect over USB: $label ($ids)") {
+            note = null
+            UsbAccess.request(context, d) { ok ->
+                if (ok) ObdManager.connectUsb(context, label, d.deviceName) else note = "Android did not allow USB access. Tap again and choose Allow."
+            }
+        }
+    }
+    OutlinedButton(onClick = { tick++ }, modifier = Modifier.padding(vertical = 4.dp)) { Text("Look again for USB adapters") }
+    note?.let { PlainText(it) }
 }
 
 fun obdStatus() = when {

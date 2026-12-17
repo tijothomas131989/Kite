@@ -100,6 +100,22 @@ object ObdManager {
      */
     fun autoConnect(context: Context) {
         if (state != ObdState.OFF) return
+        val saved = context.getSharedPreferences("obd", Context.MODE_PRIVATE)
+        if (saved.getString("kind", null) == "usb") {
+            // A cable adapter used last time (plan 2.10): connect if it is plugged in and Kite may use it.
+            val ids = saved.getString("usb_ids", null)
+            val hit = app.kite.probe.obd.usb.UsbTransport.devices(context).firstOrNull { (d, _) ->
+                app.kite.probe.obd.usb.UsbSerialRules.ids(d.vendorId, d.productId) == ids && app.kite.probe.obd.usb.UsbAccess.has(context, d)
+            }
+            if (hit != null) {
+                AppLog.i("obd", "Auto-connect to the USB adapter $ids")
+                connectUsb(context, saved.getString("name", null) ?: "USB adapter", hit.first.deviceName)
+                return
+            }
+            statusText = "The USB adapter is not plugged in, or Kite needs permission again. Open the OBD screen to connect."
+            AppLog.i("obd", "Auto-connect: USB adapter $ids not found or not allowed")
+            return
+        }
         if (!hasBluetoothPermission(context)) {
             statusText = "Not connected: the Nearby devices permission is not given."
             return
@@ -150,6 +166,23 @@ object ObdManager {
         run(app, "$name ($address, BLE)") {
             val (transport, how) = BleTransport.connect(app, address)
             log("link", "Bluetooth open ($how)")
+            transport
+        }
+    }
+
+    /**
+     * An ELM327 cable adapter on the USB port (plan 2.10, D65). Kite must already
+     * have Android's permission for the device ([app.kite.probe.obd.usb.UsbAccess]).
+     */
+    fun connectUsb(context: Context, label: String, deviceName: String) {
+        val app = context.applicationContext
+        val ids = app.getSystemService(android.hardware.usb.UsbManager::class.java)?.deviceList?.get(deviceName)
+            ?.let { app.kite.probe.obd.usb.UsbSerialRules.ids(it.vendorId, it.productId) }
+        app.getSharedPreferences("obd", Context.MODE_PRIVATE).edit()
+            .putString("address", deviceName).putString("name", label).putString("kind", "usb").putString("usb_ids", ids).apply()
+        run(app, "$label (USB)") {
+            val (transport, how) = app.kite.probe.obd.usb.UsbTransport.connect(app, deviceName)
+            log("link", "USB open ($how)")
             transport
         }
     }

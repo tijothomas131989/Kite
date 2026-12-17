@@ -1,6 +1,6 @@
 # Kite v2: master plan
 
-Status: **approved 16 Dec 2026 (D45–D50); Phase 1 steps 1.1–1.8 and Phase 0 done (16 Dec); build 0.1.1 for the car unit. Phase 2 (OBD helper) built 16 Dec, except USB (2.10); build 0.2.0 for the car. Phase 1 finished 17 Dec. Phase 3 started 17 Dec: 3.1–3.12 done (no-scroll Home, 8 detail cards, swipe pages, Car health with Papers, Settings and Expenses key numbers, offline Map with compass (D54), phone Home, TV remote, full screen). Real offline map M1 (D56, `docs/MAP-PLAN.md`) added before Phase 4 at the owner's request. Next: Phase 4.** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
+Status: **approved 16 Dec 2026 (D45–D50); Phase 1 steps 1.1–1.8 and Phase 0 done (16 Dec); build 0.1.1 for the car unit. Phase 2 (OBD helper) built 16 Dec, USB cable adapters (2.10) 17 Dec; build 0.2.0 for the car. Phase 1 finished 17 Dec. Phase 3 started 17 Dec: 3.1–3.12 done (no-scroll Home, 8 detail cards, swipe pages, Car health with Papers, Settings and Expenses key numbers, offline Map with compass (D54), phone Home, TV remote, full screen). Real offline map M1 (D56, `docs/MAP-PLAN.md`) added before Phase 4 at the owner's request. Next: Phase 4.** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
 Research and sources: `docs/V2-RESEARCH.md`. Current release: Play internal test 0.1.0 (`app.kite.drive`, D44).
 
 How to read this:
@@ -459,7 +459,7 @@ Sizes: **S** is about one CI loop, **M** 2–4 loops, **L** 5 or more.
 | 2.8 | **Done** (auto-connect at start; back-off 1, 2, 4 … 30 s; stops after 6 failed tries, Phase 0). Auto-connect to the saved adapter at start; reconnect with back-off (2 s, 5 s, 15 s, 30 s, then 60 s) | S | Simulated drop-outs in tests |
 | 2.9 | **Done 16 Dec** (help list in the helper; field-test guide step 4). Troubleshooting screen + field-test guide update (BLE first on the car unit, then Classic, then USB) | S | `docs/FIELD-TEST-GUIDE.md` updated |
 | 2.11 | **First part 16 Dec:** table of every value the car offers + the adapter conversation on the OBD screen; raw log in the report. OBD LAB view (field test and a hidden Play page): raw command and reply log, supported-PID table (Mode 01 PIDs 00/20/40/60), adapter info, export with the report. Still read-only | M | Raw log in the next field report |
-| 2.10 | `UsbTransport` for CH340/FTDI/CP210x adapters (after the licence check, or own minimal driver) | L | Unit tests with recorded byte streams; the helper tests it if they buy a USB adapter |
+| 2.10 | ✅ 17 Dec (D65): `UsbTransport`, Kite's own driver for FTDI, CH340, CP210x, PL2303 and standard USB serial adapters; speed found with `ATI` | L | Unit tests with recorded byte streams; the helper tests it if they buy a USB adapter |
 
 ## Phase 3: new Home and swipe pages
 
