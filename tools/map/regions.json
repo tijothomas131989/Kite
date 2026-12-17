@@ -1,0 +1,6 @@
+{
+  "_note": "Map areas CI builds into the app (docs/MAP-PLAN.md, D56). bbox = south, west, north, east. Keep each under about 15 km across until M3.",
+  "regions": [
+    {"file": "kottayam.kmap", "name": "Kottayam town (test area)", "bbox": [9.555, 76.48, 9.625, 76.56]}
+  ]
+}

@@ -1,0 +1,126 @@
+# Builds the offline map files (docs/MAP-PLAN.md, D56) from OpenStreetMap (Overpass)
+# and Copernicus DEM, and commits them to app/src/main/assets/maps on working branches.
+# Runs only when the map tools change, never on every app build: the data is fetched
+# once and reviewed like code. The app itself stays offline.
+name: Map pack
+
+on:
+  push:
+    paths:
+      - "tools/map/**"
+      - ".github/workflows/map-pack.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: map-pack-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools (CI only, not in the app)
+        run: pip install --quiet numpy tifffile imagecodecs
+      - name: Licence pages of the data sources (read before shipping; licence-check skill)
+        continue-on-error: true
+        run: |
+          mkdir -p out/licences
+          python3 - <<'PY'
+          import re, urllib.request, html
+          pages = {
+              "osm-copyright": "https://www.openstreetmap.org/copyright",
+              "osm-attribution": "https://osmfoundation.org/wiki/Licence/Attribution_Guidelines",
+              "copernicus-cop-dem": "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
+              "copernicus-dem-spacedata": "https://spacedata.copernicus.eu/collections/copernicus-digital-elevation-model",
+          }
+          for name, url in pages.items():
+              try:
+                  req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (kite licence check)"})
+                  raw = urllib.request.urlopen(req, timeout=60).read().decode("utf-8", "replace")
+              except Exception as ex:
+                  print(f"== {name}: FAILED {ex}"); continue
+              text = re.sub(r"(?s)<(script|style).*?</\1>", " ", raw)
+              text = html.unescape(re.sub(r"<[^>]+>", " ", text))
+              text = re.sub(r"\s+", " ", text)
+              open(f"out/licences/{name}.txt", "w").write(text)
+              print(f"== {name} ({url}): {len(text)} chars")
+              for m in re.finditer(r"(?i)[^.]{0,300}(licen[cs]e|attribution|commercial|copyright|©|DLR|Airbus)[^.]{0,300}\.", text):
+                  print("  -", m.group(0).strip()[:600])
+          PY
+          # PDFs linked from the Copernicus pages (licence annex), as text.
+          pip install --quiet pypdf
+          python3 - <<'PY'
+          import re, urllib.request, io
+          from pypdf import PdfReader
+          src = open("out/licences/copernicus-cop-dem.txt").read() if __import__("os").path.exists("out/licences/copernicus-cop-dem.txt") else ""
+          urls = ["https://spacedata.copernicus.eu/documents/20123/121286/CSCDA_ESA_Mission-specific+Annex_31_Oct_22.pdf"]
+          for url in urls:
+              try:
+                  data = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60).read()
+                  text = " ".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(data)).pages)
+                  text = re.sub(r"\s+", " ", text)
+                  open("out/licences/copernicus-annex.txt", "w").write(text)
+                  print("== annex", len(text), "chars")
+                  for m in re.finditer(r"(?i)[^.]{0,300}(COP-DEM|Copernicus DEM|GLO-30|DLR|Airbus|commercial)[^.]{0,300}\.", text):
+                      print("  -", m.group(0).strip()[:600])
+              except Exception as ex:
+                  print("== annex FAILED", ex)
+          PY
+      - name: Self-test
+        run: python3 tools/map/build_pack.py --self-test
+      - name: Test file matches the one in the unit tests
+        run: |
+          python3 tools/map/build_pack.py --tiny /tmp/tiny.kmap
+          cmp /tmp/tiny.kmap app/src/test/resources/maps/tiny.kmap
+      - name: Build the map files
+        run: |
+          mkdir -p out
+          python3 - <<'PY'
+          import json, subprocess
+          cfg = json.load(open("tools/map/regions.json"))
+          for r in cfg["regions"]:
+              bbox = ",".join(str(v) for v in r["bbox"])
+              print("building", r["name"], bbox, flush=True)
+              subprocess.run(["python3", "tools/map/build_pack.py", "--name", r["name"], "--bbox", bbox,
+                              "--out", "out/" + r["file"], "--save-osm", "out/" + r["file"] + ".osm.json"], check=True)
+          PY
+          ls -la out
+          # Guard: the APK must stay small.
+          for f in out/*.kmap; do s=$(stat -c %s "$f"); echo "$f $s bytes"; [ "$s" -lt 15000000 ] || { echo "::error::$f is over 15 MB"; exit 1; }; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: map-packs
+          path: out/
+          retention-days: 30
+
+  commit:
+    needs: build
+    if: github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: map-packs
+          path: out
+      - name: Commit the map files to this branch
+        run: |
+          mkdir -p app/src/main/assets/maps
+          cp out/*.kmap app/src/main/assets/maps/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/maps
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git commit -m "Map files from CI run ${{ github.run_number }} (${GITHUB_SHA::7})"
+          for i in 1 2 3; do git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0; sleep 5; done
+          exit 1

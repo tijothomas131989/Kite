@@ -1,6 +1,7 @@
 package app.kite.probe.location
 
 import android.content.Context
+import android.hardware.GeomagneticField
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -63,8 +64,25 @@ object HeadingMonitor : SensorEventListener {
      */
     fun shown(demo: Boolean): Heading? = if (demo && TrackStore.track.size < 2) demoHeading else now()
 
+    /**
+     * Magnetic declination where the car is (true = magnetic + declination), from
+     * Android's built-in World Magnetic Model (a degree or two in Kerala). Updated
+     * every 10 minutes from GPS; 0 before the first fix.
+     */
+    @Volatile
+    var declination = 0f
+        private set
+    private var declinationAtMs = 0L
+
     /** Called by [GpsMonitor] for every fix: remembers a good moving heading. */
     fun onFix(f: GpsFix) {
+        val now = SystemClock.elapsedRealtime()
+        if (declinationAtMs == 0L || now - declinationAtMs > 600_000L) {
+            declination = GeomagneticField(
+                f.latitude.toFloat(), f.longitude.toFloat(), (f.altitudeM ?: 0.0).toFloat(), System.currentTimeMillis(),
+            ).declination
+            declinationAtMs = now
+        }
         val b = f.bearingDeg ?: return
         if ((f.speedKmh ?: 0f) >= HeadingRules.GPS_MIN_KMH) {
             last = Heading(HeadingRules.norm(b), HeadingSource.GPS)
@@ -104,7 +122,8 @@ object HeadingMonitor : SensorEventListener {
             SensorManager.getOrientation(upright, angles)
             angles[0]
         }
-        val deg = Math.toDegrees(azimuth.toDouble()).toFloat()
+        // The sensor points to magnetic north; the map uses true north (docs/MAP-PLAN.md).
+        val deg = HeadingRules.norm(Math.toDegrees(azimuth.toDouble()).toFloat() + declination)
         val next = HeadingRules.smooth(compassDeg, deg, 0.15f)
         // Skip tiny changes: fewer redraws on a budget tablet.
         if (compassDeg == null || abs(next - (compassDeg ?: next)) >= 1f) compassDeg = next

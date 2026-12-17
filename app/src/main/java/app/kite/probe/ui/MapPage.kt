@@ -18,6 +18,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +40,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kite.probe.domain.model.Heading
+import app.kite.probe.domain.model.HeadingSource
+import app.kite.probe.domain.model.UiProfile
+import app.kite.probe.domain.usecase.Ground
+import app.kite.probe.location.MapStore
+import app.kite.probe.presentation.profile.LocalUiProfile
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import app.kite.probe.domain.usecase.HeadingRules
 import app.kite.probe.domain.usecase.TrackBuffer
 import app.kite.probe.domain.usecase.TrackMath
@@ -66,8 +76,35 @@ fun MapPage() {
     val demo = TrackStore.track.size < 2 && ObdManager.isDemo
     val track = if (demo) demoTrack else TrackStore.track
     var headingUp by rememberSaveable { mutableStateOf(false) }
+    var showBuildings by rememberSaveable { mutableStateOf(true) }
+    var showTerrain by rememberSaveable { mutableStateOf(true) }
     HeadingSensorWhileShown()
-    val heading = HeadingMonitor.shown(demo)
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { MapStore.ensureLoaded(context) }
+    val pack = MapStore.pack
+    // Paths and hill shading for the map, made off the main thread once per map file.
+    val draw by produceState<MapDraw?>(null, pack) { value = pack?.let { withContext(Dispatchers.Default) { MapDraw(it) } } }
+    val mapDemo = rememberMapDemo(draw, demo)
+    val heading = mapDemo?.let { Heading(it.heading ?: 0f, HeadingSource.DEMO) } ?: HeadingMonitor.shown(demo)
+    val car: CarOnMap? = when {
+        mapDemo != null -> mapDemo
+        draw != null && fix != null && draw!!.pack.contains(fix.latitude, fix.longitude) ->
+            CarOnMap(draw!!.proj.x(fix.longitude), draw!!.proj.y(fix.latitude), heading?.degrees)
+        else -> null
+    }
+    val ground = draw?.let { d ->
+        val g = d.pack.ground
+        when {
+            g == null -> null
+            mapDemo != null -> Ground.heightM(g, d.proj.lat(mapDemo.y), d.proj.lon(mapDemo.x))
+            fix != null -> Ground.heightM(g, fix.latitude, fix.longitude)
+            else -> null
+        }
+    }
+    val awayKm = draw?.let { d ->
+        if (fix == null || car != null) null
+        else TrackMath.distanceM(fix.latitude, fix.longitude, d.pack.lat0, d.pack.lon0) / 1000
+    }
     BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
         val wide = maxWidth > maxHeight
         val trackHeight = maxHeight * 0.55f
@@ -92,7 +129,10 @@ fun MapPage() {
                     Switch(checked = headingUp, onCheckedChange = { headingUp = it })
                 }
                 Tile("GPS speed", fix?.speedKmh?.let { "${it.toInt()} km/h" } ?: "—", Modifier.fillMaxWidth())
-                Tile("Altitude", fix?.altitudeM?.let { "${f0(it)} m" } ?: "—", Modifier.fillMaxWidth())
+                Tile("Altitude (GPS)", fix?.altitudeM?.let { "${f0(it)} m" } ?: "—", Modifier.fillMaxWidth())
+                if (draw?.pack?.ground != null) {
+                    Tile("Ground height (map)", ground?.let { "${f0(it.toDouble())} m" } ?: "—", Modifier.fillMaxWidth())
+                }
                 Tile(
                     "Satellites",
                     when {
@@ -112,16 +152,42 @@ fun MapPage() {
                     Text("Precise", fontSize = 15.sp, modifier = Modifier.weight(1f))
                     Switch(checked = precise, onCheckedChange = { precise = it })
                 }
+                MapFileSection(draw?.pack, showBuildings, { showBuildings = it }, showTerrain, { showTerrain = it })
+            }
+        }
+        val phone = LocalUiProfile.current.profile == UiProfile.PHONE
+        val mapView: @Composable (Modifier) -> Unit = { m ->
+            val d = draw
+            if (d != null) {
+                Box(m) {
+                    RealMap(
+                        d, car, if (demo) null else TrackStore.track, headingUp, showBuildings, showTerrain,
+                        oneFingerPan = phone, modifier = Modifier.fillMaxSize(),
+                    )
+                    awayKm?.let { km ->
+                        Text(
+                            "The car is ${if (km >= 10) km.toInt().toString() else f1(km)} km from this map (${d.pack.name})",
+                            fontSize = 14.sp, color = p.text.c(),
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 8.dp)
+                                .background(p.card.c().copy(alpha = 0.9f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            } else {
+                TrackCanvas(track, demo, heading, headingUp, m)
             }
         }
         if (wide) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TrackCanvas(track, demo, heading, headingUp, Modifier.weight(1.7f).fillMaxHeight())
+                mapView(Modifier.weight(1.7f).fillMaxHeight())
                 readings(Modifier.weight(1f).fillMaxHeight())
             }
         } else {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TrackCanvas(track, demo, heading, headingUp, Modifier.fillMaxWidth().height(trackHeight))
+                mapView(Modifier.fillMaxWidth().height(trackHeight))
                 readings(Modifier.fillMaxWidth().weight(1f))
             }
         }

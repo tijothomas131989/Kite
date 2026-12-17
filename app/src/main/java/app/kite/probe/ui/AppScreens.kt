@@ -252,7 +252,19 @@ fun LicencesScreen(onBack: () -> Unit) {
         item {
             PlainText("${context.getString(R.string.app_name)} is built with these open-source parts. Thank you to their authors.", muted = true)
             libraries.forEach { (name, licence) -> KeyValue(name, licence) }
-            PlainText("No map data, 3D engine, analytics or advertising code is included.", muted = true)
+            SectionTitle("Map data")
+            KeyValue("Roads, buildings, water, land use and places: © OpenStreetMap contributors", "ODbL 1.0")
+            PlainText(
+                "OpenStreetMap data is available under the Open Database License (openstreetmap.org/copyright). " +
+                    "Kite's map files are made from it and are offered under the same licence.",
+                muted = true,
+            )
+            KeyValue(
+                "Ground height: Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, " +
+                    "provided under COPERNICUS by the European Union and ESA; all rights reserved",
+                "Copernicus DEM licence",
+            )
+            PlainText("No 3D engine, analytics or advertising code is included.", muted = true)
             SectionTitle("Apache License 2.0")
         }
         item {
