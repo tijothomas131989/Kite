@@ -210,7 +210,7 @@ private fun ParkToUse(page: KitePage) {
 private fun PageDots(current: KitePage, onPage: (KitePage) -> Unit) {
     val pal = LocalPalette.current
     Row(
-        Modifier.fillMaxWidth().height(28.dp).navigationBarsPadding(),
+        Modifier.fillMaxWidth().navigationBarsPadding().height(28.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
