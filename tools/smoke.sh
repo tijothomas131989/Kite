@@ -106,7 +106,7 @@ if welcome_shown; then
   adb shell am start -W -n $PKG/app.kite.probe.MainActivity > /dev/null
   step 21-after-restore 8
 fi
-if welcome_shown; then echo "::warning::Android backup did not bring back the settings (see bmgr.txt)"; else echo "ok   Android backup restored the settings"; fi
+if welcome_shown; then echo "::error::Android backup did not bring back the settings (see bmgr.txt)"; exit 1; else echo "ok   Android backup restored the settings"; fi
 crash_report > /dev/null
 if [ -s "$OUT/crash.txt" ]; then echo "::warning::Crash buffer is not empty"; tail -n 40 "$OUT/crash.txt"; fi
 echo "Release smoke test passed."
