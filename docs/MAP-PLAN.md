@@ -64,19 +64,19 @@ Sizes are measured by CI and shown in Settings before downloading. Estimate: dis
 
 **M4: satellite and ground pictures.** Licence check of Copernicus Sentinel-2 first. CI builds a cloud-free dry-season (January–March) picture per tile from Sentinel-2 L2A (10 m), saved as a JPEG with the tile's corners. A "Satellite" layer in Settings → Maps and a Map / Satellite switch on the map. Land cover (ESA WorldCover 10 m) for ground colours in 3D, after its licence check.
 
-**M5: car motion (Rust core).**
+**M5: car motion (Rust core). Started 17 Dec 2026: `core/src/motion.rs` and `core/src/camera.rs` with tests on made-up drives (`core/tests/motion.rs`); not in the app yet.**
 - Pitch from the height of the road 50–100 m behind and ahead (the DEM is a surface model on a 30 m grid, so trees and roofs add noise; smoothed along the road).
-- Roll from the cross slope.
+- Roll from turning (the body leans out of a bend: about 0.5° per m/s² sideways, at most 5°). Not from the cross slope after all: roads on a hillside are cut level, and the 30 m ground grid would tilt the car with the hill, not the road.
 - Turn rate from GPS course and compass.
 - Speed from GPS and OBD.
-- Reverse: GPS course opposite to the car's heading at low speed, OBD gear where the car reports it, or the rear camera turning on.
+- Reverse: GPS course opposite to the car's heading at low speed, OBD gear where the car reports it, or the rear camera turning on. Done for GPS: below 29 km/h, after two fixes agree (one noisy bearing does not flip the car); a trusted compass breaks the tie on the first move.
 
 Shown in 2D first (grade, a small side-view car tilting) and logged in the report, so the field helper's drive can check it.
 
 **M6: 3D world (R7).** Terrain mesh from the height tiles, buildings raised from their mapped or estimated heights, roads draped on the ground, satellite or land-cover colours. The follow camera comes from the Rust core:
 - Downhill: rises and looks down the slope.
 - Uphill: drops and looks up the slope.
-- Turning: swings to the outside with a short lag.
+- Turning: looks into the bend (0.8 s of turn ahead, at most 25°) and, with the smoothing, swings a little to the outside.
 - Reverse: turns to look behind the car.
 
 The renderer (Filament from Kotlin, or wgpu from Rust) is chosen by measuring both on the car unit. After the field report.

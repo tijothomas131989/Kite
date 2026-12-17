@@ -5,9 +5,11 @@
 //! Pure Rust, no I/O of its own: callers hand in bytes. No allocation in
 //! per-sample functions (terrain queries), so they can run every GPS fix.
 
+pub mod camera;
 pub mod gzip;
 pub mod jni;
 pub mod kmap;
+pub mod motion;
 pub mod proj;
 pub mod terrain;
 pub mod world;
