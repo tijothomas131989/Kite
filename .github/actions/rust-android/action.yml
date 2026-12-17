@@ -11,7 +11,7 @@ runs:
       run: |
         NDK=28.2.13676358
         if [ ! -d "$ANDROID_HOME/ndk/$NDK" ]; then
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
         fi
         echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK" >> "$GITHUB_ENV"
         # WorldNativeTest must run in CI, not be skipped.
