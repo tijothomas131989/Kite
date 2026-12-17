@@ -1,6 +1,6 @@
 # Kite real map: plan
 
-Status: **started 17 Dec 2026 (D56).** M1 in progress. Owner's brief: "KITE: Kerala Geospatial World & Navigation Engine" (pasted 17 Dec 2026). This file says what Kite takes from it, what changes, and in which order.
+Status: **started 17 Dec 2026 (D56).** M1 built 17 Dec: Kottayam town (3 910 roads, 38 930 buildings, 569 areas, 298 waterways, 1 222 places, ground height 254 × 290), 0.96 MB, in both builds. Waiting for a drive in Kottayam (or a map file for the car's own area) to check it against real GPS. Owner's brief: "KITE: Kerala Geospatial World & Navigation Engine" (pasted 17 Dec 2026). This file says what Kite takes from it, what changes, and in which order.
 
 ## What we keep from the brief
 

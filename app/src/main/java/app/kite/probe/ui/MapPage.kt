@@ -59,11 +59,11 @@ import app.kite.probe.trip.Drive
 import kotlin.math.floor
 
 /**
- * The Map page, offline (plan 1.4, 3.9): the trip drawn on a plain grid
- * ("remembered road"), with the compass heading and the GPS readings.
- * Coordinates are rounded unless the user turns on "precise". Usable while
- * driving: nothing here needs a tap. An offline map under the track comes
- * later (D45).
+ * The Map page, offline (plan 1.4, 3.9; real map: docs/MAP-PLAN.md, D56). With a
+ * map file (built in, or loaded from the phone's storage) it shows the real
+ * streets with the car and its track; without one, the trip on a plain grid.
+ * Compass heading, GPS readings and ground height beside it. Coordinates are
+ * rounded unless the user turns on "precise". Nothing here needs a tap while driving.
  */
 @Composable
 fun MapPage() {

@@ -1,6 +1,6 @@
 # Kite v2: master plan
 
-Status: **approved 16 Dec 2026 (D45–D50); Phase 1 steps 1.1–1.8 and Phase 0 done (16 Dec); build 0.1.1 for the car unit. Phase 2 (OBD helper) built 16 Dec, except USB (2.10); build 0.2.0 for the car. Phase 1 finished 17 Dec. Phase 3 started 17 Dec: 3.1–3.12 done (no-scroll Home, 8 detail cards, swipe pages, Car health with Papers, Settings and Expenses key numbers, offline Map with compass (D54), phone Home, TV remote, full screen). Next: Phase 4.** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
+Status: **approved 16 Dec 2026 (D45–D50); Phase 1 steps 1.1–1.8 and Phase 0 done (16 Dec); build 0.1.1 for the car unit. Phase 2 (OBD helper) built 16 Dec, except USB (2.10); build 0.2.0 for the car. Phase 1 finished 17 Dec. Phase 3 started 17 Dec: 3.1–3.12 done (no-scroll Home, 8 detail cards, swipe pages, Car health with Papers, Settings and Expenses key numbers, offline Map with compass (D54), phone Home, TV remote, full screen). Real offline map M1 (D56, `docs/MAP-PLAN.md`) added before Phase 4 at the owner's request. Next: Phase 4.** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
 Research and sources: `docs/V2-RESEARCH.md`. Current release: Play internal test 0.1.0 (`app.kite.drive`, D44).
 
 How to read this:
