@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.OutlinedButton
@@ -54,44 +55,61 @@ fun urgencyColor(u: Urgency): Color = when (u) {
 /** Settings → Car papers: due dates, reminders, and the official sites. For a parked car. */
 @Composable
 fun PapersScreen(onBack: () -> Unit) {
+    val ui = rememberPapersUi()
+    Page(title = "Car papers and reminders", onBack = onBack) {
+        papersItems(ui, title = null)
+    }
+}
+
+/** What the papers list needs from Compose: the context and a save that asks for notifications once. */
+internal class PapersUi(val context: Context, val save: (PaperDue, LocalDate?) -> Unit)
+
+@Composable
+internal fun rememberPapersUi(): PapersUi {
     val context = LocalContext.current
     val notifyPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         AppLog.i("perm", "Notifications ${if (ok) "allowed" else "refused"}")
     }
-    fun save(due: PaperDue, date: LocalDate?) {
+    return PapersUi(context) { due, date ->
         PapersStore.set(context, due.kind, date)
         if (date != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !Reminders.canNotify(context)) {
             notifyPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
+}
+
+/** Due dates, reminders and the official sites, as list items (phone Papers tab, tablet Car health page). */
+internal fun LazyListScope.papersItems(ui: PapersUi, title: String?) {
+    val context = ui.context
     val today = LocalDate.now()
     val list = CarPapers.overview(PapersStore.dates, today)
-
-    Page(title = "Car papers and reminders", onBack = onBack) {
+    item(key = PAPERS_KEY) {
+        if (title != null) SectionTitle(title)
+        PlainText("Enter when each one is due. ${AppBrand.name} reminds you 30, 15, 7, 3 and 1 days before, on the day, and weekly once it is overdue. Everything stays on this device.")
+        if (!Reminders.canNotify(context)) PlainText("Notifications are off for Kite, so reminders show only here and on the dashboard.", muted = true)
+        SectionTitle("Due dates")
+    }
+    list.forEach { due ->
+        item { PaperRow(due, onPick = { pickDate(context, due.due ?: today) { ui.save(due, it) } }, onRenew = { m -> ui.save(due, CarPapers.renewed(today, m)) }, onClear = { ui.save(due, null) }) }
+    }
+    item {
+        SectionTitle("Official sites")
+        PlainText("These open in your browser. ${AppBrand.name} itself never goes online and is not affiliated with any government body.", muted = true)
+    }
+    OfficialLinks.all.forEach { l ->
         item {
-            PlainText("Enter when each one is due. ${AppBrand.name} reminds you 30, 15, 7, 3 and 1 days before, on the day, and weekly once it is overdue. Everything stays on this device.")
-            if (!Reminders.canNotify(context)) PlainText("Notifications are off for Kite, so reminders show only here and on the dashboard.", muted = true)
-            SectionTitle("Due dates")
-        }
-        list.forEach { due ->
-            item { PaperRow(due, onPick = { pickDate(context, due.due ?: today) { save(due, it) } }, onRenew = { m -> save(due, CarPapers.renewed(today, m)) }, onClear = { save(due, null) }) }
-        }
-        item {
-            SectionTitle("Official sites")
-            PlainText("These open in your browser. ${AppBrand.name} itself never goes online and is not affiliated with any government body.", muted = true)
-        }
-        OfficialLinks.all.forEach { l ->
-            item {
-                OutlinedButton(onClick = { openLink(context, l.url) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 3.dp)) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Text(l.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        Text(l.detail, fontSize = 13.sp)
-                    }
+            OutlinedButton(onClick = { openLink(context, l.url) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 3.dp)) {
+                Column(Modifier.fillMaxWidth()) {
+                    Text(l.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(l.detail, fontSize = 13.sp)
                 }
             }
         }
     }
 }
+
+/** List key of the Papers section, so the Papers lamp can scroll straight to it. */
+internal const val PAPERS_KEY = "papers"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

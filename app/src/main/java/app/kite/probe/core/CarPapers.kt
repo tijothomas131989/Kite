@@ -34,6 +34,9 @@ object CarPapers {
         }
     }
 
+    /** How many papers are overdue or due within [days] days. */
+    fun dueWithin(list: List<PaperDue>, days: Int): Int = list.count { it.daysLeft != null && it.daysLeft <= days }
+
     /** All kinds, most urgent first; kinds without a date last. */
     fun overview(dates: Map<PaperKind, LocalDate?>, today: LocalDate): List<PaperDue> =
         PaperKind.entries.map { k ->

@@ -4,17 +4,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -147,11 +144,9 @@ fun ProbeApp(buildLabel: String) {
                 }
                 Tab.PAPERS -> PapersScreen(back)
                 Tab.EXPENSES -> ExpensesScreen(back)
-                // Swipe pages: Papers live inside Car health (plan 1.4).
+                // Swipe pages: Papers live inside Car health (plan 1.4, 3.6).
                 Tab.HEALTH -> if (wide) {
-                    HealthAndPapers(papers = tab == Tab.PAPERS, onPick = { selectTab(if (it) Tab.PAPERS else Tab.HEALTH) }) { showPapers ->
-                        if (showPapers) PapersScreen(back) else HealthScreen(back) { open(Screen.OBD) }
-                    }
+                    CarHealthPage(toPapers = tab == Tab.PAPERS) { open(Screen.OBD) }
                 } else {
                     HealthScreen(back) { open(Screen.OBD) }
                 }
@@ -496,17 +491,5 @@ private fun CodecCard(c: Codec) {
                 )
             }
         }
-    }
-}
-
-/** Car health with Papers beside it, for the swipe pages (plan 1.4; 3.6 merges them into one page). */
-@Composable
-private fun HealthAndPapers(papers: Boolean, onPick: (Boolean) -> Unit, content: @Composable (Boolean) -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !papers, onClick = { onPick(false) }, label = { Text("Car health", fontSize = 16.sp) })
-            FilterChip(selected = papers, onClick = { onPick(true) }, label = { Text("Papers", fontSize = 16.sp) })
-        }
-        Box(Modifier.fillMaxWidth().weight(1f)) { content(papers) }
     }
 }

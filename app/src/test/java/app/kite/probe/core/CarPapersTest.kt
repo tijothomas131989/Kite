@@ -58,4 +58,20 @@ class CarPapersTest {
             assertTrue(l.url, l.url.contains(".gov.in/") || l.url.contains("npci.org.in/"))
         }
     }
+
+    @Test
+    fun dueWithinCountsOverdueAndSoonOnly() {
+        val o = CarPapers.overview(
+            mapOf(
+                PaperKind.PUC to today.plusDays(9),
+                PaperKind.INSURANCE to today.plusDays(47),
+                PaperKind.FASTAG to today.minusDays(2),
+                PaperKind.RC to null,
+            ),
+            today,
+        )
+        assertEquals(2, CarPapers.dueWithin(o, 30))
+        assertEquals(1, CarPapers.dueWithin(o, 0))
+        assertEquals(3, CarPapers.dueWithin(o, 60))
+    }
 }
