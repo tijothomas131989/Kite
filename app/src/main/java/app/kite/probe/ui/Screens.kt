@@ -48,7 +48,7 @@ import app.kite.probe.log.CrashLog
 import app.kite.probe.log.SessionLog
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.ObdState
-import app.kite.probe.presentation.home.TabletHome
+import app.kite.probe.presentation.home.KiteHome
 import app.kite.probe.presentation.profile.LocalUiProfile
 import app.kite.probe.presentation.settings.choiceName
 import app.kite.probe.presentation.settings.profileName
@@ -111,37 +111,30 @@ fun ProbeApp(buildLabel: String) {
         ) { page ->
             val wide = LocalUiProfile.current.profile != UiProfile.PHONE
             when (page) {
-                Tab.DASH -> if (wide) {
-                    TabletHome(
-                        requestedCard = ScreenshotHook.requestedCard,
-                        onRequestTaken = { ScreenshotHook.requestedCard = null },
-                        onTheme = { open(Screen.THEMES) },
-                        onObd = { open(Screen.OBD) },
-                        onGps = { open(Screen.LOCATION) },
-                        onLamp = { lamp ->
-                            when (lamp) {
-                                LampKind.PAPERS -> selectTab(Tab.PAPERS)
-                                LampKind.SERVICE -> open(Screen.CAR_PROFILE)
-                                else -> selectTab(Tab.HEALTH)
-                            }
-                        },
-                        card = { c ->
-                            HomeCardContent(
-                                c,
-                                onCarSettings = { open(Screen.CAR_PROFILE) },
-                                onCameras = { open(Screen.CAMERAS) },
-                                onHealth = { selectTab(Tab.HEALTH) },
-                            )
-                        },
-                    )
-                } else {
-                    DashboardScreen(
-                        onObd = { open(Screen.OBD) },
-                        onCarSettings = { open(Screen.CAR_PROFILE) },
-                        onPapers = { selectTab(Tab.PAPERS) },
-                        onHealth = { selectTab(Tab.HEALTH) },
-                    )
-                }
+                // One Home for every screen (plan 3.10): no scroll on wide screens, one column on phones.
+                Tab.DASH -> KiteHome(
+                    requestedCard = ScreenshotHook.requestedCard,
+                    onRequestTaken = { ScreenshotHook.requestedCard = null },
+                    onTheme = { open(Screen.THEMES) },
+                    onObd = { open(Screen.OBD) },
+                    onGps = { open(Screen.LOCATION) },
+                    onLamp = { lamp ->
+                        when (lamp) {
+                            LampKind.PAPERS -> selectTab(Tab.PAPERS)
+                            LampKind.SERVICE -> open(Screen.CAR_PROFILE)
+                            else -> selectTab(Tab.HEALTH)
+                        }
+                    },
+                    onMap = { selectTab(Tab.MAP) },
+                    card = { c ->
+                        HomeCardContent(
+                            c,
+                            onCarSettings = { open(Screen.CAR_PROFILE) },
+                            onCameras = { open(Screen.CAMERAS) },
+                            onHealth = { selectTab(Tab.HEALTH) },
+                        )
+                    },
+                )
                 Tab.PAPERS -> PapersScreen(back)
                 Tab.EXPENSES -> ExpensesScreen(back)
                 // Swipe pages: Papers live inside Car health (plan 1.4, 3.6).

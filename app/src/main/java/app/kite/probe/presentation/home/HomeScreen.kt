@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +55,8 @@ import app.kite.probe.domain.model.LampKind
 import app.kite.probe.domain.model.LampState
 import app.kite.probe.domain.model.Tone
 import app.kite.probe.presentation.profile.LocalAppContainer
+import app.kite.probe.presentation.profile.LocalUiProfile
+import app.kite.probe.domain.model.UiProfile
 import app.kite.probe.ui.DashColors
 import app.kite.probe.ui.DialGauge
 import app.kite.probe.ui.HeadingSensorWhileShown
@@ -75,15 +78,16 @@ enum class HomeCard(val icon: String, val label: String) {
 }
 
 /**
- * Home for a car unit, tablet or TV (plan 3.3): no scrolling, every part sized
- * from the screen. Status bar on top, speed and rev dials with a middle column,
- * the warning lamps, and a dock of detail cards.
+ * Home (plan 3.3, 3.10). Car unit, tablet or TV: no scrolling, every part sized
+ * from the screen, full screen (3.12). Status bar on top, speed and rev dials
+ * with a middle column, the warning lamps, and a dock of detail cards.
+ * Phone: the same parts stacked in one scrolling column, under the app bars.
  *
  * Read-only while the car moves (rule 4): the dials keep working, taps that
  * leave Home wait for a parked car. The cards stay readable.
  */
 @Composable
-fun TabletHome(
+fun KiteHome(
     onTheme: () -> Unit,
     /** A card to open at once, by name (debug screenshots only). */
     requestedCard: String? = null,
@@ -91,8 +95,11 @@ fun TabletHome(
     onObd: () -> Unit,
     onGps: () -> Unit,
     onLamp: (LampKind) -> Unit,
+    /** Opens the Map page (phone only; wide screens swipe to it). */
+    onMap: () -> Unit = {},
     card: @Composable (HomeCard) -> Unit,
 ) {
+    val phone = LocalUiProfile.current.profile == UiProfile.PHONE
     val container = LocalAppContainer.current
     val vm: HomeViewModel = viewModel { HomeViewModel(container.homeSource) }
     val s by vm.state.collectAsState()
@@ -102,6 +109,7 @@ fun TabletHome(
         onDispose { view.keepScreenOn = false }
     }
     HeadingSensorWhileShown()
+    if (!phone) ImmersiveWhileShown()
     var open by rememberSaveable { mutableStateOf<HomeCard?>(null) }
     LaunchedEffect(requestedCard) {
         requestedCard?.let { name ->
@@ -110,7 +118,11 @@ fun TabletHome(
         }
     }
     Box(Modifier.fillMaxSize()) {
-        TabletHomeContent(s, onTheme, onObd, onGps, onLamp) { open = it }
+        if (phone) {
+            PhoneHomeContent(s, onLamp, onMap) { open = it }
+        } else {
+            TabletHomeContent(s, onTheme, onObd, onGps, onLamp) { open = it }
+        }
         open?.let { c -> CardOverlay(c, onClose = { open = null }) { card(c) } }
     }
 }
@@ -166,6 +178,102 @@ internal fun TabletHomeContent(
             Spacer(Modifier.height(z.gap))
             Dock(z.dock, onCard)
         }
+    }
+}
+
+/**
+ * Phone Home (plan 3.10): the same parts as the tablet, stacked and scrolling.
+ * The app bar above already shows the theme, OBD and GPS buttons, so the strip
+ * here holds the rest: time, heading, voltage, device heat, warnings and DEMO.
+ */
+@Composable
+internal fun PhoneHomeContent(
+    s: HomeUiState,
+    onLamp: (LampKind) -> Unit,
+    onMap: () -> Unit,
+    onCard: (HomeCard) -> Unit,
+) {
+    val p = LocalPalette.current
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val gap = 10.dp
+        val gauge = ((maxWidth - gap * 3) / 2).coerceIn(120.dp, 260.dp)
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = gap, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            PhoneStatus(s)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                DialGauge(
+                    value = s.speed, min = 0.0, max = 180.0, step = 20.0,
+                    label = s.speedFrom?.let { "speed ($it)" } ?: "speed",
+                    valueText = s.speedText, unit = "km/h", size = gauge,
+                )
+                DialGauge(
+                    value = s.rpm, min = 0.0, max = s.rpmMax, step = 1000.0, label = "engine",
+                    valueText = s.rpmText, unit = "rpm", size = gauge, redFrom = s.redline,
+                    tickLabel = { (it / 1000).toInt().toString() },
+                    secondary = if (s.engineRunning) null else "engine off",
+                )
+            }
+            MiddleColumn(
+                s.readings,
+                Modifier
+                    .fillMaxWidth()
+                    .height(46.dp * s.readings.size.coerceAtLeast(1))
+                    .background(p.card.c(), RoundedCornerShape(p.corner.dp))
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+            )
+            MapRow(s, onMap)
+            LampRow(s.lamps, 40.dp, s.moving, onLamp, perRow = 3)
+            Dock(64.dp, onCard, perRow = 4)
+        }
+    }
+}
+
+/** A strip of status chips that scrolls sideways when the phone is narrow. */
+@Composable
+private fun PhoneStatus(s: HomeUiState) {
+    val p = LocalPalette.current
+    val small = textSize(15.dp)
+    Row(
+        Modifier.fillMaxWidth().height(30.dp).horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(s.time, fontSize = textSize(20.dp), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(s.day, fontSize = small, color = p.muted.c(), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
+        s.voltage?.let { Chip(it.label, it.tone, small) }
+        s.deviceTemp?.let { Chip(it.label, it.tone, small) }
+        s.bluetooth?.let { Chip(it.label, it.tone, small) }
+        if (s.warnings > 0) Badge("⚠ ${s.warnings}", DashColors.warn, small)
+        if (s.demo) Badge("DEMO", DashColors.warn, small)
+    }
+}
+
+/** Heading in words, and the way to the Map page (phones have no swipe pages). */
+@Composable
+private fun MapRow(s: HomeUiState, onMap: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .background(p.card.c(), RoundedCornerShape(p.corner.dp))
+            .clickable(onClick = onMap)
+            .padding(horizontal = 14.dp)
+            .semantics { contentDescription = "Open the map and compass" },
+    ) {
+        Text("🧭", fontSize = textSize(22.dp))
+        Text(
+            s.heading?.label ?: "Heading: waiting for GPS",
+            fontSize = textSize(17.dp), fontWeight = FontWeight.SemiBold, maxLines = 1,
+            color = s.heading?.let { toneColor(it.tone) } ?: p.muted.c(),
+            modifier = Modifier.padding(start = 10.dp).weight(1f),
+        )
+        Text("Map ›", fontSize = textSize(16.dp), color = p.accent.c(), maxLines = 1)
     }
 }
 
@@ -270,7 +378,15 @@ private fun MiddleColumn(readings: List<Reading>, modifier: Modifier) {
 // ---------------------------------------------------------------- lamps
 
 @Composable
-internal fun LampRow(lamps: List<HomeLamp>, height: Dp, moving: Boolean, onLamp: (LampKind) -> Unit) {
+internal fun LampRow(lamps: List<HomeLamp>, height: Dp, moving: Boolean, onLamp: (LampKind) -> Unit, perRow: Int = 0) {
+    val n = if (perRow > 0) perRow else lamps.size.coerceAtLeast(1)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        lamps.chunked(n).forEach { row -> LampLine(row, n, height, moving, onLamp) }
+    }
+}
+
+@Composable
+private fun LampLine(lamps: List<HomeLamp>, slots: Int, height: Dp, moving: Boolean, onLamp: (LampKind) -> Unit) {
     val p = LocalPalette.current
     val size = textSize(height * 0.36f)
     Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -300,13 +416,21 @@ internal fun LampRow(lamps: List<HomeLamp>, height: Dp, moving: Boolean, onLamp:
                 Text(text, fontSize = size, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
         }
+        repeat(slots - lamps.size) { Spacer(Modifier.weight(1f)) }
     }
 }
 
 // ---------------------------------------------------------------- dock
 
 @Composable
-internal fun Dock(height: Dp, onCard: (HomeCard) -> Unit) {
+internal fun Dock(height: Dp, onCard: (HomeCard) -> Unit, perRow: Int = HomeCard.entries.size) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        HomeCard.entries.chunked(perRow).forEach { DockLine(it, height, onCard) }
+    }
+}
+
+@Composable
+private fun DockLine(cards: List<HomeCard>, height: Dp, onCard: (HomeCard) -> Unit) {
     val p = LocalPalette.current
     val icon = textSize(height * 0.38f)
     val label = textSize(height * 0.22f)
@@ -318,7 +442,7 @@ internal fun Dock(height: Dp, onCard: (HomeCard) -> Unit) {
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HomeCard.entries.forEach { c ->
+        cards.forEach { c ->
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,

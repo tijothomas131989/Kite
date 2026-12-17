@@ -64,12 +64,17 @@ case "$KIND" in
     shot 18-map-page 8 --ez shot_seed true --es shot_screen MAP
     shot 19-papers-in-health 8 --ez shot_seed true --es shot_screen PAPERS
     ;;
+  phone)
+    # Phones have no swipe pages: Map opens from the heading row on Home (plan 3.10).
+    shot 18-map-page 8 --ez shot_seed true --es shot_screen MAP
+    ;;
 esac
 
 # The Home detail cards (plan 3.4): all 8 on the car unit's size, two on the others.
 case "$KIND" in
   car853) CARDS="ENGINE FUEL TEMPS TRIP ELECTRICAL MOTION CAMERAS CODES" ;;
   car1024|tv) CARDS="ENGINE CODES" ;;
+  phone) CARDS="ENGINE" ;;
   *) CARDS="" ;;
 esac
 n=10
