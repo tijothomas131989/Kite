@@ -32,6 +32,20 @@ internal object WorldNative {
     @JvmStatic external fun slope(handle: Long, lat: Double, lon: Double, half: Float, out: FloatArray): Boolean
 
     /** Words for an [add] result, for the log. */
+    /** A car-motion tracker (MAP-PLAN M5); free it with [driveClose]. */
+    @JvmStatic external fun driveOpen(): Long
+
+    @JvmStatic external fun driveClose(handle: Long)
+
+    /**
+     * One GPS fix in; writes [DRIVE_ROW] numbers into [out]: nose, speed (negative
+     * reversing), reversing 0/1, turn °/s, grade %, pitch °, roll °, camera yaw,
+     * down °, back m, up m, roll °. NaN inputs mean "not known"; [world] may be 0.
+     */
+    @JvmStatic external fun driveStep(drive: Long, world: Long, tS: Double, lat: Double, lon: Double, speedMs: Float, bearingDeg: Float, compassDeg: Float, out: FloatArray): Boolean
+
+    const val DRIVE_ROW = 12
+
     fun addResult(code: Int): String = when (code) {
         0 -> "read"
         1 -> "not a Kite map file"

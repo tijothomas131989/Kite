@@ -107,4 +107,46 @@ object WorldCore {
     }
 
     data class Slope(val percent: Float, val downhillDeg: Float)
+
+    /** The car's motion and the follow camera from the Rust core (MAP-PLAN M5). */
+    data class CarMotion(
+        val noseDeg: Float?,
+        /** m/s, negative when reversing. */
+        val speedMs: Float,
+        val reversing: Boolean,
+        val turnDps: Float,
+        val gradePct: Float,
+        /** Nose up positive. */
+        val pitchDeg: Float,
+        /** Right side down positive. */
+        val rollDeg: Float,
+        val cameraDownDeg: Float,
+        val cameraBackM: Float,
+        val cameraUpM: Float,
+        val cameraYawDeg: Float,
+    )
+
+    private var drive = 0L
+    private val row = FloatArray(WorldNative.DRIVE_ROW)
+
+    /** One fix in, the motion out. Null when the core library is missing. Uses the loaded map for the grade. */
+    @Synchronized
+    fun step(tS: Double, lat: Double, lon: Double, speedMs: Float?, bearingDeg: Float?, compassDeg: Float? = null): CarMotion? {
+        if (!available) return null
+        if (drive == 0L) drive = WorldNative.driveOpen()
+        val ok = WorldNative.driveStep(drive, handle, tS, lat, lon, speedMs ?: Float.NaN, bearingDeg ?: Float.NaN, compassDeg ?: Float.NaN, row)
+        if (!ok) return null
+        return CarMotion(
+            noseDeg = row[0].takeUnless { it.isNaN() },
+            speedMs = row[1], reversing = row[2] > 0.5f, turnDps = row[3], gradePct = row[4], pitchDeg = row[5], rollDeg = row[6],
+            cameraYawDeg = row[7], cameraDownDeg = row[8], cameraBackM = row[9], cameraUpM = row[10],
+        )
+    }
+
+    /** Starts the motion afresh (demo car switched on or off). */
+    @Synchronized
+    fun resetMotion() {
+        if (drive != 0L) WorldNative.driveClose(drive)
+        drive = 0L
+    }
 }

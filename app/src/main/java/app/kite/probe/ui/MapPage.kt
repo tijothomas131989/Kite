@@ -124,6 +124,29 @@ fun MapPage() {
             else -> "Ground slope here" to (WorldCore.slope(lat, lon)?.let { TerrainWords.slope(it.percent, it.downhillDeg) } ?: "—")
         }
     }
+    // Car motion and the follow camera from the Rust core (MAP-PLAN M5): one step per fix,
+    // or per demo move. Off the main thread: the core may be busy loading map tiles.
+    var motion by remember { mutableStateOf<WorldCore.CarMotion?>(null) }
+    LaunchedEffect(demo) {
+        withContext(Dispatchers.Default) { WorldCore.resetMotion() }
+        motion = null
+    }
+    val demoAt = draw?.let { d -> mapDemo?.let { Triple(d.proj.lat(it.y), d.proj.lon(it.x), it.heading) } }
+    LaunchedEffect(demoAt) {
+        val (lat, lon, dir) = demoAt ?: return@LaunchedEffect
+        motion = withContext(Dispatchers.Default) {
+            WorldCore.step(android.os.SystemClock.elapsedRealtime() / 1000.0, lat, lon, DEMO_MPS, dir)
+        } ?: motion
+    }
+    LaunchedEffect(fix?.elapsedNs) {
+        val f = fix ?: return@LaunchedEffect
+        if (mapDemo != null) return@LaunchedEffect
+        val m = withContext(Dispatchers.Default) {
+            WorldCore.step(f.elapsedNs / 1e9, f.latitude, f.longitude, f.speedKmh?.let { it / 3.6f }, f.bearingDeg)
+        } ?: return@LaunchedEffect
+        motion = m
+        MotionLog.note(m, f.elapsedNs)
+    }
     // Land cover under the car, from the world core (ESA WorldCover).
     val landHere: String? = draw?.takeIf { imagery?.hasLand == true }?.let { d ->
         val lat = mapDemo?.let { d.proj.lat(it.y) } ?: fix?.latitude
@@ -164,6 +187,7 @@ fun MapPage() {
                 }
                 terrain?.let { (title, value) -> Tile(title, value, Modifier.fillMaxWidth()) }
                 landHere?.let { Tile("Land here", it, Modifier.fillMaxWidth()) }
+                if (WorldCore.available) CarMotionTile(motion)
                 Tile(
                     "Satellites",
                     when {

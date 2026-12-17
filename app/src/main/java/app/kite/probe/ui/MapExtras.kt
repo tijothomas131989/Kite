@@ -25,7 +25,7 @@ import app.kite.probe.location.MapStore
 import kotlinx.coroutines.delay
 
 /** Demo car speed on the real map: 40 km/h. */
-private const val DEMO_MPS = 11.1f
+internal const val DEMO_MPS = 11.1f
 
 /**
  * Demo mode on the real map: the demo car drives up and down the longest main

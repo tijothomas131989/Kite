@@ -6,6 +6,7 @@
 //! per-sample functions (terrain queries), so they can run every GPS fix.
 
 pub mod camera;
+pub mod drive;
 pub mod gzip;
 pub mod jni;
 pub mod kmap;

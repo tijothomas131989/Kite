@@ -11,7 +11,9 @@
 
 use std::ffi::c_void;
 
+use crate::drive::{Drive, NoGround, OUT_LEN};
 use crate::kmap::Error;
+use crate::motion::Sample;
 use crate::terrain::{self, Ground};
 use crate::world::World;
 
@@ -222,5 +224,66 @@ pub unsafe extern "system" fn Java_app_kite_probe_data_world_WorldNative_slope(
         std::mem::transmute::<*const c_void, SetFloatArrayRegion>(table(env, SET_FLOAT_ARRAY_REGION));
     let v = [pct, downhill];
     set(env, out, 0, 2, v.as_ptr());
+    1
+}
+
+/// A new car-motion tracker (MAP-PLAN M5). Returns its handle.
+#[no_mangle]
+pub extern "system" fn Java_app_kite_probe_data_world_WorldNative_driveOpen(_env: Env, _class: JObject) -> i64 {
+    Box::into_raw(Box::new(Drive::new())) as i64
+}
+
+/// Frees a tracker.
+///
+/// # Safety
+/// `handle` is 0 or came from `driveOpen` and was not closed before.
+#[no_mangle]
+pub unsafe extern "system" fn Java_app_kite_probe_data_world_WorldNative_driveClose(_env: Env, _class: JObject, handle: i64) {
+    if handle != 0 {
+        drop(Box::from_raw(handle as *mut Drive));
+    }
+}
+
+fn finite(v: f32) -> Option<f32> {
+    if v.is_finite() { Some(v) } else { None }
+}
+
+/// One GPS fix in, the car's motion and the camera out: writes the row described
+/// at `drive::OUT_LEN` into `out` (a float[] of at least that length) and returns 1;
+/// 0 for a bad call. NaN speed, bearing or compass means "not known". `world` may
+/// be 0 (no map: the grade stays 0).
+///
+/// # Safety
+/// `env` is the JNIEnv of this call, `drive` 0 or a live tracker, `world` 0 or a live world.
+#[no_mangle]
+pub unsafe extern "system" fn Java_app_kite_probe_data_world_WorldNative_driveStep(
+    env: Env,
+    _class: JObject,
+    drive: i64,
+    world_handle: i64,
+    t_s: f64,
+    lat: f64,
+    lon: f64,
+    speed: f32,
+    bearing: f32,
+    compass: f32,
+    out: JObject,
+) -> u8 {
+    let Some(d) = (drive as *mut Drive).as_mut() else { return 0 };
+    if env.is_null() || out.is_null() || !(t_s.is_finite() && lat.is_finite() && lon.is_finite()) {
+        return 0;
+    }
+    let length: GetArrayLength = std::mem::transmute::<*const c_void, GetArrayLength>(table(env, GET_ARRAY_LENGTH));
+    if length(env, out) < OUT_LEN as i32 {
+        return 0;
+    }
+    let s = Sample { t_s, lat, lon, speed_ms: finite(speed), bearing_deg: finite(bearing), compass_deg: finite(compass) };
+    let row = match world(world_handle) {
+        Some(w) => d.step(w, &s),
+        None => d.step(&NoGround, &s),
+    };
+    let set: SetFloatArrayRegion =
+        std::mem::transmute::<*const c_void, SetFloatArrayRegion>(table(env, SET_FLOAT_ARRAY_REGION));
+    set(env, out, 0, OUT_LEN as i32, row.as_ptr());
     1
 }

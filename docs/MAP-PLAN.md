@@ -68,7 +68,7 @@ Sizes are measured by CI and shown in Settings before downloading. Estimate: dis
 
 Settings → Maps has a switch per layer (satellite, land cover; on by default; off deletes the files). The Map page has a "Satellite view" switch when the tiles have pictures, draws land cover under OpenStreetMap's own land use otherwise, and shows "Land here" from the Rust core. The built-in town map (debug and field-test builds) carries its four tiles' pictures.
 
-**M5: car motion (Rust core). Started 17 Dec 2026: `core/src/motion.rs` and `core/src/camera.rs` with tests on made-up drives (`core/tests/motion.rs`); not in the app yet.**
+**M5: car motion (Rust core). 17 Dec 2026: `core/src/motion.rs` and `core/src/camera.rs` with tests on made-up drives (`core/tests/motion.rs`); in the app through `core/src/drive.rs` (one step per GPS fix, `WorldNative.driveStep`). The Map page shows a side view that tilts with the hill, a rear view that leans in bends, "Reversing", and where the M6 follow camera would sit; the demo car drives it on a real road. A line a minute goes to the app log for the field report.**
 - Pitch from the height of the road 50–100 m behind and ahead (the DEM is a surface model on a 30 m grid, so trees and roofs add noise; smoothed along the road).
 - Roll from turning (the body leans out of a bend: about 0.5° per m/s² sideways, at most 5°). Not from the cross slope after all: roads on a hillside are cut level, and the 30 m ground grid would tilt the car with the hill, not the road.
 - Turn rate from GPS course and compass.

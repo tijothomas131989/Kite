@@ -72,4 +72,25 @@ class WorldNativeTest {
         assertTrue(WorldNative.height(0, 9.51, 76.51).isNaN())
         assertEquals(0, WorldNative.grounds(0))
     }
+
+    /** Car motion through the bridge (MAP-PLAN M5): east at 10 m/s with no map. */
+    @Test
+    fun driveStepsWithoutAMap() {
+        assumeTrue("libkite_core not built here", loaded)
+        val d = WorldNative.driveOpen()
+        try {
+            val out = FloatArray(WorldNative.DRIVE_ROW)
+            assertTrue(WorldNative.driveStep(d, 0L, 0.0, 9.5, 76.5, 10f, 90f, Float.NaN, out))
+            assertTrue(WorldNative.driveStep(d, 0L, 1.0, 9.5, 76.50009, 10f, 90f, Float.NaN, out))
+            assertEquals(90f, out[0], 0.01f)
+            assertEquals(10f, out[1], 0.01f)
+            assertEquals(0f, out[2], 0f)
+            assertEquals(0f, out[4], 0f)
+            assertEquals(15f, out[8], 0.5f)
+            assertFalse("short array", WorldNative.driveStep(d, 0L, 2.0, 9.5, 76.5, 10f, 90f, Float.NaN, FloatArray(3)))
+            assertFalse("no tracker", WorldNative.driveStep(0L, 0L, 2.0, 9.5, 76.5, 10f, 90f, Float.NaN, out))
+        } finally {
+            WorldNative.driveClose(d)
+        }
+    }
 }
