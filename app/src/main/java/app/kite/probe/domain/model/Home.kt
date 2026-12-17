@@ -62,4 +62,6 @@ data class HomeInputs(
     val papersSet: Int,
     val redlineRpm: Int,
     val moving: Boolean,
+    /** Which way the car points; null when unknown. */
+    val heading: Heading? = null,
 )

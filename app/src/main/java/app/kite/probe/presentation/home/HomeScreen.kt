@@ -56,6 +56,7 @@ import app.kite.probe.domain.model.Tone
 import app.kite.probe.presentation.profile.LocalAppContainer
 import app.kite.probe.ui.DashColors
 import app.kite.probe.ui.DialGauge
+import app.kite.probe.ui.HeadingSensorWhileShown
 import app.kite.probe.ui.KiteIcons
 import app.kite.probe.ui.LocalPalette
 import app.kite.probe.ui.c
@@ -100,6 +101,7 @@ fun TabletHome(
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
     }
+    HeadingSensorWhileShown()
     var open by rememberSaveable { mutableStateOf<HomeCard?>(null) }
     LaunchedEffect(requestedCard) {
         requestedCard?.let { name ->
@@ -187,6 +189,7 @@ internal fun StatusBar(s: HomeUiState, height: Dp, onTheme: () -> Unit, onObd: (
             }
             Spacer(Modifier.weight(1f))
             Chip(s.gps.label, s.gps.tone, small, enabled = !s.moving, onClick = onGps)
+            s.heading?.let { Chip(it.label, it.tone, small) }
             Chip(s.obd.label, s.obd.tone, small, enabled = !s.moving, onClick = onObd)
             s.bluetooth?.let { Chip(it.label, it.tone, small) }
             s.voltage?.let { Chip(it.label, it.tone, small) }

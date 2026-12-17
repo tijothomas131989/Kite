@@ -8,13 +8,14 @@ import app.kite.probe.domain.model.ObdLinkState
 import app.kite.probe.domain.model.Tone
 import app.kite.probe.domain.repository.HomeSource
 import app.kite.probe.domain.usecase.CarLimits
+import app.kite.probe.domain.usecase.HeadingRules
 import app.kite.probe.domain.usecase.HomeRules
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 /** One status icon: a short label and how it looks. */
 data class StatusChip(val label: String, val tone: Tone)
@@ -28,6 +29,8 @@ data class HomeUiState(
     val time: String = "",
     val day: String = "",
     val gps: StatusChip = StatusChip("GPS", Tone.OFF),
+    /** "NE 42°"; null when the heading is unknown. */
+    val heading: StatusChip? = null,
     val obd: StatusChip = StatusChip("OBD", Tone.OFF),
     val bluetooth: StatusChip? = null,
     val voltage: StatusChip? = null,
@@ -71,6 +74,9 @@ class HomeViewModel(source: HomeSource) : ViewModel() {
                     !i.gpsOn -> StatusChip("GPS off", Tone.OFF)
                     !i.gpsFix -> StatusChip("GPS …", Tone.SEARCHING)
                     else -> StatusChip("GPS ${i.satellites ?: 0}", Tone.OK)
+                },
+                heading = i.heading?.let { h ->
+                    StatusChip("${HeadingRules.name16(h.degrees)} ${h.degrees.roundToInt() % 360}°", if (h.source.trusted) Tone.OK else Tone.SEARCHING)
                 },
                 obd = when {
                     i.demo -> StatusChip("OBD demo", Tone.WARN)

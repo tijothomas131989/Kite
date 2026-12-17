@@ -2,6 +2,8 @@ package app.kite.probe.presentation
 
 import androidx.compose.ui.unit.dp
 import app.kite.probe.domain.model.CarNow
+import app.kite.probe.domain.model.Heading
+import app.kite.probe.domain.model.HeadingSource
 import app.kite.probe.domain.model.HomeInputs
 import app.kite.probe.domain.model.ObdLinkState
 import app.kite.probe.domain.model.Tone
@@ -102,5 +104,15 @@ class HomeViewModelTest {
             assertTrue("$w×$h: two dials leave ${width - z.gauge * 2} for the middle", width - z.gauge * 2 >= 180.dp)
             assertTrue("$w×$h: dial ${z.gauge} too small", z.gauge >= 180.dp)
         }
+    }
+
+    @Test fun headingChip() {
+        val gps = HomeViewModel.build(start.copy(heading = Heading(44.6f, HeadingSource.GPS)))
+        assertEquals("NE 45°", gps.heading?.label)
+        assertEquals(Tone.OK, gps.heading?.tone)
+        val guess = HomeViewModel.build(start.copy(heading = Heading(359.7f, HeadingSource.LAST)))
+        assertEquals("N 0°", guess.heading?.label)
+        assertEquals(Tone.SEARCHING, guess.heading?.tone)
+        assertNull(HomeViewModel.build(start).heading)
     }
 }

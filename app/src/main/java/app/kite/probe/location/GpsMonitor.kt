@@ -98,6 +98,7 @@ object GpsMonitor {
             fix = f
             fixCount++
             TrackStore.onFix(f)
+            HeadingMonitor.onFix(f)
             f.accuracyM?.let { a ->
                 synchronized(this@GpsMonitor) {
                     accuracies[accuracyCount % accuracies.size] = a

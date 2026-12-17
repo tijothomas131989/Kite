@@ -9,24 +9,26 @@ import androidx.compose.runtime.snapshotFlow
 import app.kite.probe.core.CarPapers
 import app.kite.probe.core.Urgency
 import app.kite.probe.domain.model.CarNow
+import app.kite.probe.domain.model.Heading
 import app.kite.probe.domain.model.HomeInputs
 import app.kite.probe.domain.model.ObdLinkState
 import app.kite.probe.domain.model.ServiceDue
 import app.kite.probe.domain.repository.HomeSource
 import app.kite.probe.location.GpsMonitor
+import app.kite.probe.location.HeadingMonitor
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.ObdState
 import app.kite.probe.trip.DashState
 import app.kite.probe.trip.Drive
 import app.kite.probe.trip.PapersStore
 import app.kite.probe.trip.ServiceState
+import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flow
-import java.time.LocalDate
-import java.time.LocalDateTime
 
 /**
  * Home's readings from the older OBD, GPS and trip code (D48: moved step by step).
@@ -54,7 +56,7 @@ class LegacyHomeSource(context: Context) : HomeSource {
             gpsOn = l.gpsOn, gpsFix = l.gpsFix, satellites = l.sats,
             bluetoothOn = s.bluetoothOn, deviceTempC = s.tempC,
             papersOverdue = l.overdue, papersSoon = l.soon, papersSet = l.set,
-            redlineRpm = l.redline, moving = l.moving,
+            redlineRpm = l.redline, moving = l.moving, heading = l.heading,
         )
     }.conflate()
 
@@ -72,6 +74,7 @@ class LegacyHomeSource(context: Context) : HomeSource {
         val car: CarNow?, val obd: ObdLinkState, val demo: Boolean,
         val gpsOn: Boolean, val gpsFix: Boolean, val sats: Int?,
         val overdue: Int, val soon: Int, val set: Int, val redline: Int, val moving: Boolean,
+        val heading: Heading?,
     ) {
         companion object {
             fun read(): Live {
@@ -94,6 +97,7 @@ class LegacyHomeSource(context: Context) : HomeSource {
                     set = papers.count { it.due != null },
                     redline = Drive.profile.redlineRpm,
                     moving = Drive.isMoving(),
+                    heading = HeadingMonitor.now(),
                 )
             }
 

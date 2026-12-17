@@ -25,18 +25,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.kite.probe.domain.model.Heading
+import app.kite.probe.domain.model.HeadingSource
+import app.kite.probe.domain.usecase.HeadingRules
 import app.kite.probe.domain.usecase.TrackBuffer
 import app.kite.probe.domain.usecase.TrackMath
 import app.kite.probe.location.GpsMonitor
+import app.kite.probe.location.HeadingMonitor
 import app.kite.probe.location.TrackStore
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.trip.Drive
@@ -59,17 +66,37 @@ fun MapPage() {
     val demoTrack = remember { TrackBuffer(120).also { TrackMath.demoLoop(it) } }
     val demo = TrackStore.track.size < 2 && ObdManager.isDemo
     val track = if (demo) demoTrack else TrackStore.track
+    var headingUp by rememberSaveable { mutableStateOf(false) }
+    HeadingSensorWhileShown()
+    val heading = HeadingMonitor.now() ?: if (demo) {
+        val n = demoTrack.size
+        Heading(HeadingRules.bearing(demoTrack.lat(n - 2), demoTrack.lon(n - 2), demoTrack.lat(n - 1), demoTrack.lon(n - 1)), HeadingSource.DEMO)
+    } else {
+        null
+    }
     BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
         val wide = maxWidth > maxHeight
         val trackHeight = maxHeight * 0.55f
         val readings: @Composable (Modifier) -> Unit = { m ->
             Column(m.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                val heading = fix?.bearingDeg?.takeIf { (fix.speedKmh ?: 0f) > 3f }
-                Text("Heading", fontSize = 13.sp, color = p.muted.c())
-                Text(
-                    heading?.let { "${it.toInt()}° ${TrackMath.compassName(it)}" } ?: "—",
-                    fontSize = 28.sp, fontWeight = FontWeight.Bold,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CompassRose(heading, 96.dp)
+                    Column(Modifier.padding(start = 12.dp)) {
+                        Text("Heading", fontSize = 13.sp, color = p.muted.c())
+                        Text(
+                            heading?.let { "${HeadingRules.name16(it.degrees)} ${it.degrees.toInt()}°" } ?: "—",
+                            fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        )
+                        Text(
+                            heading?.let { "going ${HeadingRules.words(it.degrees)} · ${it.source.label}" } ?: "drive a little: GPS gives the heading",
+                            fontSize = 13.sp, color = p.muted.c(),
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp)) {
+                    Text("Heading up (track turns with the car)", fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Switch(checked = headingUp, onCheckedChange = { headingUp = it })
+                }
                 Tile("GPS speed", fix?.speedKmh?.let { "${it.toInt()} km/h" } ?: "—", Modifier.fillMaxWidth())
                 Tile("Altitude", fix?.altitudeM?.let { "${f0(it)} m" } ?: "—", Modifier.fillMaxWidth())
                 Tile(
@@ -95,12 +122,12 @@ fun MapPage() {
         }
         if (wide) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TrackCanvas(track, demo, Modifier.weight(1.7f).fillMaxHeight())
+                TrackCanvas(track, demo, heading, headingUp, Modifier.weight(1.7f).fillMaxHeight())
                 readings(Modifier.weight(1f).fillMaxHeight())
             }
         } else {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TrackCanvas(track, demo, Modifier.fillMaxWidth().height(trackHeight))
+                TrackCanvas(track, demo, heading, headingUp, Modifier.fillMaxWidth().height(trackHeight))
                 readings(Modifier.fillMaxWidth().weight(1f))
             }
         }
@@ -108,46 +135,23 @@ fun MapPage() {
 }
 
 @Composable
-private fun TrackCanvas(track: TrackBuffer, demo: Boolean, modifier: Modifier) {
+private fun TrackCanvas(track: TrackBuffer, demo: Boolean, heading: Heading?, headingUp: Boolean, modifier: Modifier) {
     val p = LocalPalette.current
     val xy = remember(track) { FloatArray(track.capacity * 2) }
     val path = remember { Path() }
-    val grid = p.lampOff.c()
-    val line = p.accent.c()
-    val dot = p.needle.c()
-    val heading = GpsMonitor.fix?.bearingDeg
-    Box(modifier.background(p.card.c(), RoundedCornerShape(p.corner.dp))) {
+    val colors = TrackColors(p.lampOff.c(), p.accent.c(), p.needle.c())
+    val turned = headingUp && heading != null
+    Box(modifier.background(p.card.c(), RoundedCornerShape(p.corner.dp)).clipToBounds()) {
         Canvas(Modifier.fillMaxSize()) {
             // Reading the version here redraws the canvas when GPS adds a point.
             if (TrackStore.version < 0) return@Canvas
-            val pad = 24.dp.toPx()
-            val view = TrackMath.project(track, xy, size.width, size.height, pad)
-            // Grid: a round step in metres, drawn from the centre out.
-            val stepM = TrackMath.gridStepM(TrackMath.spanM(track))
-            val stepPx = (stepM * (view?.scale ?: (size.minDimension / 500f))).toFloat().coerceAtLeast(12f)
-            val cx = size.width / 2
-            val cy = size.height / 2
-            var x = cx - floor(cx / stepPx) * stepPx
-            while (x < size.width) { drawLine(grid, Offset(x, 0f), Offset(x, size.height), 1f); x += stepPx }
-            var y = cy - floor(cy / stepPx) * stepPx
-            while (y < size.height) { drawLine(grid, Offset(0f, y), Offset(size.width, y), 1f); y += stepPx }
-            if (view == null) return@Canvas
-            path.reset()
-            path.moveTo(xy[0], xy[1])
-            for (i in 1 until track.size) path.lineTo(xy[2 * i], xy[2 * i + 1])
-            if (demo) path.close()
-            drawPath(path, line, style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            val last = Offset(xy[2 * (track.size - 1)], xy[2 * (track.size - 1) + 1])
-            drawCircle(dot, radius = 7.dp.toPx(), center = last)
-            if (heading != null && !demo) {
-                rotate(heading, pivot = last) {
-                    drawLine(dot, last, Offset(last.x, last.y - 22.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
-                }
-            }
+            // Heading up: turn the whole picture so the car's direction points up.
+            rotate(if (turned) -heading!!.degrees else 0f) { drawTrack(track, xy, path, demo, heading, colors) }
         }
-        Column(Modifier.align(Alignment.TopStart).padding(10.dp)) {
-            Text("N ↑", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.muted.c())
-        }
+        Text(
+            if (turned) "heading up" else "N ↑", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.muted.c(),
+            modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
+        )
         val note = when {
             demo -> "Demo track: not a real drive"
             track.size == 0 -> "Waiting for GPS. The trip draws here as you drive."
@@ -161,5 +165,36 @@ private fun TrackCanvas(track: TrackBuffer, demo: Boolean, modifier: Modifier) {
             "grid ${if (step >= 1000) "${(step / 1000).toInt()} km" else "${step.toInt()} m"} · offline",
             fontSize = 12.sp, color = p.muted.c(), modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
         )
+    }
+}
+
+private class TrackColors(val grid: Color, val line: Color, val dot: Color)
+
+private fun DrawScope.drawTrack(track: TrackBuffer, xy: FloatArray, path: Path, demo: Boolean, heading: Heading?, c: TrackColors) {
+    val pad = 24.dp.toPx()
+    val view = TrackMath.project(track, xy, size.width, size.height, pad)
+    // Grid: a round step in metres, drawn from the centre out, a little past the
+    // edges so the corners stay covered when the picture turns.
+    val stepM = TrackMath.gridStepM(TrackMath.spanM(track))
+    val stepPx = (stepM * (view?.scale ?: (size.minDimension / 500f))).toFloat().coerceAtLeast(12f)
+    val cx = size.width / 2
+    val cy = size.height / 2
+    val reach = maxOf(size.width, size.height)
+    var x = cx - floor(reach / stepPx) * stepPx
+    while (x < cx + reach) { drawLine(c.grid, Offset(x, cy - reach), Offset(x, cy + reach), 1f); x += stepPx }
+    var y = cy - floor(reach / stepPx) * stepPx
+    while (y < cy + reach) { drawLine(c.grid, Offset(cx - reach, y), Offset(cx + reach, y), 1f); y += stepPx }
+    if (view == null) return
+    path.reset()
+    path.moveTo(xy[0], xy[1])
+    for (i in 1 until track.size) path.lineTo(xy[2 * i], xy[2 * i + 1])
+    if (demo) path.close()
+    drawPath(path, c.line, style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    val last = Offset(xy[2 * (track.size - 1)], xy[2 * (track.size - 1) + 1])
+    drawCircle(c.dot, radius = 7.dp.toPx(), center = last)
+    if (heading != null) {
+        rotate(heading.degrees, pivot = last) {
+            drawLine(c.dot, last, Offset(last.x, last.y - 24.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
+        }
     }
 }
