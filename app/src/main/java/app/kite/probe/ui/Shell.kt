@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
@@ -146,7 +147,8 @@ fun AppShell(
         containerColor = Color.Transparent,
         contentColor = pal.text.c(),
         modifier = background,
-        topBar = { KiteTopBar(onTheme, onObd, onGps) },
+        // The Map is full screen: its status icons float over the map instead.
+        topBar = { if (tab != Tab.MAP) KiteTopBar(onTheme, onObd, onGps) },
         bottomBar = { KiteBottomBar(tab, moving, onTab) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -186,6 +188,8 @@ private fun PagerShell(
         }
     }
     val onHome = pages[pager.settledPage] == KitePage.HOME
+    // The Map is full screen (owner, 17 Dec): no top bar, and the page dots float over the map.
+    val onMap = pages[pager.settledPage] == KitePage.MAP
     val tv = LocalUiProfile.current.profile == UiProfile.TV
     val focus = LocalFocusManager.current
     // D-pad left/right (plan 3.11): move focus inside the page; at its edge, open the page beside it.
@@ -210,8 +214,8 @@ private fun PagerShell(
         contentColor = pal.text.c(),
         // TV safe margins (plan 3.11): keep clear of the screen edge some TVs cut off.
         modifier = background.then(if (tv) Modifier.padding(horizontal = 48.dp, vertical = 27.dp) else Modifier),
-        topBar = { if (!onHome) KiteTopBar(onTheme, onObd, onGps) },
-        bottomBar = { PageDots(pages[pager.settledPage]) { onTab(Tab.of(it)) } },
+        topBar = { if (!onHome && !onMap) KiteTopBar(onTheme, onObd, onGps) },
+        bottomBar = { if (!onMap) PageDots(pages[pager.settledPage]) { onTab(Tab.of(it)) } },
     ) { padding ->
         // On TV the focused button would pull its page back into view and undo a
         // page change (the TV screenshot of Map showed Home). Pages change only by
@@ -228,6 +232,15 @@ private fun PagerShell(
                             CompositionLocalProvider(LocalInShell provides true) { content(Tab.of(page)) }
                         }
                     }
+                }
+            }
+            if (onMap) {
+                Box(Modifier.fillMaxSize().padding(padding)) {
+                    PageDots(
+                        pages[pager.settledPage],
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)
+                            .background(pal.card.c().copy(alpha = MAP_GLASS), RoundedCornerShape(14.dp)).padding(horizontal = 8.dp),
+                    ) { onTab(Tab.of(it)) }
                 }
             }
         }
@@ -256,10 +269,10 @@ private fun ParkToUse(page: KitePage) {
 
 /** One dot per page, the open one wider, and its name. Each dot opens its page (D-pad and TV too). */
 @Composable
-private fun PageDots(current: KitePage, onPage: (KitePage) -> Unit) {
+private fun PageDots(current: KitePage, modifier: Modifier = Modifier.fillMaxWidth().navigationBarsPadding(), onPage: (KitePage) -> Unit) {
     val pal = LocalPalette.current
     Row(
-        Modifier.fillMaxWidth().navigationBarsPadding().height(28.dp),
+        modifier.height(28.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -318,6 +331,23 @@ private fun KiteTopBar(onTheme: () -> Unit, onObd: () -> Unit, onGps: () -> Unit
             navigationIconContentColor = pal.text.c(),
         ),
     )
+}
+
+/** How see-through the buttons and panels over the full-screen map are (0 clear, 1 solid). */
+internal const val MAP_GLASS = 0.62f
+
+/** Theme, OBD and GPS as see-through round buttons over the full-screen map (owner, 17 Dec). */
+@Composable
+internal fun MapStatusIcons(onTheme: () -> Unit, onObd: () -> Unit, onGps: () -> Unit) {
+    val pal = LocalPalette.current
+    val glass = Modifier.background(pal.card.c().copy(alpha = MAP_GLASS), CircleShape).focusRing(CircleShape)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(glass) { IconButton(onClick = onTheme) { Icon(KiteIcons.Palette, contentDescription = "Dashboard theme", tint = pal.accent.c()) } }
+        val (obdColor, obdText) = obdIcon()
+        Box(glass) { StatusIcon(KiteIcons.Bluetooth, obdColor, obdText, onObd) }
+        val (gpsColor, gpsText) = gpsIcon()
+        Box(glass) { StatusIcon(Icons.Filled.LocationOn, gpsColor, gpsText, onGps) }
+    }
 }
 
 /** A status icon with a small coloured dot: green live, amber demo or retrying, blue searching, grey off, red stopped. */

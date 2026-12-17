@@ -1,13 +1,25 @@
 package app.kite.probe.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,7 +81,7 @@ import kotlin.math.floor
  * rounded unless the user turns on "precise". Nothing here needs a tap while driving.
  */
 @Composable
-fun MapPage() {
+fun MapPage(statusIcons: @Composable () -> Unit = {}) {
     val p = LocalPalette.current
     var precise by rememberSaveable { mutableStateOf(false) }
     val fix = GpsMonitor.fix
@@ -157,99 +169,153 @@ fun MapPage() {
         if (fix == null || car != null) null
         else TrackMath.distanceM(fix.latitude, fix.longitude, d.pack.lat0, d.pack.lon0) / 1000
     }
-    BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
+    val phone = LocalUiProfile.current.profile == UiProfile.PHONE
+    var panel by rememberSaveable { mutableStateOf(MapPanel.NONE) }
+    val glass = p.card.c().copy(alpha = MAP_GLASS)
+    // Full screen (owner, 17 Dec 2026): the map fills the page; everything else floats over it.
+    // Nothing here scrolls the page: on tablets and TV it is one fixed screen.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > maxHeight
-        val trackHeight = maxHeight * 0.55f
-        val readings: @Composable (Modifier) -> Unit = { m ->
-            Column(m.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CompassRose(heading, 96.dp)
-                    Column(Modifier.padding(start = 12.dp)) {
-                        Text("Heading", fontSize = 13.sp, color = p.muted.c())
-                        Text(
-                            heading?.let { "${HeadingRules.name16(it.degrees)} ${it.degrees.toInt()}°" } ?: "—",
-                            fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                        )
-                        Text(
-                            heading?.let { "going ${HeadingRules.words(it.degrees)} · ${it.source.label}" } ?: "drive a little: GPS gives the heading",
-                            fontSize = 13.sp, color = p.muted.c(),
-                        )
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp)) {
-                    Text("Heading up (track turns with the car)", fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    Switch(checked = headingUp, onCheckedChange = { headingUp = it })
-                }
-                Tile("GPS speed", fix?.speedKmh?.let { "${it.toInt()} km/h" } ?: "—", Modifier.fillMaxWidth())
-                Tile("Altitude (GPS)", fix?.altitudeM?.let { "${f0(it)} m" } ?: "—", Modifier.fillMaxWidth())
-                if (draw?.pack?.ground != null) {
-                    Tile("Ground height (map)", ground?.let { "${f0(it.toDouble())} m" } ?: "—", Modifier.fillMaxWidth())
-                }
-                terrain?.let { (title, value) -> Tile(title, value, Modifier.fillMaxWidth()) }
-                landHere?.let { Tile("Land here", it, Modifier.fillMaxWidth()) }
-                if (WorldCore.available) CarMotionTile(motion)
-                Tile(
+        // Phones: the five round buttons take the top row; the compass goes under them.
+        val narrow = maxWidth < 520.dp
+        // Free room for the floating buttons: the top row, and the page dots at the bottom.
+        val chrome = PaddingValues(top = 64.dp, bottom = 40.dp)
+        val d = draw
+        if (d != null) {
+            RealMap(
+                d, car, if (demo) null else TrackStore.track, headingUp, showBuildings, showTerrain,
+                imagery, showSatellite,
+                oneFingerPan = phone, modifier = Modifier.fillMaxSize(), fullBleed = true, chrome = chrome,
+            )
+        } else {
+            TrackCanvas(track, demo, heading, headingUp, Modifier.fillMaxSize())
+        }
+        // Top left: compass (tap: north up or heading up), heading and speed.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 10.dp, top = if (narrow) 66.dp else 10.dp)
+                .background(glass, RoundedCornerShape(28.dp))
+                .focusRing(RoundedCornerShape(28.dp))
+                .clickable(onClickLabel = if (headingUp) "Show north up" else "Turn the map with the car") { headingUp = !headingUp }
+                .padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+        ) {
+            CompassRose(heading, 48.dp)
+            Column(Modifier.padding(start = 8.dp)) {
+                Text(
+                    heading?.let { "${HeadingRules.name16(it.degrees)} ${it.degrees.toInt()}°" } ?: "—",
+                    fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                )
+                Text(
+                    "${fix?.speedKmh?.let { "${it.toInt()} km/h" } ?: "— km/h"} · ${if (headingUp) "heading up" else "north up"}",
+                    fontSize = 12.sp, color = p.muted.c(), maxLines = 1,
+                )
+            }
+        }
+        // Top right: layers, details, and the app's status icons (theme, OBD, GPS).
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+        ) {
+            GlassIcon(KiteIcons.Layers, "Map layers", panel == MapPanel.LAYERS) { panel = if (panel == MapPanel.LAYERS) MapPanel.NONE else MapPanel.LAYERS }
+            GlassIcon(Icons.Filled.Info, "Readings and map details", panel == MapPanel.DETAILS) { panel = if (panel == MapPanel.DETAILS) MapPanel.NONE else MapPanel.DETAILS }
+            statusIcons()
+        }
+        // The car is outside this map: say how far, under the top row.
+        if (d != null && awayKm != null) {
+            Text(
+                "The car is ${if (awayKm >= 10) awayKm.toInt().toString() else f1(awayKm)} km from this map (${d.pack.name})",
+                fontSize = 14.sp, color = p.text.c(),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = if (narrow) 130.dp else 72.dp, start = 16.dp, end = 16.dp)
+                    .background(glass, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+        // Panels float over the map: on the left on wide screens, at the bottom on tall ones.
+        val panelModifier = if (wide) {
+            Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 72.dp).width(minOf(360.dp, maxWidth * 0.42f)).heightIn(max = maxHeight - 120.dp)
+        } else {
+            Modifier.align(Alignment.BottomCenter).padding(start = 10.dp, end = 10.dp, bottom = 44.dp).fillMaxWidth().heightIn(max = maxHeight * 0.55f)
+        }
+        when (panel) {
+            MapPanel.NONE -> Unit
+            MapPanel.LAYERS -> GlassPanel("Map layers", panelModifier, { panel = MapPanel.NONE }) {
+                MapFileSection(
+                    draw?.pack, showBuildings, { showBuildings = it }, showTerrain, { showTerrain = it },
+                    satellite = if (imagery?.hasSatellite == true) showSatellite else null, onSatellite = { showSatellite = it },
+                )
+            }
+            MapPanel.DETAILS -> GlassPanel("Readings", panelModifier, { panel = MapPanel.NONE }) {
+                Stat("Heading", heading?.let { "${HeadingRules.name16(it.degrees)} ${it.degrees.toInt()}° · ${it.source.label}" } ?: "drive a little: GPS gives the heading")
+                Stat("GPS speed", fix?.speedKmh?.let { "${it.toInt()} km/h" } ?: "—")
+                Stat("Altitude (GPS)", fix?.altitudeM?.let { "${f0(it)} m" } ?: "—")
+                if (draw?.pack?.ground != null) Stat("Ground height (map)", ground?.let { "${f0(it.toDouble())} m" } ?: "—")
+                terrain?.let { (title, value) -> Stat(title, value) }
+                landHere?.let { Stat("Land here", it) }
+                Stat(
                     "Satellites",
                     when {
                         !GpsMonitor.running -> "GPS off"
                         fix == null -> "searching (${GpsMonitor.satellitesVisible ?: 0} seen)"
                         else -> "${GpsMonitor.satellitesUsed ?: 0} used · ±${fix.accuracyM?.toInt() ?: "?"} m"
                     },
-                    Modifier.fillMaxWidth(),
                 )
-                Tile("Trip", Drive.dash?.let { "${f1(it.tripKm)} km" } ?: "—", Modifier.fillMaxWidth())
-                Text("Position", fontSize = 13.sp, color = p.muted.c(), modifier = Modifier.padding(start = 8.dp, top = 4.dp))
-                Text(
-                    fix?.let { TrackMath.coordText(it.latitude, it.longitude, precise) } ?: "—",
-                    fontSize = 17.sp, modifier = Modifier.padding(start = 8.dp),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp)) {
-                    Text("Precise", fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Stat("Trip", Drive.dash?.let { "${f1(it.tripKm)} km" } ?: "—")
+                Stat("Position", fix?.let { TrackMath.coordText(it.latitude, it.longitude, precise) } ?: "—")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Precise position", fontSize = 15.sp, modifier = Modifier.weight(1f))
                     Switch(checked = precise, onCheckedChange = { precise = it })
                 }
-                MapFileSection(
-                    draw?.pack, showBuildings, { showBuildings = it }, showTerrain, { showTerrain = it },
-                    satellite = if (imagery?.hasSatellite == true) showSatellite else null, onSatellite = { showSatellite = it },
-                )
+                if (WorldCore.available) CarMotionTile(motion)
             }
         }
-        val phone = LocalUiProfile.current.profile == UiProfile.PHONE
-        val mapView: @Composable (Modifier) -> Unit = { m ->
-            val d = draw
-            if (d != null) {
-                Box(m) {
-                    RealMap(
-                        d, car, if (demo) null else TrackStore.track, headingUp, showBuildings, showTerrain,
-                        imagery, showSatellite,
-                        oneFingerPan = phone, modifier = Modifier.fillMaxSize(),
-                    )
-                    awayKm?.let { km ->
-                        Text(
-                            "The car is ${if (km >= 10) km.toInt().toString() else f1(km)} km from this map (${d.pack.name})",
-                            fontSize = 14.sp, color = p.text.c(),
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 8.dp)
-                                .background(p.card.c().copy(alpha = 0.9f), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-            } else {
-                TrackCanvas(track, demo, heading, headingUp, m)
-            }
+    }
+}
+
+/** Which panel floats over the full-screen map. */
+private enum class MapPanel { NONE, LAYERS, DETAILS }
+
+/** A round see-through button over the map; filled while its panel is open. */
+@Composable
+private fun GlassIcon(icon: ImageVector, description: String, on: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(48.dp)
+            .background(if (on) p.accent.c() else p.card.c().copy(alpha = MAP_GLASS), CircleShape)
+            .focusRing(CircleShape)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = description },
+    ) {
+        Icon(icon, contentDescription = null, tint = if (on) p.background.c() else p.text.c(), modifier = Modifier.size(24.dp))
+    }
+}
+
+/** A see-through panel over the map with a title and a close button. Only the panel scrolls, never the page. */
+@Composable
+private fun GlassPanel(title: String, modifier: Modifier, onClose: () -> Unit, content: @Composable () -> Unit) {
+    val p = LocalPalette.current
+    Column(modifier.background(p.card.c().copy(alpha = 0.86f), RoundedCornerShape(16.dp)).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            GlassIcon(Icons.Filled.Close, "Close", false, onClose)
         }
-        if (wide) {
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                mapView(Modifier.weight(1.7f).fillMaxHeight())
-                readings(Modifier.weight(1f).fillMaxHeight())
-            }
-        } else {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                mapView(Modifier.fillMaxWidth().height(trackHeight))
-                readings(Modifier.fillMaxWidth().weight(1f))
-            }
-        }
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+    }
+}
+
+/** One reading in a panel: small label, value below. */
+@Composable
+private fun Stat(label: String, value: String) {
+    val p = LocalPalette.current
+    Column {
+        Text(label, fontSize = 12.sp, color = p.muted.c())
+        Text(value, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -260,29 +326,25 @@ private fun TrackCanvas(track: TrackBuffer, demo: Boolean, heading: Heading?, he
     val path = remember { Path() }
     val colors = TrackColors(p.lampOff.c(), p.accent.c(), p.needle.c())
     val turned = headingUp && heading != null
-    Box(modifier.background(p.card.c(), RoundedCornerShape(p.corner.dp)).clipToBounds()) {
+    Box(modifier.background(p.card.c()).clipToBounds()) {
         Canvas(Modifier.fillMaxSize()) {
             // Reading the version here redraws the canvas when GPS adds a point.
             if (TrackStore.version < 0) return@Canvas
             // Heading up: turn the whole picture so the car's direction points up.
             rotate(if (turned) -heading!!.degrees else 0f) { drawTrack(track, xy, path, demo, heading, colors) }
         }
-        Text(
-            if (turned) "heading up" else "N ↑", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.muted.c(),
-            modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
-        )
         val note = when {
             demo -> "Demo track: not a real drive"
             track.size == 0 -> "Waiting for GPS. The trip draws here as you drive."
             else -> null
         }
         note?.let {
-            Text(it, fontSize = 14.sp, color = p.muted.c(), modifier = Modifier.align(Alignment.BottomCenter).padding(10.dp))
+            Text(it, fontSize = 14.sp, color = p.muted.c(), modifier = Modifier.align(Alignment.Center).padding(top = 120.dp, start = 16.dp, end = 16.dp))
         }
         val step = TrackMath.gridStepM(TrackMath.spanM(track))
         Text(
             "grid ${if (step >= 1000) "${(step / 1000).toInt()} km" else "${step.toInt()} m"} · offline",
-            fontSize = 12.sp, color = p.muted.c(), modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+            fontSize = 12.sp, color = p.muted.c(), modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 48.dp),
         )
     }
 }

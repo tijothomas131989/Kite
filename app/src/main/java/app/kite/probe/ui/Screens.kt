@@ -158,7 +158,7 @@ fun ProbeApp(buildLabel: String) {
                 }
                 Tab.MORE -> SettingsScreen(buildLabel, back, open)
                 // The offline trip view (plan 3.9).
-                Tab.MAP -> MapPage()
+                Tab.MAP -> MapPage { MapStatusIcons(onTheme = { open(Screen.THEMES) }, onObd = openObd, onGps = { open(Screen.LOCATION) }) }
             }
         }
         return

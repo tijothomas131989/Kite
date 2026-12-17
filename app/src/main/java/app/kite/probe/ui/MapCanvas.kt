@@ -14,9 +14,11 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -228,6 +230,10 @@ fun RealMap(
     /** Phones: one finger drags the map. Swipe-page screens: one finger turns pages, two move the map. */
     oneFingerPan: Boolean,
     modifier: Modifier,
+    /** Full screen (owner, 17 Dec): no rounded corners, see-through buttons. */
+    fullBleed: Boolean = false,
+    /** Room kept free for the page's own buttons over the map (top row, page dots). */
+    chrome: PaddingValues = PaddingValues(0.dp),
 ) {
     val pal = LocalPalette.current
     val colors = remember(pal.dark) { MapColors(pal.dark) }
@@ -242,7 +248,7 @@ fun RealMap(
     val carNow by rememberUpdatedState(car)
     val rotNow by rememberUpdatedState(rot)
 
-    Box(modifier.clipToBounds().background(androidx.compose.ui.graphics.Color(colors.land), RoundedCornerShape(16.dp))) {
+    Box(modifier.clipToBounds().background(androidx.compose.ui.graphics.Color(colors.land), RoundedCornerShape(if (fullBleed) 0.dp else 16.dp))) {
         Canvas(
             Modifier
                 .fillMaxSize()
@@ -292,19 +298,22 @@ fun RealMap(
         }
         // Zoom and follow buttons: large, and reachable with a TV remote.
         Column(
-            Modifier.align(Alignment.CenterEnd).padding(8.dp),
+            Modifier.align(Alignment.CenterEnd).padding(chrome).padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            MapButton("+", "Zoom in") { if (scale > 0f) scale = (scale * 1.6f).coerceAtMost(MAX_SCALE) }
-            MapButton("−", "Zoom out") { if (scale > 0f) scale = (scale / 1.6f).coerceAtLeast(MIN_SCALE) }
-            if (car != null) MapButton(if (following) "◉" else "◎", "Follow the car") { follow = true }
+            MapButton("+", "Zoom in", fullBleed) { if (scale > 0f) scale = (scale * 1.6f).coerceAtMost(MAX_SCALE) }
+            MapButton("−", "Zoom out", fullBleed) { if (scale > 0f) scale = (scale / 1.6f).coerceAtLeast(MIN_SCALE) }
+            if (car != null) MapButton(if (following) "◉" else "◎", "Follow the car", fullBleed) { follow = true }
         }
-        Text(
-            if (headingUp && car?.heading != null) "heading up" else "N ↑",
-            fontSize = 14.sp, fontWeight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color(colors.label),
-            modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
-        )
-        ScaleBar(scale, colors, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 26.dp))
+        // Full screen: the page's compass button says north up or heading up.
+        if (!fullBleed) {
+            Text(
+                if (headingUp && car?.heading != null) "heading up" else "N ↑",
+                fontSize = 14.sp, fontWeight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color(colors.label),
+                modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
+            )
+        }
+        ScaleBar(scale, colors, Modifier.align(Alignment.BottomEnd).padding(chrome).padding(end = 10.dp, bottom = 26.dp))
         // The credit line is required by the data licences: always visible. Tap for the full licence lines.
         var credits by remember { mutableStateOf(false) }
         Text(
@@ -315,6 +324,7 @@ fun RealMap(
             fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(colors.label),
             modifier = Modifier
                 .align(Alignment.BottomStart)
+                .padding(chrome)
                 .padding(6.dp)
                 .background(androidx.compose.ui.graphics.Color(colors.halo).copy(alpha = 0.85f), RoundedCornerShape(4.dp))
                 .focusRing(RoundedCornerShape(4.dp))
@@ -337,14 +347,15 @@ private fun imageryCredits(img: ImageryDraw?, satellite: Boolean): String {
 }
 
 @Composable
-private fun MapButton(text: String, description: String, onClick: () -> Unit) {
+private fun MapButton(text: String, description: String, glass: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
+    val shape = if (glass) CircleShape else RoundedCornerShape(12.dp)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(48.dp)
-            .background(p.card.c().copy(alpha = 0.92f), RoundedCornerShape(12.dp))
-            .focusRing(RoundedCornerShape(12.dp))
+            .background(p.card.c().copy(alpha = if (glass) MAP_GLASS else 0.92f), shape)
+            .focusRing(shape)
             .clickable(onClick = onClick)
             .semantics { contentDescription = description },
     ) {

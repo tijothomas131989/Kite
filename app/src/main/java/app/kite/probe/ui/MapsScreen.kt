@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -38,15 +39,20 @@ import app.kite.probe.trip.Drive
 import kotlinx.coroutines.launch
 
 /**
- * Settings → Maps (D57, docs/MAP-PLAN.md M2). Play build: areas to download on
- * Wi-Fi, with their layers and sizes, progress, stop and delete. Both builds:
- * load a map file from the phone's storage. Nothing here works while moving.
+ * Settings → Maps (D57, D67; docs/MAP-PLAN.md M2). Play build: each district with one
+ * Download button; downloads run on Wi-Fi only and wait in Android's queue until there
+ * is Wi-Fi. Layers, updates and storage sit under "More options". The field-test build
+ * never goes online (rule 1): it keeps the built-in town and a map file from storage.
+ * Nothing here works while moving.
  */
 @Composable
 fun MapsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val moving = Drive.isMoving()
-    LaunchedEffect(Unit) { MapStore.ensureLoaded(context) }
+    LaunchedEffect(Unit) {
+        MapStore.ensureLoaded(context)
+        MapDownloads.autoCheck(context)
+    }
     var stored by remember { mutableStateOf(0L) }
     LaunchedEffect(MapDownloads.local) { stored = MapDownloads.storedBytes(context) }
     Page(title = "Maps", onBack = onBack) {
@@ -64,10 +70,16 @@ fun MapsScreen(onBack: () -> Unit) {
             )
         }
         if (MapDownloads.enabled) {
-            item { DownloadSection(moving, stored) }
+            item { DownloadSection(moving) }
+            item { MoreOptions(moving, stored) }
+        } else {
+            item {
+                SectionTitle("Download maps")
+                PlainText("This test app never goes online, so it cannot download maps. Map downloads are in the Play app, Kite.", muted = true)
+            }
+            item { MapFileRow(moving) }
+            item { LayersSection(moving) }
         }
-        item { MapFileRow(moving) }
-        item { LayersSection(moving) }
     }
 }
 
@@ -115,26 +127,22 @@ private fun LayerSwitch(layer: MapLayer, about: String, c: MapCatalog?, moving: 
 }
 
 @Composable
-private fun DownloadSection(moving: Boolean, stored: Long) {
+private fun DownloadSection(moving: Boolean) {
     val context = LocalContext.current
     val c = MapDownloads.catalog
     SectionTitle("Download maps")
-    PlainText(
-        "Maps download on Wi-Fi only, from Kite's page on GitHub. GitHub sees the address of your Wi-Fi and which " +
-            "map parts are fetched, like any website. Kite sends nothing else.",
-        muted = true,
-    )
+    PlainText("Tap Download. Maps come over Wi-Fi only. Without Wi-Fi they wait, and start by themselves when this device joins Wi-Fi.", muted = true)
     if (c == null) {
-        BigButton(if (MapDownloads.checking) "Checking…" else "Show maps to download (Wi-Fi)", enabled = !moving && !MapDownloads.checking) {
-            MapDownloads.refresh(context)
-        }
+        PlainText(if (MapDownloads.checking) "Getting the list of maps…" else "Connect to Wi-Fi to see the maps.")
+        if (!MapDownloads.checking) OutlinedButton(enabled = !moving, onClick = { MapDownloads.refresh(context) }) { Text("Look again") }
     } else {
-        c.areas.forEach { area -> AreaCard(c, area, moving) }
-        val pending = MapDownloads.pending.size
-        if (pending > 0) {
+        c.areas.forEach { area -> AreaRow(c, area, moving) }
+        if (MapDownloads.waitingForWifi) {
+            PlainText("Waiting for Wi-Fi. The download starts by itself when this device joins Wi-Fi, even with Kite closed.")
+        } else if (MapDownloads.pending.isNotEmpty()) {
             val total = MapDownloads.totalBytes
             Column(Modifier.padding(vertical = 6.dp)) {
-                Text("Downloading: $pending part${if (pending == 1) "" else "s"} left · ${mb(MapDownloads.doneBytes)} of ${mb(total)}", fontSize = 15.sp)
+                Text("Downloading: ${mb(MapDownloads.doneBytes)} of ${mb(total)}", fontSize = 15.sp)
                 if (total > 0) {
                     LinearProgressIndicator(
                         progress = { (MapDownloads.doneBytes.toFloat() / total).coerceIn(0f, 1f) },
@@ -143,20 +151,15 @@ private fun DownloadSection(moving: Boolean, stored: Long) {
                 } else {
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
                 }
-                Text("It goes on when Kite is closed, and waits while there is no Wi-Fi.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            OutlinedButton(onClick = { MapDownloads.stop(context) }) { Text("Stop downloading") }
         }
-        OutlinedButton(enabled = !moving && !MapDownloads.checking, onClick = { MapDownloads.refresh(context) }) {
-            Text(if (MapDownloads.checking) "Checking…" else "Check for updates")
-        }
-        PlainText("Map data from ${c.osm.take(10).ifEmpty { c.built.take(10) }} · ${mb(stored)} on this device", muted = true)
     }
-    if (MapDownloads.message.isNotEmpty()) PlainText(MapDownloads.message)
+    if (MapDownloads.message.isNotEmpty() && !MapDownloads.waitingForWifi) PlainText(MapDownloads.message)
 }
 
+/** One district: its name, one line of state, and one button (owner, 17 Dec 2026). */
 @Composable
-private fun AreaCard(c: MapCatalog, area: MapArea, moving: Boolean) {
+private fun AreaRow(c: MapCatalog, area: MapArea, moving: Boolean) {
     val context = LocalContext.current
     val local = MapDownloads.local
     val layers = MapDownloads.layers
@@ -166,38 +169,58 @@ private fun AreaCard(c: MapCatalog, area: MapArea, moving: Boolean) {
     val update = need.any { it.file in local }
     val size = MapDownloadPlan.areaBytes(c, area, layers)
     val state = when {
+        busy && MapDownloads.waitingForWifi -> "Waiting for Wi-Fi"
         busy -> "Downloading…"
-        have == 0 -> "Not downloaded · ${mb(size)}"
+        have == 0 -> mb(size)
         need.isEmpty() -> "Downloaded · ${mb(size)}"
-        update -> "Update available · ${mb(MapDownloadPlan.bytes(need))}"
-        else -> "Partly downloaded · ${mb(MapDownloadPlan.bytes(need))} to go"
+        update -> "Update ready · ${mb(MapDownloadPlan.bytes(need))}"
+        else -> "${mb(MapDownloadPlan.bytes(need))} still to download"
     }
-    val layerNames = MapLayer.entries.filter { it == MapLayer.MAP || it in layers }
-        .filter { l -> l == MapLayer.MAP || MapDownloadPlan.layerBytes(c, area, l) > 0 }
-        .joinToString(" + ") { if (it == MapLayer.MAP) "Map + Height" else it.label }
-    Column(
-        Modifier
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Text(area.name, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        if (area.note.isNotEmpty()) Text(area.note, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("${area.tiles.size} parts of about 11 × 11 km · $layerNames", fontSize = 14.sp)
-        Text(state, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (need.isNotEmpty() && !busy) {
-                OutlinedButton(enabled = !moving, onClick = { MapDownloads.download(context, area.id) }) {
-                    Text(if (have == 0) "Download" else if (update) "Update" else "Download the rest")
-                }
+        Column(Modifier.weight(1f)) {
+            Text(area.name, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text(state, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        when {
+            busy -> Unit
+            need.isNotEmpty() -> Button(enabled = !moving, onClick = { MapDownloads.download(context, area.id) }) {
+                Text(if (have == 0) "Download" else if (update) "Update" else "Download the rest")
             }
-            if (have > 0 || busy) {
-                OutlinedButton(enabled = !moving, onClick = { MapDownloads.delete(context, area.id) }) { Text("Delete") }
-            }
+            else -> OutlinedButton(enabled = !moving, onClick = { MapDownloads.delete(context, area.id) }) { Text("Delete") }
         }
     }
+}
+
+/** Everything else, folded away: layers, updates, stop, storage and where the maps come from. */
+@Composable
+private fun MoreOptions(moving: Boolean, stored: Long) {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { open = !open }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Text(if (open) "Fewer options" else "More options")
+    }
+    if (!open) return
+    val c = MapDownloads.catalog
+    LayersSection(moving)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+        OutlinedButton(enabled = !moving && !MapDownloads.checking, onClick = { MapDownloads.refresh(context) }) {
+            Text(if (MapDownloads.checking) "Checking…" else "Check for updates")
+        }
+        if (MapDownloads.pending.isNotEmpty()) OutlinedButton(onClick = { MapDownloads.stop(context) }) { Text("Stop downloading") }
+    }
+    c?.let { PlainText("Map data from ${it.osm.take(10).ifEmpty { it.built.take(10) }} · ${mb(stored)} on this device", muted = true) }
+    PlainText(
+        "Maps come from Kite's page on GitHub. GitHub sees the address of your Wi-Fi and which map parts are fetched, " +
+            "like any website. Kite sends nothing else.",
+        muted = true,
+    )
 }
 
 @Composable

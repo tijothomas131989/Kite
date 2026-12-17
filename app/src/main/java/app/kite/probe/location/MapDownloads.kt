@@ -66,6 +66,12 @@ object MapDownloads {
     var checking by mutableStateOf(false)
         private set
     var message by mutableStateOf("")
+    /** True while Android holds the downloads until the device is on Wi-Fi (owner, 17 Dec: queue, then download later). */
+    var waitingForWifi by mutableStateOf(false)
+        private set
+
+    /** The list of maps was fetched from GitHub in this run of the app (else it is the saved or built-in copy). */
+    @Volatile private var fresh = false
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var watcher: Job? = null
@@ -82,6 +88,10 @@ object MapDownloads {
         scope.launch {
             File(app.filesDir, CATALOG).takeIf { it.isFile }?.let { f ->
                 runCatching { catalog = CatalogParser.parse(f.readText()) }
+            }
+            // First start: the copy built into the Play app, so the districts show before any Wi-Fi.
+            if (catalog == null && enabled) {
+                runCatching { catalog = CatalogParser.parse(app.assets.open(CATALOG).use { it.readBytes().toString(Charsets.UTF_8) }) }
             }
             local = scanLocal(app)
             val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -116,34 +126,55 @@ object MapDownloads {
             message = "Connect to Wi-Fi to check for maps"
             return
         }
+        scope.launch { fetchCatalog(app) }
+    }
+
+    /** Settings → Maps opened: get the newest list once per run, on Wi-Fi only. Quiet when it cannot. */
+    fun autoCheck(context: Context) {
+        if (!enabled || fresh || checking) return
+        val app = context.applicationContext
+        if (onWifi(app)) scope.launch { fetchCatalog(app) }
+    }
+
+    private suspend fun fetchCatalog(app: Context): Boolean = withContext(Dispatchers.IO) {
         checking = true
         message = ""
-        scope.launch {
-            try {
-                val text = get(BASE + "catalog.json", 2_000_000)
-                val c = CatalogParser.parse(text)
-                File(app.filesDir, CATALOG).apply { parentFile?.mkdirs() }.writeText(text)
-                catalog = c
-                message = if (c.areas.isEmpty()) "No maps published yet" else ""
-                AppLog.i(TAG, "catalog built ${c.built} osm ${c.osm}: ${c.areas.size} areas, ${c.tiles.size} tiles")
-            } catch (e: Exception) {
-                message = "Could not get the list of maps (${e.message ?: e.javaClass.simpleName})"
-                AppLog.i(TAG, "catalog failed: ${e.javaClass.simpleName}: ${e.message}")
-            } finally {
-                checking = false
-            }
+        try {
+            val text = get(BASE + "catalog.json", 2_000_000)
+            val c = CatalogParser.parse(text)
+            File(app.filesDir, CATALOG).apply { parentFile?.mkdirs() }.writeText(text)
+            catalog = c
+            fresh = true
+            message = if (c.areas.isEmpty()) "No maps published yet" else ""
+            AppLog.i(TAG, "catalog built ${c.built} osm ${c.osm}: ${c.areas.size} areas, ${c.tiles.size} tiles")
+            true
+        } catch (e: Exception) {
+            message = "Could not get the list of maps (${e.message ?: e.javaClass.simpleName})"
+            AppLog.i(TAG, "catalog failed: ${e.javaClass.simpleName}: ${e.message}")
+            false
+        } finally {
+            checking = false
         }
     }
 
-    /** Starts downloading the missing or changed tiles of an area, on Wi-Fi only. */
+    /**
+     * Downloads the missing or changed tiles of an area, on Wi-Fi only. Without Wi-Fi the
+     * request waits in Android's download queue and starts by itself when the device
+     * joins Wi-Fi, even with Kite closed (owner, 17 Dec 2026).
+     */
     fun download(context: Context, areaId: String) {
+        val app = context.applicationContext
+        val wifi = onWifi(app)
+        scope.launch {
+            // On Wi-Fi, get the newest list first, so the files match it.
+            if (wifi && !fresh) fetchCatalog(app)
+            withContext(Dispatchers.Main) { enqueue(app, areaId, wifi) }
+        }
+    }
+
+    private fun enqueue(app: Context, areaId: String, wifi: Boolean) {
         val c = catalog ?: return
         val area = c.areas.firstOrNull { it.id == areaId } ?: return
-        val app = context.applicationContext
-        if (!onWifi(app)) {
-            message = "Connect to Wi-Fi to download maps"
-            return
-        }
         val dm = app.getSystemService(DownloadManager::class.java) ?: run { message = "This device has no download service"; return }
         if (app.getExternalFilesDir(null) == null) {
             message = "No storage for downloads right now"
@@ -179,6 +210,10 @@ object MapDownloads {
         }
         pending = pending + added
         save(app)
+        if (!wifi && added.isNotEmpty()) {
+            waitingForWifi = true
+            message = "Waiting for Wi-Fi. ${area.name} downloads by itself when this device joins Wi-Fi, even with Kite closed."
+        }
         AppLog.i(TAG, "download ${area.id}: ${added.size} files, ${MapDownloadPlan.bytes(need.filter { it.file in added.values })} bytes, layers $layers")
         watch(app)
     }
@@ -254,6 +289,7 @@ object MapDownloads {
     private suspend fun poll(app: Context, dm: DownloadManager) {
         var done = 0L
         var total = 0L
+        var paused = 0
         val finished = HashMap<Long, Boolean>()
         val ids = pending.keys.toLongArray()
         try {
@@ -270,6 +306,7 @@ object MapDownloads {
                     done += cur.getLong(soFar).coerceAtLeast(0)
                     total += cur.getLong(size).coerceAtLeast(0)
                     when (cur.getInt(stCol)) {
+                        DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> paused++
                         DownloadManager.STATUS_SUCCESSFUL -> finished[id] = true
                         DownloadManager.STATUS_FAILED -> {
                             finished[id] = false
@@ -285,11 +322,15 @@ object MapDownloads {
         }
         doneBytes = done
         totalBytes = total
+        waitingForWifi = paused > 0 && !onWifi(app)
         if (finished.isEmpty()) return
         var failed = 0
         for ((id, ok) in finished) {
             val file = pending[id] ?: continue
-            if (!(ok && install(app, file))) failed++
+            var installed = ok && install(app, file, keepOnMismatch = !fresh)
+            // Queued with an older list of maps (no Wi-Fi then): get the new list and check again.
+            if (ok && !installed && !fresh && fetchCatalog(app)) installed = install(app, file, keepOnMismatch = false)
+            if (!installed) failed++
             runCatching { if (!ok) dm.remove(id) }
         }
         pending = pending - finished.keys
@@ -303,7 +344,7 @@ object MapDownloads {
     }
 
     /** Checks the downloaded file against the catalog and moves it into the app's own storage. */
-    private fun install(app: Context, file: String): Boolean {
+    private fun install(app: Context, file: String, keepOnMismatch: Boolean = false): Boolean {
         val c = catalog ?: return false
         val want = MapDownloadPlan.find(c, file) ?: return false
         val src = File(app.getExternalFilesDir(null), "maps-dl/${want.file}")
@@ -318,8 +359,8 @@ object MapDownloads {
             }
             true
         } catch (e: Exception) {
-            AppLog.i(TAG, "file $file not used: ${e.message}")
-            src.delete()
+            AppLog.i(TAG, "file $file not used: ${e.message}${if (keepOnMismatch) " (checking against a newer list)" else ""}")
+            if (!keepOnMismatch) src.delete()
             false
         }
     }

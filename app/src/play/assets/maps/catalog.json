@@ -1,0 +1,1067 @@
+{
+ "format": 1,
+ "built": "2026-12-17T18:38Z",
+ "osm": "2026-12-17T18:36:11Z",
+ "credits": [
+  "Map data © OpenStreetMap contributors, available under the Open Database License (ODbL 1.0): openstreetmap.org/copyright",
+  "Ground height produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.",
+  "Satellite pictures: contains modified Copernicus Sentinel data 2023–2025.",
+  "Land cover: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0)."
+ ],
+ "licence": "The map files are offered under the Open Database License (ODbL 1.0).",
+ "areas": [
+  {
+   "id": "kottayam-district",
+   "name": "Kottayam district",
+   "note": "Kottayam, Changanassery, Pala, Vaikom, Ettumanoor, Kanjirappally, Erattupetta, Mundakayam",
+   "tiles": [
+    "n094e0764",
+    "n094e0765",
+    "n094e0766",
+    "n094e0767",
+    "n094e0768",
+    "n094e0769",
+    "n095e0763",
+    "n095e0764",
+    "n095e0765",
+    "n095e0766",
+    "n095e0767",
+    "n095e0768",
+    "n095e0769",
+    "n096e0763",
+    "n096e0764",
+    "n096e0765",
+    "n096e0766",
+    "n096e0767",
+    "n096e0768",
+    "n096e0769",
+    "n097e0763",
+    "n097e0764",
+    "n097e0765",
+    "n097e0766",
+    "n097e0767",
+    "n097e0768",
+    "n098e0763",
+    "n098e0764",
+    "n098e0765",
+    "n098e0766",
+    "n098e0767"
+   ],
+   "bytes": 15706358,
+   "sat_bytes": 3030384,
+   "landcover_bytes": 1162212
+  },
+  {
+   "id": "kochi-route",
+   "name": "Kottayam to Kochi",
+   "note": "Both usual routes (Vaikom–Thripunithura and Piravom), Ernakulam, Vyttila, Kakkanad, Edappally, Fort Kochi",
+   "tiles": [
+    "n097e0762",
+    "n097e0763",
+    "n097e0764",
+    "n097e0765",
+    "n098e0762",
+    "n098e0763",
+    "n098e0764",
+    "n098e0765",
+    "n099e0762",
+    "n099e0763",
+    "n099e0764",
+    "n099e0765",
+    "n100e0762",
+    "n100e0763",
+    "n100e0764",
+    "n100e0765"
+   ],
+   "bytes": 9373053,
+   "sat_bytes": 1374462,
+   "landcover_bytes": 800644
+  }
+ ],
+ "tiles": {
+  "n094e0764": {
+   "s": 9.4,
+   "w": 76.4,
+   "n": 9.5,
+   "e": 76.5,
+   "map": {
+    "file": "n094e0764.kmap",
+    "bytes": 523202,
+    "sha256": "fbecae7bfb4e0efa559a2cd7d3c82c8fbc6774f8b2e8435f0cb0f38a7b566a50"
+   },
+   "roads": 1613,
+   "buildings": 13870,
+   "places": 318,
+   "sat": {
+    "file": "n094e0764.sat.webp",
+    "bytes": 54218,
+    "sha256": "47ddb9feb6a22d67739ab93a19cadd9dc53cefbf73870c1d3fa0fcd0bea599cb"
+   },
+   "landcover": {
+    "file": "n094e0764.klc",
+    "bytes": 91296,
+    "sha256": "5cd9f2ce3baf19dd16253f99db3658735c1fa08980efc3626aa97d20420cc056"
+   }
+  },
+  "n094e0765": {
+   "s": 9.4,
+   "w": 76.5,
+   "n": 9.5,
+   "e": 76.6,
+   "map": {
+    "file": "n094e0765.kmap",
+    "bytes": 787536,
+    "sha256": "3193970c826f6b62990c194797a062de0a81a0bdc02861efaca80cbe5fcb2468"
+   },
+   "roads": 2932,
+   "buildings": 24880,
+   "places": 1465,
+   "sat": {
+    "file": "n094e0765.sat.webp",
+    "bytes": 120024,
+    "sha256": "416565cc1358a423133cb38ea17b5f5818c32a1f2102e7aca025926decaa9817"
+   },
+   "landcover": {
+    "file": "n094e0765.klc",
+    "bytes": 83898,
+    "sha256": "46d723daa49441d8f371ea2086aa721ce83a6656d1f113666882e13406c34307"
+   }
+  },
+  "n094e0766": {
+   "s": 9.4,
+   "w": 76.6,
+   "n": 9.5,
+   "e": 76.7,
+   "map": {
+    "file": "n094e0766.kmap",
+    "bytes": 326132,
+    "sha256": "fe8f9d2e8d83f51cbe55eca5a64c31ae53489f17ee932978c369e9830169f439"
+   },
+   "roads": 1135,
+   "buildings": 1618,
+   "places": 405,
+   "sat": {
+    "file": "n094e0766.sat.webp",
+    "bytes": 124388,
+    "sha256": "8b240ca33e0baa9011cc4c2d659c9e21089cb9508e84359027cb6bbd0e7ac2f8"
+   },
+   "landcover": {
+    "file": "n094e0766.klc",
+    "bytes": 27146,
+    "sha256": "378b62197888420b2052d8cdea7d1522a849bc410d77e902a8be245bef530cc0"
+   }
+  },
+  "n094e0767": {
+   "s": 9.4,
+   "w": 76.7,
+   "n": 9.5,
+   "e": 76.8,
+   "map": {
+    "file": "n094e0767.kmap",
+    "bytes": 311474,
+    "sha256": "43d27ac95f5566496aaba869fe947c46822e9fc2401b2c31abf3745bd2f6bba7"
+   },
+   "roads": 695,
+   "buildings": 1415,
+   "places": 221,
+   "sat": {
+    "file": "n094e0767.sat.webp",
+    "bytes": 91138,
+    "sha256": "c0e31bd4cfa7fa31831ee6fd6fb724d5a52184fb936c44749c520b418c1269fc"
+   },
+   "landcover": {
+    "file": "n094e0767.klc",
+    "bytes": 14773,
+    "sha256": "6090742eb6317b6624b32676674b1b59a2ff0f9fda60c3f068bf21b1e28aae0b"
+   }
+  },
+  "n094e0768": {
+   "s": 9.4,
+   "w": 76.8,
+   "n": 9.5,
+   "e": 76.9,
+   "map": {
+    "file": "n094e0768.kmap",
+    "bytes": 291632,
+    "sha256": "a29b07a10be8860d67c66ea9c42f3eff1efc0e75fdbe9c0ec3ed8ff5d6a9bd5f"
+   },
+   "roads": 664,
+   "buildings": 734,
+   "places": 174,
+   "sat": {
+    "file": "n094e0768.sat.webp",
+    "bytes": 84860,
+    "sha256": "e561108e4c94d3c420cc727a4af4f0af0fa13f4061f83d0ec2e9004ba469b6b9"
+   },
+   "landcover": {
+    "file": "n094e0768.klc",
+    "bytes": 15336,
+    "sha256": "d81f11801e9ec6cef0de770e70e0c4a3a3832dc3562d677a02e05244aa09d1af"
+   }
+  },
+  "n094e0769": {
+   "s": 9.4,
+   "w": 76.9,
+   "n": 9.5,
+   "e": 77.0,
+   "map": {
+    "file": "n094e0769.kmap",
+    "bytes": 251693,
+    "sha256": "09cf9326824f7a43706acdb7290705fff75944a452ddfdbe5e638816d6f86fc2"
+   },
+   "roads": 233,
+   "buildings": 98,
+   "places": 79,
+   "sat": {
+    "file": "n094e0769.sat.webp",
+    "bytes": 75698,
+    "sha256": "f48b05f2c4cc2129cd0e5a51c4e43b7ccf7fe426e1491c26758d5496208eb4e2"
+   },
+   "landcover": {
+    "file": "n094e0769.klc",
+    "bytes": 6297,
+    "sha256": "a003e09526644f6c3bc2048bc3b98d69b400c0958d50b0afea3d4dbde92d3ed2"
+   }
+  },
+  "n095e0763": {
+   "s": 9.5,
+   "w": 76.3,
+   "n": 9.6,
+   "e": 76.4,
+   "map": {
+    "file": "n095e0763.kmap",
+    "bytes": 969389,
+    "sha256": "095846d2f3daef7a54392157c928ded3d4f61d37634fefb0e78f87ec1fc8d778"
+   },
+   "roads": 3049,
+   "buildings": 48941,
+   "places": 574,
+   "sat": {
+    "file": "n095e0763.sat.webp",
+    "bytes": 75260,
+    "sha256": "6a7cd6d4359f2bc163a3b9e2a88925df2dda4816a0e86ebce8ccdb993246f1c8"
+   },
+   "landcover": {
+    "file": "n095e0763.klc",
+    "bytes": 48063,
+    "sha256": "ce29c99199eb8013e5ceb5896e3da40e6c4a712fe975860d622b27ed87b92bea"
+   }
+  },
+  "n095e0764": {
+   "s": 9.5,
+   "w": 76.4,
+   "n": 9.6,
+   "e": 76.5,
+   "map": {
+    "file": "n095e0764.kmap",
+    "bytes": 267911,
+    "sha256": "7c31e83d314133be61ee900348b3807163cc8d6f1d47f3bc8f17f8ab117b0ea4"
+   },
+   "roads": 1164,
+   "buildings": 5123,
+   "places": 297,
+   "sat": {
+    "file": "n095e0764.sat.webp",
+    "bytes": 35748,
+    "sha256": "e274d15d719cbcade5691c147eb0a24ea35a8b6a7cd0586c08e94fc1973d75a4"
+   },
+   "landcover": {
+    "file": "n095e0764.klc",
+    "bytes": 73032,
+    "sha256": "6e72d6d952928c5afa30c8e6f1617bdacd45ac05dd90ddaf3592a0c72949b70b"
+   }
+  },
+  "n095e0765": {
+   "s": 9.5,
+   "w": 76.5,
+   "n": 9.6,
+   "e": 76.6,
+   "map": {
+    "file": "n095e0765.kmap",
+    "bytes": 1227399,
+    "sha256": "c85d29bc6e130845394847c3f0524240fc3e17f153df3450f5495ff9370db831"
+   },
+   "roads": 4527,
+   "buildings": 46983,
+   "places": 1788,
+   "sat": {
+    "file": "n095e0765.sat.webp",
+    "bytes": 140924,
+    "sha256": "5967f8a016e635dcb64d0533d5672559462de945963c31db6a4c8d9eea48ec04"
+   },
+   "landcover": {
+    "file": "n095e0765.klc",
+    "bytes": 77233,
+    "sha256": "d8d80f0fc38ec6d716a540440277be2bb50a968969795bace465b024b285e3c8"
+   }
+  },
+  "n095e0766": {
+   "s": 9.5,
+   "w": 76.6,
+   "n": 9.6,
+   "e": 76.7,
+   "map": {
+    "file": "n095e0766.kmap",
+    "bytes": 516406,
+    "sha256": "9101b24ecbd034a0e00b542b333853f2c7d5eded8bcd6010d4bf28cab9447466"
+   },
+   "roads": 1603,
+   "buildings": 11493,
+   "places": 759,
+   "sat": {
+    "file": "n095e0766.sat.webp",
+    "bytes": 119054,
+    "sha256": "fbbe6dc6e61b21d1479a3422a4cfa523c1a71f390f0d45951f05c9085dee7195"
+   },
+   "landcover": {
+    "file": "n095e0766.klc",
+    "bytes": 21795,
+    "sha256": "f521c84b7b4a09888eb41b80870a7c98ce1f3b8fc1a02c4892530981d57bfc42"
+   }
+  },
+  "n095e0767": {
+   "s": 9.5,
+   "w": 76.7,
+   "n": 9.6,
+   "e": 76.8,
+   "map": {
+    "file": "n095e0767.kmap",
+    "bytes": 389878,
+    "sha256": "91b69e64aad04aef707ee25c2d3f5cd4e2a3572d6d3c11535f3ce538744b68e8"
+   },
+   "roads": 1441,
+   "buildings": 4258,
+   "places": 693,
+   "sat": {
+    "file": "n095e0767.sat.webp",
+    "bytes": 104448,
+    "sha256": "2b9dbde4d725a69869e4a499f2b7e0fd0c05bb38a9dfda641ec1310f5e7285c3"
+   },
+   "landcover": {
+    "file": "n095e0767.klc",
+    "bytes": 19034,
+    "sha256": "eb8ce861d6d99b24aebab9e929b1c79ac1fc382078f9f13bd331c8b00ae537b7"
+   }
+  },
+  "n095e0768": {
+   "s": 9.5,
+   "w": 76.8,
+   "n": 9.6,
+   "e": 76.9,
+   "map": {
+    "file": "n095e0768.kmap",
+    "bytes": 313825,
+    "sha256": "2f4ff8d903384a866cf4f99f92d3662fa6c7596d8d19b4a4b891b0b78a9099c3"
+   },
+   "roads": 1282,
+   "buildings": 856,
+   "places": 298,
+   "sat": {
+    "file": "n095e0768.sat.webp",
+    "bytes": 89108,
+    "sha256": "b34f4316219f7c51ff1ef24e7a055b0bc9244565a046b7568c95f88f7259ede8"
+   },
+   "landcover": {
+    "file": "n095e0768.klc",
+    "bytes": 17091,
+    "sha256": "184b5dae0046dc225b26005aa7ec2301042741fc6e07e3359ee7046b481b7928"
+   }
+  },
+  "n095e0769": {
+   "s": 9.5,
+   "w": 76.9,
+   "n": 9.6,
+   "e": 77.0,
+   "map": {
+    "file": "n095e0769.kmap",
+    "bytes": 311617,
+    "sha256": "cf8314df7f7a43edf2a46a47704d74ac130b935e29654782c171a55363716cd6"
+   },
+   "roads": 493,
+   "buildings": 314,
+   "places": 91,
+   "sat": {
+    "file": "n095e0769.sat.webp",
+    "bytes": 93164,
+    "sha256": "68a16d1c182a6491bc2c5bf670bd989d9f04c081437f266b4eac43d77f608fa7"
+   },
+   "landcover": {
+    "file": "n095e0769.klc",
+    "bytes": 22460,
+    "sha256": "daab38720978afa910266479b922beb1e2c70ce7b101fa003eb1f08b9a525083"
+   }
+  },
+  "n096e0763": {
+   "s": 9.6,
+   "w": 76.3,
+   "n": 9.7,
+   "e": 76.4,
+   "map": {
+    "file": "n096e0763.kmap",
+    "bytes": 997192,
+    "sha256": "70d3e14d380c0bc31cb4c4d19e2f0e6fd0cd10879bed30912bb8b13adb4fc082"
+   },
+   "roads": 3549,
+   "buildings": 45818,
+   "places": 707,
+   "sat": {
+    "file": "n096e0763.sat.webp",
+    "bytes": 95650,
+    "sha256": "c4c72d9a812d653434ad444737745ff1fe359e80d0e096c233035c8188db422c"
+   },
+   "landcover": {
+    "file": "n096e0763.klc",
+    "bytes": 36329,
+    "sha256": "df147b6db02c9222ab663d617e6aaacc86af12c79c49756b35343fe5c8edc08d"
+   }
+  },
+  "n096e0764": {
+   "s": 9.6,
+   "w": 76.4,
+   "n": 9.7,
+   "e": 76.5,
+   "map": {
+    "file": "n096e0764.kmap",
+    "bytes": 370288,
+    "sha256": "882de88f61e008cb375c7c460305a55a4bf29a500437a79ae8ef7c96da675959"
+   },
+   "roads": 1285,
+   "buildings": 8884,
+   "places": 201,
+   "sat": {
+    "file": "n096e0764.sat.webp",
+    "bytes": 54914,
+    "sha256": "ba7fa320b0cd13a8da452ccbb6f247aa8aaaa1740fbe24bca3a061fa80cad36a"
+   },
+   "landcover": {
+    "file": "n096e0764.klc",
+    "bytes": 61113,
+    "sha256": "ae815bb1878b4615479231ae558a3104731d97a8fa2c96edb25c70d8626f5881"
+   }
+  },
+  "n096e0765": {
+   "s": 9.6,
+   "w": 76.5,
+   "n": 9.7,
+   "e": 76.6,
+   "map": {
+    "file": "n096e0765.kmap",
+    "bytes": 1414668,
+    "sha256": "c2b3a544f26871894080917efb2be1c269e44c9deaf373493090d5ce139e9c71"
+   },
+   "roads": 3919,
+   "buildings": 60897,
+   "places": 982,
+   "sat": {
+    "file": "n096e0765.sat.webp",
+    "bytes": 147942,
+    "sha256": "9147c2098446a38ac15b265a91690a03047d31e32feadec394708065bb3755e1"
+   },
+   "landcover": {
+    "file": "n096e0765.klc",
+    "bytes": 65083,
+    "sha256": "9605f7ab8e267884e41ad0fdf50fc80a127b92d89f8f82e1991ecf5f32103557"
+   }
+  },
+  "n096e0766": {
+   "s": 9.6,
+   "w": 76.6,
+   "n": 9.7,
+   "e": 76.7,
+   "map": {
+    "file": "n096e0766.kmap",
+    "bytes": 511722,
+    "sha256": "c895097e17fd283a08d86dc3a16f012196d38867e1878e0fbddfcb365d18a677"
+   },
+   "roads": 1080,
+   "buildings": 11791,
+   "places": 756,
+   "sat": {
+    "file": "n096e0766.sat.webp",
+    "bytes": 108530,
+    "sha256": "44df4c1ee8cbd687cdadb0336a11763668ee8447d6c79e20bb4058a0ccdd0a6d"
+   },
+   "landcover": {
+    "file": "n096e0766.klc",
+    "bytes": 21126,
+    "sha256": "788d847fb8c0c453e5607fe3eeba55d87ff1250158e82409f5e12704fdb887e6"
+   }
+  },
+  "n096e0767": {
+   "s": 9.6,
+   "w": 76.7,
+   "n": 9.7,
+   "e": 76.8,
+   "map": {
+    "file": "n096e0767.kmap",
+    "bytes": 343058,
+    "sha256": "a5737586bf590ab35b7d526ce48ad79715df4ecc7492a557f5ed20edf12396f2"
+   },
+   "roads": 1056,
+   "buildings": 3023,
+   "places": 361,
+   "sat": {
+    "file": "n096e0767.sat.webp",
+    "bytes": 99272,
+    "sha256": "eb690906e1b94eaa392e75fd8acb4d69824787c9c6b17a4beaa48774f8067582"
+   },
+   "landcover": {
+    "file": "n096e0767.klc",
+    "bytes": 16714,
+    "sha256": "4c47cf5a82fae1d15cc3cd62cb64ba5aaa93284e0ce8c6ea1ca4ce69488c307b"
+   }
+  },
+  "n096e0768": {
+   "s": 9.6,
+   "w": 76.8,
+   "n": 9.7,
+   "e": 76.9,
+   "map": {
+    "file": "n096e0768.kmap",
+    "bytes": 291962,
+    "sha256": "8a9599a35dd694f9fe8409f108f06bf524f19f5cc71d2dd1631a690336a4fec3"
+   },
+   "roads": 553,
+   "buildings": 255,
+   "places": 52,
+   "sat": {
+    "file": "n096e0768.sat.webp",
+    "bytes": 95182,
+    "sha256": "0e5cd3d2991d8c94b07242bf4d927d2b3b57c4e144075984b6833317a8671861"
+   },
+   "landcover": {
+    "file": "n096e0768.klc",
+    "bytes": 17258,
+    "sha256": "b6cfb2141c6ecf972e73e46a7c934e9a496cbe4e906676c2b197967e701bd3c6"
+   }
+  },
+  "n096e0769": {
+   "s": 9.6,
+   "w": 76.9,
+   "n": 9.7,
+   "e": 77.0,
+   "map": {
+    "file": "n096e0769.kmap",
+    "bytes": 363780,
+    "sha256": "11e383ad9ecdf35016a77262d670fbb31f3734e1df19994f1e58eb1b0fd0b763"
+   },
+   "roads": 744,
+   "buildings": 829,
+   "places": 57,
+   "sat": {
+    "file": "n096e0769.sat.webp",
+    "bytes": 116916,
+    "sha256": "f5ed5fd2b6824b886932dcc381a5dbba17234c50d58fdedd81e5a0289b6d24ea"
+   },
+   "landcover": {
+    "file": "n096e0769.klc",
+    "bytes": 58684,
+    "sha256": "ac4ab4d48a59b6741f120bbb47a2fdc8e6c3f47e0df6bad81b5230ea757a762b"
+   }
+  },
+  "n097e0762": {
+   "s": 9.7,
+   "w": 76.2,
+   "n": 9.8,
+   "e": 76.3,
+   "map": {
+    "file": "n097e0762.kmap",
+    "bytes": 177330,
+    "sha256": "0472ee9155e38ec00c89ab7c4c56128bc736742199e913ad7828fa613d47fdcd"
+   },
+   "roads": 311,
+   "buildings": 8304,
+   "places": 113,
+   "sat": {
+    "file": "n097e0762.sat.webp",
+    "bytes": 15106,
+    "sha256": "453603841ea43977a015a14a81b6d5517dac793d80e05938699716eb8ba91f20"
+   },
+   "landcover": {
+    "file": "n097e0762.klc",
+    "bytes": 15800,
+    "sha256": "ca45c5c4f458253fbc8db131d4298aad3dbcaa8e6a0f2f3b403ae054d873ac48"
+   }
+  },
+  "n097e0763": {
+   "s": 9.7,
+   "w": 76.3,
+   "n": 9.8,
+   "e": 76.4,
+   "map": {
+    "file": "n097e0763.kmap",
+    "bytes": 950919,
+    "sha256": "3b6901363b31b4122fefc2f9b772904c50b329afbd632a0f4431ad4157931269"
+   },
+   "roads": 2695,
+   "buildings": 45348,
+   "places": 724,
+   "sat": {
+    "file": "n097e0763.sat.webp",
+    "bytes": 87650,
+    "sha256": "3c0e4397657142dd1ac9a8f80a12aeb0b6b9a64cdd29675ab536c198d897bc7e"
+   },
+   "landcover": {
+    "file": "n097e0763.klc",
+    "bytes": 48150,
+    "sha256": "2a6491d57c8345406229dbe1ad353488db39036511b7b13862440124aacf7e61"
+   }
+  },
+  "n097e0764": {
+   "s": 9.7,
+   "w": 76.4,
+   "n": 9.8,
+   "e": 76.5,
+   "map": {
+    "file": "n097e0764.kmap",
+    "bytes": 404080,
+    "sha256": "63dcb92f8f2777c6cb57d24c0b33815c6aa2a06e5e51e09f74211b3aa4216f4c"
+   },
+   "roads": 1394,
+   "buildings": 7159,
+   "places": 398,
+   "sat": {
+    "file": "n097e0764.sat.webp",
+    "bytes": 93270,
+    "sha256": "bde76fbd4dc98b774232b8481b93fa9f4f6dbd4f842a4b263c82629fab55eb01"
+   },
+   "landcover": {
+    "file": "n097e0764.klc",
+    "bytes": 60735,
+    "sha256": "cddef9b83c90d2b5caf2e784e9e0be6a9529af57d7a5d55f92e53fcfd3edcb69"
+   }
+  },
+  "n097e0765": {
+   "s": 9.7,
+   "w": 76.5,
+   "n": 9.8,
+   "e": 76.6,
+   "map": {
+    "file": "n097e0765.kmap",
+    "bytes": 357927,
+    "sha256": "9b24eaf0e85453e997b69b7b7099cec4a7ef3624cd417557923c9993cc761a04"
+   },
+   "roads": 1474,
+   "buildings": 2528,
+   "places": 422,
+   "sat": {
+    "file": "n097e0765.sat.webp",
+    "bytes": 118044,
+    "sha256": "76ac380570f73c277ce37fa38f4d778ff767ce9797f39d3a7e16772b592c3932"
+   },
+   "landcover": {
+    "file": "n097e0765.klc",
+    "bytes": 24609,
+    "sha256": "48200ef3b64214f58143fd102d4f27c4ff318fdc04acb34d09d12a13d5b66417"
+   }
+  },
+  "n097e0766": {
+   "s": 9.7,
+   "w": 76.6,
+   "n": 9.8,
+   "e": 76.7,
+   "map": {
+    "file": "n097e0766.kmap",
+    "bytes": 365066,
+    "sha256": "ccdc0d3bceaac65c72c496812e646ab5d17dd8dd7b5799f95298f563ff4e9c1c"
+   },
+   "roads": 1458,
+   "buildings": 2664,
+   "places": 542,
+   "sat": {
+    "file": "n097e0766.sat.webp",
+    "bytes": 110516,
+    "sha256": "9138798c6bdf1746220528f562891cc26a89961265a81bdab95f9da7f438752a"
+   },
+   "landcover": {
+    "file": "n097e0766.klc",
+    "bytes": 21393,
+    "sha256": "5d6040e42d91d1c759ad313d2d86674a415ac1c2e29fa9d2f0e5fa90c614b245"
+   }
+  },
+  "n097e0767": {
+   "s": 9.7,
+   "w": 76.7,
+   "n": 9.8,
+   "e": 76.8,
+   "map": {
+    "file": "n097e0767.kmap",
+    "bytes": 310769,
+    "sha256": "50f6e64bfd65f49d5e38a3a69dabb351b17f7aac7d492e919903220dc83e1b40"
+   },
+   "roads": 915,
+   "buildings": 1283,
+   "places": 282,
+   "sat": {
+    "file": "n097e0767.sat.webp",
+    "bytes": 90690,
+    "sha256": "5af0eaa035bde0708500478970b7cfe5705a65984ec214fd73a3726973b67c55"
+   },
+   "landcover": {
+    "file": "n097e0767.klc",
+    "bytes": 15714,
+    "sha256": "171aacb7a4160be640c289058d6df6bbf190c114cc08a2b2a18639744f431e27"
+   }
+  },
+  "n097e0768": {
+   "s": 9.7,
+   "w": 76.8,
+   "n": 9.8,
+   "e": 76.9,
+   "map": {
+    "file": "n097e0768.kmap",
+    "bytes": 304999,
+    "sha256": "b708804e4862f78dd7d04db3da4f67482ed6d006a92d651d32b78d0a93353c9a"
+   },
+   "roads": 645,
+   "buildings": 196,
+   "places": 29,
+   "sat": {
+    "file": "n097e0768.sat.webp",
+    "bytes": 108530,
+    "sha256": "7d531f5db526354306e32db51901eec2a8f64e8d9c1f25c03627821e7abf5909"
+   },
+   "landcover": {
+    "file": "n097e0768.klc",
+    "bytes": 32638,
+    "sha256": "92cd9e5887369afb0f97ea442492a1bed02756e704c8c59904af5385516c800e"
+   }
+  },
+  "n098e0762": {
+   "s": 9.8,
+   "w": 76.2,
+   "n": 9.9,
+   "e": 76.3,
+   "map": {
+    "file": "n098e0762.kmap",
+    "bytes": 348762,
+    "sha256": "5d2b0c3c1624f6329e0eb45066261fb02cce54b57a8d071324186fc88bedcdfc"
+   },
+   "roads": 861,
+   "buildings": 16597,
+   "places": 142,
+   "sat": {
+    "file": "n098e0762.sat.webp",
+    "bytes": 23724,
+    "sha256": "0084b19f353f85e127abb0a42da25fd7d2f0042d5fb32139033d7d5bbbb63599"
+   },
+   "landcover": {
+    "file": "n098e0762.klc",
+    "bytes": 25123,
+    "sha256": "ab759594fc0af46d68d68d123150433bcbf791af7fade0af3c87a8a558bcf8ef"
+   }
+  },
+  "n098e0763": {
+   "s": 9.8,
+   "w": 76.3,
+   "n": 9.9,
+   "e": 76.4,
+   "map": {
+    "file": "n098e0763.kmap",
+    "bytes": 830835,
+    "sha256": "8353503e3683907d6cd44c2f7e0019210c0c893c1fe57d8ba5737bbed15f4e35"
+   },
+   "roads": 2812,
+   "buildings": 36425,
+   "places": 517,
+   "sat": {
+    "file": "n098e0763.sat.webp",
+    "bytes": 72876,
+    "sha256": "5f27f1fa1dc43728bc63b96a3a53b430c81ef4b70031dc3a875818629c6003d4"
+   },
+   "landcover": {
+    "file": "n098e0763.klc",
+    "bytes": 54146,
+    "sha256": "3bfc01691778874daaa31b23ca4d01b04f8fcab95aca3a8556399323f6db1e11"
+   }
+  },
+  "n098e0764": {
+   "s": 9.8,
+   "w": 76.4,
+   "n": 9.9,
+   "e": 76.5,
+   "map": {
+    "file": "n098e0764.kmap",
+    "bytes": 360384,
+    "sha256": "03a73cda613881e670c209ec0bfb6fc15a6bb232542e9a066d8c15763f474644"
+   },
+   "roads": 1635,
+   "buildings": 2884,
+   "places": 615,
+   "sat": {
+    "file": "n098e0764.sat.webp",
+    "bytes": 117704,
+    "sha256": "ae149bd59eace06aae60fb3bd9b8c386230ec4a5f63ed5aec9bdf6afc4654c11"
+   },
+   "landcover": {
+    "file": "n098e0764.klc",
+    "bytes": 45283,
+    "sha256": "260fa86d5f413e4f25b64ae84d3b6cba4d9484fcf513b6526eaebc5eacb601ee"
+   }
+  },
+  "n098e0765": {
+   "s": 9.8,
+   "w": 76.5,
+   "n": 9.9,
+   "e": 76.6,
+   "map": {
+    "file": "n098e0765.kmap",
+    "bytes": 365271,
+    "sha256": "9d83870ea020e6dc53ff5de87ceb6b46633cefa2ef787af5b70edde0a777f3e0"
+   },
+   "roads": 1379,
+   "buildings": 2496,
+   "places": 573,
+   "sat": {
+    "file": "n098e0765.sat.webp",
+    "bytes": 108630,
+    "sha256": "2dcb2f50c7af63ae7188adb232d7ea6466d695d06733b3955443d2459bd6ba1f"
+   },
+   "landcover": {
+    "file": "n098e0765.klc",
+    "bytes": 22003,
+    "sha256": "ec4a3db743212906516df67713776655b29c21f05462c71ce8fcdb19f7c74015"
+   }
+  },
+  "n098e0766": {
+   "s": 9.8,
+   "w": 76.6,
+   "n": 9.9,
+   "e": 76.7,
+   "map": {
+    "file": "n098e0766.kmap",
+    "bytes": 310835,
+    "sha256": "68f63a723f41ca3d7867b212f2a4d4994a796acfa4af0eed7bd5ae25220ab3d5"
+   },
+   "roads": 1187,
+   "buildings": 799,
+   "places": 284,
+   "sat": {
+    "file": "n098e0766.sat.webp",
+    "bytes": 97022,
+    "sha256": "ccca26c2d693a99b96e4cbeea04e857b5d0fd426a01b76bf8bec3342cb636186"
+   },
+   "landcover": {
+    "file": "n098e0766.klc",
+    "bytes": 15334,
+    "sha256": "bcde73cf9dbdf267046328bb7592707181ec40e820133ba33a73fdeb7b053084"
+   }
+  },
+  "n098e0767": {
+   "s": 9.8,
+   "w": 76.7,
+   "n": 9.9,
+   "e": 76.8,
+   "map": {
+    "file": "n098e0767.kmap",
+    "bytes": 364509,
+    "sha256": "f908c827ef50254459794bd58e5297d8a81128a25a8d4806aa6f34c4748fc6c5"
+   },
+   "roads": 1482,
+   "buildings": 2823,
+   "places": 296,
+   "sat": {
+    "file": "n098e0767.sat.webp",
+    "bytes": 99014,
+    "sha256": "f3da82465c277e666cf911424649d04371683fa0e4a0616644983b89820a2cd8"
+   },
+   "landcover": {
+    "file": "n098e0767.klc",
+    "bytes": 28446,
+    "sha256": "9371d5be9a0372e9c3628f5803405a106f7c21f3f7d5ff9acb88411ba2c4ad8a"
+   }
+  },
+  "n099e0762": {
+   "s": 9.9,
+   "w": 76.2,
+   "n": 10.0,
+   "e": 76.3,
+   "map": {
+    "file": "n099e0762.kmap",
+    "bytes": 1044355,
+    "sha256": "3c6828d13c9ec056a9eaf2a0d8323d78e98d56c35c4aac6a431d2d0f02716eec"
+   },
+   "roads": 6662,
+   "buildings": 41632,
+   "places": 3687,
+   "sat": {
+    "file": "n099e0762.sat.webp",
+    "bytes": 32924,
+    "sha256": "2ae438a05195e7f04512b67ba7d962fa7dad4b5855410c7eed90b5044d64723b"
+   },
+   "landcover": {
+    "file": "n099e0762.klc",
+    "bytes": 56511,
+    "sha256": "feb6bee43326f4857498fb4716edf5547aae3af77cdd3e8406243994619c35f9"
+   }
+  },
+  "n099e0763": {
+   "s": 9.9,
+   "w": 76.3,
+   "n": 10.0,
+   "e": 76.4,
+   "map": {
+    "file": "n099e0763.kmap",
+    "bytes": 814933,
+    "sha256": "a60b89bdfb541adb666fdbcb2780c1a73bcb194911dc688ddb6510955d2dc091"
+   },
+   "roads": 7151,
+   "buildings": 22431,
+   "places": 2128,
+   "sat": {
+    "file": "n099e0763.sat.webp",
+    "bytes": 57212,
+    "sha256": "0d176f4f634177256aed2d0cecb67a1d7ab0ba9c145d61cbfdbf2e6ff60ccd44"
+   },
+   "landcover": {
+    "file": "n099e0763.klc",
+    "bytes": 97968,
+    "sha256": "c918aaa5b6fa66594ade07764d95c98b73e25779c4a54370b156542455140068"
+   }
+  },
+  "n099e0764": {
+   "s": 9.9,
+   "w": 76.4,
+   "n": 10.0,
+   "e": 76.5,
+   "map": {
+    "file": "n099e0764.kmap",
+    "bytes": 357838,
+    "sha256": "406994b5a29b65f114bcdeaaeaaf9e980b786c84cd1452fbadfc1d462f9d6447"
+   },
+   "roads": 1512,
+   "buildings": 2073,
+   "places": 486,
+   "sat": {
+    "file": "n099e0764.sat.webp",
+    "bytes": 48400,
+    "sha256": "337ff75220b2ee965b6880026960930cf25ab458512f8c31d7e6f916c58b4f44"
+   },
+   "landcover": {
+    "file": "n099e0764.klc",
+    "bytes": 45080,
+    "sha256": "409eb831275599169d86e7f7e6132c0659f934bb59689423fbb9697d964719b2"
+   }
+  },
+  "n099e0765": {
+   "s": 9.9,
+   "w": 76.5,
+   "n": 10.0,
+   "e": 76.6,
+   "map": {
+    "file": "n099e0765.kmap",
+    "bytes": 366638,
+    "sha256": "a307863b9e82ffde05e18107fb079a836781f25e35be86a2d0f259491d2052f3"
+   },
+   "roads": 1646,
+   "buildings": 2118,
+   "places": 811,
+   "sat": {
+    "file": "n099e0765.sat.webp",
+    "bytes": 39918,
+    "sha256": "4f2f1c1136c498ba3696bd47f11b5a6e36c57b13c1c45f9614d6ba95f2321b1f"
+   },
+   "landcover": {
+    "file": "n099e0765.klc",
+    "bytes": 33504,
+    "sha256": "f80a718a5853c3a53085c67f7d726c38ad203ab2f09213f35ecbfee782b4cb1b"
+   }
+  },
+  "n100e0762": {
+   "s": 10.0,
+   "w": 76.2,
+   "n": 10.1,
+   "e": 76.3,
+   "map": {
+    "file": "n100e0762.kmap",
+    "bytes": 782255,
+    "sha256": "bc98daf4e203f57782cc89ac16d540f2efddffc2ca8dc0b5c41acb3c73242f88"
+   },
+   "roads": 5884,
+   "buildings": 20770,
+   "places": 1187,
+   "sat": {
+    "file": "n100e0762.sat.webp",
+    "bytes": 100264,
+    "sha256": "8d1351897408ea9ad713cb1156ff431466323f1ff3b31a61cf68d5d17c617245"
+   },
+   "landcover": {
+    "file": "n100e0762.klc",
+    "bytes": 76245,
+    "sha256": "ecb2dbb0a9371f5dafa594637c6187f75a60ccea2c02316f3581d7e6e02ad971"
+   }
+  },
+  "n100e0763": {
+   "s": 10.0,
+   "w": 76.3,
+   "n": 10.1,
+   "e": 76.4,
+   "map": {
+    "file": "n100e0763.kmap",
+    "bytes": 874096,
+    "sha256": "3ba1162e2b0cc1a3afc779ae195e90e270be3e5e3bddec95b58296481b03aa32"
+   },
+   "roads": 8265,
+   "buildings": 21612,
+   "places": 2301,
+   "sat": {
+    "file": "n100e0763.sat.webp",
+    "bytes": 176742,
+    "sha256": "f02efaa105d8a5aa647a41c55fde45871cf1d153261a8651db9729cdc5c992f5"
+   },
+   "landcover": {
+    "file": "n100e0763.klc",
+    "bytes": 98241,
+    "sha256": "a03b1348e43a33131db25db0a2f10c54a55177dce8df9abf116611fa8b34bf48"
+   }
+  },
+  "n100e0764": {
+   "s": 10.0,
+   "w": 76.4,
+   "n": 10.1,
+   "e": 76.5,
+   "map": {
+    "file": "n100e0764.kmap",
+    "bytes": 928136,
+    "sha256": "5ba4049618b2e3e8f6579d8735635bc72581544a41a01fee890e55a1c763ab03"
+   },
+   "roads": 2833,
+   "buildings": 34334,
+   "places": 586,
+   "sat": {
+    "file": "n100e0764.sat.webp",
+    "bytes": 142876,
+    "sha256": "1b2e4afa6d958dfc19b33867db4afff2d5fcc68ca02cac208cf7756790d41c2b"
+   },
+   "landcover": {
+    "file": "n100e0764.klc",
+    "bytes": 59525,
+    "sha256": "3803a7d95eacb4d518d150c8f70072901daf62826b51203169287bf100fc0f04"
+   }
+  },
+  "n100e0765": {
+   "s": 10.0,
+   "w": 76.5,
+   "n": 10.1,
+   "e": 76.6,
+   "map": {
+    "file": "n100e0765.kmap",
+    "bytes": 409294,
+    "sha256": "936e04cc3c691570fdff541a21eec97fc4cfa44add385daeffaadff697c82c13"
+   },
+   "roads": 2059,
+   "buildings": 3194,
+   "places": 479,
+   "sat": {
+    "file": "n100e0765.sat.webp",
+    "bytes": 139122,
+    "sha256": "a70527c70b2a088a0fafd5267b00ed0cb4f93df742c5a13dd48a3bacc97861b2"
+   },
+   "landcover": {
+    "file": "n100e0765.klc",
+    "bytes": 37721,
+    "sha256": "645de1fcbadcdc839433945e8fae4086da8414d598fe071f3a28296f6a4c7b4f"
+   }
+  }
+ }
+}
