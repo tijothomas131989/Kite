@@ -74,4 +74,14 @@ class CarPapersTest {
         assertEquals(1, CarPapers.dueWithin(o, 0))
         assertEquals(3, CarPapers.dueWithin(o, 60))
     }
+
+    @Test
+    fun challanOncePerMonth() {
+        val d = java.time.LocalDate.of(2026, 12, 17)
+        assertTrue(CarPapers.challanNudgeToday(d, null, carSetUp = true))
+        assertFalse("demo car never nags", CarPapers.challanNudgeToday(d, null, carSetUp = false))
+        assertFalse(CarPapers.challanNudgeToday(d, java.time.LocalDate.of(2026, 12, 1), true))
+        assertTrue(CarPapers.challanNudgeToday(java.time.LocalDate.of(2027, 1, 1), java.time.LocalDate.of(2026, 12, 17), true))
+        assertTrue("same month, another year", CarPapers.challanNudgeToday(d, java.time.LocalDate.of(2025, 12, 20), true))
+    }
 }

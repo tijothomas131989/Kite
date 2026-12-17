@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         takeShared(intent)
+        takeOpen(intent)
         ScreenshotHook.take(this, intent)
         val container = (application as KiteApp).container
         setContent {
@@ -47,7 +48,18 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         takeShared(intent)
+        takeOpen(intent)
         ScreenshotHook.take(this, intent)
+    }
+
+    /** A reminder notification opens its page (plan 4.6). Only known pages. */
+    private fun takeOpen(intent: Intent?) {
+        val page = intent?.getStringExtra(app.kite.probe.trip.Reminders.OPEN) ?: return
+        if (page == "PAPERS") {
+            ScreenshotHook.requestedStack = "DASHBOARD,PAPERS"
+            AppLog.i("papers", "Opened from a reminder")
+        }
+        intent.removeExtra(app.kite.probe.trip.Reminders.OPEN)
     }
 
     /** A FASTag or fuel SMS shared from the messages app goes to the Expenses form (D38). */

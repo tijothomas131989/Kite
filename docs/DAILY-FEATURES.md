@@ -45,3 +45,12 @@ Built in this order, one CI-checked step at a time.
 - [x] Settings shows "Last backup".
 - [x] Android's own backup on, with the same list (papers, theme and screen choices, car profile, expenses, cross-checks). Cloud only when end-to-end encrypted.
 - [ ] Field check: back up on the tablet, restore on a phone.
+
+## 7. Profile, plate and reminders (plan 4.3, 4.4, 4.6; D60, D61)
+
+- [x] Settings → My profile: photo, name, mobile, email, country, state (Unicode CLDR), district, city, PIN. Gentle checks; locked while moving.
+- [ ] PIN → district and state: waits for India Post's file from data.gov.in.
+- [x] Car settings: registration number with a format check (state and Bharat series).
+- [ ] RTO names per state and the car catalogue: wait for primary sources.
+- [x] Daily reminder check at about 4 am, silent before 7 am; monthly "check challans"; taps open Papers; e-Challan copies the car number.
+- [x] Car settings: make, model, variant, year; "Ask Gemini" handoff and paste-back with range checks (D62). Field check: does the Gemini app take the shared question?

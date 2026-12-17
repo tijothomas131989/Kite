@@ -192,7 +192,15 @@ fun LocationScreen(onBack: () -> Unit) {
 fun CarProfileScreen(onBack: () -> Unit) {
     val p = Drive.profile
     val moving = Drive.isMoving()
+    val context = LocalContext.current
     var name by remember { mutableStateOf(p.name) }
+    var plate by remember { mutableStateOf(p.plate ?: "") }
+    var make by remember { mutableStateOf(p.make ?: "") }
+    var model by remember { mutableStateOf(p.model ?: "") }
+    var variant by remember { mutableStateOf(p.variant ?: "") }
+    var year by remember { mutableStateOf(p.year?.toString() ?: "") }
+    var answer by remember { mutableStateOf("") }
+    var aiNote by remember { mutableStateOf<String?>(null) }
     var fuel by remember { mutableStateOf(p.fuelType) }
     var tank by remember { mutableStateOf(p.tankLitres.toString()) }
     var engine by remember { mutableStateOf(p.displacementLitres.toString()) }
@@ -211,6 +219,43 @@ fun CarProfileScreen(onBack: () -> Unit) {
             if (moving) PlainText("The car is moving. Park to change settings.")
             PlainText("Things the car cannot report over OBD. Saved on this tablet only.", muted = true)
             Field("Car name", name, KeyboardType.Text) { name = it }
+            Field("Registration number (as on the plate)", plate, KeyboardType.Text) { plate = it.uppercase().take(16) }
+            if (plate.isNotBlank()) PlainText(plateNote(plate), muted = true)
+            Field("Make (for example Maruti Suzuki)", make, KeyboardType.Text) { make = it }
+            Field("Model (for example Swift)", model, KeyboardType.Text) { model = it }
+            Field("Variant (for example VXi)", variant, KeyboardType.Text) { variant = it }
+            Field("Year", year, KeyboardType.Number) { year = it.filter(Char::isDigit).take(4) }
+            SectionTitle("Fill in with your AI app")
+            PlainText("Kite writes a question about this model for your own Gemini app (or any AI app). Copy its whole answer, paste it below, and check each value before saving.", muted = true)
+            OutlinedButton(enabled = make.isNotBlank() && model.isNotBlank(), onClick = {
+                askAiApp(context, app.kite.probe.domain.usecase.AskAi.carPrompt(app.kite.probe.domain.usecase.CarAsk(make, model, variant, year, fuel)))
+            }) { Text("Ask Gemini") }
+            OutlinedTextField(
+                value = answer,
+                onValueChange = { answer = it.take(8000) },
+                label = { Text("Paste the answer here") },
+                minLines = 2,
+                maxLines = 6,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            )
+            Row {
+                OutlinedButton(onClick = { clipboardText(context)?.let { answer = it.take(8000) } }, modifier = Modifier.padding(end = 6.dp)) { Text("Paste") }
+                OutlinedButton(enabled = answer.isNotBlank(), onClick = {
+                    val r = app.kite.probe.domain.usecase.AskAi.read(answer)
+                    val sp = r.specs
+                    sp.fuel?.let { fuel = it }
+                    sp.tankLitres?.let { tank = it.toString() }
+                    sp.engineLitres?.let { engine = it.toString() }
+                    sp.redlineRpm?.let { redline = it.toString() }
+                    sp.kmPerLitre?.let { typical = it.toString() }
+                    sp.oilIntervalKm?.let { intervalKm = it.roundToInt().toString() }
+                    sp.oilIntervalMonths?.let { intervalMonths = it.toString() }
+                    aiNote = (if (sp.filled.isEmpty()) "Nothing filled in." else "From the AI, please check: " + sp.filled.joinToString() + ". Not saved yet.") +
+                        r.notes.joinToString("") { " $it" }
+                    app.kite.probe.log.AppLog.i("car", "AI answer read: filled ${sp.filled.size}, skipped ${r.notes.size}")
+                }) { Text("Use these values") }
+            }
+            aiNote?.let { PlainText(it) }
             Text("Fuel", fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
             Row {
                 listOf("petrol", "diesel", "cng", "lpg").forEach { f ->
@@ -255,6 +300,11 @@ fun CarProfileScreen(onBack: () -> Unit) {
                 Drive.updateProfile(
                     current.copy(
                         name = name.trim().ifEmpty { "My car" },
+                        make = make.trim().ifEmpty { null },
+                        model = model.trim().ifEmpty { null },
+                        variant = variant.trim().ifEmpty { null },
+                        year = year.toIntOrNull()?.takeIf { it in 1950..2100 },
+                        plate = plate.trim().ifEmpty { null }?.let { t -> (app.kite.probe.domain.usecase.Plates.check(t) as? app.kite.probe.domain.usecase.PlateCheck.State)?.text ?: (app.kite.probe.domain.usecase.Plates.check(t) as? app.kite.probe.domain.usecase.PlateCheck.Bharat)?.text ?: t },
                         fuelType = fuel,
                         tankLitres = tankV,
                         displacementLitres = engineV,
@@ -365,3 +415,32 @@ fun CrossCheckScreen(onBack: () -> Unit) {
         }
     }
 }
+
+/** One line under the plate field: the tidy form, or what looks wrong. */
+private fun plateNote(text: String): String = when (val c = app.kite.probe.domain.usecase.Plates.check(text)) {
+    is app.kite.probe.domain.usecase.PlateCheck.State ->
+        "Looks right: ${c.text}" + if (c.oldCode) " (an older state code, still valid)" else ""
+    is app.kite.probe.domain.usecase.PlateCheck.Bharat -> "Looks right: ${c.text}, Bharat series from ${c.year}"
+    is app.kite.probe.domain.usecase.PlateCheck.Problem -> c.reason + " You can still save it."
+}
+
+/**
+ * Hands the question to the Gemini app, or any app through the share sheet,
+ * and copies it too (plan 4.7). Kite itself never goes online for this.
+ */
+private fun askAiApp(context: android.content.Context, prompt: String) {
+    context.getSystemService(android.content.ClipboardManager::class.java)
+        ?.setPrimaryClip(android.content.ClipData.newPlainText("Question for the AI", prompt))
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, prompt)
+    try {
+        context.startActivity(android.content.Intent(send).setPackage("com.google.android.apps.bard").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        app.kite.probe.log.AppLog.i("car", "Question handed to the Gemini app")
+    } catch (e: android.content.ActivityNotFoundException) {
+        context.startActivity(android.content.Intent.createChooser(send, "Ask an AI app").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        app.kite.probe.log.AppLog.i("car", "No Gemini app; question shared through the share sheet")
+    }
+}
+
+private fun clipboardText(context: android.content.Context): String? =
+    context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
+        ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.takeIf { it.isNotBlank() }

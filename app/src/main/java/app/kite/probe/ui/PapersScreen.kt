@@ -98,7 +98,7 @@ internal fun LazyListScope.papersItems(ui: PapersUi, title: String?) {
     }
     OfficialLinks.all.forEach { l ->
         item {
-            OutlinedButton(onClick = { openLink(context, l.url) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 3.dp)) {
+            OutlinedButton(onClick = { if (l.label == "e-Challan") copyPlate(context); openLink(context, l.url) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 3.dp)) {
                 Column(Modifier.fillMaxWidth()) {
                     Text(l.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     Text(l.detail, fontSize = 13.sp)
@@ -153,4 +153,12 @@ fun openLink(context: Context, url: String) {
     } catch (e: ActivityNotFoundException) {
         AppLog.i("link", "No browser for $url")
     }
+}
+
+/** "Every check button works the same way" (plan 4.6): the car number is copied first, ready to paste on the site. */
+private fun copyPlate(context: Context) {
+    val plate = app.kite.probe.trip.Drive.profile.plate ?: return
+    val cm = context.getSystemService(android.content.ClipboardManager::class.java) ?: return
+    cm.setPrimaryClip(android.content.ClipData.newPlainText("Car number", plate.replace(" ", "")))
+    android.widget.Toast.makeText(context, "Car number copied: $plate", android.widget.Toast.LENGTH_SHORT).show()
 }
