@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Store screenshots from the real app on a CI emulator (D41).
-# Usage: tools/shots.sh APK OUT_DIR phone|tablet
+# Usage: tools/shots.sh APK OUT_DIR phone|tablet|car853|car1024|tv
+#   car853  = the car unit of field report 1: 1280x720 px at 240 dpi = 853x480 dp
+#   car1024 = a 1024x600 head unit at 160 dpi (plan step 1.10)
+#   tv      = an Android TV emulator, 1920x1080
 # The debug build reads screenshot extras (ui/ScreenshotHook.kt): sample
 # papers and expenses, the demo car, and which screen to open.
 set -u
@@ -13,7 +16,13 @@ adb wait-for-device
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
-if [ "$KIND" = tablet ]; then adb shell wm density 240; else adb shell wm density 420; fi
+case "$KIND" in
+  tablet) adb shell wm density 240 ;;
+  car853) adb shell wm size 1280x720; adb shell wm density 240 ;;
+  car1024) adb shell wm size 1024x600; adb shell wm density 160 ;;
+  tv) : ;; # the TV image's own size and density
+  *) adb shell wm density 420 ;;
+esac
 adb shell wm size
 adb shell wm density
 
@@ -46,6 +55,14 @@ shot 04-health 12 --ez shot_seed true --es shot_screen HEALTH
 shot 05-themes 5 --ez shot_seed true --es shot_screen THEMES
 shot 06-dashboard-racing 27 --ez shot_seed true --es shot_screen DASHBOARD --ei shot_theme 2
 shot 07-more 5 --ez shot_seed true --es shot_screen SETTINGS --ei shot_theme 0
+
+# Layout checks for car units and TV (plan step 1.10): the OBD helper and Screen layout.
+case "$KIND" in
+  car853|car1024|tv)
+    shot 08-obd-helper 6 --ez shot_seed true --es shot_screen OBD_HELPER
+    shot 09-screen-layout 5 --ez shot_seed true --es shot_screen SCREEN_LAYOUT
+    ;;
+esac
 
 # No crash: the app must still be running.
 adb shell pidof $PKG > /dev/null || { echo "::error::The app is not running after the screenshots"; adb logcat -d -b crash | tail -50; exit 1; }

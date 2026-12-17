@@ -442,8 +442,8 @@ Sizes: **S** is about one CI loop, **M** 2–4 loops, **L** 5 or more.
 | 1.6 | **Done 16 Dec.** Architecture skeleton: `domain/`, `data/`, `presentation/`, `di/AppContainer`; `tools/check_layers.sh` in CI (warn-only at first) | M | CI shows the layer report |
 | 1.7 | **Done 16 Dec.** `DetectUiProfile` use case + unit tests (phone 411×891, head unit 1280×720 at 160/213/240 dpi, tablet 1280×800, TV, no touchscreen); logged at start | S | Tests pass; the log shows the profile |
 | 1.8 | **Done 16 Dec.** Settings → Display → Screen layout (Auto / Phone / Tablet / TV), saved | S | Switching changes the layout at once |
-| 1.9 | Developer preview frame (debug and field-test): draws a chosen dp size scaled to fit, in landscape | M | The owner sees the head-unit layout on the phone |
-| 1.10 | CI screenshots for the new profiles: 1280×720, 1024×600, TV 1920×1080 emulator | M | Screenshots for all profiles on each run |
+| 1.9 | **Done 17 Dec** (Settings → Screen layout → Preview a screen size; test builds). Developer preview frame (debug and field-test): draws a chosen dp size scaled to fit, in landscape | M | The owner sees the head-unit layout on the phone |
+| 1.10 | **Done 17 Dec** (car853, car1024 and an optional TV leg; pictures in `docs/screens/`). CI screenshots for the new profiles: 1280×720, 1024×600, TV 1920×1080 emulator | M | Screenshots for all profiles on each run |
 
 ## Phase 2: OBD connection helper (no rule changes; top priority for the car)
 

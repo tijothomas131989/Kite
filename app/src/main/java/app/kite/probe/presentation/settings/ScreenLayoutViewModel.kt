@@ -10,4 +10,9 @@ class ScreenLayoutViewModel(private val settings: SettingsRepository) : ViewMode
     val choice: StateFlow<ScreenLayoutChoice> = settings.screenLayout
 
     fun choose(choice: ScreenLayoutChoice) = settings.setScreenLayout(choice)
+
+    /** Plan step 1.9: preview another screen size on this device (test builds). */
+    val preview: StateFlow<String?> = settings.previewSize
+
+    fun choosePreview(id: String?) = settings.setPreviewSize(id)
 }

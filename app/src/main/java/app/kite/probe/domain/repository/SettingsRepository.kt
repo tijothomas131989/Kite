@@ -7,6 +7,10 @@ import kotlinx.coroutines.flow.StateFlow
 interface SettingsRepository {
     val screenLayout: StateFlow<ScreenLayoutChoice>
     fun setScreenLayout(choice: ScreenLayoutChoice)
+
+    /** The screen size being previewed (a [app.kite.probe.domain.model.PreviewSizes] id), or null. */
+    val previewSize: StateFlow<String?>
+    fun setPreviewSize(id: String?)
 }
 
 /** Fixed facts about the device that decide the screen profile. */

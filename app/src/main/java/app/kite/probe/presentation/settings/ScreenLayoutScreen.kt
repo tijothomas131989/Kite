@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.kite.probe.domain.model.PreviewSizes
 import app.kite.probe.domain.model.ProfileDecision
 import app.kite.probe.domain.model.ScreenLayoutChoice
 import app.kite.probe.domain.model.UiProfile
@@ -25,6 +26,7 @@ import app.kite.probe.presentation.profile.LocalAppContainer
 import app.kite.probe.presentation.profile.LocalUiProfile
 import app.kite.probe.ui.Page
 import app.kite.probe.ui.PlainText
+import app.kite.probe.ui.SectionTitle
 
 /** Settings → Screen layout: Auto, phone, tablet or TV (D47). */
 @Composable
@@ -32,7 +34,9 @@ fun ScreenLayoutScreen(onBack: () -> Unit) {
     val container = LocalAppContainer.current
     val vm: ScreenLayoutViewModel = viewModel { ScreenLayoutViewModel(container.settings) }
     val choice by vm.choice.collectAsState()
-    ScreenLayoutContent(choice, LocalUiProfile.current, onBack, vm::choose)
+    val preview by vm.preview.collectAsState()
+    val previewAllowed = app.kite.probe.BuildConfig.FIELD_TEST || app.kite.probe.BuildConfig.DEBUG
+    ScreenLayoutContent(choice, LocalUiProfile.current, onBack, vm::choose, if (previewAllowed) preview else null, if (previewAllowed) vm::choosePreview else null)
 }
 
 /** Stateless content: takes the state and reports taps. */
@@ -42,6 +46,9 @@ fun ScreenLayoutContent(
     decision: ProfileDecision,
     onBack: () -> Unit,
     onChoose: (ScreenLayoutChoice) -> Unit,
+    preview: String? = null,
+    /** Null hides the preview section (Play release build). */
+    onPreview: ((String?) -> Unit)? = null,
 ) {
     Page(title = "Screen layout", onBack = onBack) {
         item {
@@ -68,6 +75,28 @@ fun ScreenLayoutContent(
         }
         item {
             PlainText("The new tablet and TV layouts arrive step by step (plan Phase 3). Until then all layouts look alike.", muted = true)
+        }
+        if (onPreview != null) {
+            item {
+                SectionTitle("Preview a screen size (test builds)")
+                PlainText("Shows the whole app as it would look on another screen, scaled to fit this one. Turn the phone sideways for a bigger view. \"Exit preview\" is above the frame.", muted = true)
+            }
+            val options = listOf<Pair<String?, String>>(null to "Off: use this screen") + PreviewSizes.ALL.map { it.id to it.label }
+            options.forEach { (id, label) ->
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .selectable(selected = id == preview, role = Role.RadioButton) { onPreview(id) }
+                            .padding(vertical = 2.dp),
+                    ) {
+                        RadioButton(selected = id == preview, onClick = null)
+                        Text(label, fontSize = 16.sp, modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
         }
     }
 }

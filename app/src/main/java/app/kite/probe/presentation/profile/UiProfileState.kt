@@ -23,11 +23,19 @@ val LocalUiProfile = staticCompositionLocalOf { ProfileDecision(UiProfile.PHONE,
 
 /** Decides the profile from the window size and the user's choice; decides again on rotation or resize. */
 @Composable
-fun rememberUiProfile(container: AppContainer): ProfileDecision {
+fun rememberUiProfile(container: AppContainer, preview: app.kite.probe.domain.model.PreviewSize? = null): ProfileDecision {
     val config = LocalConfiguration.current
     val context = LocalContext.current
     val choice by container.settings.screenLayout.collectAsState()
-    val decision = remember(config.screenWidthDp, config.screenHeightDp, config.orientation, choice) {
+    val decision = remember(config.screenWidthDp, config.screenHeightDp, config.orientation, choice, preview) {
+        // A previewed size (plan step 1.9) stands in for the whole screen.
+        if (preview != null) {
+            val d = container.detectUiProfile(
+                ScreenFacts(preview.widthDp, preview.heightDp, preview.television, hasTouchscreen = !preview.television, displayWidthDp = preview.widthDp, displayHeightDp = preview.heightDp),
+                choice,
+            )
+            return@remember d.copy(reason = "preview of ${preview.label}: ${d.reason}")
+        }
         val display = displaySizeDp(context)
         container.detectUiProfile(
             ScreenFacts(

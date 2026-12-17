@@ -7,6 +7,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import app.kite.probe.domain.model.PreviewSizes
+import app.kite.probe.presentation.profile.PreviewFrame
 import app.kite.probe.presentation.profile.LocalAppContainer
 import app.kite.probe.presentation.profile.LocalUiProfile
 import app.kite.probe.presentation.profile.rememberUiProfile
@@ -26,9 +30,14 @@ class MainActivity : ComponentActivity() {
         val container = (application as KiteApp).container
         setContent {
             CompositionLocalProvider(LocalAppContainer provides container) {
-                CompositionLocalProvider(LocalUiProfile provides rememberUiProfile(container)) {
-                    KiteTheme {
-                        ProbeApp(BuildInfo.label(BuildConfig.VERSION_NAME, BuildConfig.COMMIT))
+                // Screen-size preview (plan step 1.9): test builds only.
+                val previewId by container.settings.previewSize.collectAsState()
+                val preview = if (BuildConfig.FIELD_TEST || BuildConfig.DEBUG) PreviewSizes.byId(previewId) else null
+                KiteTheme {
+                    PreviewFrame(preview, onExit = { container.settings.setPreviewSize(null) }) {
+                        CompositionLocalProvider(LocalUiProfile provides rememberUiProfile(container, preview)) {
+                            ProbeApp(BuildInfo.label(BuildConfig.VERSION_NAME, BuildConfig.COMMIT))
+                        }
                     }
                 }
             }

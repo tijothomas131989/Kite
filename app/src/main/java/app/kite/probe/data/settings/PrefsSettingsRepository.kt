@@ -22,7 +22,16 @@ class PrefsSettingsRepository(context: Context) : SettingsRepository {
         layout.value = choice
     }
 
+    private val preview = MutableStateFlow(prefs.getString(KEY_PREVIEW, null))
+    override val previewSize: StateFlow<String?> = preview.asStateFlow()
+
+    override fun setPreviewSize(id: String?) {
+        prefs.edit().putString(KEY_PREVIEW, id).apply()
+        preview.value = id
+    }
+
     private companion object {
         const val KEY_LAYOUT = "screen_layout"
+        const val KEY_PREVIEW = "preview_size"
     }
 }
