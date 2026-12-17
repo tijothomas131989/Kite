@@ -42,6 +42,7 @@ import app.kite.probe.core.CarPapers
 import app.kite.probe.location.GpsMonitor
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.ObdState
+import app.kite.probe.presentation.home.HomeCard
 import app.kite.probe.trip.DashState
 import app.kite.probe.trip.Drive
 import app.kite.probe.trip.Level
@@ -136,6 +137,28 @@ fun DashboardScreen(onObd: () -> Unit, onCarSettings: () -> Unit, onPapers: () -
                     muted = true,
                 )
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Home cards
+
+/** The detail cards behind the tablet Home dock (plan 3.3; 3.4 replaces them with the 8 new cards). */
+@Composable
+fun HomeCardContent(card: HomeCard, onCarSettings: () -> Unit) {
+    val d = Drive.dash
+    val moving = Drive.isMoving()
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (d == null) {
+            PlainText("Starting…", muted = true)
+            return@Column
+        }
+        when (card) {
+            HomeCard.ENGINE -> EngineCard(d, columns = 2)
+            HomeCard.FUEL -> FuelCard(d)
+            HomeCard.TRIP -> TripCard(d, moving)
+            HomeCard.SERVICE -> ServiceCard(d, moving, onCarSettings)
+            HomeCard.CODES -> CarDataCard(d)
         }
     }
 }

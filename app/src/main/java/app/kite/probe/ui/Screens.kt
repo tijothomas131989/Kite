@@ -24,11 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import app.kite.probe.domain.model.ProfileDecision
-import app.kite.probe.domain.model.ScreenLayoutChoice
-import app.kite.probe.presentation.profile.LocalUiProfile
-import app.kite.probe.presentation.settings.choiceName
-import app.kite.probe.presentation.settings.profileName
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -42,21 +37,29 @@ import app.kite.probe.BuildConfig
 import app.kite.probe.R
 import app.kite.probe.camera.CameraRunner
 import app.kite.probe.core.CodecNames
+import app.kite.probe.core.Show
+import app.kite.probe.domain.model.LampKind
+import app.kite.probe.domain.model.ProfileDecision
+import app.kite.probe.domain.model.ScreenLayoutChoice
+import app.kite.probe.domain.model.UiProfile
+import app.kite.probe.export.Exporter
+import app.kite.probe.location.GpsMonitor
 import app.kite.probe.log.CrashLog
 import app.kite.probe.log.SessionLog
-import app.kite.probe.export.Exporter
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import app.kite.probe.stress.StressRunner
-import app.kite.probe.core.Show
-import app.kite.probe.location.GpsMonitor
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.ObdState
+import app.kite.probe.presentation.home.TabletHome
+import app.kite.probe.presentation.profile.LocalUiProfile
+import app.kite.probe.presentation.settings.choiceName
+import app.kite.probe.presentation.settings.profileName
 import app.kite.probe.report.Codec
 import app.kite.probe.report.Status
+import app.kite.probe.stress.StressRunner
 import app.kite.probe.trip.CrossCheckStore
-import app.kite.probe.trip.ExpensesStore
 import app.kite.probe.trip.Drive
+import app.kite.probe.trip.ExpensesStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 enum class Screen {
     DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER
@@ -107,12 +110,28 @@ fun ProbeApp(buildLabel: String) {
             onGps = { open(Screen.LOCATION) },
         ) {
             when (tab) {
-                Tab.DASH -> DashboardScreen(
-                    onObd = { open(Screen.OBD) },
-                    onCarSettings = { open(Screen.CAR_PROFILE) },
-                    onPapers = { selectTab(Tab.PAPERS) },
-                    onHealth = { selectTab(Tab.HEALTH) },
-                )
+                Tab.DASH -> if (LocalUiProfile.current.profile != UiProfile.PHONE) {
+                    TabletHome(
+                        onTheme = { open(Screen.THEMES) },
+                        onObd = { open(Screen.OBD) },
+                        onGps = { open(Screen.LOCATION) },
+                        onLamp = { lamp ->
+                            when (lamp) {
+                                LampKind.PAPERS -> selectTab(Tab.PAPERS)
+                                LampKind.SERVICE -> open(Screen.CAR_PROFILE)
+                                else -> selectTab(Tab.HEALTH)
+                            }
+                        },
+                        card = { c -> HomeCardContent(c) { open(Screen.CAR_PROFILE) } },
+                    )
+                } else {
+                    DashboardScreen(
+                        onObd = { open(Screen.OBD) },
+                        onCarSettings = { open(Screen.CAR_PROFILE) },
+                        onPapers = { selectTab(Tab.PAPERS) },
+                        onHealth = { selectTab(Tab.HEALTH) },
+                    )
+                }
                 Tab.PAPERS -> PapersScreen(back)
                 Tab.EXPENSES -> ExpensesScreen(back)
                 Tab.HEALTH -> HealthScreen(back) { open(Screen.OBD) }

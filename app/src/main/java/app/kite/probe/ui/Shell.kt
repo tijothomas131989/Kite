@@ -1,8 +1,11 @@
 package app.kite.probe.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,6 +22,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -40,13 +46,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kite.probe.core.Verdict
+import app.kite.probe.domain.model.UiProfile
 import app.kite.probe.location.GpsMonitor
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.ObdState
+import app.kite.probe.presentation.profile.LocalUiProfile
 import app.kite.probe.trip.Drive
-import kotlinx.coroutines.delay
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
 
 /** True inside the app shell: [Page] then draws no bar of its own. */
 val LocalInShell = compositionLocalOf { false }
@@ -83,15 +91,49 @@ fun AppShell(
     val moving = Drive.isMoving()
     // A form left open when the car starts to move goes back to the dashboard.
     LaunchedEffect(moving, tab) { if (moving && tab.lockedWhileMoving) onTab(Tab.DASH) }
+    // Car unit, tablet and TV (plan 3.3): the tabs move to a side rail so Home gets the
+    // full height, and Home draws its own status bar instead of the app bar.
+    val wideProfile = LocalUiProfile.current.profile != UiProfile.PHONE
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = pal.text.c(),
         modifier = Modifier.background(Brush.verticalGradient(listOf(pal.background.c(), pal.background2.c()))),
-        topBar = { KiteTopBar(onTheme, onObd, onGps) },
-        bottomBar = { KiteBottomBar(tab, moving, onTab) },
+        topBar = { if (!(wideProfile && tab == Tab.DASH)) KiteTopBar(onTheme, onObd, onGps) },
+        bottomBar = { if (!wideProfile) KiteBottomBar(tab, moving, onTab) },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            CompositionLocalProvider(LocalInShell provides true) { content() }
+        Row(Modifier.fillMaxSize().padding(padding)) {
+            if (wideProfile) KiteRail(tab, moving, onTab)
+            Box(Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalInShell provides true) { content() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KiteRail(tab: Tab, moving: Boolean, onTab: (Tab) -> Unit) {
+    val pal = LocalPalette.current
+    val verdict = Health.now().verdict
+    NavigationRail(containerColor = pal.card.c(), contentColor = pal.text.c()) {
+        Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.SpaceEvenly) {
+            Tab.entries.forEach { t ->
+                NavigationRailItem(
+                    selected = t == tab,
+                    onClick = { if (t != tab) onTab(t) },
+                    enabled = !(moving && t.lockedWhileMoving),
+                    icon = { TabIcon(t, verdict) },
+                    label = { Text(t.label, fontSize = 12.sp, maxLines = 1) },
+                    colors = NavigationRailItemDefaults.colors(
+                        selectedIconColor = pal.accent.c(),
+                        selectedTextColor = pal.accent.c(),
+                        indicatorColor = pal.accent.c().copy(alpha = 0.18f),
+                        unselectedIconColor = pal.muted.c(),
+                        unselectedTextColor = pal.muted.c(),
+                        disabledIconColor = pal.muted.c().copy(alpha = 0.35f),
+                        disabledTextColor = pal.muted.c().copy(alpha = 0.35f),
+                    ),
+                )
+            }
         }
     }
 }
