@@ -169,7 +169,7 @@ fun ProbeApp(buildLabel: String) {
         Screen.CAMERAS -> CamerasScreen(back)
         Screen.SENSORS -> SensorsScreen(back)
         Screen.LOCATION -> LocationScreen(back)
-        Screen.OBD -> ObdScreen(back, onHelper = { open(Screen.OBD_HELPER) }) { stack = Screen.DASHBOARD.name }
+        Screen.OBD -> app.kite.probe.presentation.obd.ObdScreen(back, onHelper = { open(Screen.OBD_HELPER) }) { stack = Screen.DASHBOARD.name }
         Screen.CAR_PROFILE -> CarProfileScreen(back)
         Screen.CROSS_CHECK -> CrossCheckScreen(back)
         Screen.STRESS -> StressScreen(back)

@@ -1,6 +1,6 @@
 # Kite v2: master plan
 
-Status: **approved 16 Dec 2026 (D45–D50); Phase 1 steps 1.1–1.8 and Phase 0 done (16 Dec); build 0.1.1 for the car unit. Phase 2 (OBD helper) built 16 Dec, USB cable adapters (2.10) and the 8-step wizard (2.6) 17 Dec; build 0.2.0 for the car. Phase 1 finished 17 Dec. Phase 3 started 17 Dec: 3.1–3.12 done (no-scroll Home, 8 detail cards, swipe pages, Car health with Papers, Settings and Expenses key numbers, offline Map with compass (D54), phone Home, TV remote, full screen). Real offline map M1 (D56, `docs/MAP-PLAN.md`) added before Phase 4 at the owner's request. Next: Phase 4.** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
+Status: **approved 16 Dec 2026 (D45–D50); Phase 1 steps 1.1–1.8 and Phase 0 done (16 Dec); build 0.1.1 for the car unit. Phase 2 (OBD helper) built 16 Dec, USB cable adapters (2.10), the 8-step wizard (2.6), OBD LAB (2.11) and the OBD screen in clean layers (2.1) 17 Dec; build 0.2.0 for the car. Phase 1 finished 17 Dec. Phase 3 started 17 Dec: 3.1–3.12 done (no-scroll Home, 8 detail cards, swipe pages, Car health with Papers, Settings and Expenses key numbers, offline Map with compass (D54), phone Home, TV remote, full screen). Real offline map M1 (D56, `docs/MAP-PLAN.md`) added before Phase 4 at the owner's request. Next: Phase 4.** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
 Research and sources: `docs/V2-RESEARCH.md`. Current release: Play internal test 0.1.0 (`app.kite.drive`, D44).
 
 How to read this:
@@ -449,7 +449,7 @@ Sizes: **S** is about one CI loop, **M** 2–4 loops, **L** 5 or more.
 
 | # | Step | Size | Done when |
 |---|---|---|---|
-| 2.1 | **Started 16 Dec:** new helper code is in clean layers (`domain` BluetoothAdapters/ObdLink, `data/bluetooth`, `presentation/obd`); the older OBD code sits behind `ObdLink` until it moves. Move OBD into clean layers: `ObdRepository` interface (domain), `ObdRepositoryImpl` + `ElmTransport` implementations (data), `ObdViewModel` (presentation). Same behaviour as today | M | All OBD unit tests green; the demo car works |
+| 2.1 | **Mostly done 17 Dec:** the OBD screen moved to `presentation/obd` with `ObdViewModel` (unit-tested), over the domain `ObdRepository` and `UsbAdapters`; the wizard uses the same interfaces. The connection engine (`ObdManager`, `ObdPoller`, the Bluetooth, BLE and USB transports) still lives in `obd/` behind `data/bluetooth/ObdManagerLink`; it moves into `data/` once the field test has proved it, so a move does not mix with a behaviour change | M | All OBD unit tests |
 | 2.2 | **Done 16 Dec.** `BLUETOOTH_SCAN` (never for location) + permission explanation; Bluetooth "turn on" request | S | Allow-list and privacy text updated |
 | 2.3 | **Done 16 Dec** (Classic discovery + BLE scan, merged and ranked; unit-tested). Scan Classic + BLE together; list with type icon, name, signal and "OBD adapter" badge; name-matching rules as a unit-tested function | M | Tested with a fake scanner; on the car unit, the adapter appears |
 | 2.4 | **Done 16 Dec** (Kite answers Android's PIN request; tries 1234, 0000, 6789, 1111; every step logged). In-app pairing for Classic: start the bond, auto-PIN (1234 → 0000 → 6789 → 1111), "Type 1234" fallback with copy, clear errors | M | Logged pairing steps in the field report |

@@ -3,7 +3,9 @@ package app.kite.probe.domain.repository
 import app.kite.probe.domain.model.BtStatus
 import app.kite.probe.domain.model.FoundDevice
 import app.kite.probe.domain.model.LinkStatus
+import app.kite.probe.domain.model.ObdLive
 import app.kite.probe.domain.model.PairOutcome
+import app.kite.probe.domain.model.PairedDevice
 import app.kite.probe.domain.model.UsbAdapter
 import kotlinx.coroutines.flow.StateFlow
 
@@ -29,6 +31,20 @@ interface ObdLink {
     fun connectClassic(name: String, address: String)
     fun connectBle(name: String, address: String)
     fun connectUsb(label: String, deviceName: String)
+}
+
+/** The OBD connection with everything the OBD screen shows (plan 2.1). Still read-only. */
+interface ObdRepository : ObdLink {
+    val live: StateFlow<ObdLive>
+    fun connectDemo()
+    fun disconnect()
+    fun setMultiPid(on: Boolean)
+
+    /** Paired Bluetooth devices, OBD-looking names first. Empty without permission. */
+    fun pairedDevices(): List<PairedDevice>
+
+    /** Why Bluetooth cannot be used now, in plain words, or null. */
+    fun bluetoothProblem(): String?
 }
 
 /** USB cable adapters (plan 2.10, D65). */

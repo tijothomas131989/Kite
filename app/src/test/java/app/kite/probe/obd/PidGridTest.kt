@@ -1,5 +1,6 @@
 package app.kite.probe.obd
 
+import app.kite.probe.domain.usecase.PidGrid
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

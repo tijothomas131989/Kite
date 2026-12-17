@@ -1,4 +1,4 @@
-package app.kite.probe.obd
+package app.kite.probe.domain.usecase
 
 import java.util.Locale
 

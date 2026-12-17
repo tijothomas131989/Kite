@@ -233,11 +233,11 @@ object ReportHtml {
                 o.pids.map { listOf(it.pid, "${it.name} (${it.unit})", it.samples, it.achievedHz?.let { v -> fmt(v, 1) }, it.roundTripMsMedian, it.noDataCount) },
             )
             // OBD LAB (plan 2.11): which Mode 01 PIDs the car offers, by block (0100, 0120, 0140, 0160).
-            val offered = o.supportedPids.mapNotNull { app.kite.probe.obd.PidGrid.parse(it) }.toSet()
+            val offered = o.supportedPids.mapNotNull { app.kite.probe.domain.usecase.PidGrid.parse(it) }.toSet()
             table(
                 h, listOf("Mode 01 PIDs", "Offered", "Which"),
-                app.kite.probe.obd.PidGrid.blocks(offered).map { b ->
-                    listOf(b.range, "${b.offered.size} of ${b.pids.size}", b.offered.joinToString(" ") { app.kite.probe.obd.PidGrid.hex(it) }.ifEmpty { "none" })
+                app.kite.probe.domain.usecase.PidGrid.blocks(offered).map { b ->
+                    listOf(b.range, "${b.offered.size} of ${b.pids.size}", b.offered.joinToString(" ") { app.kite.probe.domain.usecase.PidGrid.hex(it) }.ifEmpty { "none" })
                 },
             )
         }

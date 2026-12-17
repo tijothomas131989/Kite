@@ -3,9 +3,7 @@ package app.kite.probe.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,25 +23,19 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -63,20 +55,12 @@ import app.kite.probe.domain.usecase.RtoList
 import app.kite.probe.location.GpsMonitor
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.ObdState
-import app.kite.probe.obd.PidGrid
-import app.kite.probe.obd.usb.UsbAccess
-import app.kite.probe.obd.usb.UsbSerialRules
-import app.kite.probe.obd.usb.UsbTransport
 import app.kite.probe.presentation.profile.LocalAppContainer
 import app.kite.probe.profile.ProfileStore
 import app.kite.probe.report.CrossCheckApp
 import app.kite.probe.report.CrossCheckCar
 import app.kite.probe.trip.CrossCheckStore
-import app.kite.probe.trip.DashState
 import app.kite.probe.trip.Drive
-import app.kite.probe.trip.Level
-import app.kite.probe.trip.ServiceState
-import app.kite.probe.trip.Warnings
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.Locale
@@ -91,157 +75,6 @@ internal fun duration(sec: Double): String {
 }
 
 // ---------------------------------------------------------------- OBD-II
-
-@Composable
-fun ObdScreen(onBack: () -> Unit, onHelper: () -> Unit = {}, onDashboard: () -> Unit) {
-    val context = LocalContext.current
-    val m = ObdManager
-    val info = m.startInfo
-    Page(title = "OBD-II", onBack = onBack) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusChip(obdStatus(), running = m.state == ObdState.CONNECTING || m.state == ObdState.STARTING)
-                Text(m.source ?: "", fontSize = 16.sp, modifier = Modifier.padding(start = 12.dp))
-            }
-            PlainText(m.statusText)
-            PlainText("Read only. ${AppBrand.name} never clears fault codes or changes anything in the car.", muted = true)
-            if (m.state == ObdState.OFF || m.state == ObdState.FAILED) {
-                SectionTitle("Connect")
-                BigButton("Find and pair an adapter (helper)", onClick = onHelper)
-                PermissionGate(Perms.BLUETOOTH, "${AppBrand.name} needs the \"Nearby devices\" permission to talk to the paired OBD adapter.") {
-                    val problem = m.bluetoothState(context)
-                    if (problem != null) {
-                        PlainText(problem)
-                    } else {
-                        val devices = m.pairedDevices(context)
-                        if (devices.isEmpty()) {
-                            PlainText("No paired devices. Use the helper above to find and pair the adapter.")
-                        }
-                        devices.forEach { (name, address) ->
-                            BigButton(if (m.looksLikeObd(name)) "Connect to $name" else "Connect to $name (not an OBD name)") {
-                                m.connectBluetooth(context, name, address)
-                            }
-                        }
-                    }
-                }
-                UsbAdapters()
-                OutlinedButton(onClick = { m.connectDemo(context) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 4.dp)) {
-                    Text("Use the demo car (simulated, no adapter needed)", fontSize = 16.sp)
-                }
-            } else {
-                BigButton("Open the car dashboard", onClick = onDashboard)
-                OutlinedButton(onClick = { m.disconnect() }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                    Text("Disconnect", fontSize = 18.sp)
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
-                Text("Ask for several values at once (CAN cars)", fontSize = 16.sp, modifier = Modifier.weight(1f))
-                Switch(checked = m.multiPid, onCheckedChange = { m.changeMultiPid(it) })
-            }
-            m.multiPidResult?.let { PlainText(if (it) "Several-at-once requests work on this car." else "This car refused several-at-once requests; using one at a time.", muted = true) }
-        }
-        if (info != null) {
-            item {
-                SectionTitle("Adapter and car")
-                KeyValue("Adapter chip", Show.value(info.elmVersion))
-                KeyValue("Adapter says", Show.value(info.description))
-                KeyValue("Voltage at the port", info.adapterVoltage?.let { "$it V" } ?: Show.NOT_AVAILABLE)
-                KeyValue("Protocol", "${Show.value(info.protocol)} (${Show.value(info.protocolNumber)})")
-                KeyValue("Values the car offers", info.supported.size.toString())
-                KeyValue("VIN", Show.value(info.vin))
-                KeyValue("Stored fault codes", if (info.faultCodes.isEmpty()) "none" else info.faultCodes.joinToString(", "))
-                info.notes.forEach { PlainText("• $it", muted = true) }
-                SectionTitle("Live values")
-            }
-            items(m.rows) { r ->
-                KeyValue(
-                    "${r.label} (01${String.format(Locale.ROOT, "%02X", r.pid)})",
-                    (if (r.value == null) "—" else String.format(Locale.ROOT, "%.1f %s", r.value, r.unit)) +
-                        String.format(Locale.ROOT, "\n%.1f /s · %s ms", r.hz, r.rttMs?.toString() ?: "—") +
-                        if (r.noData > 0) " · ${r.noData}× no data" else "",
-                )
-            }
-        }
-        if (info != null && info.supported.isNotEmpty()) {
-            item {
-                // OBD LAB (plan step 2.11): every Mode 01 value the car offers, read or not.
-                SectionTitle("Values the car offers (${info.supported.size})")
-                val known = app.kite.probe.obd.Pids.ALL.associateBy { it.pid }
-                PidTable(info.supported, known.keys)
-                Text(
-                    info.supported.sorted().joinToString("\n") { pid ->
-                        String.format(Locale.ROOT, "01%02X  ", pid) + (known[pid]?.label ?: "not read by Kite yet")
-                    },
-                    fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        item {
-            SectionTitle("Adapter conversation (latest)")
-            m.rawTail.takeLast(30).forEach {
-                Text(it, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-/**
- * OBD LAB supported-PID table (plan 2.11): Mode 01 in blocks of 32 (0100, 0120, 0140, 0160).
- * Filled: the car offers it and Kite reads it. Outlined: offered, not read yet. Faded: not offered.
- */
-@Composable
-private fun PidTable(supported: Set<Int>, read: Set<Int>) {
-    val c = MaterialTheme.colorScheme
-    PidGrid.blocks(supported).forEach { b ->
-        Text("Mode 01, PIDs ${b.range}: ${b.offered.size} of ${b.pids.size} offered", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
-        b.pids.chunked(8).forEach { row ->
-            Row(Modifier.fillMaxWidth()) {
-                row.forEach { pid ->
-                    val offered = pid in b.offered
-                    val reads = offered && pid in read
-                    Box(
-                        Modifier.weight(1f).padding(1.dp).height(26.dp)
-                            .background(if (reads) c.primary else if (offered) c.secondaryContainer else c.surfaceVariant.copy(alpha = 0.4f))
-                            .semantics { contentDescription = "PID ${PidGrid.hex(pid)}: " + if (reads) "offered and read" else if (offered) "offered" else "not offered" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            PidGrid.hex(pid), fontFamily = FontFamily.Monospace, fontSize = 12.sp,
-                            color = if (reads) c.onPrimary else if (offered) c.onSecondaryContainer else c.onSurfaceVariant.copy(alpha = 0.6f),
-                        )
-                    }
-                }
-            }
-        }
-    }
-    PlainText("Dark: offered and read by ${AppBrand.name}. Light: offered, not read yet. Faded: not offered.", muted = true)
-}
-
-/** ELM327 cable adapters on the USB port (plan 2.10, D65). Asks Android for access only on tap. */
-@Composable
-private fun UsbAdapters() {
-    val context = LocalContext.current
-    var tick by remember { mutableStateOf(0) }
-    val list = remember(tick) { UsbTransport.devices(context) }
-    var note by remember { mutableStateOf<String?>(null) }
-    Text("USB cable adapter", fontSize = 16.sp, modifier = Modifier.padding(top = 10.dp))
-    if (list.isEmpty()) {
-        PlainText("No USB serial adapter is plugged in. Plug the cable into the tablet (a phone may need an OTG adapter), then tap Look again.", muted = true)
-    }
-    list.forEach { (d, chip) ->
-        val ids = UsbSerialRules.ids(d.vendorId, d.productId)
-        val label = runCatching { d.productName }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: chip.label
-        BigButton("Connect over USB: $label ($ids)") {
-            note = null
-            UsbAccess.request(context, d) { ok ->
-                if (ok) ObdManager.connectUsb(context, label, d.deviceName) else note = "Android did not allow USB access. Tap again and choose Allow."
-            }
-        }
-    }
-    OutlinedButton(onClick = { tick++ }, modifier = Modifier.padding(vertical = 4.dp)) { Text("Look again for USB adapters") }
-    note?.let { PlainText(it) }
-}
-
 fun obdStatus() = when {
     ObdManager.isDemo -> null
     else -> when (ObdManager.state) {
