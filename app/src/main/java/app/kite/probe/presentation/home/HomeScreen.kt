@@ -108,7 +108,8 @@ internal fun homeSizes(width: Dp, height: Dp): HomeSizes {
     val status = (height * 0.085f).coerceIn(30.dp, 56.dp)
     val lamps = (height * 0.085f).coerceIn(28.dp, 52.dp)
     val dock = (height * 0.12f).coerceIn(44.dp, 84.dp)
-    val free = height - status - lamps - dock - gap * 5
+    // 2 dp spare so rounding to whole pixels never pushes the dock off the screen.
+    val free = height - status - lamps - dock - gap * 5 - 2.dp
     val gauge = minOf(free, width * 0.34f).coerceAtLeast(120.dp)
     return HomeSizes(status, lamps, dock, gauge, gap)
 }
