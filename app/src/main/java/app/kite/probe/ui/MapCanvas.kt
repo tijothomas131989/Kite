@@ -221,6 +221,10 @@ fun RealMap(
     headingUp: Boolean,
     showBuildings: Boolean,
     showTerrain: Boolean,
+    /** Satellite pictures and land cover of the tiles (null: none). */
+    imagery: ImageryDraw?,
+    /** Satellite pictures instead of the map's land colours (when the tiles have them). */
+    showSatellite: Boolean,
     /** Phones: one finger drags the map. Swipe-page screens: one finger turns pages, two move the map. */
     oneFingerPan: Boolean,
     modifier: Modifier,
@@ -280,7 +284,10 @@ fun RealMap(
             val vx = if (following) car!!.x else cx
             val vy = if (following) car!!.y else cy
             drawIntoCanvas { canvas ->
-                tools.drawMap(canvas.nativeCanvas, draw, colors, density, w, h, vx, vy, scale, rot, showBuildings, showTerrain, track, car)
+                tools.drawMap(
+                    canvas.nativeCanvas, draw, colors, density, w, h, vx, vy, scale, rot, showBuildings, showTerrain, track, car,
+                    imagery, showSatellite && imagery?.hasSatellite == true,
+                )
             }
         }
         // Zoom and follow buttons: large, and reachable with a TV remote.
@@ -301,8 +308,10 @@ fun RealMap(
         // The credit line is required by the data licences: always visible. Tap for the full licence lines.
         var credits by remember { mutableStateOf(false) }
         Text(
-            if (credits) draw.pack.sources
-            else "© OpenStreetMap contributors (ODbL)" + (if (draw.pack.ground != null) " · Copernicus DEM" else "") + "  ⓘ",
+            if (credits) draw.pack.sources + imageryCredits(imagery, showSatellite)
+            else "© OpenStreetMap contributors (ODbL)" + (if (draw.pack.ground != null) " · Copernicus DEM" else "") +
+                (if (showSatellite && imagery?.hasSatellite == true) " · Copernicus Sentinel-2" else "") +
+                (if (imagery?.hasLand == true && !(showSatellite && imagery.hasSatellite)) " · ESA WorldCover" else "") + "  ⓘ",
             fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(colors.label),
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -314,6 +323,17 @@ fun RealMap(
                 .semantics { contentDescription = "Map data credits and licences" },
         )
     }
+}
+
+/** Full credit lines for the pictures on the map (Copernicus Sentinel data notice; WorldCover CC BY 4.0). */
+private fun imageryCredits(img: ImageryDraw?, satellite: Boolean): String {
+    if (img == null) return ""
+    val sb = StringBuilder()
+    if (satellite && img.hasSatellite) sb.append("\nSatellite pictures: contains modified Copernicus Sentinel data 2023–2025.")
+    if (img.hasLand && !(satellite && img.hasSatellite)) {
+        sb.append("\nLand cover: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0).")
+    }
+    return sb.toString()
 }
 
 @Composable
@@ -373,9 +393,23 @@ private class DrawTools {
     val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 30f; isFakeBoldText = true }
     val carPath = android.graphics.Path()
 
+    /** Tile pictures on screen, mirrored because the canvas has y pointing north. */
+    private fun pictures(c: android.graphics.Canvas, rects: Array<RectF>, bitmaps: Array<Bitmap?>, x0: Float, y0: Float, x1: Float, y1: Float) {
+        for (i in rects.indices) {
+            val b = bitmaps[i] ?: continue
+            val r = rects[i]
+            if (r.left > x1 || r.right < x0 || r.top > y1 || r.bottom < y0) continue
+            c.save()
+            c.scale(1f, -1f, 0f, r.centerY())
+            c.drawBitmap(b, null, r, bitmapPaint)
+            c.restore()
+        }
+    }
+
     fun drawMap(
         c: android.graphics.Canvas, d: MapDraw, col: MapColors, u: Float, w: Float, h: Float, vx: Float, vy: Float, s: Float, rot: Float,
         buildings: Boolean, terrain: Boolean, track: TrackBuffer?, car: CarOnMap?,
+        img: ImageryDraw?, satellite: Boolean,
     ) {
         m.reset()
         m.preTranslate(w / 2, h / 2)
@@ -393,14 +427,21 @@ private class DrawTools {
 
         c.save()
         c.concat(m)
-        // Land use, green and water areas.
-        for (k in AREA_ORDER) {
-            fill.color = col.area[k]
-            group(c, d, MapDraw.G_AREA + k, cells, fill)
+        if (satellite) {
+            // Satellite pictures instead of the land colours; roads and rivers on top.
+            pictures(c, img!!.rects, img.satellite, vx0, vy0, vx1, vy1)
+        } else {
+            // Land cover first, where the tiles have it: OpenStreetMap's land use goes over it.
+            if (img != null && img.hasLand) pictures(c, img.rects, img.land, vx0, vy0, vx1, vy1)
+            // Land use, green and water areas.
+            for (k in AREA_ORDER) {
+                fill.color = col.area[k]
+                group(c, d, MapDraw.G_AREA + k, cells, fill)
+            }
+            // Hill shading, over the land and under the roads.
+            val shade = d.shade
+            if (terrain && shade != null) c.drawBitmap(shade, null, d.shadeRect, bitmapPaint)
         }
-        // Hill shading, over the land and under the roads.
-        val shade = d.shade
-        if (terrain && shade != null) c.drawBitmap(shade, null, d.shadeRect, bitmapPaint)
         // Rivers, canals and streams.
         stroke.color = col.water
         for (k in 0 until WaterwayKind.COUNT) {
@@ -408,8 +449,12 @@ private class DrawTools {
             stroke.strokeWidth = max(WATERWAY_WIDTH[k], 1.2f / s)
             group(c, d, MapDraw.G_WATERWAY + k, cells, stroke)
         }
-        // Buildings: only when near enough to see them.
-        if (buildings && s >= 0.18f) {
+        // Buildings: only when near enough to see them; on the satellite view as outlines, close in.
+        if (buildings && satellite && s >= 1.2f) {
+            stroke.color = col.buildingEdge
+            stroke.strokeWidth = 1.5f / s
+            group(c, d, MapDraw.G_BUILDING, cells, stroke)
+        } else if (buildings && !satellite && s >= 0.18f) {
             fill.color = col.building
             group(c, d, MapDraw.G_BUILDING, cells, fill)
             if (s >= 1.2f) {

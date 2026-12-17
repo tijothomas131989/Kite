@@ -5,6 +5,8 @@ import app.kite.probe.domain.model.Buildings
 import app.kite.probe.domain.model.DemGrid
 import app.kite.probe.domain.model.MapArea
 import app.kite.probe.domain.model.MapCatalog
+import app.kite.probe.domain.model.MapFile
+import app.kite.probe.domain.model.MapLayer
 import app.kite.probe.domain.model.MapPack
 import app.kite.probe.domain.model.Places
 import app.kite.probe.domain.model.Roads
@@ -46,23 +48,46 @@ object TileGrid {
 
     /** Centre of a tile, or null for a bad name. */
     fun centre(id: String): DoubleArray? = parse(id)?.let { doubleArrayOf((it[0] + 0.5) / 10, (it[1] + 0.5) / 10) }
+
+    /** South, west, north, east of a tile, or null for a bad name. */
+    fun box(id: String): DoubleArray? = parse(id)?.let { doubleArrayOf(it[0] / 10.0, it[1] / 10.0, (it[0] + 1) / 10.0, (it[1] + 1) / 10.0) }
 }
 
 /** What an area needs from the internet, given the tiles already on the device (name → SHA-256). */
 object MapDownloadPlan {
-    /** Tiles of [area] that are missing or out of date. */
-    fun needed(catalog: MapCatalog, area: MapArea, local: Map<String, String>): List<String> =
-        area.tiles.filter { t -> catalog.tiles[t]?.let { local[t] != it.map.sha256 } ?: false }
+    /** The files of [tiles] for these layers (the map layer always). */
+    fun files(catalog: MapCatalog, tiles: List<String>, layers: Set<MapLayer>): List<MapFile> =
+        tiles.flatMap { t ->
+            val tile = catalog.tiles[t] ?: return@flatMap emptyList()
+            MapLayer.entries.filter { it == MapLayer.MAP || it in layers }.mapNotNull { tile.file(it) }
+        }
 
-    fun bytes(catalog: MapCatalog, tiles: List<String>): Long = tiles.sumOf { catalog.tiles[it]?.map?.bytes ?: 0L }
+    /** Files of [area] that are missing or out of date. [local]: file name → SHA-256 on the device. */
+    fun needed(catalog: MapCatalog, area: MapArea, layers: Set<MapLayer>, local: Map<String, String>): List<MapFile> =
+        files(catalog, area.tiles, layers).filter { local[it.file] != it.sha256 }
 
-    /** Tiles of [area] on the device in any version. */
-    fun present(area: MapArea, local: Map<String, String>): Int = area.tiles.count { it in local }
+    fun bytes(files: List<MapFile>): Long = files.sumOf { it.bytes }
+
+    /** Size of [area] with these layers. */
+    fun areaBytes(catalog: MapCatalog, area: MapArea, layers: Set<MapLayer>): Long = bytes(files(catalog, area.tiles, layers))
+
+    /** Size of one layer of [area] (0 when the catalog has none). */
+    fun layerBytes(catalog: MapCatalog, area: MapArea, layer: MapLayer): Long =
+        area.tiles.sumOf { catalog.tiles[it]?.file(layer)?.bytes ?: 0L }
+
+    /** Tiles of [area] whose map is on the device, in any version. */
+    fun present(area: MapArea, local: Map<String, String>): Int = area.tiles.count { "$it.kmap" in local }
 
     /** Tiles to delete with [area]: its tiles that no other kept area uses. */
     fun removable(catalog: MapCatalog, area: MapArea, keptAreas: Set<String>): List<String> {
         val used = catalog.areas.filter { it.id != area.id && it.id in keptAreas }.flatMap { it.tiles }.toSet()
         return area.tiles.filter { it !in used }
+    }
+
+    /** The catalog entry for a downloaded file name, or null if the catalog does not list it. */
+    fun find(catalog: MapCatalog, file: String): MapFile? {
+        val layer = MapLayer.entries.firstOrNull { file.endsWith(it.suffix) } ?: return null
+        return catalog.tiles[file.removeSuffix(layer.suffix)]?.file(layer)?.takeIf { it.file == file }
     }
 }
 

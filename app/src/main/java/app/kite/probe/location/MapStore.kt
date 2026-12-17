@@ -1,12 +1,17 @@
 package app.kite.probe.location
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.kite.probe.data.map.KmapReader
+import app.kite.probe.data.map.LandCoverReader
+import app.kite.probe.domain.model.LandCover
+import app.kite.probe.domain.model.MapLayer
 import app.kite.probe.data.world.WorldCore
 import app.kite.probe.domain.model.MapPack
 import app.kite.probe.domain.usecase.MapMerge
@@ -45,8 +50,13 @@ object MapStore {
     var tiles by mutableStateOf<List<String>>(emptyList())
         private set
 
+    /** Satellite pictures and land cover of the tiles on screen (MAP-PLAN M4); empty when there are none. */
+    var imagery by mutableStateOf<List<TileImagery>>(emptyList())
+        private set
+
     private val started = AtomicBoolean(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var layersChanged = false
     @Volatile private var focusLat = Double.NaN
     @Volatile private var focusLon = Double.NaN
 
@@ -72,7 +82,8 @@ object MapStore {
                 tmp.delete()
             }
             use(p, imported = true, ms = 0)
-            WorldCore.load(listOf(bytes), p.name)
+            imagery = emptyList()
+            WorldCore.load(listOf(bytes), emptyList(), p.name)
             "Loaded “${p.name}”"
         } catch (e: Exception) {
             tmp.delete()
@@ -94,8 +105,9 @@ object MapStore {
         scope.launch { loadBest(app) }
     }
 
-    /** Downloads finished or tiles were deleted: load again. */
+    /** Downloads finished, tiles were deleted or a layer was switched: load again. */
     fun tilesChanged(context: Context) {
+        layersChanged = true
         val app = context.applicationContext
         scope.launch { loadBest(app) }
     }
@@ -117,7 +129,8 @@ object MapStore {
                     val bytes = file.readBytes()
                     val p = KmapReader.read(bytes.inputStream())
                     use(p, imported = true, ms = SystemClock.elapsedRealtime() - t0)
-                    WorldCore.load(listOf(bytes), p.name)
+                    imagery = emptyList()
+                    WorldCore.load(listOf(bytes), emptyList(), p.name)
                     return
                 } catch (e: Exception) {
                     AppLog.i(TAG, "loaded map file unreadable, using the built-in map: ${e.message}")
@@ -130,6 +143,7 @@ object MapStore {
                 imported = false
                 tiles = emptyList()
                 WorldCore.clear()
+                imagery = emptyList()
                 status = if (MapDownloads.enabled) "No map yet. Download your area in Settings → Maps (Wi-Fi)."
                 else "No map in this build. Load a map file in Settings → Maps."
                 AppLog.i(TAG, "no map")
@@ -139,7 +153,19 @@ object MapStore {
             val p = KmapReader.read(bytes.inputStream())
             tiles = emptyList()
             use(p, imported = false, ms = SystemClock.elapsedRealtime() - t0)
-            WorldCore.load(listOf(bytes), p.name)
+            // Pictures for the built-in map: assets named by tile, like the downloads (debug and field-test builds).
+            val assetNames = context.assets.list("maps")?.toSet().orEmpty()
+            val tilesHere = assetNames.mapNotNull { n -> MapLayer.entries.drop(1).firstOrNull { n.endsWith(it.suffix) }?.let { n.removeSuffix(it.suffix) } }
+                .toSet().filter { t -> TileGrid.parse(t)?.let { overlaps(t, p) } == true }.sorted()
+            val img = tilesHere.mapNotNull { t ->
+                readImagery(
+                    t,
+                    "$t.sat.webp".takeIf { it in assetNames }?.let { { context.assets.open("maps/$it") } },
+                    "$t.klc".takeIf { it in assetNames }?.let { n -> { context.assets.open("maps/$n").use { it.readBytes() } } },
+                )
+            }
+            imagery = img
+            WorldCore.load(listOf(bytes), img.mapNotNull { it.landCoverBytes }, p.name)
         } catch (e: Exception) {
             pack = null
             status = "The map could not be loaded (${e.message ?: e.javaClass.simpleName})"
@@ -171,7 +197,8 @@ object MapStore {
             val c = TileGrid.centre(near)!!
             want = TileGrid.block(c[0], c[1]).filter { it in have }
         }
-        if (want == tiles && pack != null) return true
+        if (want == tiles && pack != null && !layersChanged) return true
+        layersChanged = false
         // The same bytes go to the Kotlin reader (drawing) and the Rust world core (terrain, D58).
         val files = ArrayList<ByteArray>(want.size)
         val packs = want.mapNotNull { t ->
@@ -187,7 +214,16 @@ object MapStore {
         val merged = MapMerge.merge(packs, "Downloaded map (${packs.size} of ${want.size} tiles)")
         tiles = want
         use(merged, imported = false, ms = SystemClock.elapsedRealtime() - t0)
-        WorldCore.load(files, merged.name)
+        val layers = MapDownloads.layers
+        val img = want.mapNotNull { t ->
+            readImagery(
+                t,
+                File(dir, "$t.sat.webp").takeIf { MapLayer.SATELLITE in layers && it.isFile }?.let { f -> { f.inputStream() } },
+                File(dir, "$t.klc").takeIf { MapLayer.LAND_COVER in layers && it.isFile }?.let { f -> { f.readBytes() } },
+            )
+        }
+        imagery = img
+        WorldCore.load(files, img.mapNotNull { it.landCoverBytes }, merged.name)
         return true
     }
 
@@ -203,4 +239,48 @@ object MapStore {
         pack = p
         status = ""
     }
+
+    private fun overlaps(tile: String, p: MapPack): Boolean {
+        val box = TileGrid.box(tile) ?: return false
+        return box[0] < p.north && box[2] > p.south && box[1] < p.east && box[3] > p.west
+    }
+
+    /** Reads one tile's pictures. A bad file is logged and left out; the map still works. */
+    private fun readImagery(tile: String, sat: (() -> java.io.InputStream)?, landCover: (() -> ByteArray)?): TileImagery? {
+        val box = TileGrid.box(tile) ?: return null
+        val bmp: Bitmap? = sat?.let { open ->
+            try {
+                val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
+                open().use { BitmapFactory.decodeStream(it, null, opts) } ?: throw java.io.IOException("not a picture")
+            } catch (e: Exception) {
+                AppLog.i(TAG, "satellite $tile unreadable: ${e.message}")
+                null
+            }
+        }
+        var lcBytes: ByteArray? = null
+        val lc: LandCover? = landCover?.let { read ->
+            try {
+                read().let { b -> LandCoverReader.read(b.inputStream()).also { lcBytes = b } }
+            } catch (e: Exception) {
+                AppLog.i(TAG, "land cover $tile unreadable: ${e.message}")
+                null
+            }
+        }
+        if (bmp == null && lc == null) return null
+        AppLog.i(TAG, "imagery $tile: satellite ${bmp?.let { "${it.width}x${it.height}" } ?: "none"}, land cover ${lc?.let { "${it.width}x${it.height}" } ?: "none"}")
+        return TileImagery(tile, box[0], box[1], box[2], box[3], bmp, lc, lcBytes)
+    }
 }
+
+/** The pictures of one 0.1° tile (MAP-PLAN M4). Row 0 of both is the north edge. */
+class TileImagery(
+    val tile: String,
+    val south: Double,
+    val west: Double,
+    val north: Double,
+    val east: Double,
+    val satellite: Bitmap?,
+    val landCover: LandCover?,
+    /** The `.klc` file as read, for the Rust world core. */
+    val landCoverBytes: ByteArray?,
+)

@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -28,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kite.probe.domain.model.MapArea
 import app.kite.probe.domain.model.MapCatalog
+import app.kite.probe.domain.model.MapLayer
 import app.kite.probe.domain.usecase.MapDownloadPlan
 import app.kite.probe.location.MapDownloads
 import app.kite.probe.location.MapStore
@@ -64,16 +67,50 @@ fun MapsScreen(onBack: () -> Unit) {
             item { DownloadSection(moving, stored) }
         }
         item { MapFileRow(moving) }
-        item {
-            SectionTitle("Layers")
-            PlainText("Map: roads, buildings, rivers, land and places from OpenStreetMap.", muted = true)
-            PlainText("Height: ground height from Copernicus (30 m grid). Hills, slopes and the hill shading come from it.", muted = true)
-            PlainText("Satellite photo (10 m, Copernicus Sentinel-2): coming in a later version.", muted = true)
-            PlainText(
-                "Road widths and building heights that the map does not give are estimates, and are marked as such.",
-                muted = true,
-            )
+        item { LayersSection(moving) }
+    }
+}
+
+@Composable
+private fun LayersSection(moving: Boolean) {
+    val context = LocalContext.current
+    val c = MapDownloads.catalog
+    SectionTitle("Layers")
+    PlainText(
+        "Map and ground height (always): roads, buildings, rivers, land and places from OpenStreetMap; ground height " +
+            "from Copernicus on a 30 m grid. Hills, slopes, the hill shading and the road grade come from it.",
+        muted = true,
+    )
+    if (MapDownloads.enabled) {
+        LayerSwitch(
+            MapLayer.SATELLITE,
+            "From Copernicus Sentinel-2, 10 m: fields, rivers, main roads and town blocks show; single houses do not. " +
+                "Cloud-free, made from the dry-season pictures of several years.",
+            c, moving,
+        ) { MapDownloads.setLayer(context, MapLayer.SATELLITE, it) }
+        LayerSwitch(
+            MapLayer.LAND_COVER,
+            "From ESA WorldCover, 10 m: trees, paddy and crops, built-up land, water. Colours the ground where the map " +
+                "has no land use, and later the 3D world.",
+            c, moving,
+        ) { MapDownloads.setLayer(context, MapLayer.LAND_COVER, it) }
+        PlainText("Switching a layer off deletes its files. Switching it on: tap Download on the area.", muted = true)
+    }
+    PlainText(
+        "Road widths and building heights that the map does not give are estimates, and are marked as such.",
+        muted = true,
+    )
+}
+
+@Composable
+private fun LayerSwitch(layer: MapLayer, about: String, c: MapCatalog?, moving: Boolean, onChange: (Boolean) -> Unit) {
+    val size = c?.let { cat -> cat.areas.sumOf { MapDownloadPlan.layerBytes(cat, it, layer) } } ?: 0L
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(layer.label + if (size > 0) " · ${mb(size)} for all areas" else "", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(about, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Switch(checked = layer in MapDownloads.layers, enabled = !moving, onCheckedChange = onChange)
     }
 }
 
@@ -122,17 +159,22 @@ private fun DownloadSection(moving: Boolean, stored: Long) {
 private fun AreaCard(c: MapCatalog, area: MapArea, moving: Boolean) {
     val context = LocalContext.current
     val local = MapDownloads.local
-    val need = MapDownloadPlan.needed(c, area, local)
+    val layers = MapDownloads.layers
+    val need = MapDownloadPlan.needed(c, area, layers, local)
     val have = MapDownloadPlan.present(area, local)
-    val busy = area.tiles.any { it in MapDownloads.pending.values }
-    val update = need.any { it in local }
+    val busy = MapDownloads.pending.values.any { f -> area.tiles.any { f.startsWith(it) } }
+    val update = need.any { it.file in local }
+    val size = MapDownloadPlan.areaBytes(c, area, layers)
     val state = when {
         busy -> "Downloading…"
-        have == 0 -> "Not downloaded · ${mb(area.bytes)}"
-        need.isEmpty() -> "Downloaded · ${mb(area.bytes)}"
-        update -> "Update available · ${mb(MapDownloadPlan.bytes(c, need))}"
-        else -> "Partly downloaded · ${mb(MapDownloadPlan.bytes(c, need))} to go"
+        have == 0 -> "Not downloaded · ${mb(size)}"
+        need.isEmpty() -> "Downloaded · ${mb(size)}"
+        update -> "Update available · ${mb(MapDownloadPlan.bytes(need))}"
+        else -> "Partly downloaded · ${mb(MapDownloadPlan.bytes(need))} to go"
     }
+    val layerNames = MapLayer.entries.filter { it == MapLayer.MAP || it in layers }
+        .filter { l -> l == MapLayer.MAP || MapDownloadPlan.layerBytes(c, area, l) > 0 }
+        .joinToString(" + ") { if (it == MapLayer.MAP) "Map + Height" else it.label }
     Column(
         Modifier
             .fillMaxWidth()
@@ -143,7 +185,7 @@ private fun AreaCard(c: MapCatalog, area: MapArea, moving: Boolean) {
     ) {
         Text(area.name, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         if (area.note.isNotEmpty()) Text(area.note, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("${area.tiles.size} parts of about 11 × 11 km · Map + Height", fontSize = 14.sp)
+        Text("${area.tiles.size} parts of about 11 × 11 km · $layerNames", fontSize = 14.sp)
         Text(state, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (need.isNotEmpty() && !busy) {

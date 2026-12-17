@@ -2,15 +2,17 @@
 //! loaded (the 2 × 2 block around the car, D57). Queries look up the tile
 //! that holds the point, so a grade measured across a tile edge still works.
 //!
-//! For now it keeps only the ground grids; roads and buildings join it when
+//! For now it keeps the ground grids and the land cover; roads and buildings join it when
 //! the 3D world moves into the core (docs/MAP-PLAN.md M6).
 
 use crate::kmap::{read_kmap, DemGrid, Error};
+use crate::landcover::{read_klc, LandCover, NONE};
 use crate::terrain::{self, Ground};
 
 #[derive(Default)]
 pub struct World {
     grounds: Vec<DemGrid>,
+    land: Vec<LandCover>,
     maps: usize,
 }
 
@@ -29,6 +31,22 @@ impl World {
         }
         self.maps += 1;
         Ok(())
+    }
+
+    /// Reads one `.klc` land cover tile.
+    pub fn add_klc(&mut self, bytes: &[u8]) -> Result<(), Error> {
+        self.land.push(read_klc(bytes)?);
+        Ok(())
+    }
+
+    /// ESA WorldCover class at a point (landcover::TREES, …), or NONE where no tile covers it.
+    pub fn land_cover(&self, lat: f64, lon: f64) -> u8 {
+        self.land.iter().map(|l| l.class_at(lat, lon)).find(|&c| c != NONE).unwrap_or(NONE)
+    }
+
+    /// Land cover tiles held.
+    pub fn land_tiles(&self) -> usize {
+        self.land.len()
     }
 
     /// Map files read so far.

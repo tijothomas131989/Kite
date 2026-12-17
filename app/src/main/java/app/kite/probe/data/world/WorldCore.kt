@@ -40,9 +40,9 @@ object WorldCore {
     var grounds by mutableIntStateOf(0)
         private set
 
-    /** Replaces the world with these map files (the tiles on screen). Returns how many were read. */
+    /** Replaces the world with these map and land cover files (the tiles on screen). Returns the map files read. */
     @Synchronized
-    fun load(maps: List<ByteArray>, label: String): Int {
+    fun load(maps: List<ByteArray>, landCovers: List<ByteArray>, label: String): Int {
         if (!available) return 0
         if (handle != 0L) WorldNative.close(handle)
         handle = WorldNative.open()
@@ -52,8 +52,17 @@ object WorldCore {
             val r = WorldNative.add(handle, bytes)
             if (r == 0) read++ else problems += "#$i ${WorldNative.addResult(r)}"
         }
+        var land = 0
+        for ((i, bytes) in landCovers.withIndex()) {
+            val r = WorldNative.addLandCover(handle, bytes)
+            if (r == 0) land++ else problems += "land cover #$i ${WorldNative.addResult(r)}"
+        }
         grounds = WorldNative.grounds(handle)
-        AppLog.i(TAG, "world '$label': $read of ${maps.size} map files, $grounds ground grids${if (problems.isEmpty()) "" else "; " + problems.joinToString()}")
+        AppLog.i(
+            TAG,
+            "world '$label': $read of ${maps.size} map files, $grounds ground grids, $land land cover tiles" +
+                if (problems.isEmpty()) "" else "; " + problems.joinToString(),
+        )
         return read
     }
 
@@ -81,6 +90,13 @@ object WorldCore {
     fun gradePercent(lat: Double, lon: Double, headingDeg: Float, aheadM: Float = 60f, behindM: Float = 40f): Float? {
         if (handle == 0L) return null
         return WorldNative.grade(handle, lat, lon, headingDeg, aheadM, behindM).takeUnless { it.isNaN() }
+    }
+
+    /** ESA WorldCover class at a point (LandCover.TREES, …), or null where no tile covers it. */
+    @Synchronized
+    fun landCoverAt(lat: Double, lon: Double): Int? {
+        if (handle == 0L) return null
+        return WorldNative.landCover(handle, lat, lon).takeIf { it != 0 }
     }
 
     /** Steepest ground slope around a point: percent and the downhill bearing. */

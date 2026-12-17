@@ -6,6 +6,7 @@ import app.kite.probe.domain.model.DemGrid
 import app.kite.probe.domain.model.MapArea
 import app.kite.probe.domain.model.MapCatalog
 import app.kite.probe.domain.model.MapFile
+import app.kite.probe.domain.model.MapLayer
 import app.kite.probe.domain.model.MapPack
 import app.kite.probe.domain.model.MapTile
 import app.kite.probe.domain.model.Places
@@ -26,6 +27,7 @@ class MapTilesTest {
         assertEquals(listOf(95, 765), TileGrid.parse("n095e0765")!!.toList())
         assertEquals(listOf(-12, -3), TileGrid.parse(TileGrid.id(-12, -3))!!.toList())
         assertNull(TileGrid.parse("kottayam"))
+        assertEquals(listOf(9.5, 76.5, 9.6, 76.6), TileGrid.box("n095e0765")!!.toList())
         assertEquals("n095e0765", TileGrid.idAt(9.5912, 76.5222)) // Kottayam town
         assertEquals("n099e0762", TileGrid.idAt(9.9816, 76.2999)) // Ernakulam
     }
@@ -36,7 +38,15 @@ class MapTilesTest {
         assertEquals(listOf("n095e0765", "n094e0765", "n095e0766", "n094e0766"), TileGrid.block(9.51, 76.58))
     }
 
-    private fun tile(id: String, bytes: Long, sha: String) = id to MapTile(0.0, 0.0, 0.0, 0.0, MapFile("$id.kmap", bytes, sha))
+    private fun tile(id: String, bytes: Long, sha: String) = id to MapTile(
+        0.0, 0.0, 0.0, 0.0, MapFile("$id.kmap", bytes, sha),
+        satellite = if (id == "d") null else MapFile("$id.sat.webp", 10, "s$sha"),
+        landCover = MapFile("$id.klc", 1, "l$sha"),
+    )
+
+    private val all = setOf(MapLayer.MAP, MapLayer.SATELLITE, MapLayer.LAND_COVER)
+    private val mapOnly = setOf(MapLayer.MAP)
+    private fun names(files: List<MapFile>) = files.map { it.file }
 
     private val catalog = MapCatalog(
         1, "2026-12-17T00:00Z", "", emptyList(),
@@ -47,13 +57,32 @@ class MapTilesTest {
         mapOf(tile("a", 100, "1"), tile("b", 200, "2"), tile("c", 300, "3"), tile("d", 400, "4")),
     )
 
-    @Test fun downloadPlanFetchesOnlyMissingOrChangedTiles() {
+    @Test fun downloadPlanFetchesOnlyMissingOrChangedFiles() {
         val district = catalog.areas[0]
-        assertEquals(listOf("a", "b", "c"), MapDownloadPlan.needed(catalog, district, emptyMap()))
-        val local = mapOf("a" to "1", "b" to "old")
-        assertEquals(listOf("b", "c"), MapDownloadPlan.needed(catalog, district, local))
-        assertEquals(500L, MapDownloadPlan.bytes(catalog, listOf("b", "c")))
+        assertEquals(listOf("a.kmap", "b.kmap", "c.kmap"), names(MapDownloadPlan.needed(catalog, district, mapOnly, emptyMap())))
+        val local = mapOf("a.kmap" to "1", "b.kmap" to "old", "a.sat.webp" to "s1")
+        assertEquals(listOf("b.kmap", "c.kmap"), names(MapDownloadPlan.needed(catalog, district, mapOnly, local)))
+        assertEquals(500L, MapDownloadPlan.bytes(MapDownloadPlan.needed(catalog, district, mapOnly, local)))
+        assertEquals(
+            listOf("a.klc", "b.kmap", "b.sat.webp", "b.klc", "c.kmap", "c.sat.webp", "c.klc"),
+            names(MapDownloadPlan.needed(catalog, district, all, local)),
+        )
         assertEquals(2, MapDownloadPlan.present(district, local))
+    }
+
+    @Test fun layerSizes() {
+        val kochi = catalog.areas[1]
+        assertEquals(700L, MapDownloadPlan.areaBytes(catalog, kochi, mapOnly))
+        assertEquals(700L + 10 + 2, MapDownloadPlan.areaBytes(catalog, kochi, all)) // tile d has no satellite picture
+        assertEquals(10L, MapDownloadPlan.layerBytes(catalog, kochi, MapLayer.SATELLITE))
+    }
+
+    @Test fun findsFilesByName() {
+        assertEquals("s2", MapDownloadPlan.find(catalog, "b.sat.webp")!!.sha256)
+        assertEquals("l3", MapDownloadPlan.find(catalog, "c.klc")!!.sha256)
+        assertNull(MapDownloadPlan.find(catalog, "d.sat.webp"))
+        assertNull(MapDownloadPlan.find(catalog, "x.kmap"))
+        assertNull(MapDownloadPlan.find(catalog, "a.txt"))
     }
 
     @Test fun deletingAnAreaKeepsTilesAnotherAreaUses() {

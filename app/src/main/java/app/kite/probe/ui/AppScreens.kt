@@ -274,6 +274,15 @@ fun LicencesScreen(onBack: () -> Unit) {
                     "for any use of the Copernicus WorldDEM-30.",
                 muted = true,
             )
+            KeyValue(
+                "Satellite pictures (downloaded map layer): contains modified Copernicus Sentinel data 2023–2025",
+                "Copernicus Sentinel data, free and open (Sentinel Data Legal Notice)",
+            )
+            KeyValue(
+                "Land cover (downloaded map layer): © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data " +
+                    "(2021) processed by ESA WorldCover consortium",
+                "CC BY 4.0",
+            )
             PlainText("No 3D engine, analytics or advertising code is included.", muted = true)
             SectionTitle("Apache License 2.0")
         }

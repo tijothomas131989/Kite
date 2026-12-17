@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import app.kite.probe.BuildConfig
 import app.kite.probe.data.map.CatalogParser
 import app.kite.probe.domain.model.MapCatalog
+import app.kite.probe.domain.model.MapLayer
 import app.kite.probe.domain.usecase.MapDownloadPlan
 import app.kite.probe.log.AppLog
 import java.io.File
@@ -46,13 +47,16 @@ object MapDownloads {
 
     var catalog by mutableStateOf<MapCatalog?>(null)
         private set
-    /** Tile name → SHA-256 of the tiles on this device. */
+    /** File name → SHA-256 of the map files on this device (all layers). */
     var local by mutableStateOf<Map<String, String>>(emptyMap())
         private set
     /** Areas the user downloaded (kept when other areas are deleted). */
     var kept by mutableStateOf<Set<String>>(emptySet())
         private set
-    /** Download id → tile name, for the files Android is still fetching. */
+    /** Layers the user wants (the map layer always). Satellite and land cover are on until switched off. */
+    var layers by mutableStateOf(MapLayer.entries.toSet())
+        private set
+    /** Download id → file name, for the files Android is still fetching. */
     var pending by mutableStateOf<Map<Long, String>>(emptyMap())
         private set
     var doneBytes by mutableStateOf(0L)
@@ -82,6 +86,9 @@ object MapDownloads {
             local = scanLocal(app)
             val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             kept = p.getStringSet("kept", emptySet())!!.toSet()
+            p.getStringSet("layers", null)?.let { saved ->
+                layers = MapLayer.entries.filter { it == MapLayer.MAP || it.name in saved }.toSet()
+            }
             pending = p.getStringSet("pending", emptySet())!!.mapNotNull { e ->
                 e.substringBefore(':').toLongOrNull()?.let { it to e.substringAfter(':') }
             }.toMap()
@@ -143,7 +150,7 @@ object MapDownloads {
             return
         }
         val busy = pending.values.toSet()
-        val need = MapDownloadPlan.needed(c, area, local).filter { it !in busy }
+        val need = MapDownloadPlan.needed(c, area, layers, local).filter { it.file !in busy }
         kept = kept + areaId
         save(app)
         if (need.isEmpty()) {
@@ -151,19 +158,19 @@ object MapDownloads {
             return
         }
         val added = HashMap<Long, String>()
-        for (t in need) {
-            val file = c.tiles.getValue(t).map.file
+        for (f in need) {
+            val file = f.file
             File(app.getExternalFilesDir(null), "maps-dl/$file").delete()
             val req = DownloadManager.Request(Uri.parse(BASE + file))
                 .setTitle("Kite map: ${area.name}")
-                .setDescription(t)
+                .setDescription(file)
                 .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
                 .setAllowedOverMetered(false)
                 .setAllowedOverRoaming(false)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
                 .setDestinationInExternalFilesDir(app, null, "maps-dl/$file")
             try {
-                added[dm.enqueue(req)] = t
+                added[dm.enqueue(req)] = file
             } catch (e: Exception) {
                 message = "Download could not start (${e.message ?: e.javaClass.simpleName})"
                 AppLog.i(TAG, "enqueue failed: ${e.javaClass.simpleName}: ${e.message}")
@@ -172,7 +179,7 @@ object MapDownloads {
         }
         pending = pending + added
         save(app)
-        AppLog.i(TAG, "download ${area.id}: ${added.size} tiles, ${MapDownloadPlan.bytes(c, added.values.toList())} bytes")
+        AppLog.i(TAG, "download ${area.id}: ${added.size} files, ${MapDownloadPlan.bytes(need.filter { it.file in added.values })} bytes, layers $layers")
         watch(app)
     }
 
@@ -192,10 +199,11 @@ object MapDownloads {
         val area = c.areas.firstOrNull { it.id == areaId } ?: return
         val app = context.applicationContext
         val gone = MapDownloadPlan.removable(c, area, kept)
-        val ids = pending.filterValues { it in gone }.keys.toLongArray()
+        val files = gone.flatMap { t -> MapLayer.entries.map { t + it.suffix } }.toSet()
+        val ids = pending.filterValues { it in files }.keys.toLongArray()
         if (ids.isNotEmpty()) runCatching { app.getSystemService(DownloadManager::class.java)?.remove(*ids) }
-        pending = pending.filterValues { it !in gone }
-        gone.forEach { File(tilesDir(app), "$it.kmap").delete() }
+        pending = pending.filterValues { it !in files }
+        files.forEach { File(tilesDir(app), it).delete() }
         kept = kept - areaId
         save(app)
         scope.launch {
@@ -203,6 +211,31 @@ object MapDownloads {
             MapStore.tilesChanged(app)
         }
         message = "${area.name} deleted"
+    }
+
+    /**
+     * Turns a layer on or off. Off deletes that layer's files to free the space;
+     * on takes effect with the next Download (the area cards show what is missing).
+     */
+    fun setLayer(context: Context, layer: MapLayer, on: Boolean) {
+        if (layer == MapLayer.MAP) return
+        val app = context.applicationContext
+        layers = if (on) layers + layer else layers - layer
+        save(app)
+        AppLog.i(TAG, "layer ${layer.name} ${if (on) "on" else "off"}")
+        if (!on) {
+            val ids = pending.filterValues { it.endsWith(layer.suffix) }.keys.toLongArray()
+            if (ids.isNotEmpty()) runCatching { app.getSystemService(DownloadManager::class.java)?.remove(*ids) }
+            pending = pending.filterValues { !it.endsWith(layer.suffix) }
+            save(app)
+            scope.launch {
+                tilesDir(app).listFiles { f -> f.name.endsWith(layer.suffix) }?.forEach { it.delete() }
+                local = scanLocal(app)
+                MapStore.tilesChanged(app)
+            }
+        } else {
+            MapStore.tilesChanged(app)
+        }
     }
 
     fun storedBytes(context: Context): Long = tilesDir(context).listFiles()?.sumOf { it.length() } ?: 0L
@@ -240,7 +273,7 @@ object MapDownloads {
                         DownloadManager.STATUS_SUCCESSFUL -> finished[id] = true
                         DownloadManager.STATUS_FAILED -> {
                             finished[id] = false
-                            AppLog.i(TAG, "tile ${pending[id]} failed, reason ${cur.getInt(reason)}")
+                            AppLog.i(TAG, "file ${pending[id]} failed, reason ${cur.getInt(reason)}")
                         }
                     }
                 }
@@ -255,8 +288,8 @@ object MapDownloads {
         if (finished.isEmpty()) return
         var failed = 0
         for ((id, ok) in finished) {
-            val tile = pending[id] ?: continue
-            if (!(ok && install(app, tile))) failed++
+            val file = pending[id] ?: continue
+            if (!(ok && install(app, file))) failed++
             runCatching { if (!ok) dm.remove(id) }
         }
         pending = pending - finished.keys
@@ -270,9 +303,9 @@ object MapDownloads {
     }
 
     /** Checks the downloaded file against the catalog and moves it into the app's own storage. */
-    private fun install(app: Context, tile: String): Boolean {
+    private fun install(app: Context, file: String): Boolean {
         val c = catalog ?: return false
-        val want = c.tiles[tile]?.map ?: return false
+        val want = MapDownloadPlan.find(c, file) ?: return false
         val src = File(app.getExternalFilesDir(null), "maps-dl/${want.file}")
         return try {
             val sha = sha256(src)
@@ -285,14 +318,14 @@ object MapDownloads {
             }
             true
         } catch (e: Exception) {
-            AppLog.i(TAG, "tile $tile not used: ${e.message}")
+            AppLog.i(TAG, "file $file not used: ${e.message}")
             src.delete()
             false
         }
     }
 
     private fun scanLocal(app: Context): Map<String, String> =
-        tilesDir(app).listFiles { f -> f.name.endsWith(".kmap") }?.associate { it.name.removeSuffix(".kmap") to sha256(it) } ?: emptyMap()
+        tilesDir(app).listFiles { f -> MapLayer.entries.any { f.name.endsWith(it.suffix) } }?.associate { it.name to sha256(it) } ?: emptyMap()
 
     private fun sha256(f: File): String {
         val md = MessageDigest.getInstance("SHA-256")
@@ -310,6 +343,7 @@ object MapDownloads {
     private fun save(app: Context) {
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putStringSet("kept", kept)
+            .putStringSet("layers", layers.map { it.name }.toSet())
             .putStringSet("pending", pending.map { "${it.key}:${it.value}" }.toSet())
             .apply()
     }

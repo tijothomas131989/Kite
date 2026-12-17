@@ -82,13 +82,45 @@ pub unsafe extern "system" fn Java_app_kite_probe_data_world_WorldNative_add(
     bytes: JObject,
 ) -> i32 {
     let Some(w) = world(handle) else { return -1 };
+    match java_bytes(env, bytes) {
+        Ok(buf) => match w.add_kmap(&buf) {
+            Ok(()) => 0,
+            Err(e) => code(&e),
+        },
+        Err(c) => c,
+    }
+}
+
+/// Reads one `.klc` land cover file into the world. Same answers as `add`.
+///
+/// # Safety
+/// `env` is the JNIEnv of this call and `handle` a live world.
+#[no_mangle]
+pub unsafe extern "system" fn Java_app_kite_probe_data_world_WorldNative_addLandCover(
+    env: Env,
+    _class: JObject,
+    handle: i64,
+    bytes: JObject,
+) -> i32 {
+    let Some(w) = world(handle) else { return -1 };
+    match java_bytes(env, bytes) {
+        Ok(buf) => match w.add_klc(&buf) {
+            Ok(()) => 0,
+            Err(e) => code(&e),
+        },
+        Err(c) => c,
+    }
+}
+
+/// Copies a Java byte[] (at most MAX_FILE_BYTES). Err: a negative code for `add`.
+unsafe fn java_bytes(env: Env, bytes: JObject) -> Result<Vec<u8>, i32> {
     if env.is_null() || bytes.is_null() {
-        return -2;
+        return Err(-2);
     }
     let length: GetArrayLength = std::mem::transmute::<*const c_void, GetArrayLength>(table(env, GET_ARRAY_LENGTH));
     let len = length(env, bytes);
     if len <= 0 || len > MAX_FILE_BYTES {
-        return -3;
+        return Err(-3);
     }
     let mut buf = vec![0u8; len as usize];
     let region: GetByteArrayRegion =
@@ -96,12 +128,24 @@ pub unsafe extern "system" fn Java_app_kite_probe_data_world_WorldNative_add(
     region(env, bytes, 0, len, buf.as_mut_ptr() as *mut i8);
     let check: ExceptionCheck = std::mem::transmute::<*const c_void, ExceptionCheck>(table(env, EXCEPTION_CHECK));
     if check(env) != 0 {
-        return -4;
+        return Err(-4);
     }
-    match w.add_kmap(&buf) {
-        Ok(()) => 0,
-        Err(e) => code(&e),
-    }
+    Ok(buf)
+}
+
+/// ESA WorldCover class at a point (10 trees, 40 crops, 50 built-up, 80 water, …), 0 where unknown.
+///
+/// # Safety
+/// `handle` is 0 or a live world.
+#[no_mangle]
+pub unsafe extern "system" fn Java_app_kite_probe_data_world_WorldNative_landCover(
+    _env: Env,
+    _class: JObject,
+    handle: i64,
+    lat: f64,
+    lon: f64,
+) -> i32 {
+    world(handle).map_or(0, |w| i32::from(w.land_cover(lat, lon)))
 }
 
 /// Ground grids in the world.

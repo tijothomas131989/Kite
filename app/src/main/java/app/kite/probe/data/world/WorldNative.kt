@@ -14,6 +14,12 @@ internal object WorldNative {
     /** Reads one `.kmap` file. 0 = read; 1–5 = map file error; negative = bad call. */
     @JvmStatic external fun add(handle: Long, bytes: ByteArray): Int
 
+    /** Reads one `.klc` land cover file; same answers as [add]. */
+    @JvmStatic external fun addLandCover(handle: Long, bytes: ByteArray): Int
+
+    /** ESA WorldCover class at a point, 0 where unknown. */
+    @JvmStatic external fun landCover(handle: Long, lat: Double, lon: Double): Int
+
     @JvmStatic external fun grounds(handle: Long): Int
 
     /** Metres above sea level, or NaN. */

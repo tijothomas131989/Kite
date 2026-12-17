@@ -9,6 +9,7 @@ pub mod camera;
 pub mod gzip;
 pub mod jni;
 pub mod kmap;
+pub mod landcover;
 pub mod motion;
 pub mod proj;
 pub mod terrain;

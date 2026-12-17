@@ -58,6 +58,13 @@ class WorldNativeTest {
             assertEquals(2.848f, out[0], 0.03f)
             assertEquals(341.3f, out[1], 0.5f)
             assertFalse(WorldNative.slope(h, 9.51, 76.51, 200f, FloatArray(1)))
+            // Land cover (tiny.klc: trees, built-up / water, crops over the same square).
+            val klc = javaClass.getResourceAsStream("/maps/tiny.klc")!!.use { it.readBytes() }
+            assertEquals(0, WorldNative.landCover(h, 9.505, 76.515))
+            assertEquals(0, WorldNative.addLandCover(h, klc))
+            assertEquals(1, WorldNative.addLandCover(h, bytes)) // a map file is not land cover
+            assertEquals(40, WorldNative.landCover(h, 9.505, 76.515))
+            assertEquals(10, WorldNative.landCover(h, 9.515, 76.505))
         } finally {
             WorldNative.close(h)
         }

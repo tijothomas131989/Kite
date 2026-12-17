@@ -18,8 +18,10 @@ class CatalogParserTest {
            {"id": "empty", "name": "Nothing valid", "tiles": ["bad"]}
          ],
          "tiles": {
-           "n095e0765": {"s": 9.5, "w": 76.5, "n": 9.6, "e": 76.6, "map": {"file": "n095e0765.kmap", "bytes": 1000, "sha256": "$sha"}, "roads": 5},
-           "n096e0765": {"s": 9.6, "w": 76.5, "n": 9.7, "e": 76.6, "map": {"file": "n096e0765.kmap", "bytes": 2500, "sha256": "$sha"}},
+           "n095e0765": {"s": 9.5, "w": 76.5, "n": 9.6, "e": 76.6, "map": {"file": "n095e0765.kmap", "bytes": 1000, "sha256": "$sha"}, "roads": 5,
+             "sat": {"file": "n095e0765.sat.webp", "bytes": 140, "sha256": "$sha"}, "landcover": {"file": "n095e0765.klc", "bytes": 70, "sha256": "$sha"}},
+           "n096e0765": {"s": 9.6, "w": 76.5, "n": 9.7, "e": 76.6, "map": {"file": "n096e0765.kmap", "bytes": 2500, "sha256": "$sha"},
+             "sat": {"file": "evil.webp", "bytes": 140, "sha256": "$sha"}},
            "bad": {"s": 0, "w": 0, "n": 0, "e": 0, "map": {"file": "../../evil", "bytes": 1, "sha256": "$sha"}},
            "n097e0765": {"s": 9.7, "w": 76.5, "n": 9.8, "e": 76.6, "map": {"file": "other.kmap", "bytes": 1, "sha256": "$sha"}}
          }}
@@ -39,6 +41,13 @@ class CatalogParserTest {
     @Test fun refusesFileNamesThatAreNotTheTileName() {
         val c = CatalogParser.parse(sample)
         assertEquals(setOf("n095e0765", "n096e0765"), c.tiles.keys)
+        assertEquals(null, c.tiles.getValue("n096e0765").satellite) // wrong name: layer dropped, tile kept
+    }
+
+    @Test fun readsTheExtraLayers() {
+        val t = CatalogParser.parse(sample).tiles.getValue("n095e0765")
+        assertEquals("n095e0765.sat.webp", t.satellite!!.file)
+        assertEquals(70L, t.landCover!!.bytes)
     }
 
     @Test fun refusesNewerFormatsAndJunk() {

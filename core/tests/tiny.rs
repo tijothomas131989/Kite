@@ -98,3 +98,21 @@ fn world_answers_like_the_tile() {
     );
     assert_eq!(w.height_m(f64::NAN, pack.lon0), None);
 }
+
+#[test]
+fn land_cover_tile() {
+    // Written by tools/map/build_imagery.py klc_bytes: 2 × 2 over the tiny map, trees and built-up in the north row.
+    let bytes = include_bytes!("../../app/src/test/resources/maps/tiny.klc");
+    let lc = kite_core::landcover::read_klc(bytes).unwrap();
+    assert_eq!((lc.width, lc.height), (2, 2));
+    assert_eq!(lc.class_at(9.515, 76.505), kite_core::landcover::TREES);
+    assert_eq!(lc.class_at(9.515, 76.515), kite_core::landcover::BUILT_UP);
+    assert_eq!(lc.class_at(9.505, 76.505), kite_core::landcover::WATER);
+    assert_eq!(lc.class_at(9.505, 76.515), kite_core::landcover::CROPS);
+    assert_eq!(lc.class_at(9.6, 76.5), kite_core::landcover::NONE);
+    assert_eq!(lc.class_at(f64::NAN, 76.5), kite_core::landcover::NONE);
+    let mut w = kite_core::World::new();
+    w.add_klc(bytes).unwrap();
+    assert_eq!(w.land_cover(9.505, 76.515), kite_core::landcover::CROPS);
+    assert!(w.add_klc(include_bytes!("../../app/src/test/resources/maps/tiny.kmap")).is_err());
+}

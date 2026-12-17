@@ -44,6 +44,7 @@ import app.kite.probe.domain.model.HeadingSource
 import app.kite.probe.domain.model.UiProfile
 import app.kite.probe.domain.usecase.Ground
 import app.kite.probe.domain.usecase.TerrainWords
+import app.kite.probe.domain.model.LandCover
 import app.kite.probe.data.world.WorldCore
 import app.kite.probe.location.MapStore
 import app.kite.probe.presentation.profile.LocalUiProfile
@@ -80,6 +81,7 @@ fun MapPage() {
     var headingUp by rememberSaveable { mutableStateOf(false) }
     var showBuildings by rememberSaveable { mutableStateOf(true) }
     var showTerrain by rememberSaveable { mutableStateOf(true) }
+    var showSatellite by rememberSaveable { mutableStateOf(true) }
     HeadingSensorWhileShown()
     val context = LocalContext.current
     LaunchedEffect(Unit) { MapStore.ensureLoaded(context) }
@@ -88,6 +90,12 @@ fun MapPage() {
     val pack = MapStore.pack
     // Paths and hill shading for the map, made off the main thread once per map file.
     val draw by produceState<MapDraw?>(null, pack) { value = pack?.let { withContext(Dispatchers.Default) { MapDraw(it) } } }
+    // Satellite pictures and land cover of the tiles (MAP-PLAN M4), made off the main thread.
+    val imageryList = MapStore.imagery
+    val imagery by produceState<ImageryDraw?>(null, draw, imageryList, p.dark) {
+        val d = draw
+        value = if (d == null || imageryList.isEmpty()) null else withContext(Dispatchers.Default) { ImageryDraw(d, imageryList, p.dark) }
+    }
     val mapDemo = rememberMapDemo(draw, demo)
     val heading = mapDemo?.let { Heading(it.heading ?: 0f, HeadingSource.DEMO) } ?: HeadingMonitor.shown(demo)
     val car: CarOnMap? = when {
@@ -115,6 +123,12 @@ fun MapPage() {
             dir != null -> "Road ahead" to (WorldCore.gradePercent(lat, lon, dir)?.let { TerrainWords.grade(it) } ?: "—")
             else -> "Ground slope here" to (WorldCore.slope(lat, lon)?.let { TerrainWords.slope(it.percent, it.downhillDeg) } ?: "—")
         }
+    }
+    // Land cover under the car, from the world core (ESA WorldCover).
+    val landHere: String? = draw?.takeIf { imagery?.hasLand == true }?.let { d ->
+        val lat = mapDemo?.let { d.proj.lat(it.y) } ?: fix?.latitude
+        val lon = mapDemo?.let { d.proj.lon(it.x) } ?: fix?.longitude
+        if (lat == null || lon == null) "—" else WorldCore.landCoverAt(lat, lon)?.let { LandCover.name(it) } ?: "—"
     }
     val awayKm = draw?.let { d ->
         if (fix == null || car != null) null
@@ -149,6 +163,7 @@ fun MapPage() {
                     Tile("Ground height (map)", ground?.let { "${f0(it.toDouble())} m" } ?: "—", Modifier.fillMaxWidth())
                 }
                 terrain?.let { (title, value) -> Tile(title, value, Modifier.fillMaxWidth()) }
+                landHere?.let { Tile("Land here", it, Modifier.fillMaxWidth()) }
                 Tile(
                     "Satellites",
                     when {
@@ -168,7 +183,10 @@ fun MapPage() {
                     Text("Precise", fontSize = 15.sp, modifier = Modifier.weight(1f))
                     Switch(checked = precise, onCheckedChange = { precise = it })
                 }
-                MapFileSection(draw?.pack, showBuildings, { showBuildings = it }, showTerrain, { showTerrain = it })
+                MapFileSection(
+                    draw?.pack, showBuildings, { showBuildings = it }, showTerrain, { showTerrain = it },
+                    satellite = if (imagery?.hasSatellite == true) showSatellite else null, onSatellite = { showSatellite = it },
+                )
             }
         }
         val phone = LocalUiProfile.current.profile == UiProfile.PHONE
@@ -178,6 +196,7 @@ fun MapPage() {
                 Box(m) {
                     RealMap(
                         d, car, if (demo) null else TrackStore.track, headingUp, showBuildings, showTerrain,
+                        imagery, showSatellite,
                         oneFingerPan = phone, modifier = Modifier.fillMaxSize(),
                     )
                     awayKm?.let { km ->

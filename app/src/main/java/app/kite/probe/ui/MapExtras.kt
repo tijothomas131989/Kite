@@ -61,6 +61,9 @@ internal fun MapFileSection(
     onBuildings: (Boolean) -> Unit,
     terrain: Boolean,
     onTerrain: (Boolean) -> Unit,
+    /** Null when the tiles on screen have no satellite pictures. */
+    satellite: Boolean?,
+    onSatellite: (Boolean) -> Unit,
 ) {
     val p = LocalPalette.current
     Column(Modifier.padding(start = 8.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -74,6 +77,12 @@ internal fun MapFileSection(
                     "built ${pack.built.take(10)}${if (MapStore.imported) " · from a file" else ""}",
                 fontSize = 13.sp, color = p.muted.c(),
             )
+            if (satellite != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Satellite view (Sentinel-2, 10 m)", fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Switch(checked = satellite, onCheckedChange = onSatellite)
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Buildings", fontSize = 15.sp, modifier = Modifier.weight(1f))
                 Switch(checked = buildings, onCheckedChange = onBuildings)
