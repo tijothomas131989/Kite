@@ -10,6 +10,11 @@ on:
       - "tools/map/**"
       - ".github/workflows/map-pack.yml"
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Build every download tile (tools/map/areas.json) and publish them to the GitHub Release 'maps'"
+        type: boolean
+        default: false
 
 concurrency:
   group: map-pack-${{ github.ref }}
@@ -87,7 +92,9 @@ jobs:
                   print("== annex FAILED", ex)
           PY
       - name: Self-test
-        run: python3 tools/map/build_pack.py --self-test
+        run: |
+          python3 tools/map/build_pack.py --self-test
+          python3 tools/map/build_tiles.py --self-test
       - name: Test file matches the one in the unit tests
         run: |
           python3 tools/map/build_pack.py --tiny /tmp/tiny.kmap
@@ -111,6 +118,8 @@ jobs:
           ls -la out
           # Guard: the APK must stay small.
           for f in out/*.kmap; do s=$(stat -c %s "$f"); echo "$f $s bytes"; [ "$s" -lt 15000000 ] || { echo "::error::$f is over 15 MB"; exit 1; }; done
+      - name: One download tile (smoke test, Kottayam town)
+        run: python3 tools/map/build_tiles.py --only n095e0765 --out out/smoke-tile
       - uses: actions/upload-artifact@v4
         with:
           name: map-packs
@@ -140,3 +149,51 @@ jobs:
           git commit -m "Map files from CI run ${{ github.run_number }} (${GITHUB_SHA::7})"
           for i in 1 2 3; do git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0; sleep 5; done
           exit 1
+
+  # Download tiles (D57): only when asked (Actions → Map pack → Run workflow, publish = true,
+  # or a pushed commit whose message has [publish-maps]),
+  # about once a month. Never on every push: the public Overpass servers are shared.
+  tiles:
+    if: (github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-maps]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools (CI only, not in the app)
+        run: pip install --quiet numpy tifffile imagecodecs
+      - name: Build every tile and the catalog
+        run: python3 tools/map/build_tiles.py --areas tools/map/areas.json --out out/tiles --osm-cache out/osm
+      - name: Sizes
+        run: |
+          ls -la out/tiles | head -80
+          du -sh out/tiles
+          python3 -c "import json;c=json.load(open('out/tiles/catalog.json'));[print(a['id'],len(a['tiles']),'tiles',round(a['bytes']/1e6,1),'MB') for a in c['areas']]"
+          # Guard: one tile must stay small enough for a weak Wi-Fi.
+          for f in out/tiles/*.kmap; do s=$(stat -c %s "$f"); [ "$s" -lt 20000000 ] || { echo "::error::$f is over 20 MB"; exit 1; }; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: map-tiles
+          path: out/tiles/
+          retention-days: 30
+      - name: Publish to the GitHub Release "maps"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="Offline map tiles for Kite (docs/MAP-PLAN.md, D57). Downloaded by the app from Settings → Maps. Map data © OpenStreetMap contributors, ODbL 1.0 (openstreetmap.org/copyright); these files are offered under the ODbL. Ground height: Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA."
+          if ! gh release view maps >/dev/null 2>&1; then
+            gh release create maps --title "Kite maps" --notes "$NOTES" --prerelease --latest=false --target "$GITHUB_SHA"
+          fi
+          gh release upload maps out/tiles/*.kmap --clobber
+          # The catalog goes last, so the app never sees a catalog whose files are not there yet.
+          gh release upload maps out/tiles/catalog.json --clobber
+          # Remove tiles that are no longer in any area.
+          keep=$(ls out/tiles)
+          gh release view maps --json assets --jq '.assets[].name' | while read -r a; do
+            echo "$keep" | grep -qx "$a" || gh release delete-asset maps "$a" --yes
+          done
+          gh release view maps --json assets --jq '.assets | length'

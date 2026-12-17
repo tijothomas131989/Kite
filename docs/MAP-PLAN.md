@@ -1,6 +1,17 @@
 # Kite real map: plan
 
-Status: **started 17 Dec 2026 (D56).** M1 built 17 Dec: Kottayam town (3 910 roads, 38 930 buildings, 569 areas, 298 waterways, 1 222 places, ground height 254 × 290), 0.96 MB, in both builds. Waiting for a drive in Kottayam (or a map file for the car's own area) to check it against real GPS. Owner's brief: "KITE: Kerala Geospatial World & Navigation Engine" (pasted 17 Dec 2026). This file says what Kite takes from it, what changes, and in which order.
+Status: **M1 done 17 Dec 2026 (D56). Plan changed the same day by the owner (D57, D58): Kottayam district first, then the route to Kochi; maps come as Wi-Fi downloads in Settings → Maps instead of inside the APK; a Rust core runs the world (terrain, car motion, camera).** M1 is a 0.96 MB map of Kottayam town, built in: 3,910 roads, 38,930 buildings, 569 areas, 298 waterways, 1,222 places, ground height 254 × 290. Owner's brief: "KITE: Kerala Geospatial World & Navigation Engine" (pasted 17 Dec 2026). This file says what Kite takes from it, what changes, and in which order.
+
+## Owner's update, 17 Dec 2026
+
+> "Kottayam district, then the route to Kochi. … To download the map through WiFi can be good for real world conditions instead of keep on APK. So in settings page make a section for maps there all of these map data can download. Like satellite view, bitmap, height data … And all must work with our rust based backend system. Because rust will use for camera based world generation. Like car descending to a hill, in tablet car motion and camera angle must change that manner, for ascending, turning, reverse etc. … We are not living in Kottayam town. We are in Kottayam district only."
+
+What this changes:
+
+1. **Coverage.** Kottayam district (about 2,200 km²) first, then the roads from Kottayam to Kochi. Kerala later, area by area.
+2. **Downloads, not the APK.** The district would be tens of MB, too big for the APK. Maps live on this repo's GitHub Releases and are downloaded on Wi-Fi from Settings → Maps (Play build). This brings D45 part 1 forward for maps only (D57).
+3. **Layers you choose.** For each area: Map (roads, buildings, water, places), Height (hills and slopes), and later Satellite. Hill shading is drawn on the tablet from the height layer, so it needs no download.
+4. **Rust world core (D58).** One Rust library (`core/`) reads the same map files and works out terrain, car motion and the follow camera. The screens stay Kotlin and Compose. This matches D7 ("the Rust core starts at R1"). It changes the "no Rust" part of D48, D51 and D56.
 
 ## What we keep from the brief
 
@@ -15,48 +26,62 @@ The core idea stays as written:
 - **Heading.** GPS course while moving and the compass when parked, as in D54. Two more pieces come from the brief: true north from the compass (Android's built-in World Magnetic Model, `GeomagneticField`), and later a mount calibration for tablets that have a compass.
 - **Separate engines.** The map data (`MapPack`), car position and heading (`HeadingMonitor`, `GpsMonitor`) and drawing (`MapCanvas`) do not know about each other's internals.
 
-## What changes, and why
+## What changes from the brief, and why
 
 | Brief says | Kite does | Why |
 |---|---|---|
-| Rust core, Flutter UI | Kotlin and Compose in the app. Python in the CI data pipeline | D48: one language in the app; no JNI or second toolchain to debug from a phone. Pipeline work runs on GitHub Actions, never on the tablet |
-| GDAL, PROJ, SpatiaLite on the device | No GIS libraries on the device. CI turns OSM and DEM data into one compact `.kmap` file; the app only reads it | Smaller APK, nothing to break on a 4 GB head unit, no new licences in the app |
-| UTM 43N | A local flat projection around the centre of each map file (metres east and north). Stored as WGS84 in the source and pipeline | For areas up to about 50 km the error is under 0.1%. It is simpler and the same everywhere (not only zone 43N) |
-| Filament 3D now | 2D map first (M1–M3). 3D is M5, after the field report and only if the 2D map is right | The brief itself warns against pretty 3D before the data is checked |
-| District download manager now | M1: one map built into the app, plus "load a map file" from the phone's storage. Downloads come with D45 (Play build, Wi-Fi, Phase 6) | No INTERNET permission until D45. The field-test build stays offline |
-| Kalman filter fusion | M4, after a real drive log shows what the GPS and OBD speeds look like | Tuning a filter without real data is guessing |
-| CartoDEM, KSDI, Overture | Researched in M2, not used in M1 | Licence terms and access must be read first (licence-check skill) |
+| Rust core, Flutter UI | Rust core for the world (map files, terrain, car motion, camera, later the camera-built world). Kotlin and Compose for every screen. Python only in the CI data pipeline | D58. Flutter stays rejected (D48): a rewrite with weaker TV support. Rust is where the heavy maths lives and can later be shared with iOS and desktop replay (R2) |
+| GDAL, PROJ, SpatiaLite on the device | No GIS libraries on the device. CI turns OSM, DEM and satellite data into compact tiles; the app and the Rust core only read them | Smaller app, nothing to break on a 4 GB head unit, fewer licences |
+| UTM 43N | A local flat projection (metres east and north) around a point near the car. Each tile is stored around its own centre; tiles are moved into the shared projection when loaded | For up to about 50 km the error is under 0.15%. Simpler, and the same everywhere |
+| District download manager | Settings → Maps: areas made of 0.1° tiles (about 11 × 11 km), Wi-Fi only, while parked, resumable, with sizes shown and a delete button | D45 and D57. A tile is small enough to retry on a weak Wi-Fi |
+| Satellite view | Copernicus Sentinel-2, 10 m per pixel, cloud-free dry-season picture (M4) | It is the only free satellite picture that may ship in a commercial app. Honest limit: fields, rivers, roads and town blocks show; single houses do not. Google, Bing, Esri and Bhuvan pictures may not be copied into an app |
+| Filament 3D now | 2D first; 3D world in M6 | The brief warns against pretty 3D before the data is checked |
+| Kalman filter fusion | M5, in the Rust core, tuned from a real drive log | Tuning a filter without real data is guessing |
+| CartoDEM, KSDI, Overture | Researched later, not used yet | Licence terms and access must be read first (licence-check skill) |
+
+## Areas
+
+| Area | Tiles | What is in it |
+|---|---|---|
+| Kottayam district | every 0.1° tile that touches the district boundary (worked out in CI from OSM; the boundary itself is never shipped or drawn) | Kottayam, Changanassery, Pala, Vaikom, Ettumanoor, Kanjirappally, Erattupetta, Mundakayam and the villages between |
+| Route to Kochi | 9.7–10.1° N, 76.2–76.6° E, minus tiles already in the district | Both usual routes (via Vaikom and Thripunithura, and via Piravom), Ernakulam, Vyttila, Kakkanad, Edappally, Fort Kochi |
+
+Sizes are measured by CI and shown in Settings before downloading. Estimate: district map and height 30–60 MB, route to Kochi 20–40 MB, satellite about 10 MB more per area.
 
 ## Milestones
 
-**M1: a real 2D map, offline (now)**
-1. `tools/map/build_pack.py`: Overpass (OSM) and Copernicus DEM for a bounding box go into a `.kmap` file (gzip, varint deltas). Self-test with made-up data.
-2. CI workflow `map-pack.yml` builds the Kottayam test area and commits it to `app/src/main/assets/maps/`.
-3. App: `KmapReader` (data), `MapPack`, `LocalProjection`, `DemSampler` and `RoadStyle` (domain, unit-tested).
-4. Map page:
-   - Draws land use, water, rivers, buildings, roads by class, places, and terrain shading from the DEM.
-   - Shows the car with its heading and the GPS track.
-   - North up or heading up; follow the car; zoom by pinch or with + and − buttons (TV D-pad too).
-   - The credit line is always visible.
-5. Readouts: ground height from the DEM next to GPS altitude, and the distance to the map area when the car is outside it.
-6. Demo mode: the demo car drives along a real road in the map.
-7. Compass: true north from magnetic north (`GeomagneticField`).
+**M1: a real 2D map, offline (done 17 Dec 2026).** Kottayam town built in; `.kmap` v1; car with heading; North up or heading up; zoom; follow; hill shade; ground height; demo car on a real road; true north. The town stays built into the **field-test** build, which never goes online. The Play build drops it once downloads work (M2).
 
-**M2: data quality.** Compare Copernicus with CartoDEM for Kottayam. Check Overture buildings (licence first). Write a map report for the field helper: roads seen by GPS but missing in OSM.
+**M2: downloads (now).**
+1. Pipeline: cut each area into 0.1° tiles. Roads, rivers and land areas are clipped at the tile edge; a building belongs to the tile its first corner is in. Each tile is a normal `.kmap` with its own ground height.
+2. CI publishes the tiles and `catalog.json` (areas, tiles, layers, sizes, SHA-256, data date, credits) to the GitHub Release `maps` of this repo. It rebuilds on request (about monthly), never on every push.
+3. Play build only: INTERNET and network-state permissions. Android's own download service fetches files on Wi-Fi only (resumes after a drop). Every file is checked against its SHA-256 before use. The CI guard changes to "INTERNET only in the Play build, and no analytics, crash or ads libraries".
+4. Settings → Maps: each area with its layers and sizes, Download, progress, Pause, Delete, "Update available", and the storage used. Only while parked. A first-setup prompt asks to stay on Wi-Fi (D45).
+5. Map page: loads the tiles around the car (and around where the map is looking), draws them seamlessly, and says "Download your area in Settings → Maps" when there is nothing near.
+6. Privacy policy (both copies), Data safety notes and `store/PLAY-CONSOLE.md`: map files come from GitHub, which sees the IP address and which tiles are fetched, like any website; Kite sends nothing else.
 
-**M3: more of Kerala.** CI builds packs per area on request. "Load a map file" handles several files. Road matching snaps the car to the nearest road and shows the road name and speed limit (a reading only, never a driving instruction).
+**M3: Rust core, first part.** Crate in `core/` (`kite-core`): the `.kmap` reader (the same test files as the Kotlin reader; CI checks both agree), ground height, slope and the road grade ahead. CI runs `cargo test`, builds the Android libraries with cargo-ndk (arm64-v8a and armeabi-v7a, 16 KB pages) and checks their size. A thin JNI bridge; the 2D map shows the grade ("5% downhill") from the core. Every crate goes through the licence check.
 
-**M4: better heading.** Mount calibration (tablets with a compass) and a simple filter for GPS + OBD speed + compass, tuned from a real drive log.
+**M4: satellite and ground pictures.** Licence check of Copernicus Sentinel-2 first. CI builds a cloud-free dry-season (January–March) picture per tile from Sentinel-2 L2A (10 m), saved as a JPEG with the tile's corners. A "Satellite" layer in Settings → Maps and a Map / Satellite switch on the map. Land cover (ESA WorldCover 10 m) for ground colours in 3D, after its licence check.
 
-**M5: 3D (R7).** Terrain mesh from the DEM, extruded buildings, a follow camera. Filament from Kotlin (D48). Only after the field report and the 2D map are right.
+**M5: car motion (Rust core).**
+- Pitch from the height of the road 50–100 m behind and ahead (the DEM is a surface model on a 30 m grid, so trees and roofs add noise; smoothed along the road).
+- Roll from the cross slope.
+- Turn rate from GPS course and compass.
+- Speed from GPS and OBD.
+- Reverse: GPS course opposite to the car's heading at low speed, OBD gear where the car reports it, or the rear camera turning on.
 
-## Rules that still apply
+Shown in 2D first (grade, a small side-view car tilting) and logged in the report, so the field helper's drive can check it.
 
-- No INTERNET permission. Map files come built in or from the phone's storage.
-- Nothing needs the driver's attention while the car moves (rule 4). The map is a display: no forms, no route guidance.
-- Licences (rule 6): OSM data is ODbL. The credit "© OpenStreetMap contributors" is always on the map, and the map file itself is offered under ODbL. Copernicus DEM needs its credit too. Both are listed in `docs/LICENCES-AND-LEGAL.md`, and Kite ships them only after their licence pages have been read.
-- India: Kite only draws local streets. No country or state borders are drawn or shipped. The Survey of India 2021 guidelines are to be read before M3 (higher-accuracy data).
-- 4 GB tablets: flat arrays and cached paths per 256 m cell. Nothing is created per frame.
+**M6: 3D world (R7).** Terrain mesh from the height tiles, buildings raised from their mapped or estimated heights, roads draped on the ground, satellite or land-cover colours. The follow camera comes from the Rust core:
+- Downhill: rises and looks down the slope.
+- Uphill: drops and looks up the slope.
+- Turning: swings to the outside with a short lag.
+- Reverse: turns to look behind the car.
+
+The renderer (Filament from Kotlin, or wgpu from Rust) is chosen by measuring both on the car unit. After the field report.
+
+**Later (R1 onwards): camera-built world.** Camera frames, depth (Depth Anything V2 Small, D10) and car motion from the core are fused onto the map tiles. Same Rust core, same tiles.
 
 ## `.kmap` file, version 1
 
