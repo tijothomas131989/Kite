@@ -52,4 +52,13 @@ class MapMathTest {
         assertEquals(50f, out[0], 1e-3f)
         assertEquals(0, Along.longest(s, null, 9))
     }
+
+    @Test fun demoRoadGoesThroughTheMiddle() {
+        // Line 0: 3 km long, far from the centre. Line 1: 500 m through the centre.
+        val s = Shapes(2, intArrayOf(0, 2, 4), floatArrayOf(5000f, 0f, 5000f, 3000f, -250f, 0f, 250f, 0f))
+        assertEquals(0, Along.longest(s, null, 9))
+        assertEquals(1, Along.longestNearCentre(s, null, 9, 600f))
+        // No point that close to the centre: falls back to the longest line.
+        assertEquals(0, Along.longestNearCentre(s, null, 9, 100f))
+    }
 }

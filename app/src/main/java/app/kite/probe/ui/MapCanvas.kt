@@ -116,7 +116,10 @@ class MapDraw(val pack: MapPack) {
         return r * cols + c
     }
 
-    /** Hill shading from the ground heights: light from the north-west, heights × 2 so Kerala's low hills show. */
+    /**
+     * Hill shading from the ground heights, light from the north-west. Kept faint: the
+     * 30 m surface model includes trees and roofs, which look like blotches on flat land.
+     */
     private fun makeShade() {
         val g = pack.ground ?: return
         val dx = (g.step * PI / 180 * LocalProjection.EARTH_R * cos(pack.lat0 * PI / 180)).toFloat()
@@ -132,7 +135,7 @@ class MapDraw(val pack: MapPack) {
                 val gy = -EXAGGERATE * (n - s) / 10f / (2 * dy)
                 val len = sqrt(gx * gx + gy * gy + 1f)
                 val d = (gx * lx + gy * ly + lz) / len - lz
-                val alpha = (min(1f, kotlin.math.abs(d) * 2.2f) * 150).toInt()
+                val alpha = (min(1f, kotlin.math.abs(d) * 1.6f) * 80).toInt()
                 // Bitmap row 0 is the south edge: the map canvas has north up via a flipped y axis.
                 val i = (g.rows - 1 - r) * g.cols + c
                 px[i] = if (d < 0) (alpha shl 24) else (alpha shl 24) or 0xFFFFFF
@@ -148,7 +151,7 @@ class MapDraw(val pack: MapPack) {
 
     companion object {
         const val CELL = 250f
-        const val EXAGGERATE = 2f
+        const val EXAGGERATE = 1.5f
         private const val NONE = app.kite.probe.domain.model.DemGrid.NONE
         const val G_AREA = 0
         const val G_WATERWAY = G_AREA + AreaKind.COUNT
@@ -175,8 +178,8 @@ private class MapColors(dark: Boolean) {
         a[AreaKind.PLANTATION] = if (dark) 0xFF1F3A26.toInt() else 0xFFAEDFA3.toInt()
     }
     val water = area[AreaKind.WATER]
-    val building = if (dark) 0xFF3A4656.toInt() else 0xFFD9D0C9.toInt()
-    val buildingEdge = if (dark) 0xFF4E5D70.toInt() else 0xFFBCA9A1.toInt()
+    val building = if (dark) 0xFF4A586B.toInt() else 0xFFD9D0C9.toInt()
+    val buildingEdge = if (dark) 0xFF627389.toInt() else 0xFFBCA9A1.toInt()
     val casing = if (dark) 0xFF0B1016.toInt() else 0xFF9A9A9A.toInt()
     val road = IntArray(RoadClass.COUNT).also { r ->
         r[RoadClass.MOTORWAY] = 0xFFE892A2.toInt()

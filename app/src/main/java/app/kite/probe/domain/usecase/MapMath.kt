@@ -139,6 +139,28 @@ object Along {
         return best
     }
 
+    /**
+     * The longest line of the given classes that passes within [radiusM] of the map's
+     * centre (the town, not a country road at the edge); else [longest].
+     */
+    fun longestNearCentre(s: Shapes, cls: ByteArray?, maxCls: Int, radiusM: Float): Int {
+        var best = -1
+        var bestLen = 0f
+        val r2 = radiusM * radiusM
+        for (i in 0 until s.count) {
+            if (cls != null && cls[i] > maxCls) continue
+            var near = false
+            for (k in s.starts[i] until s.starts[i + 1]) {
+                val x = s.xy[k * 2]; val y = s.xy[k * 2 + 1]
+                if (x * x + y * y <= r2) { near = true; break }
+            }
+            if (!near) continue
+            val l = lengthM(s, i)
+            if (l > bestLen) { bestLen = l; best = i }
+        }
+        return if (best >= 0) best else longest(s, cls, maxCls)
+    }
+
     private fun seg(xy: FloatArray, k: Int): Float {
         val dx = xy[k * 2 + 2] - xy[k * 2]
         val dy = xy[k * 2 + 3] - xy[k * 2 + 1]

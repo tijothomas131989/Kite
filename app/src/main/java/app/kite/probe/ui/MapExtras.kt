@@ -38,14 +38,14 @@ private const val DEMO_MPS = 11.1f
 
 /**
  * Demo mode on the real map: the demo car drives up and down the longest main
- * road in the map file, so the screenshots and the field helper see a real street.
+ * road through the middle of the map file, so the screenshots and the field helper see a real street.
  * Null when not in demo mode or before the map is ready.
  */
 @Composable
 internal fun rememberMapDemo(draw: MapDraw?, demo: Boolean): CarOnMap? {
     if (draw == null || !demo) return null
     val roads = draw.pack.roads
-    val road = remember(draw) { Along.longest(roads, roads.cls, RoadClass.SECONDARY) }
+    val road = remember(draw) { Along.longestNearCentre(roads, roads.cls, RoadClass.SECONDARY, 600f) }
     if (road < 0) return null
     val length = remember(draw, road) { Along.lengthM(roads, road) }
     var dist by remember(draw, road) { mutableFloatStateOf(length * 0.3f) }
