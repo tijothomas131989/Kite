@@ -162,7 +162,9 @@ private fun PagerShell(
     val currentTab by rememberUpdatedState(tab)
     // Tab chosen in code (a lamp, Back, a shared SMS): move the pager there.
     LaunchedEffect(tab.page) {
-        if (pager.currentPage != tab.page.ordinal) pager.animateScrollToPage(tab.page.ordinal)
+        // Instant, not animated: on TV, D-pad focus on the page passed on the way
+        // could pull the pager back (the TV screenshot of Map showed Home).
+        if (pager.currentPage != tab.page.ordinal) pager.scrollToPage(tab.page.ordinal)
     }
     // Swiped by hand: tell the app which place is open.
     LaunchedEffect(pager) {
