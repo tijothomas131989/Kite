@@ -4,14 +4,17 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -62,7 +65,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 enum class Screen {
-    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER
+    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP
 }
 
 /**
@@ -108,9 +111,10 @@ fun ProbeApp(buildLabel: String) {
             onTheme = { open(Screen.THEMES) },
             onObd = { open(Screen.OBD) },
             onGps = { open(Screen.LOCATION) },
-        ) {
-            when (tab) {
-                Tab.DASH -> if (LocalUiProfile.current.profile != UiProfile.PHONE) {
+        ) { page ->
+            val wide = LocalUiProfile.current.profile != UiProfile.PHONE
+            when (page) {
+                Tab.DASH -> if (wide) {
                     TabletHome(
                         requestedCard = ScreenshotHook.requestedCard,
                         onRequestTaken = { ScreenshotHook.requestedCard = null },
@@ -143,8 +147,17 @@ fun ProbeApp(buildLabel: String) {
                 }
                 Tab.PAPERS -> PapersScreen(back)
                 Tab.EXPENSES -> ExpensesScreen(back)
-                Tab.HEALTH -> HealthScreen(back) { open(Screen.OBD) }
+                // Swipe pages: Papers live inside Car health (plan 1.4).
+                Tab.HEALTH -> if (wide) {
+                    HealthAndPapers(papers = tab == Tab.PAPERS, onPick = { selectTab(if (it) Tab.PAPERS else Tab.HEALTH) }) { showPapers ->
+                        if (showPapers) PapersScreen(back) else HealthScreen(back) { open(Screen.OBD) }
+                    }
+                } else {
+                    HealthScreen(back) { open(Screen.OBD) }
+                }
                 Tab.MORE -> SettingsScreen(buildLabel, back, open)
+                // Until the trip view (plan 3.9): the live GPS readings.
+                Tab.MAP -> LocationScreen(back)
             }
         }
         return
@@ -166,7 +179,7 @@ fun ProbeApp(buildLabel: String) {
         Screen.SCREEN_LAYOUT -> app.kite.probe.presentation.settings.ScreenLayoutScreen(back)
         Screen.OBD_HELPER -> app.kite.probe.presentation.obd.ObdHelperScreen(back, onDashboard = { stack = Screen.DASHBOARD.name }, moving = { app.kite.probe.trip.Drive.isMoving() })
         // Tabs are drawn by the shell above.
-        Screen.DASHBOARD, Screen.SETTINGS, Screen.PAPERS, Screen.EXPENSES, Screen.HEALTH -> Unit
+        Screen.DASHBOARD, Screen.SETTINGS, Screen.PAPERS, Screen.EXPENSES, Screen.HEALTH, Screen.MAP -> Unit
     }
 }
 
@@ -483,5 +496,17 @@ private fun CodecCard(c: Codec) {
                 )
             }
         }
+    }
+}
+
+/** Car health with Papers beside it, for the swipe pages (plan 1.4; 3.6 merges them into one page). */
+@Composable
+private fun HealthAndPapers(papers: Boolean, onPick: (Boolean) -> Unit, content: @Composable (Boolean) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !papers, onClick = { onPick(false) }, label = { Text("Car health", fontSize = 16.sp) })
+            FilterChip(selected = papers, onClick = { onPick(true) }, label = { Text("Papers", fontSize = 16.sp) })
+        }
+        Box(Modifier.fillMaxWidth().weight(1f)) { content(papers) }
     }
 }

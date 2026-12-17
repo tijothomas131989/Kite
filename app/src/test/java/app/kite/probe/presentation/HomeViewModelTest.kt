@@ -90,12 +90,12 @@ class HomeViewModelTest {
         assertFalse(s.engineRunning)
     }
 
-    /** Plan 3.3: every car and tablet size fits with no scrolling (content area: rail and system bars taken off). */
+    /** Plan 3.3: every car and tablet size fits with no scrolling (content area: system bars and page dots taken off). */
     @Test fun everyScreenSizeFits() {
         val screens = listOf(853 to 480, 961 to 541, 1024 to 600, 1280 to 720, 1280 to 800, 960 to 540)
         for ((w, h) in screens) {
-            val width = (w - 80).dp // side rail
-            val height = (h - 72).dp // status and navigation bars
+            val width = w.dp
+            val height = (h - 72 - 28).dp // status and navigation bars, page dots
             val z = homeSizes(width, height)
             val used = z.status + z.lamps + z.dock + z.gauge + z.gap * 5
             assertTrue("$w×$h: height $used > $height", used <= height)

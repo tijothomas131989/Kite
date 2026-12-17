@@ -6,16 +6,17 @@ import android.util.AtomicFile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.kite.probe.domain.usecase.MovingRule
 import app.kite.probe.location.GpsMonitor
 import app.kite.probe.obd.ObdManager
+import java.io.File
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
-import java.io.File
-import java.time.LocalDate
 
 /** Everything the dashboard shows, refreshed 4 times a second. Null means "not known now". */
 data class DashState(
@@ -95,10 +96,7 @@ object Drive {
     /** True when either speed source says the car is moving: editing is locked then. */
     fun isMoving(): Boolean {
         val d = dash ?: return false
-        // The demo car's pretend speed never locks the app (D41): a reviewer or
-        // tester must reach every screen. Real GPS speed still counts.
-        val obd = if (ObdManager.isDemo) 0.0 else d.speedObd ?: 0.0
-        return obd > 3 || (d.speedGps ?: 0.0) > 5
+        return MovingRule.isMoving(d.speedObd, d.speedGps, ObdManager.isDemo)
     }
 
     private suspend fun loop() {

@@ -61,6 +61,7 @@ case "$KIND" in
   car853|car1024|tv)
     shot 08-obd-helper 6 --ez shot_seed true --es shot_screen OBD_HELPER
     shot 09-screen-layout 5 --ez shot_seed true --es shot_screen SCREEN_LAYOUT
+    shot 18-map-page 6 --ez shot_seed true --es shot_screen MAP
     ;;
 esac
 

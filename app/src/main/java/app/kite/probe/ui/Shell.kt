@@ -1,14 +1,19 @@
 package app.kite.probe.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -22,9 +27,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -35,18 +37,24 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kite.probe.core.Verdict
+import app.kite.probe.domain.model.KitePage
 import app.kite.probe.domain.model.UiProfile
+import app.kite.probe.domain.usecase.MovingRule
 import app.kite.probe.location.GpsMonitor
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.ObdState
@@ -59,24 +67,49 @@ import kotlinx.coroutines.delay
 /** True inside the app shell: [Page] then draws no bar of its own. */
 val LocalInShell = compositionLocalOf { false }
 
-/** The five places in the bottom bar. [lockedWhileMoving] tabs are forms: parked car or passenger only (rule 4). */
-enum class Tab(val screen: Screen, val label: String, val lockedWhileMoving: Boolean) {
+/**
+ * The main places. Phones show the five with [onPhoneBar] in the bottom bar;
+ * car units, tablets and TV swipe between the [KitePage]s (plan 3.5).
+ * [lockedWhileMoving] tabs are forms: parked car or passenger only (rule 4).
+ */
+enum class Tab(val screen: Screen, val label: String, val lockedWhileMoving: Boolean, val onPhoneBar: Boolean = true) {
     DASH(Screen.DASHBOARD, "Dash", false),
     PAPERS(Screen.PAPERS, "Papers", true),
     EXPENSES(Screen.EXPENSES, "Expenses", true),
     HEALTH(Screen.HEALTH, "Health", true),
     MORE(Screen.SETTINGS, "More", false),
+    MAP(Screen.MAP, "Map", false, onPhoneBar = false),
     ;
+
+    /** The swipe page this tab lives on: Papers sits inside Car health (plan 1.4). */
+    val page: KitePage
+        get() = when (this) {
+            DASH -> KitePage.HOME
+            PAPERS, HEALTH -> KitePage.HEALTH
+            EXPENSES -> KitePage.EXPENSES
+            MORE -> KitePage.SETTINGS
+            MAP -> KitePage.MAP
+        }
 
     companion object {
         fun of(screen: Screen): Tab? = entries.firstOrNull { it.screen == screen }
+
+        fun of(page: KitePage): Tab = when (page) {
+            KitePage.MAP -> MAP
+            KitePage.HOME -> DASH
+            KitePage.HEALTH -> HEALTH
+            KitePage.SETTINGS -> MORE
+            KitePage.EXPENSES -> EXPENSES
+        }
     }
 }
 
 /**
- * Frame for the five main places: a centred app bar (theme on the left, OBD
- * and GPS as status icons on the right) and a bottom bar. Detail screens
- * opened from here use [Page] with a back arrow instead.
+ * Frame for the main places. Phones: a centred app bar (theme on the left,
+ * OBD and GPS as status icons on the right) and a bottom bar. Car units,
+ * tablets and TV: swipe pages with page dots (plan 3.5); Home draws its own
+ * status bar. Detail screens opened from here use [Page] with a back arrow.
+ * [content] draws the page of the tab it is given.
  */
 @Composable
 fun AppShell(
@@ -85,56 +118,114 @@ fun AppShell(
     onTheme: () -> Unit,
     onObd: () -> Unit,
     onGps: () -> Unit,
-    content: @Composable () -> Unit,
+    content: @Composable (Tab) -> Unit,
 ) {
     val pal = LocalPalette.current
     val moving = Drive.isMoving()
-    // A form left open when the car starts to move goes back to the dashboard.
-    LaunchedEffect(moving, tab) { if (moving && tab.lockedWhileMoving) onTab(Tab.DASH) }
-    // Car unit, tablet and TV (plan 3.3): the tabs move to a side rail so Home gets the
-    // full height, and Home draws its own status bar instead of the app bar.
     val wideProfile = LocalUiProfile.current.profile != UiProfile.PHONE
+    // Phone: a form left open when the car starts to move goes back to the dashboard.
+    // Swipe pages instead show "Park to use this page" (plan 3.5).
+    LaunchedEffect(moving, tab, wideProfile) { if (!wideProfile && moving && tab.lockedWhileMoving) onTab(Tab.DASH) }
+    val background = Modifier.background(Brush.verticalGradient(listOf(pal.background.c(), pal.background2.c())))
+    if (wideProfile) {
+        PagerShell(tab, onTab, moving, background, onTheme, onObd, onGps, content)
+        return
+    }
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = pal.text.c(),
-        modifier = Modifier.background(Brush.verticalGradient(listOf(pal.background.c(), pal.background2.c()))),
-        topBar = { if (!(wideProfile && tab == Tab.DASH)) KiteTopBar(onTheme, onObd, onGps) },
-        bottomBar = { if (!wideProfile) KiteBottomBar(tab, moving, onTab) },
+        modifier = background,
+        topBar = { KiteTopBar(onTheme, onObd, onGps) },
+        bottomBar = { KiteBottomBar(tab, moving, onTab) },
     ) { padding ->
-        Row(Modifier.fillMaxSize().padding(padding)) {
-            if (wideProfile) KiteRail(tab, moving, onTab)
-            Box(Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalInShell provides true) { content() }
-            }
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            CompositionLocalProvider(LocalInShell provides true) { content(tab) }
         }
     }
 }
 
 @Composable
-private fun KiteRail(tab: Tab, moving: Boolean, onTab: (Tab) -> Unit) {
+private fun PagerShell(
+    tab: Tab,
+    onTab: (Tab) -> Unit,
+    moving: Boolean,
+    background: Modifier,
+    onTheme: () -> Unit,
+    onObd: () -> Unit,
+    onGps: () -> Unit,
+    content: @Composable (Tab) -> Unit,
+) {
     val pal = LocalPalette.current
-    val verdict = Health.now().verdict
-    NavigationRail(containerColor = pal.card.c(), contentColor = pal.text.c()) {
-        Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.SpaceEvenly) {
-            Tab.entries.forEach { t ->
-                NavigationRailItem(
-                    selected = t == tab,
-                    onClick = { if (t != tab) onTab(t) },
-                    enabled = !(moving && t.lockedWhileMoving),
-                    icon = { TabIcon(t, verdict) },
-                    label = { Text(t.label, fontSize = 12.sp, maxLines = 1) },
-                    colors = NavigationRailItemDefaults.colors(
-                        selectedIconColor = pal.accent.c(),
-                        selectedTextColor = pal.accent.c(),
-                        indicatorColor = pal.accent.c().copy(alpha = 0.18f),
-                        unselectedIconColor = pal.muted.c(),
-                        unselectedTextColor = pal.muted.c(),
-                        disabledIconColor = pal.muted.c().copy(alpha = 0.35f),
-                        disabledTextColor = pal.muted.c().copy(alpha = 0.35f),
-                    ),
-                )
+    val pages = KitePage.entries
+    val pager = rememberPagerState(initialPage = tab.page.ordinal) { pages.size }
+    val currentTab by rememberUpdatedState(tab)
+    // Tab chosen in code (a lamp, Back, a shared SMS): move the pager there.
+    LaunchedEffect(tab.page) {
+        if (pager.currentPage != tab.page.ordinal) pager.animateScrollToPage(tab.page.ordinal)
+    }
+    // Swiped by hand: tell the app which place is open.
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.settledPage }.collect { i ->
+            if (pages[i] != currentTab.page) onTab(Tab.of(pages[i]))
+        }
+    }
+    val onHome = pages[pager.settledPage] == KitePage.HOME
+    Scaffold(
+        containerColor = Color.Transparent,
+        contentColor = pal.text.c(),
+        modifier = background,
+        topBar = { if (!onHome) KiteTopBar(onTheme, onObd, onGps) },
+        bottomBar = { PageDots(pages[pager.settledPage]) { onTab(Tab.of(it)) } },
+    ) { padding ->
+        HorizontalPager(pager, Modifier.fillMaxSize().padding(padding), key = { pages[it].name }) { i ->
+            val page = pages[i]
+            Box(Modifier.fillMaxSize()) {
+                if (MovingRule.locked(page, moving)) {
+                    ParkToUse(page)
+                } else {
+                    CompositionLocalProvider(LocalInShell provides true) { content(Tab.of(page)) }
+                }
             }
         }
+    }
+}
+
+/** Shown instead of a form page while the car moves (rule 4). */
+@Composable
+private fun ParkToUse(page: KitePage) {
+    val pal = LocalPalette.current
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(page.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = pal.muted.c())
+        Text("Park to use this page", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+        Text("Swipe back to Home while driving.", fontSize = 16.sp, color = pal.muted.c(), modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+/** One dot per page, the open one wider, and its name. Each dot opens its page (D-pad and TV too). */
+@Composable
+private fun PageDots(current: KitePage, onPage: (KitePage) -> Unit) {
+    val pal = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().height(28.dp).navigationBarsPadding(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KitePage.entries.forEach { p ->
+            val on = p == current
+            Box(
+                Modifier
+                    .clickable(onClickLabel = p.title) { onPage(p) }
+                    .padding(horizontal = 6.dp, vertical = 8.dp)
+                    .size(width = if (on) 22.dp else 8.dp, height = 8.dp)
+                    .background(if (on) pal.accent.c() else pal.muted.c().copy(alpha = 0.5f), CircleShape)
+                    .semantics { contentDescription = p.title },
+            )
+        }
+        Text(current.title, fontSize = 13.sp, color = pal.muted.c(), modifier = Modifier.padding(start = 10.dp))
     }
 }
 
@@ -215,7 +306,7 @@ private fun KiteBottomBar(tab: Tab, moving: Boolean, onTab: (Tab) -> Unit) {
     val pal = LocalPalette.current
     val verdict = Health.now().verdict
     NavigationBar(containerColor = pal.card.c(), contentColor = pal.text.c(), tonalElevation = 0.dp) {
-        Tab.entries.forEach { t ->
+        Tab.entries.filter { it.onPhoneBar }.forEach { t ->
             NavigationBarItem(
                 selected = t == tab,
                 onClick = { if (t != tab) onTab(t) },
@@ -257,5 +348,6 @@ private fun TabIcon(t: Tab, verdict: Verdict) {
             }
         }
         Tab.MORE -> Icon(Icons.Filled.Menu, contentDescription = null)
+        Tab.MAP -> Icon(Icons.Filled.LocationOn, contentDescription = null)
     }
 }
