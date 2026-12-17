@@ -84,6 +84,9 @@ adb shell settings put secure backup_auto_restore 1
 adb shell bmgr transport com.android.localtransport/.LocalTransport | tee "$OUT/bmgr.txt"
 # The rules back up to the cloud only when it is end-to-end encrypted; the test transport says so on request.
 adb shell settings put secure backup_local_transport_parameters "fake_encryption_flag=true"
+# Android never backs up an app that is on screen.
+adb shell input keyevent KEYCODE_HOME
+adb shell am force-stop $PKG
 sleep 2
 adb shell bmgr backupnow $PKG 2>&1 | tee -a "$OUT/bmgr.txt"
 adb uninstall $PKG > /dev/null
