@@ -1,6 +1,6 @@
 # Kite v2: master plan
 
-Status: **approved 16 Dec 2026 (D45–D50); Phase 1 steps 1.1–1.8 and Phase 0 done (16 Dec); build 0.1.1 for the car unit. Phase 2 (OBD helper) built 16 Dec, except USB (2.10); build 0.2.0 for the car. Phase 1 finished 17 Dec. Phase 3 started 17 Dec: 3.1–3.6 done (no-scroll Home, 8 detail cards, swipe pages, Car health with Papers). Next: 3.7 Settings and 3.8 Expenses key numbers.** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
+Status: **approved 16 Dec 2026 (D45–D50); Phase 1 steps 1.1–1.8 and Phase 0 done (16 Dec); build 0.1.1 for the car unit. Phase 2 (OBD helper) built 16 Dec, except USB (2.10); build 0.2.0 for the car. Phase 1 finished 17 Dec. Phase 3 started 17 Dec: 3.1–3.9 done (no-scroll Home, 8 detail cards, swipe pages, Car health with Papers, Settings and Expenses key numbers, offline Map). Next: 3.10 phone layout, 3.11 TV D-pad, 3.12 immersive mode.** Compiled 16 Dec 2026 from the owner's requests of 14–16 Dec.
 Research and sources: `docs/V2-RESEARCH.md`. Current release: Play internal test 0.1.0 (`app.kite.drive`, D44).
 
 How to read this:
@@ -473,9 +473,9 @@ Sizes: **S** is about one CI loop, **M** 2–4 loops, **L** 5 or more.
 | 3.6 | **Done 17 Dec** (`docs/screens/car853/04-health.png`, `19-papers-in-health.png`; the Papers lamp scrolls to Papers). Car Health page: KPI row + sections; Papers moved in here | M | Screenshots |
 | 3.7 | **Done 17 Dec** (`docs/screens/car853/07-more.png`; backup shows "None yet" until 4.1). Settings page: KPI row + sections (1.4 layout) | M | Screenshots |
 | 3.8 | **Done 17 Dec** (`docs/screens/car853/03-expenses.png`). Expenses page: KPI row + sections | S | Screenshots |
-| 3.9 | Map page, offline trip view (track on a grid, compass, GPS data) | M | Demo trip draws a track |
+| 3.9 | **Done 17 Dec** (`docs/screens/*/18-map-page.png`; the demo car draws a labelled made-up loop; real GPS draws the drive, memory only). Map page, offline trip view (track on a grid, compass, GPS data) | M | Demo trip draws a track |
 | 3.10 | Phone profile: same parts, stacked and scrolling; bottom tabs kept | M | Phone screenshots |
-| 3.11 | TV profile: D-pad focus on every control, focus ring, safe margins, D-pad left/right between pages, TV banner + leanback launcher entry (touchscreen not required) | M | TV emulator screenshots; D-pad smoke test in CI |
+| 3.11 | (Started 17 Dec: focus no longer moves the pager between pages; TV CI screenshots open the right page.) TV profile: D-pad focus on every control, focus ring, safe margins, D-pad left/right between pages, TV banner + leanback launcher entry (touchscreen not required) | M | TV emulator screenshots; D-pad smoke test in CI |
 | 3.12 | Immersive mode on tablet Home (hide system bars; a swipe shows them) | S | Head-unit screenshot without bars |
 
 ## Phase 4: daily features (no rule changes)
