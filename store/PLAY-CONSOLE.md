@@ -85,7 +85,8 @@ No background location is requested.
 | Do you provide a way for users to request that their data is deleted? | Not asked when nothing is collected. The app has More → Delete all my data anyway. |
 
 Why "No" is correct:
-- The app has no INTERNET permission and no third-party SDKs, so it cannot send anything to the developer or anyone else. Data handled only on the device does not count as collected.
+- The app has no third-party SDKs and sends nothing to the developer or anyone else. Data handled only on the device does not count as collected.
+- From the first release with map downloads, the Play build has the INTERNET permission for one thing only: downloading offline map files on Wi-Fi from this app's GitHub Release (Settings → Maps, D57). The requests carry no user data (only the file names); the IP address seen by GitHub is not collected by the developer. So the Data safety answers stay **No**. Use the updated privacy policy (17 Dec 2026), which describes the map downloads.
 - The only ways data leaves the device are actions the user starts: exporting a report or sharing a health summary through Android's share sheet, and the feedback email the user writes and sends. Google's Data safety guidance exempts transfers based on a specific user-initiated action where the user reasonably expects the data to be shared (found by searching Google's Data safety help page, answer 10787469; please read that page once while you fill in the form).
 
 ## 8. Store listing (Grow → Store presence → Main store listing)

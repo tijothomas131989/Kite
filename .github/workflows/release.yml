@@ -123,14 +123,9 @@ jobs:
           cp app/build/outputs/native-debug-symbols/playRelease/native-debug-symbols.zip dist/ 2>/dev/null || true
           ls -la dist
 
-      - name: Checks - no INTERNET, permission allow-list, 16 KB, signature
+      - name: Checks - permission allow-list (internet only for map downloads, D57), 16 KB, signature
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
-          M=$(find app/build/intermediates -path "*merged_manifest*playRelease*" -name AndroidManifest.xml | head -n 1)
-          if [ -z "$M" ] || grep -E -q 'android:name="android\.permission\.INTERNET"' "$M"; then
-            echo "::error::INTERNET permission found or manifest missing."
-            exit 1
-          fi
           tools/check_permissions.sh dist/*.apk "$BT/aapt2"
           python3 tools/check_16kb.py dist/*.aab dist/*.apk
           "$BT/zipalign" -c -P 16 -v 4 dist/*.apk | tail -n 1

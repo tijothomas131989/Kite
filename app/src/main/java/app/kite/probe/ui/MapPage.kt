@@ -59,8 +59,8 @@ import app.kite.probe.trip.Drive
 import kotlin.math.floor
 
 /**
- * The Map page, offline (plan 1.4, 3.9; real map: docs/MAP-PLAN.md, D56). With a
- * map file (built in, or loaded from the phone's storage) it shows the real
+ * The Map page, offline (plan 1.4, 3.9; real map: docs/MAP-PLAN.md, D56, D57). With a
+ * map (downloaded in Settings → Maps, built in, or a file from the phone's storage) it shows the real
  * streets with the car and its track; without one, the trip on a plain grid.
  * Compass heading, GPS readings and ground height beside it. Coordinates are
  * rounded unless the user turns on "precise". Nothing here needs a tap while driving.
@@ -81,6 +81,8 @@ fun MapPage() {
     HeadingSensorWhileShown()
     val context = LocalContext.current
     LaunchedEffect(Unit) { MapStore.ensureLoaded(context) }
+    // Downloaded tiles follow the car (D57): a new 2 × 2 block loads when it moves on.
+    LaunchedEffect(fix?.latitude, fix?.longitude) { fix?.let { MapStore.focus(context, it.latitude, it.longitude) } }
     val pack = MapStore.pack
     // Paths and hill shading for the map, made off the main thread once per map file.
     val draw by produceState<MapDraw?>(null, pack) { value = pack?.let { withContext(Dispatchers.Default) { MapDraw(it) } } }

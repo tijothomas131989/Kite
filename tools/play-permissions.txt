@@ -10,5 +10,8 @@ android.permission.BLUETOOTH_SCAN
 android.permission.CAMERA
 android.permission.POST_NOTIFICATIONS
 android.permission.RECEIVE_BOOT_COMPLETED
+# Map downloads on Wi-Fi from Settings → Maps (D45, D57). Nothing else uses the internet.
+android.permission.INTERNET
+android.permission.ACCESS_NETWORK_STATE
 # Added by AndroidX Core: a signature permission private to this app, no prompt.
 app.kite.drive.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION

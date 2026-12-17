@@ -1,5 +1,6 @@
 # Builds the offline map files (docs/MAP-PLAN.md, D56) from OpenStreetMap (Overpass)
-# and Copernicus DEM, and commits them to app/src/main/assets/maps on working branches.
+# and Copernicus DEM, and commits them to app/src/builtinMap/assets/maps on working branches
+# (field-test and debug builds). Download tiles for the Play build: the "tiles" job (D57).
 # Runs only when the map tools change, never on every app build: the data is fetched
 # once and reviewed like code. The app itself stays offline.
 name: Map pack
@@ -140,11 +141,11 @@ jobs:
           path: out
       - name: Commit the map files to this branch
         run: |
-          mkdir -p app/src/main/assets/maps
-          cp out/*.kmap app/src/main/assets/maps/
+          mkdir -p app/src/builtinMap/assets/maps
+          cp out/*.kmap app/src/builtinMap/assets/maps/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app/src/main/assets/maps
+          git add app/src/builtinMap/assets/maps
           if git diff --cached --quiet; then echo "No change"; exit 0; fi
           git commit -m "Map files from CI run ${{ github.run_number }} (${GITHUB_SHA::7})"
           for i in 1 2 3; do git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0; sleep 5; done

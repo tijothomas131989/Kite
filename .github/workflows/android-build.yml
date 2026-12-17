@@ -109,21 +109,34 @@ jobs:
       - name: Guard - clean-architecture layers (D48)
         run: tools/check_layers.sh
 
-      - name: Guard - no INTERNET permission in any build
+      - name: Guard - internet only in the Play build, and no tracking libraries (D45, D57)
         run: |
           MANIFESTS=$(find app/build/intermediates -path "*merged_manifest*" -name AndroidManifest.xml)
           if [ -z "$MANIFESTS" ]; then
             echo "::error::No merged manifest found, cannot check the INTERNET permission."
             exit 1
           fi
+          FT=0
           for M in $MANIFESTS; do
             echo "Checking $M"
-            # Match the permission entry itself, not comments that mention it.
-            if grep -E -q 'android:name="android\.permission\.INTERNET"' "$M"; then
-              echo "::error::INTERNET permission found in $M. The app must stay offline."
-              exit 1
-            fi
+            # The field-test build stays offline. Match the permission entry itself, not comments.
+            case "$M" in
+              *ieldtest*)
+                FT=$((FT + 1))
+                if grep -E -q 'android:name="android\.permission\.INTERNET"' "$M"; then
+                  echo "::error::INTERNET permission found in $M. The field-test build must stay offline."
+                  exit 1
+                fi ;;
+            esac
           done
+          [ "$FT" -gt 0 ] || { echo "::error::No field-test manifest was checked."; exit 1; }
+          # Never analytics, crash reporting, ads or remote config, in any build (CLAUDE.md rule 1).
+          ./gradlew --no-daemon -q :app:dependencies --configuration playReleaseRuntimeClasspath > deps.txt
+          if grep -Ei 'firebase-(analytics|crashlytics|config|perf|messaging)|play-services-(ads|analytics|measurement)|crashlytics|sentry|bugsnag|appcenter|amplitude|mixpanel|segment\.analytics|facebook|appsflyer|adjust' deps.txt; then
+            echo "::error::A tracking, crash-reporting or ads library is in the Play build."
+            exit 1
+          fi
+          echo "Internet guard passed."
 
       - name: Collect the Play files
         run: |

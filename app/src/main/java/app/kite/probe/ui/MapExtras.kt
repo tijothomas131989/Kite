@@ -1,26 +1,19 @@
 package app.kite.probe.ui
 
-import android.content.ActivityNotFoundException
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,9 +22,7 @@ import app.kite.probe.domain.model.RoadClass
 import app.kite.probe.domain.usecase.Along
 import app.kite.probe.domain.usecase.HeadingRules
 import app.kite.probe.location.MapStore
-import app.kite.probe.trip.Drive
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /** Demo car speed on the real map: 40 km/h. */
 private const val DEMO_MPS = 11.1f
@@ -62,7 +53,7 @@ internal fun rememberMapDemo(draw: MapDraw?, demo: Boolean): CarOnMap? {
     return CarOnMap(out[0], out[1], if (back) HeadingRules.norm(heading + 180f) else heading)
 }
 
-/** Which map is loaded, its credits, layer switches, and loading a map file from the phone's storage. */
+/** Which map is loaded, its credits and the layer switches. Downloads and map files: Settings → Maps (D57). */
 @Composable
 internal fun MapFileSection(
     pack: MapPack?,
@@ -72,13 +63,6 @@ internal fun MapFileSection(
     onTerrain: (Boolean) -> Unit,
 ) {
     val p = LocalPalette.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var message by remember { mutableStateOf("") }
-    val moving = Drive.isMoving()
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch { message = MapStore.import(context, uri) }
-    }
     Column(Modifier.padding(start = 8.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Offline map", fontSize = 13.sp, color = p.muted.c())
         if (pack == null) {
@@ -107,21 +91,6 @@ internal fun MapFileSection(
             )
             Text(pack.sources, fontSize = 11.sp, color = p.muted.c())
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                enabled = !moving,
-                onClick = {
-                    try {
-                        pick.launch(arrayOf("application/octet-stream", "application/gzip", "*/*"))
-                    } catch (e: ActivityNotFoundException) {
-                        message = "This device has no file picker"
-                    }
-                },
-            ) { Text(if (moving) "Park to load a map file" else "Load a map file") }
-            if (MapStore.imported && !moving) {
-                OutlinedButton(onClick = { MapStore.useBuiltIn(context); message = "" }) { Text("Built-in map") }
-            }
-        }
-        if (message.isNotEmpty()) Text(message, fontSize = 14.sp)
+        Text("More maps and map files: Settings → Maps", fontSize = 13.sp, color = p.muted.c())
     }
 }

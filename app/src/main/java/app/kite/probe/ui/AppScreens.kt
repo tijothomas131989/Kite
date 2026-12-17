@@ -131,7 +131,12 @@ fun WelcomeScreen() {
                     Column(Modifier.padding(14.dp)) {
                         Text("Your data stays on this device", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "No account and no internet. Nothing is sent to us or anyone else. Data leaves only when you share or export it yourself.",
+                            if (BuildConfig.FIELD_TEST) {
+                                "No account and no internet. Nothing is sent to us or anyone else. Data leaves only when you share or export it yourself."
+                            } else {
+                                "No account. Nothing about you or your car is sent to us or anyone else. Data leaves only when you share or " +
+                                    "export it yourself. The internet is used only when you download maps on Wi-Fi."
+                            },
                             fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp),
                         )
                     }

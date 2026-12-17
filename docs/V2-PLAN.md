@@ -503,9 +503,9 @@ Sizes: **S** is about one CI loop, **M** 2–4 loops, **L** 5 or more.
 
 | # | Step | Size |
 |---|---|---|
-| 6.1 | INTERNET in the Play build only; CI check that no analytics, crash or ads libraries come in | S |
+| 6.1 | INTERNET in the Play build only; CI check that no analytics, crash or ads libraries come in. **Done early for map downloads (D57)** | S |
 | 6.2 | Wi-Fi OBD adapters (join the adapter's Wi-Fi for this app only; `192.168.0.10:35000`) | M |
-| 6.3 | Offline maps: monthly CI job cuts Protomaps state files → GitHub Releases; MapLibre viewer; download per state on Wi-Fi | L |
+| 6.3 | Offline maps: monthly CI job cuts Protomaps state files → GitHub Releases; MapLibre viewer; download per state on Wi-Fi. **Replaced 17 Dec 2026 by D57:** Kite's own tiles (`.kmap`) from `tools/map/build_tiles.py`, Settings → Maps, no MapLibre; plan in `docs/MAP-PLAN.md` | L |
 | 6.4 | AI fallback for cars not in the catalogue (Firebase AI Logic, Flash-Lite `-latest`, App Check, 5 per day) | M |
 | 6.5 | Privacy policy, Data safety and `store/PLAY-CONSOLE.md` updated | S |
 

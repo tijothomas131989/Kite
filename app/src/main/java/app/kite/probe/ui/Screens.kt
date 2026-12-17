@@ -62,7 +62,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 enum class Screen {
-    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP
+    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP, MAPS
 }
 
 /**
@@ -163,6 +163,7 @@ fun ProbeApp(buildLabel: String) {
         Screen.REPORT -> ReportScreen(back)
         Screen.THEMES -> ThemesScreen(back)
         Screen.LICENCES -> LicencesScreen(back)
+        Screen.MAPS -> MapsScreen(back)
         Screen.PRIVACY -> PrivacyScreen(back)
         Screen.SCREEN_LAYOUT -> app.kite.probe.presentation.settings.ScreenLayoutScreen(back)
         Screen.OBD_HELPER -> app.kite.probe.presentation.obd.ObdHelperScreen(back, onDashboard = { stack = Screen.DASHBOARD.name }, moving = { app.kite.probe.trip.Drive.isMoving() })
@@ -217,6 +218,14 @@ private fun settingsKpis(storedMb: Long?, layout: String): List<Kpi> = listOf(
     if (layout.startsWith("Auto: ")) Kpi("Screen layout", layout.removePrefix("Auto: "), note = "chosen by Kite") else Kpi("Screen layout", layout, note = "your choice"),
 )
 
+private fun mapsNote(): String = when {
+    app.kite.probe.location.MapDownloads.pending.isNotEmpty() -> "downloading…"
+    app.kite.probe.location.MapStore.imported -> "from a file"
+    app.kite.probe.location.MapDownloads.local.isNotEmpty() -> "${app.kite.probe.location.MapDownloads.local.size} parts downloaded"
+    app.kite.probe.location.MapDownloads.enabled -> "download on Wi-Fi"
+    else -> "built in · load a file"
+}
+
 private fun obdNote(): String? = when {
     ObdManager.isDemo -> "demo car, not a real result"
     ObdManager.state == ObdState.OFF -> "not connected"
@@ -234,6 +243,7 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
         Check("Dashboard theme", Screen.THEMES, null, false, note = ThemeStore.current.name),
         Check("Screen layout", Screen.SCREEN_LAYOUT, null, false, note = layoutNote(LocalUiProfile.current)),
         Check("Car settings", Screen.CAR_PROFILE, null, false, note = Drive.profile.name),
+        Check("Maps", Screen.MAPS, null, false, note = mapsNote()),
         Check("OBD-II adapter", Screen.OBD, obdStatus(), ObdManager.state == ObdState.CONNECTING || ObdManager.state == ObdState.STARTING, note = obdNote()),
         Check("Cross-check with the car", Screen.CROSS_CHECK, null, false, note = "${CrossCheckStore.entries.size} saved"),
     )
@@ -308,7 +318,11 @@ private fun AppSection(onOpen: (Screen) -> Unit, buildLabel: String) {
     DeleteAllDataRow(enabled = !moving)
     SectionTitle("About")
     PlainText(buildLabel, muted = true)
-    PlainText("Offline. Nothing leaves this device until you export it.", muted = true)
+    PlainText(
+        if (BuildConfig.FIELD_TEST) "Offline. Nothing leaves this device until you export it."
+        else "Works offline. Nothing about you leaves this device until you export it; the internet is used only to download maps.",
+        muted = true,
+    )
 }
 
 @Composable

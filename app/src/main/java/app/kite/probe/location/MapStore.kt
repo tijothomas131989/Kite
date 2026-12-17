@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.kite.probe.data.map.KmapReader
 import app.kite.probe.domain.model.MapPack
+import app.kite.probe.domain.usecase.MapMerge
+import app.kite.probe.domain.usecase.TileGrid
 import app.kite.probe.log.AppLog
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -18,9 +20,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The offline map (docs/MAP-PLAN.md, D56). The map built into the app comes from
- * `assets/maps/`; a map file the user loads from the phone's storage replaces it.
- * No internet: files only. Loaded once, off the main thread.
+ * The offline map (docs/MAP-PLAN.md, D56, D57). In order of preference:
+ * 1. a map file the user loaded from the phone's storage;
+ * 2. downloaded tiles (Settings → Maps, Play build): the 2 × 2 tiles around the
+ *    car are joined into one map and swapped when the car moves on;
+ * 3. the map built into the app (`assets/maps/`, field-test and debug builds).
+ * Loaded off the main thread.
  */
 object MapStore {
     private const val TAG = "map"
@@ -35,12 +40,19 @@ object MapStore {
     var imported by mutableStateOf(false)
         private set
 
+    /** Tiles in the map now (empty when it is not made of tiles). */
+    var tiles by mutableStateOf<List<String>>(emptyList())
+        private set
+
     private val started = AtomicBoolean(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var focusLat = Double.NaN
+    @Volatile private var focusLon = Double.NaN
 
     fun ensureLoaded(context: Context) {
         if (!started.compareAndSet(false, true)) return
         val app = context.applicationContext
+        if (MapDownloads.enabled) MapDownloads.init(app)
         scope.launch { loadBest(app) }
     }
 
@@ -66,6 +78,25 @@ object MapStore {
         }
     }
 
+    /**
+     * Where the map should be: the car (or the demo car). Loads other tiles when the
+     * point moves into a different 2 × 2 block. Cheap to call on every GPS fix.
+     */
+    fun focus(context: Context, lat: Double, lon: Double) {
+        val old = if (focusLat.isNaN()) null else TileGrid.block(focusLat, focusLon)
+        focusLat = lat
+        focusLon = lon
+        if (imported || old == TileGrid.block(lat, lon)) return
+        val app = context.applicationContext
+        scope.launch { loadBest(app) }
+    }
+
+    /** Downloads finished or tiles were deleted: load again. */
+    fun tilesChanged(context: Context) {
+        val app = context.applicationContext
+        scope.launch { loadBest(app) }
+    }
+
     /** Forgets the loaded file and goes back to the map built into the app. */
     fun useBuiltIn(context: Context) {
         File(context.filesDir, IMPORTED).delete()
@@ -73,6 +104,7 @@ object MapStore {
         scope.launch { loadBest(app) }
     }
 
+    @Synchronized
     private fun loadBest(context: Context) {
         val t0 = SystemClock.elapsedRealtime()
         try {
@@ -86,21 +118,65 @@ object MapStore {
                     AppLog.i(TAG, "loaded map file unreadable, using the built-in map: ${e.message}")
                 }
             }
+            if (loadTiles(context, t0)) return
             val name = context.assets.list("maps")?.sorted()?.firstOrNull { it.endsWith(".kmap") }
             if (name == null) {
                 pack = null
                 imported = false
-                status = "No map in this build yet. Load a map file, or use the drive track below."
-                AppLog.i(TAG, "no built-in map")
+                tiles = emptyList()
+                status = if (MapDownloads.enabled) "No map yet. Download your area in Settings → Maps (Wi-Fi)."
+                else "No map in this build. Load a map file in Settings → Maps."
+                AppLog.i(TAG, "no map")
                 return
             }
             val p = context.assets.open("maps/$name").use { KmapReader.read(it) }
+            tiles = emptyList()
             use(p, imported = false, ms = SystemClock.elapsedRealtime() - t0)
         } catch (e: Exception) {
             pack = null
             status = "The map could not be loaded (${e.message ?: e.javaClass.simpleName})"
             AppLog.i(TAG, "load failed: ${e.javaClass.simpleName}: ${e.message}")
         }
+    }
+
+    /** Joins the downloaded tiles around the focus point. False when there are none on the device. */
+    private fun loadTiles(context: Context, t0: Long): Boolean {
+        val dir = MapDownloads.tilesDir(context)
+        val have = dir.listFiles { f -> f.name.endsWith(".kmap") }?.map { it.name.removeSuffix(".kmap") }
+            ?.filter { TileGrid.parse(it) != null }?.sorted().orEmpty()
+        if (have.isEmpty()) return false
+        val lat: Double
+        val lon: Double
+        if (focusLat.isNaN()) {
+            // No position yet: the middle of the tiles on the device.
+            val c = have.mapNotNull { TileGrid.centre(it) }
+            lat = c.map { it[0] }.average()
+            lon = c.map { it[1] }.average()
+        } else {
+            lat = focusLat
+            lon = focusLon
+        }
+        var want = TileGrid.block(lat, lon).filter { it in have }
+        if (want.isEmpty()) {
+            // The car is away from every downloaded tile: show the nearest ones.
+            val near = have.minBy { t -> TileGrid.centre(t)!!.let { (it[0] - lat) * (it[0] - lat) + (it[1] - lon) * (it[1] - lon) } }
+            val c = TileGrid.centre(near)!!
+            want = TileGrid.block(c[0], c[1]).filter { it in have }
+        }
+        if (want == tiles && pack != null) return true
+        val packs = want.mapNotNull { t ->
+            try {
+                File(dir, "$t.kmap").inputStream().use { KmapReader.read(it) }
+            } catch (e: Exception) {
+                AppLog.i(TAG, "tile $t unreadable: ${e.message}")
+                null
+            }
+        }
+        if (packs.isEmpty()) return false
+        val merged = MapMerge.merge(packs, "Downloaded map (${packs.size} of ${want.size} tiles)")
+        tiles = want
+        use(merged, imported = false, ms = SystemClock.elapsedRealtime() - t0)
+        return true
     }
 
     private fun use(p: MapPack, imported: Boolean, ms: Long) {
@@ -111,6 +187,7 @@ object MapStore {
                 "ground=${p.ground?.let { "${it.rows}x${it.cols}" } ?: "none"}",
         )
         this.imported = imported
+        if (imported) tiles = emptyList()
         pack = p
         status = ""
     }

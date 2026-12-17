@@ -60,6 +60,13 @@ android {
         }
     }
 
+    // The Kottayam town map (D56) is built into the field-test build, which stays offline,
+    // and into debug builds (CI screenshots). The Play release downloads its maps (D57).
+    sourceSets {
+        getByName("fieldtest").assets.srcDir("src/builtinMap/assets")
+        getByName("debug").assets.srcDir("src/builtinMap/assets")
+    }
+
     signingConfigs {
         getByName("debug") {
             if (ciDebugKeystore != null) storeFile = file(ciDebugKeystore)
