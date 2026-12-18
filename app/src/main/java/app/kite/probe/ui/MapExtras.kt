@@ -33,14 +33,14 @@ internal const val DEMO_MPS = 11.1f
  * Null when not in demo mode or before the map is ready.
  */
 @Composable
-internal fun rememberMapDemo(draw: MapDraw?, demo: Boolean): CarOnMap? {
-    if (draw == null || !demo) return null
-    val roads = draw.pack.roads
-    val road = remember(draw) { Along.longestNearCentre(roads, roads.cls, RoadClass.SECONDARY, 600f) }
+internal fun rememberMapDemo(pack: MapPack?, demo: Boolean): CarOnMap? {
+    if (pack == null || !demo) return null
+    val roads = pack.roads
+    val road = remember(pack) { Along.longestNearCentre(roads, roads.cls, RoadClass.SECONDARY, 600f) }
     if (road < 0) return null
-    val length = remember(draw, road) { Along.lengthM(roads, road) }
-    var dist by remember(draw, road) { mutableFloatStateOf(length * 0.3f) }
-    LaunchedEffect(draw, road) {
+    val length = remember(pack, road) { Along.lengthM(roads, road) }
+    var dist by remember(pack, road) { mutableFloatStateOf(length * 0.3f) }
+    LaunchedEffect(pack, road) {
         while (true) {
             delay(200)
             dist += DEMO_MPS * 0.2f

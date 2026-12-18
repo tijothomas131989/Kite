@@ -2,6 +2,14 @@
 
 Status: **plan, 18 Dec 2026** (owner request, from a still of the car unit's 360° camera). Nothing here is built yet. Per `CLAUDE.md`, 3D and on-device ML wait until the owner has reviewed the field report; this plan says what to build, in which order, and what the helper must do. It follows the product order R1 Recorder → R2 Desktop replay → R3 Calibration → R6 World track → R7 Live 3D.
 
+## 0. Already on Home: the map-based world view (D76)
+
+Before any camera work, Home on tablets, car units and TV shows a basic 3D chase view built only from the
+offline map: roads with lane marks, buildings from their outlines, roadside trees, the car in its colour and
+blue arrows along the lane (`domain/usecase/WorldScene.kt`, painted by `ui/WorldView.kt`). It is the "far
+world" of section 2 in its simplest form. The camera steps below add the real road surface and the near
+world on top of it later.
+
 ## 1. What the camera gives us (still of 18 Dec, camera id 2, MT6768 car unit)
 
 | Fact | Value | What it means |

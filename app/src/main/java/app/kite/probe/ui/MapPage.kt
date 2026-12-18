@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -109,7 +110,7 @@ fun MapPage(statusIcons: @Composable () -> Unit = {}) {
         val d = draw
         value = if (d == null || imageryList.isEmpty()) null else withContext(Dispatchers.Default) { ImageryDraw(d, imageryList, p.dark) }
     }
-    val mapDemo = rememberMapDemo(draw, demo)
+    val mapDemo = rememberMapDemo(draw?.pack, demo)
     val heading = mapDemo?.let { Heading(it.heading ?: 0f, HeadingSource.DEMO) } ?: HeadingMonitor.shown(demo)
     val car: CarOnMap? = when {
         mapDemo != null -> mapDemo
@@ -277,6 +278,17 @@ fun MapPage(statusIcons: @Composable () -> Unit = {}) {
                     Switch(checked = precise, onCheckedChange = { precise = it })
                 }
                 if (WorldCore.available) CarMotionTile(motion)
+                // Navigation stays in Google Maps (or any maps app): Kite only hands over the place (D76, no Maps SDK).
+                fix?.let { f ->
+                    val parked = (f.speedKmh ?: 0f) < 5f
+                    OutlinedButton(
+                        enabled = parked,
+                        onClick = {
+                            val at = "${f.latitude},${f.longitude}"
+                            safeStart(context, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:$at?q=$at")), "a maps app")
+                        },
+                    ) { Text(if (parked) "Open in Google Maps" else "Open in Google Maps (when parked)") }
+                }
             }
         }
     }

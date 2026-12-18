@@ -41,7 +41,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import android.content.Context
+import app.kite.probe.ui.rememberWorldIndex
+import app.kite.probe.ui.worldDemo
+import app.kite.probe.ui.worldHasCar
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -137,6 +142,10 @@ fun KiteHome(
     }
 }
 
+/** Home's view choice (world or dials), kept between starts. Not personal data. */
+private const val VIEW_PREFS = "home_view"
+private const val KEY_WORLD = "world"
+
 /** Sizes for one screen, in dp. The plan's rule: gauge = min(free height, 34% of the width). */
 internal data class HomeSizes(val status: Dp, val lamps: Dp, val dock: Dp, val gauge: Dp, val gap: Dp)
 
@@ -160,10 +169,28 @@ internal fun TabletHomeContent(
     onLamp: (LampKind) -> Unit,
     onCard: (HomeCard) -> Unit,
 ) {
+    // The world view (D76) when a map covers the car (or in demo mode); the classic dials otherwise or by choice.
+    val index = rememberWorldIndex()
+    val hasCar = worldHasCar(index, worldDemo())
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(VIEW_PREFS, Context.MODE_PRIVATE) }
+    var world by remember { mutableStateOf(prefs.getBoolean(KEY_WORLD, true)) }
+    val toggle: @Composable (TextUnit) -> Unit = { size ->
+        if (hasCar) {
+            ViewToggle(world, enabled = !s.moving, size = size) {
+                world = !world
+                prefs.edit().putBoolean(KEY_WORLD, world).apply()
+            }
+        }
+    }
+    if (index != null && hasCar && world) {
+        WorldHomeContent(index, s, onTheme, onObd, onGps, onLamp, onCard, toggle)
+        return
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val z = homeSizes(maxWidth, maxHeight)
         Column(Modifier.fillMaxSize().padding(horizontal = z.gap * 1.5f, vertical = z.gap)) {
-            StatusBar(s, z.status, onTheme, onObd, onGps)
+            StatusBar(s, z.status, onTheme, onObd, onGps, extra = toggle)
             Spacer(Modifier.height(z.gap))
             Row(
                 Modifier.fillMaxWidth().weight(1f),
@@ -293,7 +320,11 @@ private fun MapRow(s: HomeUiState, onMap: () -> Unit) {
 
 /** Time, day and date on the left; GPS, OBD, Bluetooth, voltage, device heat, warnings and DEMO on the right (plan 3.2). */
 @Composable
-internal fun StatusBar(s: HomeUiState, height: Dp, onTheme: () -> Unit, onObd: () -> Unit, onGps: () -> Unit) {
+internal fun StatusBar(
+    s: HomeUiState, height: Dp, onTheme: () -> Unit, onObd: () -> Unit, onGps: () -> Unit,
+    /** The 3D view / dials switch, when the world view can be shown. */
+    extra: @Composable (TextUnit) -> Unit = {},
+) {
     val p = LocalPalette.current
     val big = textSize(height * 0.62f)
     val small = textSize(height * 0.36f)
@@ -308,6 +339,7 @@ internal fun StatusBar(s: HomeUiState, height: Dp, onTheme: () -> Unit, onObd: (
                 Text(s.day, fontSize = small, color = p.muted.c(), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 10.dp))
             }
             Spacer(Modifier.weight(1f))
+            extra(small)
             Chip(s.gps.label, s.gps.tone, small, enabled = !s.moving, onClick = onGps)
             s.heading?.let { Chip(it.label, it.tone, small) }
             Chip(s.obd.label, s.obd.tone, small, enabled = !s.moving, onClick = onObd)
@@ -355,7 +387,7 @@ internal fun toneColor(t: Tone): Color = when (t) {
 
 /** dp to sp that ignores the font scale, so text always fits the box it was sized for. */
 @Composable
-private fun textSize(d: Dp): TextUnit = with(LocalDensity.current) { d.toPx().toSp() }
+internal fun textSize(d: Dp): TextUnit = with(LocalDensity.current) { d.toPx().toSp() }
 
 // ---------------------------------------------------------------- middle
 
