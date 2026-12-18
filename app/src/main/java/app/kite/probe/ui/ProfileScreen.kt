@@ -26,7 +26,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -61,6 +63,43 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun ProfileScreen(onBack: () -> Unit) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = editing) { editing = false }
+    if (editing) {
+        ProfileEdit(onBack = { editing = false }, onDone = { editing = false })
+        return
+    }
+    // A centred card with the saved profile and an Edit button (owner, 18 Dec 2026).
+    val context = LocalContext.current
+    val lists by produceState(PlaceLists.EMPTY) { value = withContext(Dispatchers.IO) { AssetPlaces.get(context) } }
+    val photo by produceState<Bitmap?>(null, ProfileStore.photoVersion) { value = withContext(Dispatchers.IO) { runCatching { ProfileStore.photo(context) }.getOrNull() } }
+    val me = ProfileStore.profile
+    val moving = Drive.isMoving()
+    Page("My profile", onBack) {
+        item {
+            val empty = me.name.isBlank() && me.phone.isBlank() && me.email.isBlank() && me.district.isBlank() && me.city.isBlank() && photo == null
+            if (empty) {
+                EmptyHero(
+                    emptyProfileIcon(), "No profile yet",
+                    "Add your name and where you live. Kite uses your district for the RTO list and maps. It stays on this device.",
+                    "Create profile", !moving,
+                ) { editing = true }
+            } else {
+                val place = listOf(
+                    me.city,
+                    me.district,
+                    lists.state(me.country, me.state)?.name ?: me.state,
+                    lists.country(me.country)?.name ?: me.country,
+                ).map(String::trim).filter(String::isNotEmpty).distinct().joinToString(", ")
+                PersonCard(me.name, photo, place, me.phone, me.email, me.pin, !moving) { editing = true }
+            }
+            PlainText("Your profile stays on this device. It goes into a backup only when you make one.", muted = true)
+        }
+    }
+}
+
+@Composable
+private fun ProfileEdit(onBack: () -> Unit, onDone: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lists by produceState(PlaceLists.EMPTY) { value = withContext(Dispatchers.IO) { AssetPlaces.get(context) } }
@@ -88,9 +127,9 @@ fun ProfileScreen(onBack: () -> Unit) {
         p = next
     }
 
-    Page("My profile", onBack) {
+    Page("Edit profile", onBack) {
         item {
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier.size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
                         .clickable(enabled = !moving) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -103,7 +142,7 @@ fun ProfileScreen(onBack: () -> Unit) {
                         Text(p.name.trim().take(1).uppercase().ifEmpty { "+" }, fontSize = 32.sp)
                     }
                 }
-                Column(Modifier.padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(enabled = !moving, onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                         Text(if (photo == null) "Add a photo" else "Change photo")
                     }
@@ -146,7 +185,11 @@ fun ProfileScreen(onBack: () -> Unit) {
             if (p.country != "IN") ProfileField("Postcode", p.pin, enabled = !moving) { p = p.copy(pin = it.take(12)) }
         }
         item {
-            BigButton(if (changed) "Save" else "Saved", enabled = changed && !moving) { ProfileStore.save(context, p) }
+            BigButton(if (changed) "Save" else "Done", enabled = !moving) {
+                if (changed) ProfileStore.save(context, p)
+                onDone()
+            }
+            OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) { Text("Cancel") }
             if (moving) PlainText("Editing is locked while the car moves.", muted = true)
             PlainText("Your profile stays on this device. It goes into a backup only when you make one.", muted = true)
         }

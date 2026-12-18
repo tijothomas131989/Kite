@@ -43,6 +43,25 @@ class NewCarAiTest {
     }
 
     @Test
+    fun promptCopiesTheOwnersWords() {
+        val q = NewCarAi.prompt("Maruti Suzuki", "WagonR", "ZXi 1.2L AMT", "2026", "petrol")
+        assertTrue(q.contains("\"variant\": \"ZXi 1.2L AMT\" (copy exactly)"))
+        assertTrue(q.contains("\"model\": \"WagonR\" (copy exactly)"))
+        val empty = NewCarAi.prompt("Maruti Suzuki", "WagonR", "", "", "")
+        assertTrue(empty.contains("\"variant\": \"the variant as the maker writes it"))
+    }
+
+    @Test
+    fun keepsTheTypedVariant() {
+        val c = NewCarAi.read(answer).car!!
+        val mine = NewCarAi.asTyped(c, "Maruti Suzuki", "Swift", "ZXi AMT")
+        assertEquals("ZXi AMT", mine.variant)
+        assertEquals("USER_MARUTISUZUKI_SWIFT_ZXIAMT", mine.id)
+        assertEquals(c.tankLitres, mine.tankLitres)
+        assertEquals(c, NewCarAi.asTyped(c, "", "", ""))
+    }
+
+    @Test
     fun readsAFullAnswer() {
         val r = NewCarAi.read(answer)
         val c = r.car!!

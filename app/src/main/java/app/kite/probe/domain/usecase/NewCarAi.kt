@@ -34,13 +34,15 @@ object NewCarAi {
         val f = fuel.trim().takeIf { it.isNotEmpty() }?.let { ", $it" } ?: ""
         return """
             |I need the full specifications of this car as sold in India: $name$y$f.
+            |It is exactly this variant, as the owner wrote it. Give the figures for this exact variant, engine and gearbox
+            |(for example AMT and AGS are the same gearbox), not for a similar one.
             |Use the maker's official Indian brochure, website or owner's manual. If a value is not published, write null. Do not guess.
             |Answer with ONE JSON object only, no other text. Numbers as plain numbers: no units, no thousands commas.
             |Use exactly these keys:
             |{
-            |  "brand": "the maker's brand, e.g. Maruti Suzuki",
-            |  "model": "the model, e.g. Swift",
-            |  "variant": "the variant as the maker writes it, with engine and gearbox, e.g. ZXi+ 1.2L MT",
+            |  "brand": ${quoted(make, "the maker's brand, e.g. Maruti Suzuki")},
+            |  "model": ${quoted(model, "the model, e.g. Swift")},
+            |  "variant": ${quoted(variant, "the variant as the maker writes it, with engine and gearbox, e.g. ZXi+ 1.2L MT")},
             |  "spec_year": model year of these figures, e.g. 2027,
             |  "body": "Hatchback | Sedan | Compact SUV | SUV | MPV | Pickup | Van | Coupe",
             |  "fuel": "Petrol | Diesel | Electric | Petrol + CNG | Petrol + Mild Hybrid | Petrol + Strong Hybrid | Diesel + Mild Hybrid",
@@ -74,6 +76,27 @@ object NewCarAi {
             |}
         """.trimMargin()
     }
+
+    /** The owner's own words, copied as they are (owner, 18 Dec 2026); a hint when left empty. */
+    private fun quoted(typed: String, hint: String): String {
+        val t = typed.trim().replace("\"", "'")
+        return if (t.isEmpty()) "\"$hint\"" else "\"$t\" (copy exactly)"
+    }
+
+    /**
+     * Keeps the names the owner typed (make, model, variant) on the car Gemini described, so the
+     * saved car is found again by exactly those words. Empty typed names keep Gemini's.
+     */
+    fun asTyped(car: CatalogueCar, make: String, model: String, variant: String): CatalogueCar {
+        val b = make.trim().ifEmpty { car.brand }
+        val m = model.trim().ifEmpty { car.model }
+        val v = variant.trim().ifEmpty { car.variant }
+        if (b == car.brand && m == car.model && v == car.variant) return car
+        return car.copy(id = userId(b, m, v), brand = b, model = m, variant = v)
+    }
+
+    fun userId(brand: String, model: String, variant: String): String =
+        "USER_" + listOf(brand, model, variant).joinToString("_") { it.uppercase().filter(Char::isLetterOrDigit) }
 
     fun read(answer: String): NewCarReading {
         val obj = AskAi.findObject(answer)
@@ -126,7 +149,7 @@ object NewCarAi {
             null
         } else {
             CatalogueCar(
-                id = "USER_" + listOf(brand, model, variant).joinToString("_") { it.uppercase().filter(Char::isLetterOrDigit) },
+                id = userId(brand, model, variant),
                 brand = brand, model = model, variant = variant,
                 body = text("body", 40).orEmpty(),
                 specYear = int("spec_year", "Model year", 1980.0..2100.0),

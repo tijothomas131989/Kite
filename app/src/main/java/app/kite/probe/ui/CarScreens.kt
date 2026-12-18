@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -114,8 +115,43 @@ fun LocationScreen(onBack: () -> Unit) {
 
 // ---------------------------------------------------------------- Car settings
 
+/**
+ * Settings → Car settings (owner, 18 Dec 2026): a card with the saved car and an Edit button;
+ * "Add your car" when nothing is saved. The form opens behind Edit.
+ */
 @Composable
 fun CarProfileScreen(onBack: () -> Unit) {
+    var editing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = editing) { editing = false }
+    if (editing) {
+        CarEditForm(onBack = { editing = false }, onDone = { editing = false })
+        return
+    }
+    val p = Drive.profile
+    val moving = Drive.isMoving()
+    val carData = LocalAppContainer.current.carData
+    val rto by produceState(RtoList.EMPTY) { value = carData.rtoList() }
+    val catalogue by produceState(CarCatalogue.EMPTY) { value = carData.catalogue() }
+    val listed = catalogue.byId(p.catalogueId)
+    Page(title = "Car settings", onBack = onBack) {
+        item {
+            if (carIsEmpty(p)) {
+                EmptyHero(
+                    KiteIcons.Car, "No car yet",
+                    "Add your car: its name, number plate, make and model. Kite uses them for fuel, range and service reminders.",
+                    "Add your car", !moving,
+                ) { editing = true }
+            } else {
+                CarCard(p, listed, rto, app.kite.probe.trip.Service.odometerNow(p, null), !moving) { editing = true }
+                listed?.let { Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.TopCenter) { Box(Modifier.widthIn(max = 560.dp)) { CatalogueCarCard(it) } } }
+            }
+            PlainText("Saved on this device only.", muted = true)
+        }
+    }
+}
+
+@Composable
+private fun CarEditForm(onBack: () -> Unit, onDone: () -> Unit) {
     val p = Drive.profile
     val moving = Drive.isMoving()
     val context = LocalContext.current
@@ -156,7 +192,8 @@ fun CarProfileScreen(onBack: () -> Unit) {
     /** Reads Gemini's answer, saves the car in the owner's list (D64) and fills the form for checking. */
     fun saveAnswer(text: String) {
         val r = NewCarAi.read(text)
-        val got = r.car
+        // The names the owner typed stay as typed (owner, 18 Dec 2026), so the car is found again by them.
+        val got = r.car?.let { NewCarAi.asTyped(it, make, model, variant) }
         if (got == null) {
             aiNote = r.notes.joinToString(" ")
             return
@@ -187,7 +224,7 @@ fun CarProfileScreen(onBack: () -> Unit) {
         }
     }
 
-    Page(title = "Car settings", onBack = onBack) {
+    Page(title = "Edit car", onBack = onBack) {
         item {
             if (moving) PlainText("The car is moving. Park to change settings.")
             PlainText("Things the car cannot report over OBD. Saved on this tablet only.", muted = true)
@@ -373,7 +410,9 @@ fun CarProfileScreen(onBack: () -> Unit) {
                     ),
                 )
                 message = "Saved."
+                onDone()
             }
+            OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) { Text("Cancel") }
         }
     }
 
@@ -397,10 +436,20 @@ fun CarProfileScreen(onBack: () -> Unit) {
         "variant" -> PickDialog(
             "$pickBrand $pickModel: variant",
             catalogue.variants(pickBrand, pickModel).map { Place(it.id, "${it.variant} · ${it.fuel} · ${it.gearbox}") },
+            allowTyped = true,
             onDismiss = { picking = null },
         ) { v ->
             picking = null
-            val car = catalogue.byId(v.code) ?: return@PickDialog
+            val car = catalogue.byId(v.code)
+            if (car == null) {
+                // Not in Kite's list (for example an AMT the list does not have): keep the typed variant and ask Gemini.
+                carId = null
+                make = pickBrand
+                model = pickModel
+                variant = v.name
+                listNote = "\u201C${v.name}\u201D is not in Kite's list. Ask Gemini below: the question uses exactly the words you typed."
+                return@PickDialog
+            }
             carId = car.id
             make = car.brand
             model = car.model
@@ -411,7 +460,8 @@ fun CarProfileScreen(onBack: () -> Unit) {
             f.engineLitres?.let { engine = it.toString() }
             f.kmPerLitre?.let { typical = it.toString() }
             listNote = (if (f.filled.isEmpty()) "Make, model and variant filled in." else "From Kite's list, please check: " + f.filled.joinToString() + ". Not saved yet.") +
-                f.notes.joinToString("") { " $it" }
+                f.notes.joinToString("") { " $it" } +
+                " Not exactly your car? Change the variant or year above (for example add AMT), then ask Gemini below."
             app.kite.probe.log.AppLog.i("car", "Catalogue car picked: ${car.id}, filled ${f.filled.size}")
         }
     }
@@ -419,7 +469,7 @@ fun CarProfileScreen(onBack: () -> Unit) {
 
 /** Brochure facts for the picked car (plan 4.4). Read-only; the fields above are what Kite uses. */
 @Composable
-private fun CatalogueCarCard(c: CatalogueCar, onRemove: (() -> Unit)? = null) {
+internal fun CatalogueCarCard(c: CatalogueCar, onRemove: (() -> Unit)? = null) {
     Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Column(Modifier.padding(12.dp)) {
             Text(c.name, fontWeight = FontWeight.SemiBold)
