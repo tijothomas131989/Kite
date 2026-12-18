@@ -1,4 +1,36 @@
-# Play readiness audit: Kite (first Google Play release)
+# Play readiness: Kite (Google Play)
+
+## Status on 18 Dec 2026 (before the closed test, build 0.3.0)
+
+Since the first audit (13 Dec, kept below for history) the Play build gained offline maps with downloads, the Rust world core, the OBD helper (Bluetooth, BLE, USB), profile and car cards, Gemini questions, backup, Connect to family and a crash check on every change. What that changes for Play:
+
+| Item | Status |
+|---|---|
+| Package `app.kite.drive`, compileSdk/targetSdk 36, minSdk 26 | **Done** |
+| Versions: 0.1.0, 0.1.1, 0.2.0 (codes 1–3) in internal testing; **0.3.0 (code 300)** next for the closed test; 1.0.0 (10000) for production (D73) | **Ready** |
+| Signing: upload key `kite-drive-upload.jks` (D44). CI signs once the four secrets exist; until then `unsigned-draft` and Claude signs | **Done** (secrets: owner, optional) |
+| Native code: our own `libkite_core.so` (Rust, D58) for arm64-v8a and armeabi-v7a, 16 KB aligned, native debug symbols in the bundle | **Done** (CI checks) |
+| Permissions: allow-list in `tools/play-permissions.txt`, checked by CI on the release APK. New: INTERNET and ACCESS_NETWORK_STATE, only for map downloads | **Done** |
+| No foreground service, no background location, no high-rate sensors, no AD_ID in the Play build. Map downloads use the job scheduler on Wi-Fi | **Done** |
+| Privacy policy (web and in-app, identical, effective 18 Dec): map downloads, family sharing, Gemini, backup, delete-all | **Done** |
+| Data safety: still "no data collected or shared" (reasons in `store/PLAY-CONSOLE.md` §7) | **Done** (owner confirms on Google's help page) |
+| Content rating, target audience 18+, ads none, app access notes with demo car and maps | **Done** (`store/PLAY-CONSOLE.md` §4–6) |
+| Listing texts: title, short (78/80), full (3,968/4000), release notes 0.3.0 and 1.0.0 | **Done** (`store/listing/`) |
+| Icon, feature graphic, TV banner | **Done** |
+| Phone and tablet screenshots, refreshed by CI on every app change | **Done** |
+| Map credits: OpenStreetMap (ODbL), Copernicus DEM and Sentinel-2, ESA WorldCover in Licences and on the map | **Done** |
+| Crash check on phone, tablet, car unit (Android 10) and Android TV, every app change (D72) | **Running** (first results pending) |
+| All-India map catalogue published (the listing promises every district) | **In progress**: Kerala test run, then all states |
+| Real-device pass on the car unit and a phone | **Owner/helper**: install 0.3.0 from the closed test |
+| Closed test: 12 testers opted in for 14 days (personal account) | **Owner** |
+| Android TV form factor in Play | **Off** for now (D55); needs TV screenshots and a TV review |
+
+What only you can do: create the closed-test track, add 12+ testers, upload the signed 0.3.0 `.aab` I send you, and after 14 days apply for production with 1.0.0. Step by step: `store/PLAY-CONSOLE.md`.
+
+---
+
+# Original audit (13 Dec 2026, kept for history)
+
 
 Audit date: 13 Dec 2026. Branch `ccr-0413fcf5-3m0j0x`, commit `101b298`, last CI build 60 (green).
 No code has been changed for this audit.

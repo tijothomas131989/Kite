@@ -10,8 +10,13 @@
 | `listing/title.txt` | Store name | 30 characters |
 | `listing/short-description.txt` | Short description | 80 |
 | `listing/full-description.txt` | Full description | 4000 |
-| `listing/release-notes-1.0.0.txt` | What's new | 500 |
+| `listing/release-notes-0.3.0.txt` | What's new, closed test | 500 |
+| `listing/release-notes-1.0.0.txt` | What's new, production | 500 |
 | `PLAY-CONSOLE.md` | Every Play Console answer, step by step | — |
 
 Screenshots are real: the debug build on an Android 16 emulator, with the demo car and sample papers and expenses (`ui/ScreenshotHook.kt`, debug builds only). Pick the best 8 for each device type when you upload. Leave out `00-welcome` if you want only feature screens.
 Only list features that work. If a feature changes, change `full-description.txt` in the same pull request.
+
+Suggested 8 for Play (in this order):
+- Phone: `01-dashboard`, `10-card-engine`, `18-map-page`, `21-maps`, `04-health`, `02-papers`, `03-expenses`, `05-themes`.
+- Tablet: `01-dashboard`, `21-maps`, `04-health`, `02-papers`, `03-expenses`, `24-car`, `26-family`, `05-themes`.

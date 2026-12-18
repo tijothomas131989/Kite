@@ -1,9 +1,11 @@
 <en-IN>
-First release of Kite.
-• Car dashboard from a Bluetooth OBD-II adapter or GPS, with 10 themes.
+First public release of Kite.
+• Car dashboard from an OBD-II adapter (Bluetooth, BLE or USB) or GPS, with 10 themes and a compass.
+• Offline maps for every district of India, downloaded on Wi-Fi.
 • Reminders for PUC, insurance, RC, licence, FASTag and service.
 • Expenses with FASTag and fuel SMS paste.
 • Fault codes explained and a health verdict.
+• Backup, and sharing with family.
 • Demo car to try every screen without a car.
-Offline. No account. No ads.
+No account. No ads.
 </en-IN>
