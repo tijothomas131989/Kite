@@ -53,7 +53,7 @@ Until the four signing secrets exist, Claude builds 0.3.0 and later with `unsign
 |---|---|
 | Privacy policy | https://tijothomas131989.github.io/Kite/privacy.html |
 | Ads | **No**, the app has no ads. |
-| App access | **All or some functionality is restricted** → add instructions (section 5 below). No login is needed. |
+| Sign-in details (was "App access") | **Is any part of your app restricted? No.** No sign-in, payments, codes or PINs; every screen opens without a car through the demo car. If Play still offers a notes box, paste section 5. |
 | Content rating | Questionnaire, category **Utility, Productivity, Communication or Other**. Answer **No** to violence, sexual content, language, controlled substances, gambling and user-generated content. Users interact or exchange content: **No** (Connect to family only hands files to Android's share menu; there is no chat, no profiles visible to others and no in-app messaging). Shares location with other users: **No**. Digital purchases: **No**. Unrestricted internet access: **No** (the app only downloads its own map files; it has no browser). Expected rating: Everyone / 3+. |
 | Target audience | **18 and over** only. Not designed for children. |
 | News app | No. |
