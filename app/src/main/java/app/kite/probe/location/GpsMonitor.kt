@@ -153,8 +153,16 @@ object GpsMonitor {
         }
         csv = SessionLog.csv(context, "gps.csv", "lat,lon,accuracy_m,speed_kmh,bearing_deg,altitude_m,satellites_used")
         val main = Looper.getMainLooper()
-        lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, listener, main)
-        lm.registerGnssStatusCallback(gnss, Handler(main))
+        try {
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, listener, main)
+            lm.registerGnssStatusCallback(gnss, Handler(main))
+        } catch (e: RuntimeException) {
+            // Permission taken away a moment ago, or a vendor GPS stack that refuses: report, don't crash.
+            problem = "GPS could not start: ${e.javaClass.simpleName}."
+            AppLog.i("gps", "GPS start failed: $e")
+            runCatching { lm.removeUpdates(listener) }
+            return
+        }
         running = true
         AppLog.i("gps", "GPS started")
     }
