@@ -179,6 +179,11 @@ class WorldBuild(
     val land: LandRaster,
     val trees: Int,
     val buildings: Int,
+    /**
+     * The first vertices are the flat layers (ground, shoulders, roads), in drawing order: draw
+     * them first without the depth test, then the rest with it. No depth fight on any GPU.
+     */
+    val flatVertices: Int,
 )
 
 /** Builds the world's triangles around a point from the map (D77). */
@@ -224,30 +229,39 @@ object WorldGeometry {
         val g = GROUND_RANGE
         mb.quad(-g, -g, 0f, -g, -g, g, -g, 0f, g, -g, g, g, 0f, g, g, -g, g, 0f, -g, g, 0f, 0f, 1f, Mat.GROUND, 0f)
 
-        // Roads: a strip per road, small classes first and a little lower, so junctions never flicker.
+        // Roads lie flat on the ground, so they are drawn in order instead of by depth (see
+        // [WorldBuild.flatVertices]): every shoulder first, then the roads, small classes first,
+        // so big roads cross over small ones. Small heights keep them off the ground for shadows.
         val roads = pack.roads
         val roadIds = IntArray(roads.count)
         var nr = 0
         index.roads.near(ox - ROAD_RANGE, oy - ROAD_RANGE, ox + ROAD_RANGE, oy + ROAD_RANGE) { i -> roadIds[nr++] = i }
-        for (cls in RoadClass.COUNT - 1 downTo 0) {
-            for (q in 0 until nr) {
-                val i = roadIds[q]
-                if (roads.cls[i].toInt() != cls || cls >= RoadClass.PATH) continue
-                val w = RoadStyle.widthM(cls, roads.widthDm[i])
-                val n = copyLine(roads, i, ox, oy, xs, ys)
-                if (n < 2) continue
-                val oneWay = (roads.flags[i].toInt() and 1) != 0
-                var flags = 0
-                if (!oneWay && w >= 5.5f && cls <= RoadClass.RESIDENTIAL) flags = flags or 1 // centre dashes
-                if (cls <= RoadClass.TERTIARY && w >= 6f) flags = flags or 2 // edge lines
-                if (oneWay && w >= 6.5f) flags = flags or 4 // lane dashes
-                val extra = (w * 10f).toInt() * 8f + flags
-                val zRoad = 0.06f + (RoadClass.COUNT - cls) * 0.012f
-                if (cls <= RoadClass.RESIDENTIAL) strip(mb, xs, ys, n, w + 2.2f, zRoad - 0.03f, Mat.SHOULDER, (w + 2.2f) * 80f)
-                strip(mb, xs, ys, n, w, zRoad, Mat.ROAD, extra)
-                for (k in 0 until n - 1) land.line(xs[k], ys[k], xs[k + 1], ys[k + 1], w + 3f, LandRaster.ROAD)
+        for (pass in 0..1) {
+            for (cls in RoadClass.COUNT - 1 downTo 0) {
+                if (cls >= RoadClass.PATH || (pass == 0 && cls > RoadClass.RESIDENTIAL)) continue
+                for (q in 0 until nr) {
+                    val i = roadIds[q]
+                    if (roads.cls[i].toInt() != cls) continue
+                    val w = RoadStyle.widthM(cls, roads.widthDm[i])
+                    val n = copyLine(roads, i, ox, oy, xs, ys)
+                    if (n < 2) continue
+                    val zRoad = 0.06f + (RoadClass.COUNT - cls) * 0.012f
+                    if (pass == 0) {
+                        strip(mb, xs, ys, n, w + 2.2f, zRoad - 0.03f, Mat.SHOULDER, (w + 2.2f) * 80f)
+                        continue
+                    }
+                    val oneWay = (roads.flags[i].toInt() and 1) != 0
+                    var flags = 0
+                    if (!oneWay && w >= 5.5f && cls <= RoadClass.RESIDENTIAL) flags = flags or 1 // centre dashes
+                    if (cls <= RoadClass.TERTIARY && w >= 6f) flags = flags or 2 // edge lines
+                    if (oneWay && w >= 6.5f) flags = flags or 4 // lane dashes
+                    val extra = (w * 10f).toInt() * 8f + flags
+                    strip(mb, xs, ys, n, w, zRoad, Mat.ROAD, extra)
+                    for (k in 0 until n - 1) land.line(xs[k], ys[k], xs[k + 1], ys[k + 1], w + 3f, LandRaster.ROAD)
+                }
             }
         }
+        val flat = mb.vertices
 
         // Buildings: walls with windows (shader), tiled hip roofs on small houses, flat roofs on the rest.
         var nb = 0
@@ -265,7 +279,7 @@ object WorldGeometry {
 
         // Far hills all round, beyond the map's detail.
         hills(mb)
-        return WorldBuild(ox, oy, mb.toArray(), land, trees, nb)
+        return WorldBuild(ox, oy, mb.toArray(), land, trees, nb, flat)
     }
 
     /** A feature's points relative to the origin; drops a closing duplicate point. Returns the count. */

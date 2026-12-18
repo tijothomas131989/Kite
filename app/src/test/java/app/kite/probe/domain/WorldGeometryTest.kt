@@ -108,6 +108,21 @@ class WorldGeometryTest {
         }
         for (m in listOf(Mat.GROUND, Mat.ROAD, Mat.WALL, Mat.HILLS)) assertTrue("material $m", m.toInt() in seen)
         assertEquals(1, b.buildings)
+        // The flat layers come first, in order: ground, shoulders, then roads; nothing flat after.
+        val flatMats = setOf(Mat.GROUND, Mat.SHOULDER, Mat.ROAD)
+        val rank = mapOf(Mat.GROUND to 0, Mat.SHOULDER to 1, Mat.ROAD to 2)
+        var stage = 0
+        for (i in 0 until v.size / MeshBuilder.STRIDE) {
+            val m = v[i * MeshBuilder.STRIDE + 8]
+            if (i < b.flatVertices) {
+                assertTrue("vertex $i (mat $m) in the flat range", m in flatMats)
+                assertTrue("flat layers out of order at $i", rank.getValue(m) >= stage)
+                stage = rank.getValue(m)
+            } else {
+                assertTrue("flat vertex $i after the flat range", m !in flatMats)
+            }
+        }
+        assertEquals(2, stage)
         // The road is marked in the land raster, and the farmland west of it.
         assertEquals(LandRaster.ROAD.toInt(), b.land.at(0f, 0f))
         assertEquals(AreaKind.FARMLAND, b.land.at(-100f, 0f))

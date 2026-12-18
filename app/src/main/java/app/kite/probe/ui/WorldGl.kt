@@ -126,7 +126,7 @@ internal class WorldRenderer(
     private lateinit var world: Prog
     private lateinit var shadow: Prog
     private lateinit var sky: Prog
-    private var worldVao = 0; private var worldVbo = 0; private var worldCount = 0
+    private var worldVao = 0; private var worldVbo = 0; private var worldCount = 0; private var flatCount = 0
     private var carVao = 0; private var carCount = 0
     private var chevVao = 0; private var chevCount = 0
     private var skyVao = 0
@@ -301,7 +301,12 @@ internal class WorldRenderer(
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowTex)
         world.int("uShadow", 1)
         world.mat("uModel", ident)
-        drawMesh(worldVao, worldCount)
+        // Flat layers in order, without depth (they lie under everything else), then the rest.
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        GLES30.glBindVertexArray(worldVao)
+        if (flatCount > 0) GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, flatCount)
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        if (worldCount > flatCount) GLES30.glDrawArrays(GLES30.GL_TRIANGLES, flatCount, worldCount - flatCount)
         world.mat("uModel", carM)
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
@@ -314,6 +319,10 @@ internal class WorldRenderer(
 
         if (!checked) {
             checked = true
+            val bits = IntArray(2)
+            GLES30.glGetIntegerv(GLES30.GL_DEPTH_BITS, bits, 0)
+            GLES30.glGetIntegerv(GLES30.GL_SAMPLES, bits, 1)
+            AppLog.i("World", "first frame ${width}x$height, depth ${bits[0]} bits, ${bits[1]}x samples, $worldCount vertices ($flatCount flat)")
             val e = GLES30.glGetError()
             if (e != GLES30.GL_NO_ERROR) die("GL error 0x${e.toString(16)} on the first frame")
         }
@@ -355,6 +364,7 @@ internal class WorldRenderer(
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, worldVbo)
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, bytes, buf, GLES30.GL_STATIC_DRAW)
         worldCount = v.size / MeshBuilder.STRIDE
+        flatCount = b.flatVertices.coerceIn(0, worldCount)
         val land = b.land
         GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, landTex)
