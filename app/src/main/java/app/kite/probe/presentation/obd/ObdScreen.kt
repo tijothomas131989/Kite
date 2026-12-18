@@ -2,6 +2,7 @@ package app.kite.probe.presentation.obd
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +19,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -27,11 +29,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.kite.probe.core.Show
-import app.kite.probe.domain.model.LinkState
-import app.kite.probe.domain.model.ObdLive
+import app.kite.probe.domain.usecase.ObdLinkView
 import app.kite.probe.domain.usecase.PidGrid
 import app.kite.probe.presentation.profile.LocalAppContainer
-import app.kite.probe.report.Status
 import app.kite.probe.ui.AppBrand
 import app.kite.probe.ui.BigButton
 import app.kite.probe.ui.KeyValue
@@ -40,7 +40,6 @@ import app.kite.probe.ui.PermissionGate
 import app.kite.probe.ui.Perms
 import app.kite.probe.ui.PlainText
 import app.kite.probe.ui.SectionTitle
-import app.kite.probe.ui.StatusChip
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -52,7 +51,9 @@ fun ObdScreen(onBack: () -> Unit, onHelper: () -> Unit = {}, onDashboard: () -> 
     val vm: ObdViewModel = viewModel { ObdViewModel(container.obd, container.usbAdapters) }
     val live by vm.live.collectAsState()
     val extra by vm.extra.collectAsState()
-    val off = live.link.state == LinkState.OFF || live.link.state == LinkState.FAILED
+    // D79: the screen shows "connected", the dashboard button and "Disconnect" only when the adapter really answered.
+    val view = ObdLinkView.of(live.link.state, live.demo, live.link.carAnswers)
+    val off = view.canConnect
     // Paired devices, Bluetooth and USB plugs change outside the app: look again every 3 s while not connected.
     LaunchedEffect(off) {
         while (off) {
@@ -63,8 +64,9 @@ fun ObdScreen(onBack: () -> Unit, onHelper: () -> Unit = {}, onDashboard: () -> 
     Page(title = "OBD-II", onBack = onBack) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusChip(status(live), running = live.link.state == LinkState.CONNECTING || live.link.state == LinkState.STARTING)
-                Text(live.source ?: "", fontSize = 16.sp, modifier = Modifier.padding(start = 12.dp))
+                LinkChip(view)
+                // The device name only while something is being tried or works; after a stop the text says it all.
+                if (!view.canConnect) Text(live.source ?: "", fontSize = 16.sp, modifier = Modifier.padding(start = 12.dp))
             }
             PlainText(live.link.text)
             PlainText("Read only. ${AppBrand.name} never clears fault codes or changes anything in the car.", muted = true)
@@ -74,8 +76,24 @@ fun ObdScreen(onBack: () -> Unit, onHelper: () -> Unit = {}, onDashboard: () -> 
                 PermissionGate(Perms.BLUETOOTH, "${AppBrand.name} needs the \"Nearby devices\" permission to talk to the paired OBD adapter.", onGranted = { vm.refresh(true) }) {
                     extra.bluetoothProblem?.let { PlainText(it) } ?: run {
                         if (extra.paired.isEmpty()) PlainText("No paired devices. Use the helper above to find and pair the adapter.")
-                        extra.paired.forEach { d ->
-                            BigButton(if (d.looksLikeObd) "Connect to ${d.name}" else "Connect to ${d.name} (not an OBD name)") { vm.connectPaired(d) }
+                        val (others, usable) = extra.paired.partition { it.notAdapter != null }
+                        if (extra.paired.isNotEmpty() && usable.isEmpty()) {
+                            PlainText("None of the paired devices is an OBD adapter. Use the helper above to find and pair it.")
+                        }
+                        usable.forEach { d ->
+                            BigButton(
+                                when {
+                                    d.looksLikeObd -> "Connect to ${d.name}"
+                                    else -> "Connect to ${d.name} (name does not look like an OBD adapter)"
+                                } + if (d.bleOnly) " · BLE" else "",
+                            ) { vm.connectPaired(d) }
+                        }
+                        // Earbuds, phones, car stereos: listed so the user sees why they are not offered (D79).
+                        if (others.isNotEmpty()) {
+                            PlainText(
+                                "Not OBD adapters (Android says so): " + others.joinToString("; ") { "${it.name}: ${it.notAdapter}" },
+                                muted = true,
+                            )
                         }
                     }
                 }
@@ -90,9 +108,11 @@ fun ObdScreen(onBack: () -> Unit, onHelper: () -> Unit = {}, onDashboard: () -> 
                     Text("Use the demo car (simulated, no adapter needed)", fontSize = 16.sp)
                 }
             } else {
-                BigButton("Open the car dashboard", onClick = onDashboard)
-                OutlinedButton(onClick = vm::disconnect, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                    Text("Disconnect", fontSize = 18.sp)
+                if (view.connected) BigButton("Open the car dashboard", onClick = onDashboard)
+                view.stopLabel?.let { label ->
+                    OutlinedButton(onClick = vm::disconnect, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                        Text(label, fontSize = 18.sp)
+                    }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
@@ -148,15 +168,20 @@ fun ObdScreen(onBack: () -> Unit, onHelper: () -> Unit = {}, onDashboard: () -> 
     }
 }
 
-/** The status chip: none for the demo car; amber while only the adapter answers. */
-private fun status(l: ObdLive): Status? = when {
-    l.demo -> null
-    else -> when (l.link.state) {
-        LinkState.RUNNING -> if (l.info?.supported.isNullOrEmpty()) Status.PARTIAL else Status.OK
-        LinkState.RETRYING -> Status.PARTIAL
-        LinkState.FAILED -> Status.FAILED
-        else -> null
+/** The link chip (D79): plain words, green only when the adapter and the car answer. */
+@Composable
+private fun LinkChip(v: ObdLinkView) {
+    val color = when (v.tone) {
+        ObdLinkView.Tone.OK -> Color(0xFF2E9E5B)
+        ObdLinkView.Tone.BUSY -> Color(0xFF5B8DEF)
+        ObdLinkView.Tone.WARN -> Color(0xFFB7791F)
+        ObdLinkView.Tone.BAD -> Color(0xFFD9483B)
+        ObdLinkView.Tone.OFF -> Color(0xFF6B7280)
     }
+    Text(
+        v.chip, fontSize = 14.sp, color = Color.White,
+        modifier = Modifier.background(color, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+    )
 }
 
 /**

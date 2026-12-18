@@ -38,7 +38,7 @@ class ObdManagerLink(context: Context) : ObdRepository {
     override fun setMultiPid(on: Boolean) = ObdManager.changeMultiPid(on)
 
     override fun pairedDevices(): List<PairedDevice> =
-        ObdManager.pairedDevices(app).map { (name, address) -> PairedDevice(name, address, ObdManager.looksLikeObd(name)) }
+        ObdManager.pairedDevices(app).map { PairedDevice(it.name, it.address, ObdManager.looksLikeObd(it.name), it.notAdapter, it.bleOnly) }
 
     override fun bluetoothProblem(): String? = ObdManager.bluetoothState(app)
 

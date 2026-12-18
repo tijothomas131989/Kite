@@ -53,7 +53,19 @@ import kotlin.math.sin
  */
 
 /** Demo mode as the Map page has it: no real track and the demo OBD data. */
-internal fun worldDemo(): Boolean = TrackStore.track.size < 2 && ObdManager.isDemo
+internal fun worldDemoCar(): Boolean = TrackStore.track.size < 2 && ObdManager.isDemo
+
+/**
+ * A preview drive (D81): the 3D view drives the demo route on the loaded map
+ * while the car is not on it (another district or country, no GPS fix yet).
+ * Turned on only when the user asks for the 3D view; off again when they leave it.
+ */
+object WorldPreview {
+    var on by mutableStateOf(false)
+}
+
+/** The world view drives the demo route: the demo car, or a preview drive. */
+internal fun worldDemo(): Boolean = worldDemoCar() || WorldPreview.on
 
 /**
  * The loaded map, indexed for the world view (off the main thread, once per map file), or null.

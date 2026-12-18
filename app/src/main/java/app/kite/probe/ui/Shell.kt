@@ -386,7 +386,7 @@ private fun obdIcon(): Pair<Color, String> = when {
     ObdManager.state == ObdState.RUNNING -> DashColors.ok to "OBD: live"
     ObdManager.state == ObdState.RETRYING -> DashColors.warn to "OBD: reconnecting"
     ObdManager.state == ObdState.CONNECTING || ObdManager.state == ObdState.STARTING -> DashColors.cold to "OBD: connecting"
-    ObdManager.state == ObdState.FAILED -> DashColors.bad to "OBD: stopped"
+    ObdManager.state == ObdState.FAILED -> DashColors.bad to "OBD: not connected"
     else -> DashColors.off to "OBD: off"
 }
 

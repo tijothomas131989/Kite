@@ -45,7 +45,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import android.content.Context
 import app.kite.probe.ui.rememberWorldIndex
-import app.kite.probe.ui.worldDemo
+import app.kite.probe.ui.WorldPreview
+import app.kite.probe.ui.worldDemoCar
 import app.kite.probe.ui.worldHasCar
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -121,6 +122,7 @@ fun KiteHome(
     if (!phone) ImmersiveWhileShown()
     var open by rememberSaveable { mutableStateOf<HomeCard?>(null) }
     var full by rememberSaveable { mutableStateOf(false) }
+    var phoneWorld by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(requestedCard) {
         requestedCard?.let { name ->
             // "ENGINE" opens the card; "ENGINE:full" its More page (CI screenshots and crash hunt, D72).
@@ -130,10 +132,12 @@ fun KiteHome(
     }
     Box(Modifier.fillMaxSize()) {
         if (phone) {
-            PhoneHomeContent(s, onLamp, onMap) { open = it; full = false }
+            PhoneHomeContent(s, onLamp, onMap, onWorld = { phoneWorld = true }) { open = it; full = false }
         } else {
             TabletHomeContent(s, onTheme, onObd, onGps, onLamp) { open = it; full = false }
         }
+        // Phones (D81): the 3D road view full screen, over Home.
+        if (phone && phoneWorld) PhoneWorld(s, onClose = { phoneWorld = false }, onMap = { phoneWorld = false; onMap() })
         open?.let { c ->
             CardOverlay(c, full, onBack = { if (full) full = false else open = null }, onClose = { open = null; full = false }) {
                 card(c, full) { full = true }
@@ -170,20 +174,32 @@ internal fun TabletHomeContent(
     onCard: (HomeCard) -> Unit,
 ) {
     // The world view (D76) when a map covers the car (or in demo mode); the classic dials otherwise or by choice.
+    // D81: the "3D view" button is always there. Car not on the map: a preview drive on the loaded map. No map: say so.
     val index = rememberWorldIndex()
-    val hasCar = worldHasCar(index, worldDemo())
+    val realCar = worldHasCar(index, worldDemoCar())
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(VIEW_PREFS, Context.MODE_PRIVATE) }
     var world by remember { mutableStateOf(prefs.getBoolean(KEY_WORLD, true)) }
+    var needMap by remember { mutableStateOf(false) }
+    LaunchedEffect(realCar) { if (realCar) WorldPreview.on = false }
+    DisposableEffect(Unit) { onDispose { WorldPreview.on = false } }
+    val showWorld = index != null && world && (realCar || WorldPreview.on)
     val toggle: @Composable (TextUnit) -> Unit = { size ->
-        if (hasCar) {
-            ViewToggle(world, enabled = !s.moving, size = size) {
-                world = !world
-                prefs.edit().putBoolean(KEY_WORLD, world).apply()
+        ViewToggle(showWorld, enabled = !s.moving, size = size) {
+            if (showWorld) {
+                world = false
+                WorldPreview.on = false
+            } else if (index == null) {
+                needMap = true
+            } else {
+                if (!realCar) WorldPreview.on = true
+                world = true
             }
+            prefs.edit().putBoolean(KEY_WORLD, world).apply()
         }
     }
-    if (index != null && hasCar && world) {
+    if (needMap) NeedMapDialog { needMap = false }
+    if (showWorld && index != null) {
         WorldHomeContent(index, s, onTheme, onObd, onGps, onLamp, onCard, toggle)
         return
     }
@@ -228,6 +244,7 @@ internal fun PhoneHomeContent(
     s: HomeUiState,
     onLamp: (LampKind) -> Unit,
     onMap: () -> Unit,
+    onWorld: () -> Unit,
     onCard: (HomeCard) -> Unit,
 ) {
     val p = LocalPalette.current
@@ -264,6 +281,7 @@ internal fun PhoneHomeContent(
                     .padding(horizontal = 14.dp, vertical = 6.dp),
             )
             MapRow(s, onMap)
+            WorldRow(onWorld)
             LampRow(s.lamps, 40.dp, s.moving, onLamp, perRow = 3)
             Dock(64.dp, onCard, perRow = 4)
         }
@@ -287,6 +305,30 @@ private fun PhoneStatus(s: HomeUiState) {
         s.deviceTemp?.let { Chip(it.label, it.tone, small) }
         s.bluetooth?.let { Chip(it.label, it.tone, small) }
         Text(s.day, fontSize = small, color = p.muted.c(), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 10.dp))
+    }
+}
+
+/** The way to the 3D road view on phones (D81). */
+@Composable
+private fun WorldRow(onWorld: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .background(p.card.c(), RoundedCornerShape(p.corner.dp))
+            .focusRing(RoundedCornerShape(p.corner.dp))
+            .clickable(onClick = onWorld)
+            .padding(horizontal = 14.dp)
+            .semantics { contentDescription = "Open the 3D road view" },
+    ) {
+        Text("🛣", fontSize = textSize(22.dp))
+        Text(
+            "3D road view", fontSize = textSize(17.dp), fontWeight = FontWeight.SemiBold, maxLines = 1,
+            modifier = Modifier.padding(start = 10.dp).weight(1f),
+        )
+        Text("Open ›", fontSize = textSize(16.dp), color = p.accent.c(), maxLines = 1)
     }
 }
 

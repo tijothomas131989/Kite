@@ -26,7 +26,15 @@ data class ObdValue(
 )
 
 /** A paired Bluetooth device, as the OBD screen lists it. */
-data class PairedDevice(val name: String, val address: String, val looksLikeObd: Boolean)
+data class PairedDevice(
+    val name: String,
+    val address: String,
+    val looksLikeObd: Boolean,
+    /** What Android says the device is when it is clearly not an adapter, for example "headphones, a speaker or a car stereo" (D79). */
+    val notAdapter: String? = null,
+    /** Speaks only Bluetooth Low Energy: Kite connects over BLE. */
+    val bleOnly: Boolean = false,
+)
 
 /** Everything the OBD screen shows (plan 2.1). */
 data class ObdLive(

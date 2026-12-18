@@ -1,5 +1,15 @@
 package app.kite.probe.presentation.home
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import app.kite.probe.ui.WorldPreview
+import app.kite.probe.ui.worldDemoCar
+import app.kite.probe.ui.worldHasCar
+import app.kite.probe.ui.rememberWorldIndex
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -90,6 +100,7 @@ internal fun WorldHomeContent(
         Column(Modifier.fillMaxSize().padding(horizontal = z.gap * 1.5f, vertical = z.gap)) {
             StatusBar(s, z.status, onTheme, onObd, onGps, extra = toggle)
             Signs(info, s, (h * 0.1f).coerceIn(40.dp, 68.dp), Modifier.fillMaxWidth().padding(top = z.gap))
+            if (WorldPreview.on) PreviewNote(Modifier.align(Alignment.CenterHorizontally).padding(top = z.gap))
             Spacer(Modifier.weight(1f))
             Strip(s, strip)
             Spacer(Modifier.height(z.gap))
@@ -224,4 +235,96 @@ internal fun ViewToggle(world: Boolean, enabled: Boolean, size: TextUnit, onClic
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .semantics { contentDescription = if (world) "Show the classic dials" else "Show the 3D road view" },
     )
+}
+
+/** Says that the 3D view shows a preview drive, not the car (D81). */
+@Composable
+private fun PreviewNote(modifier: Modifier) {
+    Text(
+        "Preview drive: your car is not on the offline map yet",
+        fontSize = textSize(15.dp), fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 2, textAlign = TextAlign.Center,
+        modifier = modifier
+            .background(DashColors.warn.copy(alpha = 0.9f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    )
+}
+
+/** The 3D view needs an offline map and none is loaded (D81). */
+@Composable
+internal fun NeedMapDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("No offline map yet") },
+        text = {
+            Text(
+                "The 3D view is built from an offline map, and none is loaded. Open Settings → Maps, download your district " +
+                    "(on Wi-Fi), then tap 3D view again. Where the car is not on the map, Kite shows a preview drive.",
+            )
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+    )
+}
+
+/**
+ * The 3D road view on a phone (D81): full screen over Home, with the speed and
+ * a Close button. The car's real position when the map covers it; a preview
+ * drive on the loaded map otherwise; a note when no map is loaded.
+ */
+@Composable
+internal fun PhoneWorld(s: HomeUiState, onClose: () -> Unit, onMap: () -> Unit) {
+    val p = LocalPalette.current
+    val index = rememberWorldIndex()
+    val realCar = worldHasCar(index, worldDemoCar())
+    LaunchedEffect(index != null, realCar) { WorldPreview.on = index != null && !realCar }
+    DisposableEffect(Unit) { onDispose { WorldPreview.on = false } }
+    BackHandler(onBack = onClose)
+    val info = remember { WorldInfo() }
+    Box(Modifier.fillMaxSize().background(p.background.c())) {
+        if (index != null) {
+            WorldView(index, info, Modifier.fillMaxSize(), 0.3f, 0.74f)
+        } else {
+            Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("No offline map yet", fontSize = textSize(22.dp), fontWeight = FontWeight.Bold, color = p.text.c(), textAlign = TextAlign.Center)
+                Text(
+                    "The 3D view is built from an offline map. Download your district in Settings → Maps (on Wi-Fi), then open this again.",
+                    fontSize = textSize(16.dp), color = p.muted.c(), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
+                )
+                Button(onClick = onMap, modifier = Modifier.padding(top = 16.dp)) { Text("Open the map") }
+            }
+        }
+        val bg = p.background.c()
+        Row(
+            Modifier.fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(bg.copy(alpha = 0.9f), bg.copy(alpha = 0.5f), Color.Transparent)))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("3D road view", fontSize = textSize(19.dp), fontWeight = FontWeight.Bold, color = p.text.c(), modifier = Modifier.weight(1f))
+            Text(
+                "Close", fontSize = textSize(17.dp), fontWeight = FontWeight.SemiBold, color = p.accent.c(),
+                modifier = Modifier
+                    .focusRing(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onClose)
+                    .border(1.dp, p.accent.c(), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
+        if (index != null) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, bg.copy(alpha = 0.85f))))
+                    .padding(bottom = 18.dp, top = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (WorldPreview.on) PreviewNote(Modifier.padding(bottom = 8.dp))
+                info.road?.let { Text(it, fontSize = textSize(16.dp), color = p.muted.c(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                Text(s.speedText, fontSize = textSize(44.dp), fontWeight = FontWeight.Bold, color = p.text.c(), maxLines = 1)
+                Text(s.speedFrom?.let { "km/h · $it" } ?: "km/h", fontSize = textSize(14.dp), color = p.muted.c(), maxLines = 1)
+            }
+        }
+    }
 }

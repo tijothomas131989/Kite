@@ -84,8 +84,8 @@ class HomeViewModel(source: HomeSource) : ViewModel() {
                         ObdLinkState.OFF -> StatusChip("OBD off", Tone.OFF)
                         ObdLinkState.CONNECTING -> StatusChip("OBD …", Tone.SEARCHING)
                         ObdLinkState.LIVE -> StatusChip("OBD", Tone.OK)
-                        ObdLinkState.RETRYING -> StatusChip("OBD retry", Tone.WARN)
-                        ObdLinkState.STOPPED -> StatusChip("OBD stopped", Tone.BAD)
+                        ObdLinkState.RETRYING -> StatusChip("OBD reconnecting", Tone.WARN)
+                        ObdLinkState.STOPPED -> StatusChip("OBD not connected", Tone.BAD)
                     }
                 },
                 bluetooth = i.bluetoothOn?.let { StatusChip(if (it) "BT" else "BT off", if (it) Tone.OK else Tone.OFF) },

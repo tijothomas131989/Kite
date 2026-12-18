@@ -80,7 +80,6 @@ fun obdStatus() = when {
     ObdManager.isDemo -> null
     else -> when (ObdManager.state) {
         ObdState.RUNNING -> if (ObdManager.startInfo?.supported.isNullOrEmpty()) app.kite.probe.report.Status.PARTIAL else app.kite.probe.report.Status.OK
-    ObdState.RETRYING -> app.kite.probe.report.Status.PARTIAL
         ObdState.FAILED -> app.kite.probe.report.Status.FAILED
         else -> null
     }
