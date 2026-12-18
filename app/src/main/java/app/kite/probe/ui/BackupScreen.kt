@@ -178,7 +178,7 @@ fun BackupScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun PasswordField(label: String, value: String, onChange: (String) -> Unit) {
+internal fun PasswordField(label: String, value: String, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,

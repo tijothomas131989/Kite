@@ -62,7 +62,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 enum class Screen {
-    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP, MAPS, BACKUP, PROFILE
+    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP, MAPS, BACKUP, PROFILE, FAMILY
 }
 
 /**
@@ -179,6 +179,7 @@ fun ProbeApp(buildLabel: String) {
         Screen.MAPS -> MapsScreen(back)
         Screen.BACKUP -> BackupScreen(back)
         Screen.PROFILE -> ProfileScreen(back)
+        Screen.FAMILY -> FamilyScreen(back, onBackup = { open(Screen.BACKUP) }, onReport = { open(Screen.REPORT) })
         Screen.PRIVACY -> PrivacyScreen(back)
         Screen.SCREEN_LAYOUT -> app.kite.probe.presentation.settings.ScreenLayoutScreen(back)
         Screen.OBD_HELPER -> app.kite.probe.presentation.obd.ObdHelperScreen(back, onDashboard = { stack = Screen.DASHBOARD.name }, moving = { app.kite.probe.trip.Drive.isMoving() })
@@ -233,6 +234,11 @@ private fun settingsKpis(storedMb: Long?, layout: String): List<Kpi> = listOf(
     if (layout.startsWith("Auto: ")) Kpi("Screen layout", layout.removePrefix("Auto: "), note = "chosen by Kite") else Kpi("Screen layout", layout, note = "your choice"),
 )
 
+private fun familyNote(): String {
+    val n = app.kite.probe.family.FamilyStore.members.size
+    return if (n == 0) "send car data, photos, backups" else "$n member${if (n == 1) "" else "s"}"
+}
+
 private fun mapsNote(): String {
     val d = app.kite.probe.location.MapDownloads
     return when {
@@ -260,6 +266,7 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
     LaunchedEffect(Unit) { storedMb = withContext(Dispatchers.IO) { Exporter.storedBytes(context) / 1_000_000 } }
     val car = listOf(
         Check("My profile", Screen.PROFILE, null, false, note = app.kite.probe.profile.ProfileStore.profile.name.ifBlank { "not filled in" }),
+        Check("Connect to family", Screen.FAMILY, null, false, note = familyNote()),
         Check("Dashboard theme", Screen.THEMES, null, false, note = ThemeStore.current.name),
         Check("Screen layout", Screen.SCREEN_LAYOUT, null, false, note = layoutNote(LocalUiProfile.current)),
         Check("Car settings", Screen.CAR_PROFILE, null, false, note = Drive.profile.name),

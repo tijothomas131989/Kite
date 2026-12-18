@@ -225,8 +225,8 @@ class BackupCodec(private val allowedPrefs: Set<String>, private val allowedFile
  * Logs, reports, recordings, OBD pairing, camera notes and maps stay out.
  */
 object BackupScope {
-    /** SharedPreferences files: papers dates; theme and welcome; screen settings; the owner's profile. */
-    val PREFS = setOf("papers", "ui", "settings", "profile")
+    /** SharedPreferences files: papers dates; theme and welcome; screen settings; the owner's profile; the family list. */
+    val PREFS = setOf("papers", "ui", "settings", "profile", "family")
 
     /** Files in the app's files folder. */
     val FILES = setOf("car_profile.json", "expenses.json", "crosscheck.json", "profile_photo.jpg", "user_cars.tsv")

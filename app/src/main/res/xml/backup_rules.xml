@@ -10,6 +10,7 @@
     <include domain="sharedpref" path="ui.xml" />
     <include domain="sharedpref" path="settings.xml" />
     <include domain="sharedpref" path="profile.xml" />
+    <include domain="sharedpref" path="family.xml" />
     <include domain="file" path="car_profile.json" />
     <include domain="file" path="expenses.json" />
     <include domain="file" path="crosscheck.json" />

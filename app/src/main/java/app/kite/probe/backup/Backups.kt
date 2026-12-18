@@ -74,6 +74,13 @@ object Backups {
         AppLog.i("backup", "Saved ${bytes.size} bytes, password ${if (password == null || password.isEmpty()) "no" else "yes"}")
     }
 
+    /** A backup as bytes, to send to family through Android's share menu (D71). */
+    fun bytes(context: Context, password: CharArray?): ByteArray {
+        val b = codec.encode(collect(context), password)
+        AppLog.i("backup", "Made ${b.size} bytes for family, password ${if (password == null || password.isEmpty()) "no" else "yes"}")
+        return b
+    }
+
     /** Reads a backup file. Throws [BackupCodec.NeedsPassword] or [BackupCodec.WrongPassword]. */
     fun read(context: Context, source: Uri, password: CharArray?): BackupContent {
         val bytes = context.contentResolver.openInputStream(source)?.use { it.readBytes() } ?: error("Could not open the file")
