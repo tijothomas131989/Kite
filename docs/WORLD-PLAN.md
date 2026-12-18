@@ -70,6 +70,20 @@ So the cameras are made for a parking view: they see the ground and close object
 - The far world comes from the offline map tiles: roads, buildings raised to a typical height, ground height and Sentinel-2 pictures. Near the path, the camera world replaces the map.
 - Player: free camera on phone and TV; live 3D dashboard on the tablet (R7), drawn by the Rust core with Filament.
 
+## 2b. The owner's workflow (18 Dec) and how it maps to the plan
+
+Owner's idea: split the one picture into the 4 cameras, improve each (upscale, light, colour grading), split each again into 4 (16 visuals), keep a visual memory by car speed, and build the 3D world from it. All five parts are possible; two are adjusted so the 3D stays correct:
+
+| Owner's step | Kept as | Why the adjustment |
+|---|---|---|
+| Split into 4 cameras | W0: cut each view and turn it upright, named Front, Rear, Left, Right | none |
+| Upscale, light, colour grading | **Colour and brightness matching** between cameras in their overlaps (gain compensation) before anything else. **Upscaling only for display**, at the very end | Each camera sets its own exposure; matching is needed for a clean seam. AI upscaling invents detail that differs from frame to frame and misleads the 3D matching, so geometry uses the original pixels |
+| Split each into 4 more (16 visuals) | **4 virtual straight-lens views per camera**, each looking a different way (down, ahead-left, ahead-right, side), computed from the fisheye model of W2: 16 views | Cutting a fisheye into quarters keeps its bending; depth models and stereo need straight-lens views |
+| Visual memory by car speed | **Keyframe every 0.5 m driven** (OBD speed × time, GPS as fallback); none while stopped. Each keyframe: the 16 views + the car's position and heading (W4) | Distance, not time, gives the stereo baseline and keeps memory small (no growth at a standstill) |
+| Generate the 3D world | W5–W6: distance from motion between keyframes, Depth Anything V2 Small to fill gaps, fused along the path, coloured from the matched views; far world from the map | none |
+
+On the tablet while driving: split, colour matching, keyframes (cheap). The 3D build: desktop first, later the tablet while parked and charging.
+
 ## 3. Honest limits
 
 - The cameras see well only about 8 m around the car, and look down. The world is **exact near the car and on the road**, and **from the map further away**. It will not be a photo-real city.
@@ -82,7 +96,7 @@ So the cameras are made for a parking view: they see the ground and close object
 | # | Step | Gate |
 |---|---|---|
 | 1 | Layout check reads the 2×2 picture correctly | **Done 18 Dec** (`QuadLayout`, test from this picture's numbers) |
-| 2 | Still test saves each view separately, turned upright, with its name | R0 Probe, may start now |
+| 2 | Still test saves each view separately, turned upright, with its name; colour and brightness of the four compared in the report | R0 Probe, may start now |
 | 3 | 30-second test recording of the quad stream with sensors, in the field-test build | R1, needs the owner's go |
 | 4 | Calibration capture screens (view naming, chessboard frames) and the CI solver | R3, after the field report review |
 | 5 | Ground view on the tablet | after 4 |
