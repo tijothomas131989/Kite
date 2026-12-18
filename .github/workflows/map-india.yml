@@ -58,8 +58,8 @@ jobs:
       - name: Download the OpenStreetMap extract of India (Geofabrik, ODbL)
         run: |
           mkdir -p data
-          curl -fsSL --retry 5 -o data/india.osm.pbf https://download.geofabrik.de/asia/india-latest.osm.pbf
-          curl -fsSL --retry 5 -o data/india.osm.pbf.md5 https://download.geofabrik.de/asia/india-latest.osm.pbf.md5
+          curl -fsSL --retry 8 --retry-all-errors --retry-delay 30 -o data/india.osm.pbf https://download.geofabrik.de/asia/india-latest.osm.pbf
+          curl -fsSL --retry 8 --retry-all-errors --retry-delay 30 -o data/india.osm.pbf.md5 https://download.geofabrik.de/asia/india-latest.osm.pbf.md5
           (cd data && sed 's/india-latest/india/' india.osm.pbf.md5 | md5sum -c -)
           ls -la data
       - name: States, districts and their tiles
