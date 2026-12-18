@@ -3,7 +3,6 @@ package app.kite.probe.ui
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
-import android.opengl.GLSurfaceView
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
@@ -130,7 +129,7 @@ private fun carArgb(): Int =
 private fun WorldGlView(index: WorldIndex, info: WorldInfo, modifier: Modifier, horizonFrac: Float, carFrac: Float) {
     val context = LocalContext.current
     val scene = remember(index) { WorldScene(index) }
-    val viewRef = remember(index) { arrayOfNulls<GLSurfaceView>(1) }
+    val viewRef = remember(index) { arrayOfNulls<WorldTextureView>(1) }
     val renderer = remember(index) {
         WorldRenderer(context.assets, index) { viewRef[0]?.requestRender() }
     }
@@ -142,21 +141,8 @@ private fun WorldGlView(index: WorldIndex, info: WorldInfo, modifier: Modifier, 
     }
     AndroidView(
         factory = { ctx ->
-            GLSurfaceView(ctx).apply {
-                setEGLContextClientVersion(3)
-                setEGLConfigChooser(WorldConfigChooser())
-                preserveEGLContextOnPause = true
-                setRenderer(renderer)
-                renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+            WorldTextureView(ctx, renderer).apply {
                 contentDescription = "3D view of the road around the car"
-                // Draw at a lower resolution and let the screen scale it up: kind to budget GPUs.
-                var last = 0L
-                addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
-                    val w = ((r - l) * RENDER_SCALE).toInt()
-                    val h = ((b - t) * RENDER_SCALE).toInt()
-                    val key = w.toLong() shl 32 or h.toLong()
-                    if (w > 0 && h > 0 && key != last) { last = key; holder.setFixedSize(w, h) }
-                }
                 viewRef[0] = this
             }
         },
@@ -303,8 +289,6 @@ private class WorldPainter {
     }
 }
 
-/** The GPU view draws at this share of the screen's pixels (the screen scales it up). */
-private const val RENDER_SCALE = 0.75f
 /** About 20 pictures a second: smooth enough, and kind to a budget tablet's battery. */
 private const val FRAME_NS = 45_000_000L
 /** How quickly the view catches up with a new position, seconds. */

@@ -4,9 +4,13 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.res.AssetManager
 import android.opengl.GLES30
-import android.opengl.GLSurfaceView
+import android.graphics.SurfaceTexture
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLDisplay
 import android.os.Handler
 import android.os.Looper
+import android.view.TextureView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,10 +29,8 @@ import java.nio.FloatBuffer
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
-import javax.microedition.khronos.egl.EGL10
-import javax.microedition.khronos.egl.EGLConfig
-import javax.microedition.khronos.egl.EGLDisplay
-import javax.microedition.khronos.opengles.GL10
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.math.abs
 
 /**
@@ -56,13 +58,127 @@ object WorldGl {
     }
 }
 
-/** Picks an RGB888 config with a 24-bit depth buffer and 4× multisampling, or the best it can get. */
-internal class WorldConfigChooser : GLSurfaceView.EGLConfigChooser {
-    override fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
+/**
+ * A [TextureView] with its own GL thread that draws [renderer] on request. Not GLSurfaceView: on
+ * Android 10 (the car unit) a SurfaceView can crash natively when it moves after its surface is
+ * gone (seen in the crash check while swiping pages). A TextureView draws inside the view tree,
+ * so the gauges over it, page swipes and scaling all behave like any other view.
+ */
+internal class WorldTextureView(context: Context, private val renderer: WorldRenderer) :
+    TextureView(context), TextureView.SurfaceTextureListener {
+    @Volatile private var thread: GlThread? = null
+
+    init {
+        surfaceTextureListener = this
+        isOpaque = true
+    }
+
+    fun requestRender() {
+        thread?.requestRender()
+    }
+
+    override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+        val w = scaled(width); val h = scaled(height)
+        st.setDefaultBufferSize(w, h)
+        thread = GlThread(st, renderer, w, h).also { it.start() }
+    }
+
+    override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
+        val w = scaled(width); val h = scaled(height)
+        st.setDefaultBufferSize(w, h)
+        thread?.resize(w, h)
+    }
+
+    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+        thread?.finish()
+        thread = null
+        return true
+    }
+
+    override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
+
+    /** Draw at a lower resolution; the view scales it up. Kind to budget GPUs. */
+    private fun scaled(px: Int) = (px * RENDER_SCALE).toInt().coerceAtLeast(1)
+
+    companion object {
+        const val RENDER_SCALE = 0.75f
+    }
+}
+
+/** The GL thread: an EGL context on the TextureView's surface; draws when asked. */
+private class GlThread(
+    private val texture: SurfaceTexture,
+    private val renderer: WorldRenderer,
+    private var width: Int,
+    private var height: Int,
+) : Thread("world-gl") {
+    private val lock = ReentrantLock()
+    private val wake = lock.newCondition()
+    private var dirty = true
+    private var resized = true
+    private var exit = false
+
+    fun requestRender() = lock.withLock { dirty = true; wake.signalAll() }
+    fun resize(w: Int, h: Int) = lock.withLock { width = w; height = h; resized = true; dirty = true; wake.signalAll() }
+
+    /** Stops the thread and waits for it, so the surface is released before Android frees it. */
+    fun finish() {
+        lock.withLock { exit = true; wake.signalAll() }
+        try { join(2000) } catch (_: InterruptedException) { }
+    }
+
+    override fun run() {
+        var display = EGL14.EGL_NO_DISPLAY
+        var context = EGL14.EGL_NO_CONTEXT
+        var surface = EGL14.EGL_NO_SURFACE
+        try {
+            display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+            val v = IntArray(2)
+            check(EGL14.eglInitialize(display, v, 0, v, 1)) { "eglInitialize failed" }
+            val config = chooseConfig(display)
+            context = EGL14.eglCreateContext(
+                display, config, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0,
+            )
+            check(context != EGL14.EGL_NO_CONTEXT) { "no OpenGL ES 3 context: 0x${Integer.toHexString(EGL14.eglGetError())}" }
+            surface = EGL14.eglCreateWindowSurface(display, config, texture, intArrayOf(EGL14.EGL_NONE), 0)
+            check(surface != EGL14.EGL_NO_SURFACE) { "no window surface: 0x${Integer.toHexString(EGL14.eglGetError())}" }
+            check(EGL14.eglMakeCurrent(display, surface, surface, context)) { "eglMakeCurrent failed" }
+            renderer.surfaceCreated()
+            while (true) {
+                var w = 0; var h = 0; var size = false
+                lock.withLock {
+                    while (!exit && !dirty) wake.await()
+                    if (exit) return
+                    dirty = false
+                    if (resized) { resized = false; size = true; w = width; h = height }
+                }
+                if (size) renderer.surfaceChanged(w, h)
+                renderer.drawFrame()
+                if (!EGL14.eglSwapBuffers(display, surface)) {
+                    val e = EGL14.eglGetError()
+                    // A lost context or a gone surface: stop; the view starts a new thread if it comes back.
+                    if (e == EGL14.EGL_CONTEXT_LOST || e == EGL14.EGL_BAD_SURFACE || e == EGL14.EGL_BAD_NATIVE_WINDOW) return
+                }
+            }
+        } catch (_: InterruptedException) {
+        } catch (t: Throwable) {
+            WorldGl.fail("GL thread: ${t.message}")
+        } finally {
+            if (display != EGL14.EGL_NO_DISPLAY) {
+                EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
+                if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
+                EGL14.eglReleaseThread()
+            }
+        }
+    }
+
+    /** RGB888 with a 24-bit depth buffer and 4× multisampling, or the best the device has. */
+    private fun chooseConfig(display: EGLDisplay): EGLConfig {
         for (attribs in TRIES) {
-            val count = IntArray(1)
             val configs = arrayOfNulls<EGLConfig>(1)
-            if (egl.eglChooseConfig(display, attribs, configs, 1, count) && count[0] > 0 && configs[0] != null) {
+            val count = IntArray(1)
+            if (EGL14.eglChooseConfig(display, attribs, 0, configs, 0, 1, count, 0) && count[0] > 0 && configs[0] != null) {
                 return configs[0]!!
             }
         }
@@ -71,15 +187,13 @@ internal class WorldConfigChooser : GLSurfaceView.EGLConfigChooser {
 
     private companion object {
         const val ES3 = 0x40 // EGL_OPENGL_ES3_BIT_KHR
-        const val SAMPLE_BUFFERS = 0x3032
-        const val SAMPLES = 0x3031
         val TRIES = arrayOf(
-            intArrayOf(EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_DEPTH_SIZE, 24,
-                EGL10.EGL_RENDERABLE_TYPE, ES3, SAMPLE_BUFFERS, 1, SAMPLES, 4, EGL10.EGL_NONE),
-            intArrayOf(EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_DEPTH_SIZE, 24,
-                EGL10.EGL_RENDERABLE_TYPE, ES3, EGL10.EGL_NONE),
-            intArrayOf(EGL10.EGL_RED_SIZE, 5, EGL10.EGL_GREEN_SIZE, 6, EGL10.EGL_BLUE_SIZE, 5, EGL10.EGL_DEPTH_SIZE, 16,
-                EGL10.EGL_RENDERABLE_TYPE, ES3, EGL10.EGL_NONE),
+            intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_DEPTH_SIZE, 24,
+                EGL14.EGL_RENDERABLE_TYPE, ES3, EGL14.EGL_SAMPLE_BUFFERS, 1, EGL14.EGL_SAMPLES, 4, EGL14.EGL_NONE),
+            intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_DEPTH_SIZE, 24,
+                EGL14.EGL_RENDERABLE_TYPE, ES3, EGL14.EGL_NONE),
+            intArrayOf(EGL14.EGL_RED_SIZE, 5, EGL14.EGL_GREEN_SIZE, 6, EGL14.EGL_BLUE_SIZE, 5, EGL14.EGL_DEPTH_SIZE, 16,
+                EGL14.EGL_RENDERABLE_TYPE, ES3, EGL14.EGL_NONE),
         )
     }
 }
@@ -92,7 +206,7 @@ internal class WorldRenderer(
     private val assets: AssetManager,
     private val index: WorldIndex,
     private val requestRender: () -> Unit,
-) : GLSurfaceView.Renderer {
+) {
     // The pose, written by the main thread.
     private val lock = Any()
     private var pX = 0f; private var pY = 0f; private var pH = 0f
@@ -148,7 +262,8 @@ internal class WorldRenderer(
     private val ident = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
     private var light = WorldLighting(false)
 
-    override fun onSurfaceCreated(unused: GL10?, config: EGLConfig?) {
+    /** A new GL context: create every GL object again (the world mesh is uploaded again too). */
+    fun surfaceCreated() {
         try {
             dead = false
             checked = false
@@ -204,12 +319,12 @@ internal class WorldRenderer(
         }
     }
 
-    override fun onSurfaceChanged(unused: GL10?, w: Int, h: Int) {
+    fun surfaceChanged(w: Int, h: Int) {
         width = w.coerceAtLeast(1); height = h.coerceAtLeast(1)
         GLES30.glViewport(0, 0, width, height)
     }
 
-    override fun onDrawFrame(unused: GL10?) {
+    fun drawFrame() {
         if (dead) {
             GLES30.glClearColor(0f, 0f, 0f, 1f)
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
