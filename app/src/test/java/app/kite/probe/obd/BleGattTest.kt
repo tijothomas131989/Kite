@@ -51,6 +51,37 @@ class BleGattTest {
         assertTrue(p.indicate)
     }
 
+    /** The service table of the "IOS-Vlink" adapter in the field report of 18 Dec 2026 (Vgate). */
+    @Test fun iosVlinkUsesVgateServiceFirstThenTheOthers() {
+        val table = listOf(
+            generic,
+            Service(u("1801"), listOf(Characteristic(u("2a05"), PROP_READ))),
+            Service(u("180a"), listOf(Characteristic(u("2a25"), PROP_READ))),
+            Service(u("18f0"), listOf(
+                Characteristic(u("2af0"), PROP_NOTIFY or PROP_INDICATE),
+                Characteristic(u("2af1"), PROP_WRITE or PROP_WRITE_NO_RESPONSE),
+            )),
+            Service(BleGatt.VGATE_SERVICE, listOf(
+                Characteristic(BleGatt.VGATE_DATA, PROP_READ or PROP_WRITE or PROP_WRITE_NO_RESPONSE or PROP_NOTIFY or PROP_INDICATE),
+            )),
+            Service(u("ff12"), listOf(
+                Characteristic(u("ff14"), PROP_NOTIFY),
+                Characteristic(u("ff15"), PROP_READ or PROP_WRITE_NO_RESPONSE),
+            )),
+        )
+        val c = BleGatt.candidates(table)
+        assertEquals(3, c.size)
+        assertEquals(BleGatt.VGATE_SERVICE, c[0].service)
+        assertEquals(BleGatt.VGATE_DATA, c[0].notify)
+        assertEquals(BleGatt.VGATE_DATA, c[0].write)
+        assertEquals(false, c[0].indicate)
+        assertTrue(c[0].canWriteNoResponse)
+        assertEquals(u("2af1"), c[1].write)
+        assertEquals(u("ff15"), c[2].write)
+        assertTrue(c[2].writeNoResponse)
+        assertEquals(c[0], BleGatt.choose(table))
+    }
+
     @Test fun nothingUsable() {
         assertNull(BleGatt.choose(listOf(generic, Service(u("180f"), listOf(Characteristic(u("2a19"), PROP_READ or PROP_NOTIFY))))))
     }

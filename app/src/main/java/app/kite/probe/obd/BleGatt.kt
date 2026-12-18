@@ -8,6 +8,13 @@ package app.kite.probe.obd
  * (FFF0/FFF1/FFF2, FFE0/FFE1, 18F0/2AF0/2AF1, ...). Kite tries the known ones
  * first, then any service with one characteristic it can be told about
  * (notify or indicate) and one it can write to.
+ *
+ * Vgate adapters ("IOS-Vlink", iCar Pro BLE, vLinker BLE) also list 18F0, but
+ * they answer only on their own service E7810A71 with one characteristic
+ * BEF8D6C9 for both ways (field report 18 Dec 2026: writes to 2AF1 were never
+ * confirmed; the same was reported by other developers). So that one comes
+ * first, and [candidates] gives every usable layout in order: the transport
+ * tries the next one when an adapter does not answer.
  */
 object BleGatt {
     const val PROP_READ = 0x02
@@ -20,7 +27,11 @@ object BleGatt {
     data class Service(val uuid: String, val characteristics: List<Characteristic>)
 
     /** The chosen pair, and why, for the log. */
-    data class Pick(val service: String, val notify: String, val write: String, val writeNoResponse: Boolean, val indicate: Boolean, val why: String)
+    data class Pick(
+        val service: String, val notify: String, val write: String,
+        val writeNoResponse: Boolean, val indicate: Boolean, val why: String,
+        val canWriteNoResponse: Boolean = writeNoResponse,
+    )
 
     private fun short(uuid: String): String {
         val u = uuid.lowercase()
@@ -29,6 +40,7 @@ object BleGatt {
 
     /** Known layouts: service, notify characteristic, write characteristic (short ids). */
     private val KNOWN = listOf(
+        Triple(VGATE_SERVICE, VGATE_DATA, VGATE_DATA),
         Triple("fff0", "fff1", "fff2"),
         Triple("ffe0", "ffe1", "ffe1"),
         Triple("18f0", "2af0", "2af1"),
@@ -41,12 +53,18 @@ object BleGatt {
     private fun canNotify(p: Int) = p and (PROP_NOTIFY or PROP_INDICATE) != 0
     private fun canWrite(p: Int) = p and (PROP_WRITE or PROP_WRITE_NO_RESPONSE) != 0
 
-    fun choose(services: List<Service>): Pick? {
+    /** The best layout, or null when none is usable. */
+    fun choose(services: List<Service>): Pick? = candidates(services).firstOrNull()
+
+    /** Every usable layout, best first, each once: known layouts, then any other service with notify and write. */
+    fun candidates(services: List<Service>): List<Pick> {
+        val out = ArrayList<Pick>()
+        fun add(p: Pick) { if (out.none { it.service == p.service && it.notify == p.notify && it.write == p.write }) out += p }
         for ((s, n, w) in KNOWN) {
             val svc = services.firstOrNull { short(it.uuid) == s } ?: continue
             val nc = svc.characteristics.firstOrNull { short(it.uuid) == n && canNotify(it.properties) } ?: continue
             val wc = svc.characteristics.firstOrNull { short(it.uuid) == w && canWrite(it.properties) } ?: continue
-            return pick(svc, nc, wc, "known layout $s/$n/$w")
+            add(pick(svc, nc, wc, "known layout ${label(s)}/${label(n)}/${label(w)}"))
         }
         for (svc in services) {
             if (short(svc.uuid) in SKIP) continue
@@ -54,15 +72,27 @@ object BleGatt {
             // Prefer a separate write characteristic; else the same one if it can write too.
             val wc = svc.characteristics.firstOrNull { it.uuid != nc.uuid && canWrite(it.properties) }
                 ?: nc.takeIf { canWrite(it.properties) } ?: continue
-            return pick(svc, nc, wc, "first service with notify and write: ${short(svc.uuid)}")
+            add(pick(svc, nc, wc, "service with notify and write: ${label(short(svc.uuid))}"))
         }
-        return null
+        return out
+    }
+
+    /** Vgate's own data service and its one characteristic (notify and write). */
+    const val VGATE_SERVICE = "e7810a71-73ae-499d-8c15-faa9aef0c3f2"
+    const val VGATE_DATA = "bef8d6c9-9c21-4c9e-b632-bd58c1009f9f"
+
+    private fun label(id: String) = when (id) {
+        VGATE_SERVICE -> "Vgate e7810a71"
+        VGATE_DATA -> "bef8d6c9"
+        else -> id
     }
 
     private fun pick(svc: Service, n: Characteristic, w: Characteristic, why: String) = Pick(
         service = svc.uuid, notify = n.uuid, write = w.uuid,
         // Plain write (with answer) is slower but safer; use it when offered.
+        // The transport falls back to write-without-answer when answers never come.
         writeNoResponse = w.properties and PROP_WRITE == 0,
+        canWriteNoResponse = w.properties and PROP_WRITE_NO_RESPONSE != 0,
         indicate = n.properties and PROP_NOTIFY == 0,
         why = why,
     )
