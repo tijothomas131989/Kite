@@ -103,15 +103,8 @@ fun MapsScreen(onBack: () -> Unit) {
                 },
             )
         }
-        if (!MapDownloads.enabled) {
-            item {
-                SectionTitle("Download maps")
-                PlainText("This test app never goes online, so it cannot download maps. Map downloads are in the Play app, Kite.", muted = true)
-            }
-            item { MapFileRow(moving) }
-            item { LayersSection(moving) }
-            return@Page
-        }
+        // Field-test build (D82): Kite itself never goes online, so the browser downloads and Kite loads the file.
+        if (MapDownloads.viaBrowser) item { BrowserSteps(moving) }
         item { YourDistrict(moving) }
         if (queue.isNotEmpty()) {
             item { QueueHeader(queue, moving) }
@@ -121,7 +114,7 @@ fun MapsScreen(onBack: () -> Unit) {
             item {
                 SectionTitle("On this device")
                 val updates = MapDownloads.updates().filter { u -> queue.none { it.id == u.id } }
-                if (updates.isNotEmpty()) {
+                if (updates.isNotEmpty() && MapDownloads.enabled) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         PlainText("${updates.size} update${if (updates.size == 1) "" else "s"} ready · ${mb(updates.sumOf { it.file.bytes })}")
                         TextButton(enabled = !moving, onClick = { MapDownloads.download(context, updates) }) { Text("Update all") }
@@ -141,7 +134,7 @@ fun MapsScreen(onBack: () -> Unit) {
                         else -> "Connect to Wi-Fi to see the maps."
                     },
                 )
-                if (!MapDownloads.checking) OutlinedButton(enabled = !moving, onClick = { MapDownloads.refresh(context) }) { Text("Look again") }
+                if (!MapDownloads.checking && MapDownloads.enabled) OutlinedButton(enabled = !moving, onClick = { MapDownloads.refresh(context) }) { Text("Look again") }
             } else {
                 PlainText("Pick a state, then a district. One district is about 5 to 60 MB.", muted = true)
                 OutlinedTextField(
@@ -167,7 +160,7 @@ fun MapsScreen(onBack: () -> Unit) {
                     }
                     if (open == st.code) {
                         val missing = st.districts.filter { it.id !in installed && queue.none { q -> q.id == it.id } }
-                        if (missing.size > 1) {
+                        if (missing.size > 1 && MapDownloads.enabled) {
                             item(key = "all-" + st.code) {
                                 TextButton(enabled = !moving, onClick = { MapDownloads.download(context, missing) }) {
                                     Text("Download all ${missing.size} districts · ${mb(missing.sumOf { it.file.bytes })}")
@@ -179,8 +172,55 @@ fun MapsScreen(onBack: () -> Unit) {
                 }
             }
         }
-        item { MoreOptions(moving, stored) }
+        if (MapDownloads.enabled) {
+            item { MoreOptions(moving, stored) }
+        } else {
+            item { MapFileRow(moving) }
+            item { LayersSection(moving) }
+        }
     }
+}
+
+/**
+ * The field-test build's two steps (D82): Download opens the district file in the browser
+ * (Kite has no internet permission, rule 1), then "Load the downloaded map" picks that file.
+ * Kite checks it against its list before using it.
+ */
+@Composable
+private fun BrowserSteps(moving: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            busy = true
+            message = "Checking and unpacking the map…"
+            scope.launch {
+                message = MapDownloads.installFile(context, uri)
+                busy = false
+            }
+        }
+    }
+    SectionTitle("Download a map")
+    PlainText("1. Tap Download next to your district. The browser downloads the map file (Wi-Fi is best).")
+    PlainText("2. When it has finished, tap the button below and pick the file (for example kl-kottayam.zip in Downloads).")
+    Button(
+        enabled = !moving && !busy,
+        onClick = { pick.launchSafely(context, arrayOf("application/zip", "application/octet-stream", "*/*")) },
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+    ) { Text(if (busy) "Loading…" else "Load the downloaded map") }
+    if (message.isNotEmpty()) PlainText(message)
+    PlainText(
+        "This test app never goes online itself. The browser fetches the file from Kite's page on GitHub. " +
+            "The Play app (Kite without the TEST tag) downloads by itself on Wi-Fi.",
+        muted = true,
+    )
+}
+
+/** Opens a district file in the browser (field-test build, D82). */
+private fun openInBrowser(context: android.content.Context, d: MapDistrict) {
+    safeStart(context, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(d.url)), "a web browser")
 }
 
 /** The profile's district (or the one the car is in) with one Download button. */
@@ -316,11 +356,11 @@ private fun DistrictRow(d: MapDistrict, moving: Boolean, showState: Boolean, big
         }
         when {
             queued != null -> Unit
-            have == null -> Button(enabled = !moving, onClick = { MapDownloads.download(context, listOf(d)) }) {
+            have == null -> Button(enabled = !moving, onClick = { if (MapDownloads.viaBrowser) openInBrowser(context, d) else MapDownloads.download(context, listOf(d)) }) {
                 Icon(KiteIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                 Text("Download", Modifier.padding(start = 6.dp))
             }
-            update -> Button(enabled = !moving, onClick = { MapDownloads.download(context, listOf(d)) }) { Text("Update") }
+            update -> Button(enabled = !moving, onClick = { if (MapDownloads.viaBrowser) openInBrowser(context, d) else MapDownloads.download(context, listOf(d)) }) { Text("Update") }
             else -> RowIcon(Icons.Filled.Delete, "Delete ${d.name}", !moving) { asking = true }
         }
     }

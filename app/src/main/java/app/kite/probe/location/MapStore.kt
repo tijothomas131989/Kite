@@ -63,7 +63,8 @@ object MapStore {
     fun ensureLoaded(context: Context) {
         if (!started.compareAndSet(false, true)) return
         val app = context.applicationContext
-        if (MapDownloads.enabled) MapDownloads.init(app)
+        // Both builds: the field-test build has no queue, but it keeps districts loaded from files (D82).
+        MapDownloads.init(app)
         scope.launch { loadBest(app) }
     }
 
@@ -145,7 +146,7 @@ object MapStore {
                 WorldCore.clear()
                 imagery = emptyList()
                 status = if (MapDownloads.enabled) "No map yet. Download your area in Settings → Maps (Wi-Fi)."
-                else "No map in this build. Load a map file in Settings → Maps."
+                else "No map yet. Download your district in Settings → Maps."
                 AppLog.i(TAG, "no map")
                 return
             }

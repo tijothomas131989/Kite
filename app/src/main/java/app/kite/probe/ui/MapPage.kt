@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
@@ -83,7 +84,11 @@ import kotlin.math.floor
  * rounded unless the user turns on "precise". Nothing here needs a tap while driving.
  */
 @Composable
-fun MapPage(statusIcons: @Composable () -> Unit = {}) {
+fun MapPage(
+    /** Opens Settings → Maps (D82): the download is one tap from the map on every device. */
+    onMaps: () -> Unit = {},
+    statusIcons: @Composable () -> Unit = {},
+) {
     val p = LocalPalette.current
     var precise by rememberSaveable { mutableStateOf(false) }
     val fix = GpsMonitor.fix
@@ -220,6 +225,7 @@ fun MapPage(statusIcons: @Composable () -> Unit = {}) {
         ) {
             BareIcon(KiteIcons.Layers, "Map layers", on = panel == MapPanel.LAYERS) { panel = if (panel == MapPanel.LAYERS) MapPanel.NONE else MapPanel.LAYERS }
             BareIcon(Icons.Filled.Info, "Readings and map details", on = panel == MapPanel.DETAILS) { panel = if (panel == MapPanel.DETAILS) MapPanel.NONE else MapPanel.DETAILS }
+            BareIcon(KiteIcons.Download, "Download maps", on = false, onClick = onMaps)
             statusIcons()
         }
         // The car is outside this map: a short note in the bottom-left corner; a tap explains.
@@ -236,9 +242,10 @@ fun MapPage(statusIcons: @Composable () -> Unit = {}) {
                     Text("The car is $km km from the map in use (${d.pack.name}).", fontSize = 15.sp)
                     Text(
                         "The car and its track show again when it drives into the map. To see where the car is now, download " +
-                            "the map of that district in Settings → Maps.",
+                            "the map of that district.",
                         fontSize = 14.sp, color = p.muted.c(),
                     )
+                    TextButton(onClick = { awayOpen = false; onMaps() }) { Text("Download maps") }
                 }
             }
         }
@@ -254,6 +261,7 @@ fun MapPage(statusIcons: @Composable () -> Unit = {}) {
                 MapFileSection(
                     draw?.pack, showBuildings, { showBuildings = it }, showTerrain, { showTerrain = it },
                     satellite = if (imagery?.hasSatellite == true) showSatellite else null, onSatellite = { showSatellite = it },
+                    onMaps = { panel = MapPanel.NONE; onMaps() },
                 )
             }
             MapPanel.DETAILS -> GlassPanel("Readings", panelModifier, { panel = MapPanel.NONE }) {

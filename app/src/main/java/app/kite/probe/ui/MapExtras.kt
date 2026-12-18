@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,6 +65,8 @@ internal fun MapFileSection(
     /** Null when the tiles on screen have no satellite pictures. */
     satellite: Boolean?,
     onSatellite: (Boolean) -> Unit,
+    /** Opens Settings → Maps (D82). */
+    onMaps: () -> Unit = {},
 ) {
     val p = LocalPalette.current
     Column(Modifier.padding(start = 8.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -100,6 +103,9 @@ internal fun MapFileSection(
             )
             Text(pack.sources, fontSize = 11.sp, color = p.muted.c())
         }
-        Text("More maps and map files: Settings → Maps", fontSize = 13.sp, color = p.muted.c())
+        androidx.compose.material3.OutlinedButton(onClick = onMaps, modifier = Modifier.padding(top = 4.dp)) {
+            androidx.compose.material3.Icon(KiteIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text("Download maps", Modifier.padding(start = 6.dp))
+        }
     }
 }

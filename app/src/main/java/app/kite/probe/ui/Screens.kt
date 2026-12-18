@@ -157,6 +157,7 @@ fun ProbeApp(buildLabel: String) {
                         }
                     },
                     onMap = { selectTab(Tab.MAP) },
+                    onMaps = { open(Screen.MAPS) },
                     card = { c, full, onMore ->
                         HomeCardView(
                             c, full, onMore,
@@ -176,7 +177,7 @@ fun ProbeApp(buildLabel: String) {
                 }
                 Tab.MORE -> SettingsScreen(buildLabel, back, open)
                 // The offline trip view (plan 3.9).
-                Tab.MAP -> MapPage { MapStatusIcons(onTheme = { open(Screen.THEMES) }, onObd = openObd, onGps = { open(Screen.LOCATION) }) }
+                Tab.MAP -> MapPage(onMaps = { open(Screen.MAPS) }) { MapStatusIcons(onTheme = { open(Screen.THEMES) }, onObd = openObd, onGps = { open(Screen.LOCATION) }) }
             }
         }
         return
@@ -243,7 +244,7 @@ private fun mapsNote(): String {
         app.kite.probe.location.MapStore.imported -> "from a file"
         d.installed.isNotEmpty() -> "${d.installed.size} district${if (d.installed.size == 1) "" else "s"} downloaded"
         d.enabled -> "download on Wi-Fi"
-        else -> "built in · load a file"
+        else -> "download a district"
     }
 }
 

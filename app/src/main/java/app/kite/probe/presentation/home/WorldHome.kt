@@ -251,17 +251,18 @@ private fun PreviewNote(modifier: Modifier) {
 
 /** The 3D view needs an offline map and none is loaded (D81). */
 @Composable
-internal fun NeedMapDialog(onDismiss: () -> Unit) {
+internal fun NeedMapDialog(onDismiss: () -> Unit, onMaps: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("No offline map yet") },
         text = {
             Text(
-                "The 3D view is built from an offline map, and none is loaded. Open Settings → Maps, download your district " +
-                    "(on Wi-Fi), then tap 3D view again. Where the car is not on the map, Kite shows a preview drive.",
+                "The 3D view is built from an offline map, and none is loaded. Download your district, then tap 3D view again. " +
+                    "Where the car is not on the map, Kite shows a preview drive.",
             )
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+        confirmButton = { TextButton(onClick = onMaps) { Text("Download maps") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Not now") } },
     )
 }
 
@@ -271,7 +272,7 @@ internal fun NeedMapDialog(onDismiss: () -> Unit) {
  * drive on the loaded map otherwise; a note when no map is loaded.
  */
 @Composable
-internal fun PhoneWorld(s: HomeUiState, onClose: () -> Unit, onMap: () -> Unit) {
+internal fun PhoneWorld(s: HomeUiState, onClose: () -> Unit, onMaps: () -> Unit) {
     val p = LocalPalette.current
     val index = rememberWorldIndex()
     val realCar = worldHasCar(index, worldDemoCar())
@@ -290,10 +291,10 @@ internal fun PhoneWorld(s: HomeUiState, onClose: () -> Unit, onMap: () -> Unit) 
             ) {
                 Text("No offline map yet", fontSize = textSize(22.dp), fontWeight = FontWeight.Bold, color = p.text.c(), textAlign = TextAlign.Center)
                 Text(
-                    "The 3D view is built from an offline map. Download your district in Settings → Maps (on Wi-Fi), then open this again.",
+                    "The 3D view is built from an offline map. Download your district, then open this again.",
                     fontSize = textSize(16.dp), color = p.muted.c(), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
                 )
-                Button(onClick = onMap, modifier = Modifier.padding(top = 16.dp)) { Text("Open the map") }
+                Button(onClick = onMaps, modifier = Modifier.padding(top = 16.dp)) { Text("Download maps") }
             }
         }
         val bg = p.background.c()

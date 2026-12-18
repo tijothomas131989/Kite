@@ -61,6 +61,12 @@ object MapDownloads {
     /** False in the field-test build, which never goes online (D45). */
     val enabled: Boolean get() = !BuildConfig.FIELD_TEST
 
+    /**
+     * The field-test build gets maps too (D82), without going online itself (rule 1): Download
+     * opens the district file in the browser, and [installFile] loads the file the browser saved.
+     */
+    val viaBrowser: Boolean get() = BuildConfig.FIELD_TEST
+
     var catalog by mutableStateOf<MapCatalog?>(null)
         private set
     /** Districts on this device. */
@@ -130,8 +136,8 @@ object MapDownloads {
             loadState(app)
         }
         File(app.filesDir, CATALOG).takeIf { it.isFile }?.let { f -> runCatching { catalog = CatalogParser.parse(f.readText()) } }
-        if ((catalog?.states?.isEmpty() != false) && enabled) {
-            // First start: the copy built into the Play app, so the districts show before any Wi-Fi.
+        if (catalog?.states?.isEmpty() != false) {
+            // First start: the copy built into the app, so the districts show before any Wi-Fi (both builds, D82).
             runCatching { catalog = CatalogParser.parse(app.assets.open(CATALOG).use { it.readBytes().toString(Charsets.UTF_8) }) }
         }
         migrateV1(app)
@@ -257,6 +263,50 @@ object MapDownloads {
             MapStore.tilesChanged(app)
         }
     }
+
+    /**
+     * A district file the user downloaded in the browser (field-test build, D82). It must be
+     * byte for byte a file from Kite's list (SHA-256), then it is unpacked like a download,
+     * with every map part checked again. Returns a message for the screen.
+     */
+    suspend fun installFile(context: Context, uri: android.net.Uri): String = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        loadOnce(app)
+        val c = catalog ?: return@withContext "The list of maps is missing from this app. Update Kite."
+        val tmp = File(dlDir(app).apply { mkdirs() }, "picked.zip")
+        try {
+            val stream = app.contentResolver.openInputStream(uri) ?: return@withContext "Could not open that file."
+            stream.use { input ->
+                FileOutputStream(tmp).use { out ->
+                    val buf = ByteArray(1 shl 16)
+                    var n = 0L
+                    while (true) {
+                        val r = input.read(buf)
+                        if (r < 0) break
+                        n += r
+                        if (n > MAX_PICKED) throw IOException("file too large for a district map")
+                        out.write(buf, 0, r)
+                    }
+                }
+            }
+            val sha = sha256(tmp)
+            val d = c.districts.firstOrNull { it.file.sha256 == sha }
+            if (d == null) {
+                tmp.delete()
+                AppLog.i(TAG, "picked file ${tmp.length()} bytes matches no district")
+                return@withContext "This is not a district map from Kite's list, or it is an older copy. " +
+                    "Tap Download next to your district, let the browser finish, then pick that file."
+            }
+            install(app, QueueItem(d.id, d.name, d.url, d.file.bytes, sha), tmp)
+            "Loaded the ${d.name} map."
+        } catch (e: Exception) {
+            tmp.delete()
+            AppLog.i(TAG, "picked file failed: ${e.javaClass.simpleName}: ${e.message}")
+            "Could not load that file (${e.message ?: e.javaClass.simpleName})."
+        }
+    }
+
+    private const val MAX_PICKED = 1_000_000_000L
 
     /** Deletes every downloaded map and empties the queue. */
     fun deleteAll(context: Context) {

@@ -205,11 +205,11 @@ jobs:
       - name: Keep the Play app's built-in copy of the map list current
         if: github.ref_type == 'branch'
         run: |
-          mkdir -p app/src/play/assets/maps
-          cp out/catalog.json app/src/play/assets/maps/catalog.json
+          mkdir -p app/src/main/assets/maps
+          cp out/catalog.json app/src/main/assets/maps/catalog.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app/src/play/assets/maps/catalog.json
+          git add app/src/main/assets/maps/catalog.json
           if git diff --cached --quiet; then echo "No change"; exit 0; fi
           git commit -m "Map list (all India) from CI run ${{ github.run_number }} (${GITHUB_SHA::7})"
           for i in 1 2 3; do git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0; sleep 5; done
