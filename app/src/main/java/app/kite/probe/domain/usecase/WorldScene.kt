@@ -340,7 +340,8 @@ class WorldColors(val night: Boolean) {
  * then buildings, roadside trees and the car, far to near. Reads the map, never changes it.
  */
 class WorldScene(val index: WorldIndex) {
-    val out = DisplayList()
+    /** The frame's polygons (made on first use: the GPU view never needs them). */
+    val out by lazy { DisplayList() }
     val camera = ChaseCamera()
     val snap = RoadSnap()
     var colors = WorldColors(false)

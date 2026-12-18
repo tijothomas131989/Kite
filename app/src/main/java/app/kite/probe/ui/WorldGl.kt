@@ -230,9 +230,11 @@ internal class WorldRenderer(
     private val ready = AtomicReference<WorldBuild?>(null)
     @Volatile private var building = false
     private var buildFailures = 0
-    /** The build in the GPU buffers; kept to upload again if the GL context is lost. */
-    private var current: WorldBuild? = null
-    private var uploaded = false
+    // What the GPU buffers hold (the mesh itself is dropped after the upload, to spare memory).
+    private var shown = false
+    private var shownOx = 0f; private var shownOy = 0f
+    private var shownQuick = false
+    private var shownLandHalf = 0f
 
     fun release() {
         worker.shutdownNow()
@@ -314,7 +316,7 @@ internal class WorldRenderer(
             val status = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             check(status == GLES30.GL_FRAMEBUFFER_COMPLETE) { "shadow framebuffer incomplete: 0x${status.toString(16)}" }
-            uploaded = false
+            shown = false // a new context has empty buffers: build again
             AppLog.i("World", "GPU view ready: ${GLES30.glGetString(GLES30.GL_RENDERER)}")
         } catch (t: Throwable) {
             die("setup: ${t.message}")
@@ -346,13 +348,13 @@ internal class WorldRenderer(
             x = pX; y = pY; h = pH; night = pNight; color = pColor; hf = pHorizon; cf = pCar
         }
         if (light.night != night) light = WorldLighting(night)
-        ready.getAndSet(null)?.let { current = it; uploaded = false }
-        val b = current
-        if (b != null && !uploaded) uploadWorld(b)
-        if (!building && (b == null || b.quick || abs(x - b.ox) > REBUILD_M || abs(y - b.oy) > REBUILD_M)) startBuild(x, y, quick = b == null)
-        if (b == null) { clearToFog(); return }
+        ready.getAndSet(null)?.let { uploadWorld(it) }
+        if (!building && (!shown || shownQuick || abs(x - shownOx) > REBUILD_M || abs(y - shownOy) > REBUILD_M)) {
+            startBuild(x, y, quick = !shown)
+        }
+        if (!shown) { clearToFog(); return }
 
-        val ox = b.ox; val oy = b.oy
+        val ox = shownOx; val oy = shownOy
         cam.aim(x, y, h, width.toFloat(), height.toFloat(), hf, cf)
         cam.viewMatrix(view, ox, oy)
         cam.projectionMatrix(proj, NEAR, FAR)
@@ -409,7 +411,7 @@ internal class WorldRenderer(
         world.vec3("uCarColor", ((color shr 16) and 255) / 255f, ((color shr 8) and 255) / 255f, (color and 255) / 255f)
         world.float("uNight", if (night) 1f else 0f)
         world.vec2("uOrigin", ox, oy)
-        world.float("uLandHalf", b.land.half)
+        world.float("uLandHalf", shownLandHalf)
         world.float("uShadowTexel", 1f / SHADOW)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, landTex)
@@ -454,7 +456,7 @@ internal class WorldRenderer(
                     val b = WorldGeometry.build(index, x, y, quick)
                     ready.set(b)
                     buildFailures = 0
-                    AppLog.i("World", "built${if (quick) " (quick)" else ""} ${b.vertices.size / MeshBuilder.STRIDE} vertices, ${b.buildings} buildings, ${b.trees} trees in ${(System.nanoTime() - t0) / 1_000_000} ms")
+                    AppLog.i("World", "built${if (quick) " (quick)" else ""} ${b.mesh.vertices} vertices, ${b.buildings} buildings, ${b.trees} trees in ${(System.nanoTime() - t0) / 1_000_000} ms")
                 } catch (t: Throwable) {
                     if (++buildFailures >= 3) die("building the world: ${t.message}")
                 } finally {
@@ -467,20 +469,27 @@ internal class WorldRenderer(
         }
     }
 
+    /** Uploads a build chunk by chunk through one small buffer, then forgets the mesh. */
     private fun uploadWorld(b: WorldBuild) {
-        val v = b.vertices
-        val bytes = v.size * 4
-        var buf = staging
-        if (buf == null || buf.capacity() < bytes) {
-            buf = ByteBuffer.allocateDirect(bytes + bytes / 4).order(ByteOrder.nativeOrder())
-            staging = buf
-        }
-        buf!!.clear()
-        buf.asFloatBuffer().put(v)
-        buf.position(0)
+        val mesh = b.mesh
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, worldVbo)
-        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, bytes, buf, GLES30.GL_STATIC_DRAW)
-        worldCount = v.size / MeshBuilder.STRIDE
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, mesh.vertices * MeshBuilder.STRIDE * 4, null, GLES30.GL_STATIC_DRAW)
+        var offset = 0
+        for (i in 0 until mesh.chunkCount) {
+            val n = mesh.floatsIn(i)
+            if (n == 0) continue
+            var buf = staging
+            if (buf == null || buf.capacity() < n * 4) {
+                buf = ByteBuffer.allocateDirect(n * 4).order(ByteOrder.nativeOrder())
+                staging = buf
+            }
+            buf!!.clear()
+            buf.asFloatBuffer().put(mesh.chunk(i), 0, n)
+            buf.position(0)
+            GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, offset, n * 4, buf)
+            offset += n * 4
+        }
+        worldCount = mesh.vertices
         flatCount = b.flatVertices.coerceIn(0, worldCount)
         val land = b.land
         GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
@@ -489,7 +498,10 @@ internal class WorldRenderer(
             GLES30.GL_TEXTURE_2D, 0, GLES30.GL_R8, land.size, land.size, 0,
             GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, ByteBuffer.wrap(land.kind),
         )
-        uploaded = true
+        shown = true
+        shownOx = b.ox; shownOy = b.oy
+        shownQuick = b.quick
+        shownLandHalf = land.half
     }
 
     private fun clearToFog() {

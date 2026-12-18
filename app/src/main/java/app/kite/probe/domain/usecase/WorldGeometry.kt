@@ -46,18 +46,35 @@ object Mat {
 }
 
 /** A growable list of vertices (10 floats each). Used while building, never per frame. */
-class MeshBuilder(initial: Int = 1 shl 16) {
-    var data = FloatArray(initial * STRIDE)
-        private set
+/**
+ * Triangles as 10 floats a vertex (position, normal, uv, material, extra), kept in fixed-size
+ * chunks: growing never copies, and the GPU upload goes chunk by chunk, so a world build needs
+ * about its own size in memory and no more (a budget car unit has a small Java heap).
+ */
+class MeshBuilder(private val chunkVertices: Int = 4096) {
+    private val chunks = ArrayList<FloatArray>()
+    private var cur = FloatArray(chunkVertices * STRIDE).also { chunks.add(it) }
+    private var pos = 0
     var vertices = 0
         private set
 
+    val chunkCount: Int get() = chunks.size
+    fun chunk(i: Int): FloatArray = chunks[i]
+    /** Floats in use in chunk [i]. */
+    fun floatsIn(i: Int): Int = if (i < chunks.size - 1) chunks[i].size else pos
+
     fun vertex(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float, u: Float, v: Float, mat: Float, extra: Float) {
-        if ((vertices + 1) * STRIDE > data.size) data = data.copyOf(data.size * 2)
-        val o = vertices * STRIDE
-        data[o] = x; data[o + 1] = y; data[o + 2] = z
-        data[o + 3] = nx; data[o + 4] = ny; data[o + 5] = nz
-        data[o + 6] = u; data[o + 7] = v; data[o + 8] = mat; data[o + 9] = extra
+        if (pos == cur.size) {
+            cur = FloatArray(chunkVertices * STRIDE)
+            chunks.add(cur)
+            pos = 0
+        }
+        val d = cur
+        val o = pos
+        d[o] = x; d[o + 1] = y; d[o + 2] = z
+        d[o + 3] = nx; d[o + 4] = ny; d[o + 5] = nz
+        d[o + 6] = u; d[o + 7] = v; d[o + 8] = mat; d[o + 9] = extra
+        pos += STRIDE
         vertices++
     }
 
@@ -88,7 +105,17 @@ class MeshBuilder(initial: Int = 1 shl 16) {
         vertex(cx, cy, cz, nx, ny, nz, cu, cv, mat, extra)
     }
 
-    fun toArray(): FloatArray = data.copyOf(vertices * STRIDE)
+    /** All vertices in one array (small meshes and tests). */
+    fun toArray(): FloatArray {
+        val out = FloatArray(vertices * STRIDE)
+        var o = 0
+        for (i in chunks.indices) {
+            val n = floatsIn(i)
+            System.arraycopy(chunks[i], 0, out, o, n)
+            o += n
+        }
+        return out
+    }
 
     companion object {
         const val STRIDE = 10
@@ -175,7 +202,7 @@ class LandRaster(val size: Int = 512, val cell: Float = 2.4f) {
 class WorldBuild(
     val ox: Float,
     val oy: Float,
-    val vertices: FloatArray,
+    val mesh: MeshBuilder,
     val land: LandRaster,
     val trees: Int,
     val buildings: Int,
@@ -290,7 +317,7 @@ object WorldGeometry {
 
         // Far hills all round, beyond the map's detail.
         hills(mb)
-        return WorldBuild(ox, oy, mb.toArray(), land, trees, nb, flat, quick)
+        return WorldBuild(ox, oy, mb, land, trees, nb, flat, quick)
     }
 
     /** A feature's points relative to the origin; drops a closing duplicate point. Returns the count. */
@@ -616,7 +643,7 @@ object CarModel {
     const val WIDTH = 1.74f
 
     fun build(): FloatArray {
-        val mb = MeshBuilder(4096)
+        val mb = MeshBuilder(1024)
         // Lower body: a rounded box from the bumpers to the bonnet line.
         // Sections along y: (y, half width, bottom z, top z).
         val body = arrayOf(
@@ -740,7 +767,7 @@ object CarModel {
      * [CHEVRONS] quads; the shader cuts the arrow shape out of each.
      */
     fun chevrons(): FloatArray {
-        val mb = MeshBuilder(64)
+        val mb = MeshBuilder(CHEVRONS * 6)
         for (k in 0 until CHEVRONS) {
             val y = 8f + k * 4.5f
             val w = 0.9f; val l = 1.3f; val z = 0.32f

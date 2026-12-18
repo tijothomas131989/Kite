@@ -95,7 +95,7 @@ class WorldGeometryTest {
     @Test fun worldBuildHasRoadsHousesGroundAndTrees() {
         val index = WorldIndex(worldTestPack())
         val b = WorldGeometry.build(index, 0f, 0f)
-        val v = b.vertices
+        val v = b.mesh.toArray()
         assertEquals(0, v.size % MeshBuilder.STRIDE)
         assertEquals(0, (v.size / MeshBuilder.STRIDE) % 3)
         val seen = HashSet<Int>()
@@ -139,8 +139,18 @@ class WorldGeometryTest {
         val quick = WorldGeometry.build(index, 0f, 0f, quick = true)
         assertTrue(quick.quick)
         assertTrue(!full.quick)
-        assertTrue("${quick.vertices.size} < ${full.vertices.size}", quick.vertices.size < full.vertices.size)
+        assertTrue("${quick.mesh.vertices} < ${full.mesh.vertices}", quick.mesh.vertices < full.mesh.vertices)
         assertTrue(quick.flatVertices > 0)
+    }
+
+    @Test fun meshChunksJoinUp() {
+        val mb = MeshBuilder(4)
+        for (i in 0 until 11) mb.vertex(i.toFloat(), 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f)
+        assertEquals(11, mb.vertices)
+        assertEquals(3, mb.chunkCount)
+        assertEquals(3 * MeshBuilder.STRIDE, mb.floatsIn(2))
+        val all = mb.toArray()
+        for (i in 0 until 11) assertEquals(i.toFloat(), all[i * MeshBuilder.STRIDE], 0f)
     }
 
     @Test fun carModelIsClosedAndSized() {
