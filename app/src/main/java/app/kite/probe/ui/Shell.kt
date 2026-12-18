@@ -2,6 +2,7 @@ package app.kite.probe.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -238,8 +239,8 @@ private fun PagerShell(
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     PageDots(
                         pages[pager.settledPage],
-                        Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)
-                            .background(pal.card.c().copy(alpha = MAP_GLASS), RoundedCornerShape(14.dp)).padding(horizontal = 8.dp),
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+                        overMap = true,
                     ) { onTab(Tab.of(it)) }
                 }
             }
@@ -269,7 +270,12 @@ private fun ParkToUse(page: KitePage) {
 
 /** One dot per page, the open one wider, and its name. Each dot opens its page (D-pad and TV too). */
 @Composable
-private fun PageDots(current: KitePage, modifier: Modifier = Modifier.fillMaxWidth().navigationBarsPadding(), onPage: (KitePage) -> Unit) {
+private fun PageDots(
+    current: KitePage,
+    modifier: Modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+    overMap: Boolean = false,
+    onPage: (KitePage) -> Unit,
+) {
     val pal = LocalPalette.current
     Row(
         modifier.height(28.dp),
@@ -284,11 +290,14 @@ private fun PageDots(current: KitePage, modifier: Modifier = Modifier.fillMaxWid
                     .clickable(onClickLabel = p.title) { onPage(p) }
                     .padding(horizontal = 6.dp, vertical = 8.dp)
                     .size(width = if (on) 22.dp else 8.dp, height = 8.dp)
-                    .background(if (on) pal.accent.c() else pal.muted.c().copy(alpha = 0.5f), CircleShape)
+                    .then(if (overMap) Modifier.border(1.dp, Color.Black.copy(alpha = 0.5f), CircleShape) else Modifier)
+                    .background(if (on) pal.accent.c() else if (overMap) MapInk.copy(alpha = 0.8f) else pal.muted.c().copy(alpha = 0.5f), CircleShape)
                     .semantics { contentDescription = p.title },
             )
         }
-        Text(current.title, fontSize = 13.sp, color = pal.muted.c(), modifier = Modifier.padding(start = 10.dp))
+        // Over the map: no box behind, white text with a shadow (owner, 18 Dec).
+        if (overMap) Text(current.title, style = mapText(13.sp), modifier = Modifier.padding(start = 10.dp))
+        else Text(current.title, fontSize = 13.sp, color = pal.muted.c(), modifier = Modifier.padding(start = 10.dp))
     }
 }
 
@@ -334,19 +343,17 @@ private fun KiteTopBar(onTheme: () -> Unit, onObd: () -> Unit, onGps: () -> Unit
 }
 
 /** How see-through the buttons and panels over the full-screen map are (0 clear, 1 solid). */
-internal const val MAP_GLASS = 0.62f
-
-/** Theme, OBD and GPS as see-through round buttons over the full-screen map (owner, 17 Dec). */
+/** Theme, OBD and GPS as bare icons over the full-screen map, close together (owner, 18 Dec). */
 @Composable
 internal fun MapStatusIcons(onTheme: () -> Unit, onObd: () -> Unit, onGps: () -> Unit) {
     val pal = LocalPalette.current
-    val glass = Modifier.background(pal.card.c().copy(alpha = MAP_GLASS), CircleShape).focusRing(CircleShape)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(glass) { IconButton(onClick = onTheme) { Icon(KiteIcons.Palette, contentDescription = "Dashboard theme", tint = pal.accent.c()) } }
+    Row {
+        BareIcon(KiteIcons.Palette, "Dashboard theme", tint = pal.accent.c(), onClick = onTheme)
+        // "Off" grey is too dark over the map: a white icon with a grey dot instead.
         val (obdColor, obdText) = obdIcon()
-        Box(glass) { StatusIcon(KiteIcons.Bluetooth, obdColor, obdText, onObd) }
+        BareIcon(KiteIcons.Bluetooth, obdText, tint = if (obdColor == DashColors.off) MapInk else obdColor, dot = if (obdColor == DashColors.off) Color.Gray else obdColor, onClick = onObd)
         val (gpsColor, gpsText) = gpsIcon()
-        Box(glass) { StatusIcon(Icons.Filled.LocationOn, gpsColor, gpsText, onGps) }
+        BareIcon(Icons.Filled.LocationOn, gpsText, tint = if (gpsColor == DashColors.off) MapInk else gpsColor, dot = if (gpsColor == DashColors.off) Color.Gray else gpsColor, onClick = onGps)
     }
 }
 

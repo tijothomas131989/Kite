@@ -18,7 +18,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -296,14 +297,20 @@ fun RealMap(
                 )
             }
         }
-        // Zoom and follow buttons: large, and reachable with a TV remote.
+        // Zoom and follow buttons: reachable with a TV remote. Full screen: bare icons, close together.
         Column(
-            Modifier.align(Alignment.CenterEnd).padding(chrome).padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.align(Alignment.CenterEnd).padding(chrome).padding(if (fullBleed) 4.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (fullBleed) 0.dp else 8.dp),
         ) {
-            MapButton("+", "Zoom in", fullBleed) { if (scale > 0f) scale = (scale * 1.6f).coerceAtMost(MAX_SCALE) }
-            MapButton("−", "Zoom out", fullBleed) { if (scale > 0f) scale = (scale / 1.6f).coerceAtLeast(MIN_SCALE) }
-            if (car != null) MapButton(if (following) "◉" else "◎", "Follow the car", fullBleed) { follow = true }
+            if (fullBleed) {
+                BareIcon(Icons.Filled.Add, "Zoom in", size = 30.dp) { if (scale > 0f) scale = (scale * 1.6f).coerceAtMost(MAX_SCALE) }
+                BareIcon(KiteIcons.Remove, "Zoom out", size = 30.dp) { if (scale > 0f) scale = (scale / 1.6f).coerceAtLeast(MIN_SCALE) }
+                if (car != null) BareIcon(KiteIcons.MyLocation, "Follow the car", tint = if (following) pal.accent.c() else MapInk) { follow = true }
+            } else {
+                MapButton("+", "Zoom in") { if (scale > 0f) scale = (scale * 1.6f).coerceAtMost(MAX_SCALE) }
+                MapButton("−", "Zoom out") { if (scale > 0f) scale = (scale / 1.6f).coerceAtLeast(MIN_SCALE) }
+                if (car != null) MapButton(if (following) "◉" else "◎", "Follow the car") { follow = true }
+            }
         }
         // Full screen: the page's compass button says north up or heading up.
         if (!fullBleed) {
@@ -313,26 +320,33 @@ fun RealMap(
                 modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
             )
         }
-        ScaleBar(scale, colors, Modifier.align(Alignment.BottomEnd).padding(chrome).padding(end = 10.dp, bottom = 26.dp))
-        // The credit line is required by the data licences: always visible. Tap for the full licence lines.
+        ScaleBar(scale, colors, fullBleed, Modifier.align(Alignment.BottomEnd).padding(chrome).padding(end = 10.dp, bottom = 26.dp))
+        // The credit line is required by the data licences: always visible, short. A tap opens the full licence lines.
         var credits by remember { mutableStateOf(false) }
+        val short = "© OpenStreetMap" + (if (draw.pack.ground != null || imagery != null) " · Copernicus" else "") +
+            (if (imagery?.hasLand == true && !(showSatellite && imagery.hasSatellite)) " · ESA" else "") + "  ⓘ"
         Text(
-            if (credits) draw.pack.sources + imageryCredits(imagery, showSatellite)
-            else "© OpenStreetMap contributors (ODbL)" + (if (draw.pack.ground != null) " · Copernicus DEM" else "") +
-                (if (showSatellite && imagery?.hasSatellite == true) " · Copernicus Sentinel-2" else "") +
-                (if (imagery?.hasLand == true && !(showSatellite && imagery.hasSatellite)) " · ESA WorldCover" else "") + "  ⓘ",
-            fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(colors.label),
+            short,
+            style = if (fullBleed) mapText(11.sp) else androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(colors.label)),
+            maxLines = 1,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(chrome)
-                // Keep clear of the distance scale in the right corner (it was covered on phones).
                 .padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 100.dp)
-                .background(androidx.compose.ui.graphics.Color(colors.halo).copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+                .then(if (fullBleed) Modifier else Modifier.background(androidx.compose.ui.graphics.Color(colors.halo).copy(alpha = 0.85f), RoundedCornerShape(4.dp)))
                 .focusRing(RoundedCornerShape(4.dp))
-                .clickable { credits = !credits }
-                .padding(horizontal = 6.dp, vertical = 1.dp)
+                .clickable { credits = true }
+                .padding(horizontal = 6.dp, vertical = 2.dp)
                 .semantics { contentDescription = "Map data credits and licences" },
         )
+        if (credits) {
+            MapPopup("Map data and licences", onClose = { credits = false }) {
+                Text("Map data © OpenStreetMap contributors, under the Open Database Licence (ODbL).", fontSize = 15.sp)
+                Text(draw.pack.sources.trim(), fontSize = 14.sp, color = pal.muted.c())
+                val more = imageryCredits(imagery, showSatellite).trim()
+                if (more.isNotEmpty()) Text(more, fontSize = 14.sp, color = pal.muted.c())
+            }
+        }
     }
 }
 
@@ -348,14 +362,14 @@ private fun imageryCredits(img: ImageryDraw?, satellite: Boolean): String {
 }
 
 @Composable
-private fun MapButton(text: String, description: String, glass: Boolean, onClick: () -> Unit) {
+private fun MapButton(text: String, description: String, onClick: () -> Unit) {
     val p = LocalPalette.current
-    val shape = if (glass) CircleShape else RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(48.dp)
-            .background(p.card.c().copy(alpha = if (glass) MAP_GLASS else 0.92f), shape)
+            .background(p.card.c().copy(alpha = 0.92f), shape)
             .focusRing(shape)
             .clickable(onClick = onClick)
             .semantics { contentDescription = description },
@@ -366,14 +380,16 @@ private fun MapButton(text: String, description: String, glass: Boolean, onClick
 
 /** A round-number distance and a bar that long. */
 @Composable
-private fun ScaleBar(pxPerM: Float, colors: MapColors, modifier: Modifier) {
+private fun ScaleBar(pxPerM: Float, colors: MapColors, bare: Boolean, modifier: Modifier) {
     if (pxPerM <= 0f) return
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     val metres = niceMetres(120f * density / pxPerM)
     val widthDp = (metres * pxPerM / density).dp
     Column(modifier, horizontalAlignment = Alignment.End) {
-        Text(if (metres >= 1000) "${(metres / 1000).toInt()} km" else "${metres.toInt()} m", fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(colors.label))
-        Box(Modifier.size(widthDp, 3.dp).background(androidx.compose.ui.graphics.Color(colors.label)))
+        val ink = if (bare) MapInk else androidx.compose.ui.graphics.Color(colors.label)
+        val label = if (metres >= 1000) "${(metres / 1000).toInt()} km" else "${metres.toInt()} m"
+        if (bare) Text(label, style = mapText(11.sp)) else Text(label, fontSize = 11.sp, color = ink)
+        Box(Modifier.size(widthDp, 3.dp).background(ink))
     }
 }
 

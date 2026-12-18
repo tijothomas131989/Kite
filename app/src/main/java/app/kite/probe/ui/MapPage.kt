@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
@@ -171,13 +172,12 @@ fun MapPage(statusIcons: @Composable () -> Unit = {}) {
     }
     val phone = LocalUiProfile.current.profile == UiProfile.PHONE
     var panel by rememberSaveable { mutableStateOf(MapPanel.NONE) }
-    val glass = p.card.c().copy(alpha = MAP_GLASS)
     // Full screen (owner, 17 Dec 2026): the map fills the page; everything else floats over it.
     // Nothing here scrolls the page: on tablets and TV it is one fixed screen.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > maxHeight
-        // Phones: the five round buttons take the top row; the compass goes under them.
-        val narrow = maxWidth < 520.dp
+        // Narrow phones: the five icons take the top row; the compass goes under them.
+        val narrow = maxWidth < 440.dp
         // Free room for the floating buttons: the top row, and the page dots at the bottom.
         val chrome = PaddingValues(top = 64.dp, bottom = 40.dp)
         val d = draw
@@ -190,50 +190,56 @@ fun MapPage(statusIcons: @Composable () -> Unit = {}) {
         } else {
             TrackCanvas(track, demo, heading, headingUp, Modifier.fillMaxSize())
         }
-        // Top left: compass (tap: north up or heading up), heading and speed.
+        // Top left: compass (tap: north up or heading up), heading and speed. No box behind it (owner, 18 Dec).
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 10.dp, top = if (narrow) 66.dp else 10.dp)
-                .background(glass, RoundedCornerShape(28.dp))
+                .padding(start = 6.dp, top = if (narrow) 54.dp else 6.dp)
                 .focusRing(RoundedCornerShape(28.dp))
                 .clickable(onClickLabel = if (headingUp) "Show north up" else "Turn the map with the car") { headingUp = !headingUp }
-                .padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+                .padding(4.dp),
         ) {
             CompassRose(heading, 48.dp)
             Column(Modifier.padding(start = 8.dp)) {
                 Text(
                     heading?.let { "${HeadingRules.name16(it.degrees)} ${it.degrees.toInt()}°" } ?: "—",
-                    fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    style = mapText(18.sp, bold = true), maxLines = 1,
                 )
                 Text(
                     "${fix?.speedKmh?.let { "${it.toInt()} km/h" } ?: "— km/h"} · ${if (headingUp) "heading up" else "north up"}",
-                    fontSize = 12.sp, color = p.muted.c(), maxLines = 1,
+                    style = mapText(12.sp), maxLines = 1,
                 )
             }
         }
-        // Top right: layers, details, and the app's status icons (theme, OBD, GPS).
+        // Top right: layers, details, and the app's status icons (theme, OBD, GPS), bare and close together.
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp),
         ) {
-            GlassIcon(KiteIcons.Layers, "Map layers", panel == MapPanel.LAYERS) { panel = if (panel == MapPanel.LAYERS) MapPanel.NONE else MapPanel.LAYERS }
-            GlassIcon(Icons.Filled.Info, "Readings and map details", panel == MapPanel.DETAILS) { panel = if (panel == MapPanel.DETAILS) MapPanel.NONE else MapPanel.DETAILS }
+            BareIcon(KiteIcons.Layers, "Map layers", on = panel == MapPanel.LAYERS) { panel = if (panel == MapPanel.LAYERS) MapPanel.NONE else MapPanel.LAYERS }
+            BareIcon(Icons.Filled.Info, "Readings and map details", on = panel == MapPanel.DETAILS) { panel = if (panel == MapPanel.DETAILS) MapPanel.NONE else MapPanel.DETAILS }
             statusIcons()
         }
-        // The car is outside this map: say how far, under the top row.
+        // The car is outside this map: a short note in the bottom-left corner; a tap explains.
+        var awayOpen by rememberSaveable { mutableStateOf(false) }
         if (d != null && awayKm != null) {
-            Text(
-                "The car is ${if (awayKm >= 10) awayKm.toInt().toString() else f1(awayKm)} km from this map (${d.pack.name})",
-                fontSize = 14.sp, color = p.text.c(),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = if (narrow) 130.dp else 72.dp, start = 16.dp, end = 16.dp)
-                    .background(glass, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+            val km = if (awayKm >= 10) awayKm.toInt().toString() else f1(awayKm)
+            MapCornerNote(
+                Icons.Filled.Warning, DashColors.warn, "Off map · $km km",
+                "The car is $km km from this map. Tap for more.",
+                Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 66.dp),
+            ) { awayOpen = true }
+            if (awayOpen) {
+                MapPopup("The car is off this map", onClose = { awayOpen = false }) {
+                    Text("The car is $km km from the map in use (${d.pack.name}).", fontSize = 15.sp)
+                    Text(
+                        "The car and its track show again when it drives into the map. To see where the car is now, download " +
+                            "the map of that district in Settings → Maps.",
+                        fontSize = 14.sp, color = p.muted.c(),
+                    )
+                }
+            }
         }
         // Panels float over the map: on the left on wide screens, at the bottom on tall ones.
         val panelModifier = if (wide) {
@@ -279,23 +285,6 @@ fun MapPage(statusIcons: @Composable () -> Unit = {}) {
 /** Which panel floats over the full-screen map. */
 private enum class MapPanel { NONE, LAYERS, DETAILS }
 
-/** A round see-through button over the map; filled while its panel is open. */
-@Composable
-private fun GlassIcon(icon: ImageVector, description: String, on: Boolean, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(48.dp)
-            .background(if (on) p.accent.c() else p.card.c().copy(alpha = MAP_GLASS), CircleShape)
-            .focusRing(CircleShape)
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = description },
-    ) {
-        Icon(icon, contentDescription = null, tint = if (on) p.background.c() else p.text.c(), modifier = Modifier.size(24.dp))
-    }
-}
-
 /** A see-through panel over the map with a title and a close button. Only the panel scrolls, never the page. */
 @Composable
 private fun GlassPanel(title: String, modifier: Modifier, onClose: () -> Unit, content: @Composable () -> Unit) {
@@ -303,7 +292,7 @@ private fun GlassPanel(title: String, modifier: Modifier, onClose: () -> Unit, c
     Column(modifier.background(p.card.c().copy(alpha = 0.86f), RoundedCornerShape(16.dp)).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            GlassIcon(Icons.Filled.Close, "Close", false, onClose)
+            BareIcon(Icons.Filled.Close, "Close", tint = p.text.c(), size = 24.dp, onClick = onClose)
         }
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
     }
