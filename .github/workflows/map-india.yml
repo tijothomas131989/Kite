@@ -16,10 +16,9 @@ on:
         description: "Only these states (ISO codes, e.g. KL TN). Empty = all of India"
         type: string
         default: ""
+  # Every push (no path filter: the [publish-india] tag must work on any commit). The
+  # self-test takes about a minute; the publish jobs run only when asked.
   push:
-    paths:
-      - "tools/map/build_india.py"
-      - ".github/workflows/map-india.yml"
 
 concurrency:
   group: map-india-${{ github.event_name }}
