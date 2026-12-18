@@ -329,6 +329,15 @@ def _init(folder, out_dir, dem_cache, img_cache, built):
 
 
 def build_one(key):
+    """Builds one tile. Any error comes back as a plain RuntimeError with the tile's name: some library
+    errors cannot be sent between processes, and one of those once froze the whole pool for 5 hours."""
+    try:
+        return _build_one(key)
+    except Exception as ex:
+        raise RuntimeError(f"tile {bt.tile_id(*key)}: {type(ex).__name__}: {ex}") from None
+
+
+def _build_one(key):
     tid = bt.tile_id(*key)
     box = bt.tile_box(*key)
     feats = bt.cut_to_tile(read_bucket(os.path.join(_JOB["folder"], tid + ".jsonl")), box)

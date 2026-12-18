@@ -74,7 +74,8 @@ internal fun WorldHomeContent(
         val top = z.gap + z.status
         val bottom = z.gap + z.dock + z.gap + lamps + z.gap + strip
         // The car's wheels just above the strip, the horizon about a third of the way down the free part.
-        val carFrac = ((h - bottom - 6.dp) / h).coerceIn(0.42f, 0.8f)
+        // The rear bumper sits lower than the car's middle: keep a margin.
+        val carFrac = ((h - bottom) / h - 0.075f).coerceIn(0.4f, 0.8f)
         val horizonFrac = ((top + (h - bottom - top) * 0.30f) / h).coerceIn(0.12f, carFrac - 0.15f)
         WorldCanvas(index, info, Modifier.fillMaxSize(), horizonFrac, carFrac)
         val bg = p.background.c()
@@ -155,7 +156,7 @@ private fun Strip(s: HomeUiState, height: Dp) {
     ) {
         DialGauge(
             value = s.rpm, min = 0.0, max = s.rpmMax, step = 1000.0, label = "engine",
-            valueText = s.rpmText, unit = "rpm", size = height, redFrom = s.redline,
+            valueText = s.rpmText, unit = "rpm", size = height * 0.9f, redFrom = s.redline,
             tickLabel = { (it / 1000).toInt().toString() },
             secondary = if (s.engineRunning) null else "engine off",
         )

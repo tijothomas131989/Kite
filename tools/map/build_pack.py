@@ -316,20 +316,37 @@ def load_dem_tile(name, cache):
 
 
 def _load_dem_tile(name, cache):
+    """One 1° Copernicus height file, downloaded once into [cache]. Parallel workers share the cache:
+    each downloads to its own temporary name and renames it into place, so nobody reads a half-written
+    file. A file that does not decode (a broken earlier download) is fetched again once."""
     import tifffile  # BSD-3, CI only
     os.makedirs(cache, exist_ok=True)
     path = os.path.join(cache, name + ".tif")
-    if not os.path.exists(path):
+    for attempt in range(2):
+        if not os.path.exists(path):
+            part = f"{path}.{os.getpid()}.part"
+            try:
+                urllib.request.urlretrieve(DEM_URL.format(n=name), part)
+                os.replace(part, path)
+            except Exception as ex:  # open sea has no tile
+                if os.path.exists(part):
+                    os.remove(part)
+                print(f"dem: {name} not available ({ex})", file=sys.stderr)
+                return None
         try:
-            urllib.request.urlretrieve(DEM_URL.format(n=name), path)
-        except Exception as ex:  # open sea has no tile
-            print(f"dem: {name} not available ({ex})", file=sys.stderr)
-            return None
-    with tifffile.TiffFile(path) as t:
-        page = t.pages[0]
-        scale = page.tags["ModelPixelScaleTag"].value
-        tie = page.tags["ModelTiepointTag"].value
-        return {"a": page.asarray(), "lon0": tie[3], "lat0": tie[4], "dx": scale[0], "dy": scale[1]}
+            with tifffile.TiffFile(path) as t:
+                page = t.pages[0]
+                scale = page.tags["ModelPixelScaleTag"].value
+                tie = page.tags["ModelTiepointTag"].value
+                return {"a": page.asarray(), "lon0": tie[3], "lat0": tie[4], "dx": scale[0], "dy": scale[1]}
+        except Exception as ex:
+            print(f"dem: {name} does not decode ({type(ex).__name__}: {ex}); try {attempt + 1} of 2", file=sys.stderr)
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+    print(f"dem: {name} left out (no ground height there)", file=sys.stderr)
+    return None
 
 
 def dem_grid(s, w, n, e, cache):
