@@ -333,13 +333,13 @@ private fun SettingsGridPage(
     var askDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     fun card(c: Check) = SettingCard(
-        c.title, c.note, c.icon, c.status, c.running, enabled = c.screen != null,
+        if (c.screen == Screen.CROSS_CHECK) "Cross-check" else c.title, c.note, c.icon, c.status, c.running, enabled = c.screen != null,
         valueColor = if (c.title == "Backup and restore" && app.kite.probe.backup.Backups.lastBackup == null) DashColors.warn
         else if (c.screen == Screen.OBD && ObdManager.isDemo) DashColors.warn else null,
     ) { c.screen?.let(onOpen) }
     val carCards = car.map(::card).toMutableList().apply {
         // The pairing helper sits next to the OBD card.
-        add(indexOfFirst { it.title == "OBD-II adapter" } + 1, SettingCard("Connect an OBD adapter", "find, pair and test", Icons.Filled.Search) { onOpen(Screen.OBD_HELPER) })
+        add(indexOfFirst { it.title == "OBD-II adapter" } + 1, SettingCard("OBD setup helper", "find, pair and test", Icons.Filled.Search) { onOpen(Screen.OBD_HELPER) })
     }
     val checkCards = checks.map(::card) + SettingCard(
         "Run the checks again", if (r.deviceRunning || r.graphicsRunning || r.sensorsRunning) "running…" else "all tablet checks", Icons.Filled.Refresh,

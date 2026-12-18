@@ -53,13 +53,14 @@ internal class SettingCard(
 
 /** Cards per row: 5 on a landscape tablet or TV, fewer on narrower windows. */
 internal fun settingsPerRow(widthDp: Float): Int = when {
-    widthDp >= 860f -> 5
+    // The car unit is 853 dp wide: five cards there too (owner: five to a row).
+    widthDp >= 780f -> 5
     widthDp >= 640f -> 4
     else -> 3
 }
 
 /** Card height so about three rows fit on one screen with the headings. */
-internal fun settingsCardHeight(screenHeightDp: Int): Dp = ((screenHeightDp - 170) / 3.6f).coerceIn(112f, 168f).dp
+internal fun settingsCardHeight(screenHeightDp: Int): Dp = ((screenHeightDp - 170) / 3.6f).coerceIn(124f, 168f).dp
 
 /**
  * A centred grid of [cards]. A short last row stays centred under the others.
@@ -102,10 +103,10 @@ private fun SettingCardView(c: SettingCard, modifier: Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            c.icon?.let { Icon(it, contentDescription = null, tint = if (c.danger) DashColors.bad else p.accent.c(), modifier = Modifier.size(30.dp)) }
-            Spacer(Modifier.height(8.dp))
+            c.icon?.let { Icon(it, contentDescription = null, tint = if (c.danger) DashColors.bad else p.accent.c(), modifier = Modifier.size(28.dp)) }
+            Spacer(Modifier.height(6.dp))
             Text(
-                c.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                c.title, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                 color = if (c.danger) DashColors.bad else if (c.enabled) p.text.c() else muted,
             )
@@ -113,7 +114,7 @@ private fun SettingCardView(c: SettingCard, modifier: Modifier) {
             val value = if (!c.enabled) "park first" else c.value
             if (value != null) {
                 Text(
-                    value, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    value, fontSize = 13.sp, lineHeight = 16.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     color = c.valueColor ?: muted,
                 )
             } else {

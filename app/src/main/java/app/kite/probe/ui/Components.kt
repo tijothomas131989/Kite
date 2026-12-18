@@ -87,7 +87,12 @@ private fun PageList(header: String?, state: LazyListState, maxWidth: Dp, conten
         ) {
             if (header != null) {
                 item {
-                    Text(header, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
+                    // The wide Settings grid (D80) centres its headings, the page title too.
+                    val center = maxWidth > 900.dp
+                    Text(
+                        header, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = if (center) TextAlign.Center else null,
+                        modifier = (if (center) Modifier.fillMaxWidth() else Modifier).padding(top = 4.dp, bottom = 4.dp),
+                    )
                 }
             }
             content()
