@@ -201,7 +201,12 @@ private fun CarEditForm(onBack: () -> Unit, onDone: () -> Unit) {
         scope.launch {
             val old = catalogue.cars.firstOrNull { CarCatalogue.sameCarKey(it) == CarCatalogue.sameCarKey(got) }
             val car = CarCatalogue.update(old, got)
-            carData.saveUserCar(car)
+            try {
+                carData.saveUserCar(car)
+            } catch (e: java.io.IOException) { // storage full or read-only: say so, do not close (D72)
+                aiNote = "Could not save the car: ${e.message ?: "storage problem"}"
+                return@launch
+            }
             catalogue = carData.catalogue()
             carId = car.id
             make = car.brand
@@ -282,7 +287,10 @@ private fun CarEditForm(onBack: () -> Unit, onDone: () -> Unit) {
             listed?.let { car ->
                 CatalogueCarCard(car, onRemove = if (car.addedByUser && !moving) ({
                     scope.launch {
-                        carData.removeUserCar(car.id)
+                        if (runCatching { carData.removeUserCar(car.id) }.isFailure) {
+                            listNote = "Could not remove ${car.name}: storage problem."
+                            return@launch
+                        }
                         catalogue = carData.catalogue()
                         listNote = "Removed ${car.name} from your list."
                     }
@@ -504,7 +512,7 @@ internal fun CatalogueCarCard(c: CatalogueCar, onRemove: (() -> Unit)? = null) {
 @Composable
 private fun ColourCards(colours: List<CarColour>, chosen: String?, onPick: (CarColour) -> Unit) {
     LazyRow(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        items(colours, key = { it.name }) { c ->
+        items(colours) { c -> // no key: the maker's list may repeat a colour name (D72)
             val hex = CarColours.hexFor(c)
             val selected = c.name.equals(chosen, ignoreCase = true)
             Column(
@@ -643,7 +651,7 @@ private fun askAiApp(context: android.content.Context, prompt: String) {
         context.startActivity(android.content.Intent(send).setPackage("com.google.android.apps.bard").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         app.kite.probe.log.AppLog.i("car", "Question handed to the Gemini app")
     } catch (e: android.content.ActivityNotFoundException) {
-        context.startActivity(android.content.Intent.createChooser(send, "Ask an AI app").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        safeShare(context, send, "Ask an AI app")
         app.kite.probe.log.AppLog.i("car", "No Gemini app; question shared through the share sheet")
     }
 }

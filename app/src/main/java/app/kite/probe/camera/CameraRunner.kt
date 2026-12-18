@@ -10,6 +10,7 @@ import app.kite.probe.report.CamerasSection
 import app.kite.probe.report.ScreenCaptureResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -17,7 +18,7 @@ import java.io.File
 
 /** Holds the camera results for the screens and the report. Stills and clips go to <session>/media/. */
 object CameraRunner {
-    private val scope = MainScope()
+    private val scope = MainScope() + app.kite.probe.log.LogErrors
 
     var section by mutableStateOf<CamerasSection?>(null)
         private set

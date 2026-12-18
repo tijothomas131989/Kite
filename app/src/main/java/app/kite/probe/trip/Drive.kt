@@ -62,7 +62,7 @@ data class DashState(
  * adds up the trip, and keeps the car profile (with Kite's odometer) on disk.
  */
 object Drive {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + app.kite.probe.log.LogErrors)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = true }
     private var started = false
     private lateinit var file: AtomicFile

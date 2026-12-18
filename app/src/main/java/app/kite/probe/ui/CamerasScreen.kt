@@ -89,7 +89,8 @@ fun CamerasScreen(onBack: () -> Unit) {
             }
             r.clipProgress?.let { PlainText(it) }
         }
-        items(s.list, key = { it.id + if (it.physical) "p" else "" }) { cam ->
+        // No key: one physical camera can sit under two logical ones, so ids repeat (D72).
+        items(s.list) { cam ->
             CameraCard(
                 cam = cam,
                 previewing = previewId == cam.id,
@@ -348,7 +349,7 @@ private fun AccessCard(a: CameraAccessInfo) {
                     }
                 }
                 BigButton(if (ScreenCapture.running) "Testing…" else "Start the screen capture test", enabled = !ScreenCapture.running && !Drive.isMoving()) {
-                    launcher.launch(ScreenCapture.intent(context))
+                    launcher.launchSafely(context, ScreenCapture.intent(context), "screen capture")
                 }
                 ScreenCapture.status?.let { PlainText(it) }
                 a.screenCapture?.let { r ->

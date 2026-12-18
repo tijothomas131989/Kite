@@ -30,7 +30,7 @@ object FamilyRules {
         val f = line.split('\t')
         if (f.size < 4 || f[0].isBlank() || f[1].isBlank()) return@mapNotNull null
         FamilyMember(f[0], f[1], f[2], DeviceKind.entries.firstOrNull { it.name == f[3] } ?: DeviceKind.PHONE)
-    }.take(MAX).toList()
+    }.distinctBy { it.id }.take(MAX).toList()
 
     /** A file name for something sent to family: `kite-<what>-<yyyy-mm-dd>.<ext>`, safe on every phone. */
     fun fileName(what: String, date: String, ext: String): String {

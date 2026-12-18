@@ -55,7 +55,7 @@ object MapStore {
         private set
 
     private val started = AtomicBoolean(false)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + app.kite.probe.log.LogErrors)
     @Volatile private var layersChanged = false
     @Volatile private var focusLat = Double.NaN
     @Volatile private var focusLon = Double.NaN

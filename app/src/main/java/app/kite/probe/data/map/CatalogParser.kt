@@ -37,7 +37,7 @@ object CatalogParser {
                 )
             }.sortedBy { it.name.lowercase() }
             MapState(s.code, s.name, ds)
-        }.filter { it.districts.isNotEmpty() }.sortedBy { it.name.lowercase() }
+        }.filter { it.districts.isNotEmpty() }.distinctBy { it.code }.sortedBy { it.name.lowercase() }
         return MapCatalog(dto.format, dto.built, dto.osm, dto.credits, states)
     }
 

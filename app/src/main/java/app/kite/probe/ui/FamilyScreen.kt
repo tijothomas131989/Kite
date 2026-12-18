@@ -311,7 +311,7 @@ private fun sendBackup(context: Context, password: CharArray?): String {
         .putExtra(Intent.EXTRA_STREAM, uriOf(context, f))
         .putExtra(Intent.EXTRA_SUBJECT, name)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-    context.startActivity(Intent.createChooser(send, "Send car data").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    safeShare(context, send, "Send car data")
     return if (password != null) "Ready: $name, with a password." else "Ready: $name."
 }
 
@@ -319,12 +319,7 @@ private fun sendHealth(context: Context) {
     val h = Health.now()
     val text = HealthVerdict.shareText(Drive.profile.name, h.verdict, h.codes, h.monitors, h.readings)
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-    try {
-        context.startActivity(Intent.createChooser(send, "Send car health").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        AppLog.i("family", "health sent (${h.codes.size} codes)")
-    } catch (e: ActivityNotFoundException) {
-        AppLog.i("family", "no app to share health")
-    }
+    if (safeShare(context, send, "Send car health")) AppLog.i("family", "health sent (${h.codes.size} codes)")
 }
 
 /**
@@ -365,7 +360,7 @@ private fun sendMedia(context: Context, uris: List<Uri>): String {
     val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType(mime)
         .putParcelableArrayListExtra(Intent.EXTRA_STREAM, links)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-    context.startActivity(Intent.createChooser(send, "Send ${files.size} to family").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    safeShare(context, send, "Send ${files.size} to family")
     AppLog.i("family", "media sent: ${files.size} items, $total bytes")
     return "Ready: ${files.size} item${if (files.size == 1) "" else "s"}, ${total / 1_000_000} MB."
 }
@@ -373,7 +368,7 @@ private fun sendMedia(context: Context, uris: List<Uri>): String {
 private fun openSettings(context: Context, action: String, fallback: String) {
     try {
         context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (e: Exception) {
-        runCatching { context.startActivity(Intent(fallback).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    } catch (e: Exception) { // TVs and some head units have no such settings screen
+        safeStart(context, Intent(fallback), "these settings")
     }
 }

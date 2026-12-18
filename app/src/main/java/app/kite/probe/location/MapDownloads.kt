@@ -96,7 +96,7 @@ object MapDownloads {
     @Volatile private var fresh = false
     @Volatile private var lastCatalogFetch = 0L
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + app.kite.probe.log.LogErrors)
     private var worker: Job? = null
     private var started = false
     private val lock = Any()
@@ -563,7 +563,7 @@ object MapDownloads {
                     o.getString("id"), o.getString("name"), o.getString("url"), o.getLong("bytes"), o.getString("sha256"),
                     o.optLong("done"), o.optBoolean("paused"), o.optString("error").ifEmpty { null }, o.optInt("failures"),
                 )
-            }.filter { it.url.startsWith(CatalogParser.URL_PREFIX) }
+            }.filter { it.url.startsWith(CatalogParser.URL_PREFIX) }.distinctBy { it.id }
         }
         runCatching {
             val o = JSONObject(installedFile(app).readText())

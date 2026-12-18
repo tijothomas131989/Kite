@@ -132,7 +132,7 @@ private fun ProfileEdit(onBack: () -> Unit, onDone: () -> Unit) {
             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier.size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable(enabled = !moving) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        .clickable(enabled = !moving) { picker.launchSafely(context, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly), "choosing a photo") },
                     contentAlignment = Alignment.Center,
                 ) {
                     val b = photo
@@ -143,7 +143,7 @@ private fun ProfileEdit(onBack: () -> Unit, onDone: () -> Unit) {
                     }
                 }
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(enabled = !moving, onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                    OutlinedButton(enabled = !moving, onClick = { picker.launchSafely(context, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly), "choosing a photo") }) {
                         Text(if (photo == null) "Add a photo" else "Change photo")
                     }
                     if (photo != null) TextButton(enabled = !moving, onClick = { ProfileStore.removePhoto(context) }) { Text("Remove photo") }
@@ -258,11 +258,12 @@ internal fun PickDialog(title: String, options: List<Place>, allowTyped: Boolean
                 LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 8.dp)) {
                     val typed = q.trim()
                     if (allowTyped && typed.isNotEmpty() && shown.none { it.name.equals(typed, ignoreCase = true) }) {
-                        item(key = "typed") {
+                        item {
                             Text("Use \u201C$typed\u201D", fontSize = 17.sp, modifier = Modifier.fillMaxWidth().clickable { onPick(Place(typed, typed)) }.padding(vertical = 12.dp))
                         }
                     }
-                    items(shown, key = { it.code + it.name }) { o ->
+                    // No item keys: lists made from outside data can repeat a name, and a repeated key closes the app (D72).
+                    items(shown) { o ->
                         Text(o.name, fontSize = 17.sp, modifier = Modifier.fillMaxWidth().clickable { onPick(o) }.padding(vertical = 12.dp))
                     }
                 }

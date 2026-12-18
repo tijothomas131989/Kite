@@ -38,7 +38,7 @@ data class PidRow(val pid: Int, val label: String, val value: Double?, val unit:
  * decoded logs. Screens read its Compose state; the dashboard reads [poller].
  */
 object ObdManager {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + app.kite.probe.log.LogErrors)
     private var job: Job? = null
 
     var state by mutableStateOf(ObdState.OFF)
@@ -83,9 +83,12 @@ object ObdManager {
         if (!hasBluetoothPermission(context)) return emptyList()
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return emptyList()
         if (!adapter.isEnabled) return emptyList()
-        return adapter.bondedDevices.orEmpty()
-            .map { (it.name ?: "unnamed") to it.address }
-            .sortedBy { (name, _) -> if (looksLikeObd(name)) 0 else 1 }
+        // Android can still refuse here (permission taken away meanwhile): then no list, no crash (D72).
+        return runCatching {
+            adapter.bondedDevices.orEmpty()
+                .map { (it.name ?: "unnamed") to it.address }
+                .sortedBy { (name, _) -> if (looksLikeObd(name)) 0 else 1 }
+        }.getOrDefault(emptyList())
     }
 
     fun bluetoothState(context: Context): String? {

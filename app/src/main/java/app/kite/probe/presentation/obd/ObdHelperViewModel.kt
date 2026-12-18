@@ -73,7 +73,8 @@ class ObdHelperViewModel(
     }
 
     private fun setDevices(list: List<FoundDevice>) {
-        val ranked = rank(list)
+        // One adapter can be found by both the classic and the BLE scan: list it once (D72).
+        val ranked = rank(list).distinctBy { it.address.uppercase() }
         _state.update { s ->
             // Keep the chosen device up to date (it may have been paired meanwhile).
             val chosen = s.chosen?.let { c -> ranked.firstOrNull { it.address.equals(c.address, true) }?.let { n -> n.copy(bonded = n.bonded || c.bonded) } ?: c }

@@ -43,9 +43,9 @@ class KiteApp : Application() {
         // Continuous sensor logs are a field-test tool (D41): the Play build saves battery and storage.
         if (BuildConfig.FIELD_TEST) SensorLogger.start(this)
         // Look back at how earlier runs ended (plan step 0.2).
-        MainScope().launch(Dispatchers.IO) { runCatching { app.kite.probe.log.StartupCheck.run(this@KiteApp) } }
+        MainScope().launch(Dispatchers.IO + app.kite.probe.log.LogErrors) { runCatching { app.kite.probe.log.StartupCheck.run(this@KiteApp) } }
         // Storage budget: now, then every 5 minutes (D34).
-        MainScope().launch(Dispatchers.IO) {
+        MainScope().launch(Dispatchers.IO + app.kite.probe.log.LogErrors) {
             while (true) {
                 runCatching { SessionLog.housekeeping(this@KiteApp) }
                 delay(5 * 60_000L)

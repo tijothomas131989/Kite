@@ -117,7 +117,7 @@ fun BackupScreen(onBack: () -> Unit) {
             val mismatch = password.isNotEmpty() && password != confirm
             if (mismatch && confirm.isNotEmpty()) PlainText("The two passwords differ.", muted = true)
             BigButton(if (busy) "Working…" else "Save backup file", enabled = !busy && !mismatch) {
-                createLauncher.launch(Backups.fileName())
+                createLauncher.launchSafely(context, Backups.fileName(), "saving files")
             }
             PlainText("Without a password anyone with the file can read it. With one, it is locked with AES-256.", muted = true)
         }
@@ -126,7 +126,7 @@ fun BackupScreen(onBack: () -> Unit) {
             BigButton("Open a backup file", enabled = !busy && !moving) {
                 found = null
                 summary = null
-                openLauncher.launch(arrayOf("*/*"))
+                openLauncher.launchSafely(context, arrayOf("*/*"), "opening files")
             }
             if (moving) PlainText("Restore is locked while the car moves.", muted = true)
         }

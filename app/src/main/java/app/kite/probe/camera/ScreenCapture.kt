@@ -32,6 +32,7 @@ import app.kite.probe.core.CameraAccess
 import app.kite.probe.log.AppLog
 import app.kite.probe.report.ScreenCaptureResult
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -54,7 +55,7 @@ object ScreenCapture {
     var result by mutableStateOf<ScreenCaptureResult?>(null)
         private set
 
-    private val main = MainScope()
+    private val main = MainScope() + app.kite.probe.log.LogErrors
     @Volatile private var frames = 0L
     @Volatile private var counting = false
     @Volatile private var snapWanted = false

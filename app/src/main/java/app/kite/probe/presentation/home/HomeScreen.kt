@@ -118,7 +118,8 @@ fun KiteHome(
     var full by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(requestedCard) {
         requestedCard?.let { name ->
-            HomeCard.entries.firstOrNull { it.name == name }?.let { open = it; full = false }
+            // "ENGINE" opens the card; "ENGINE:full" its More page (CI screenshots and crash hunt, D72).
+            HomeCard.entries.firstOrNull { it.name == name.substringBefore(':') }?.let { open = it; full = name.endsWith(":full") }
             onRequestTaken()
         }
     }

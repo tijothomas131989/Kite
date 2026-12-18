@@ -121,7 +121,7 @@ internal fun LazyListScope.healthItems(h: Health.Now, context: Context, onObd: (
         BigButton("Share the summary…") {
             val text = HealthVerdict.shareText(Drive.profile.name, h.verdict, h.codes, h.monitors, h.readings)
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-            context.startActivity(Intent.createChooser(send, "Share car health").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            safeShare(context, send, "Share car health")
             AppLog.i("health", "Summary shared (${h.codes.size} codes)")
         }
         PlainText("${AppBrand.name} explains ${FaultCodes.knownCount} common codes in words; others show their system.", muted = true)

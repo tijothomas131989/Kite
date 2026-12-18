@@ -171,7 +171,17 @@ class AndroidBluetoothAdapters(context: Context) : BluetoothAdapters {
         AppLog.i("obdpair", "Scan stopped: ${seen.size} devices")
     }
 
-    override suspend fun pair(address: String, pin: String): PairOutcome {
+    /** Pairing never closes the app: Android may refuse any Bluetooth call (permission taken away, Bluetooth off), D72. */
+    override suspend fun pair(address: String, pin: String): PairOutcome = try {
+        pairOnce(address, pin)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        AppLog.i("obdpair", "Pairing stopped: ${e.javaClass.simpleName}: ${e.message}")
+        PairOutcome.Failed("Android refused (${e.javaClass.simpleName})")
+    }
+
+    private suspend fun pairOnce(address: String, pin: String): PairOutcome {
         val a = adapter ?: return PairOutcome.Failed("no Bluetooth")
         if (!canConnect()) return PairOutcome.Failed("the Nearby devices permission is missing")
         stopScan()
