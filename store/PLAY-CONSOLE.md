@@ -132,10 +132,18 @@ Category: **Auto & Vehicles**. Tags: Car, Navigation (optional). Contact email: 
 
 Personal developer accounts must run a **closed test with at least 12 testers opted in for 14 days in a row** before applying for production.
 1. Testing → Closed testing → create a track, add a Google Group or an email list of 12 or more people (the helper in India, family, friends).
-2. Upload the 0.3.0 `.aab`, add the release notes (`listing/release-notes-0.3.0.txt`, 473 / 500), and roll out. Later test builds: 0.3.1 (code 301, BLE OBD fix), **0.4.0** (code 400, 3D road view on Home; notes `listing/release-notes-0.4.0.txt`) …
+2. Upload the 0.3.0 `.aab`, add the release notes (`listing/release-notes-0.3.0.txt`, 473 / 500), and roll out. Later test builds: 0.3.1 (code 301, BLE OBD fix), **0.4.0** (code 400, 3D road view on Home; notes `listing/release-notes-0.4.0.txt`), **0.4.1** (code 401, realistic 3D view; notes `listing/release-notes-0.4.1.txt`) …
 3. The helper in India and the car unit: also on this track, so the closed test doubles as the field test of the Play build.
 4. Testers use "Send feedback" in Settings (it opens email to you).
 5. After 14 days, Dashboard → Apply for production. Build **1.0.0** with the Release workflow, upload it to Production with `listing/release-notes-1.0.0.txt`. Countries: start with **India**, add others later.
+
+## 9b. "Something went wrong … Check that Google Play is enabled" on the car unit (D78)
+
+This dialog is Google Play's own check, not Kite's (Kite has no licence or Play Integrity code). Play adds it to apps when **automatic protection** is on (Play Console → Test and release → App integrity → Automatic protection; the menu names may differ a little). It checks that Google Play installed the app on a certified device. Car head units are often not Play-certified, or run an old Play Store, so the check fails there even when everything is up to date.
+
+1. Play Console → App integrity → Automatic protection → turn it **off**. It applies to the next release you upload.
+2. Upload the next build (0.4.1 or later) to the closed test, so the car unit gets a copy without the check.
+3. Meanwhile on the car unit: uninstall Kite from Play and install the APK from the test-build page (https://github.com/tijothomas131989/Kite/releases/tag/test-build). The field-test APK (`app.kite.probe`) can sit next to the Play app; the Play APK from that page replaces it (uninstall the Play copy first, the signatures differ).
 
 ## 10. Later releases
 

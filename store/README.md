@@ -13,6 +13,7 @@
 | `listing/release-notes-0.3.0.txt` | What's new, closed test | 500 |
 | `listing/release-notes-0.3.1.txt` | What's new, closed test (BLE OBD fix) | 500 |
 | `listing/release-notes-0.4.0.txt` | What's new, closed test (3D road view on Home) | 500 |
+| `listing/release-notes-0.4.1.txt` | What's new, closed test (realistic 3D view, Kerala maps) | 500 |
 | `listing/release-notes-1.0.0.txt` | What's new, production | 500 |
 | `PLAY-CONSOLE.md` | Every Play Console answer, step by step | — |
 
