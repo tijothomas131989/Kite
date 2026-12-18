@@ -35,6 +35,22 @@ class QuadLayoutTest {
         assertEquals(Layout.QUAD, QuadLayout.detect(img, w, h).layout)
     }
 
+    /**
+     * Like the car unit's picture of 18 Dec 2026: the views above and below the middle have the same
+     * brightness, so the level seam shows few clear steps; only the change across it gives it away.
+     */
+    @Test fun fourViewsWhereTheLevelSeamHasNoClearSteps() {
+        val img = picture(5) { x, y ->
+            val right = if (x < w / 2) 0 else 70
+            val wave = if (y < h / 2) 15 * kotlin.math.sin(x / 7.0) else 15 * kotlin.math.sin(y / 5.0 + 1)
+            (100 + right + wave).toInt()
+        }
+        val r = QuadLayout.detect(img, w, h)
+        assertEquals(r.reason, Layout.QUAD, r.layout)
+        assertEquals(0.5, r.seamY!!, 0.03)
+        assertTrue(r.reason, r.reason.contains("usual change"))
+    }
+
     @Test fun oneOrdinaryPicture() {
         // A road scene stand-in: sky, road, and a few objects with edges, none along the whole middle.
         val img = picture(3) { x, y ->
@@ -48,6 +64,13 @@ class QuadLayoutTest {
         val r = QuadLayout.detect(img, w, h)
         assertEquals(r.reason, Layout.SINGLE, r.layout)
         assertEquals(1, QuadLayout.tiles(r).size)
+    }
+
+    @Test fun aHorizonThroughTheMiddleIsNotASeam() {
+        val img = picture(6) { _, y -> if (y < h / 2) 210 else 90 }
+        val r = QuadLayout.detect(img, w, h)
+        assertTrue(r.reason, r.layout == Layout.SINGLE || r.layout == Layout.TOP_BOTTOM)
+        assertTrue(r.reason, r.layout != Layout.QUAD)
     }
 
     @Test fun twoViewsSideBySide() {

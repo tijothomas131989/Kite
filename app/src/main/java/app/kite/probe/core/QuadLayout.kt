@@ -10,6 +10,12 @@ package app.kite.probe.core
  * brightness (two different cameras meet) or a thin dark or bright divider
  * line. It must run through both halves of the picture, and stand out
  * against the rest of the picture.
+ *
+ * Second test (field report 18 Dec 2026: the car unit's 2×2 picture was read
+ * as "2 views side by side"): next to a seam the picture changes much more
+ * from one side to the other than anywhere else, because the two sides come
+ * from different cameras. A line where that change is at least [RATIO] times
+ * the usual, in both halves, is a seam too.
  */
 object QuadLayout {
     enum class Layout(val plain: String) {
@@ -29,12 +35,17 @@ object QuadLayout {
     private const val DARK = 35
     private const val BRIGHT = 225
     private const val LINE_CONTRAST = 20
+    private const val RATIO = 2.0
 
     /** [luma] holds [w]×[h] brightness values 0–255, row by row. */
     fun detect(luma: IntArray, w: Int, h: Int): Result {
         if (w < 24 || h < 24 || luma.size < w * h) return Result(Layout.SINGLE, null, null, "picture too small to judge")
-        val v = bestSeam(luma, w, h, vertical = true)
-        val hz = bestSeam(luma, w, h, vertical = false)
+        val v0 = bestSeam(luma, w, h, vertical = true)
+        val h0 = bestSeam(luma, w, h, vertical = false)
+        // The second test only completes a 2×2 picture whose other seam is clear: on its own it
+        // could take a horizon through the middle of one ordinary picture for a seam.
+        val v = v0 ?: if (h0 != null) changeSeam(luma, w, h, vertical = true) else null
+        val hz = h0 ?: if (v0 != null) changeSeam(luma, w, h, vertical = false) else null
         val layout = when {
             v != null && hz != null -> Layout.QUAD
             v != null -> Layout.SIDE_BY_SIDE
@@ -42,8 +53,8 @@ object QuadLayout {
             else -> Layout.SINGLE
         }
         val why = listOfNotNull(
-            v?.let { "upright seam at ${pct(it.first)} (${pct(it.second)} of rows)" },
-            hz?.let { "level seam at ${pct(it.first)} (${pct(it.second)} of columns)" },
+            v?.let { "upright seam at ${pct(it.first)} (${it.second})" },
+            hz?.let { "level seam at ${pct(it.first)} (${it.second})" },
         ).ifEmpty { listOf("no seam through the middle") }.joinToString(", ")
         return Result(layout, v?.first, hz?.first, why)
     }
@@ -62,8 +73,8 @@ object QuadLayout {
 
     private fun pct(f: Double) = "${Math.round(f * 100)}%"
 
-    /** (position as a fraction, share of lines that cross it) or null. */
-    private fun bestSeam(luma: IntArray, w: Int, h: Int, vertical: Boolean): Pair<Double, Double>? {
+    /** (position as a fraction, why) or null. */
+    private fun bestSeam(luma: IntArray, w: Int, h: Int, vertical: Boolean): Pair<Double, String>? {
         val n = if (vertical) w else h // positions across
         val len = if (vertical) h else w // length of a seam
         var best = -1.0
@@ -76,7 +87,36 @@ object QuadLayout {
         val others = ((n * 0.1).toInt()..(n * 0.9).toInt()).filter { kotlin.math.abs(it - bestPos) > 3 }
             .map { score(luma, w, vertical, it, 0, len) }.sorted()
         val baseline = if (others.isEmpty()) 0.0 else others[others.size / 2]
-        return if (best >= 0.5 && best >= baseline + 0.3) (bestPos.toDouble() / n) to best else null
+        return if (best >= 0.5 && best >= baseline + 0.3) (bestPos.toDouble() / n) to "${pct(best)} of ${if (vertical) "rows" else "columns"}" else null
+    }
+
+    /**
+     * The second test: mean change across each line (pixel 1 before against pixel 1 after),
+     * in each half of its length. Returns the middle line that stands out by [RATIO] in both halves.
+     */
+    private fun changeSeam(luma: IntArray, w: Int, h: Int, vertical: Boolean): Pair<Double, String>? {
+        val n = if (vertical) w else h
+        val len = if (vertical) h else w
+        fun change(pos: Int, from: Int, to: Int): Double {
+            var sum = 0L
+            for (i in from until to) {
+                val a = if (vertical) luma[i * w + pos - 1] else luma[(pos - 1) * w + i]
+                val b = if (vertical) luma[i * w + pos + 1] else luma[(pos + 1) * w + i]
+                sum += kotlin.math.abs(a - b)
+            }
+            return sum.toDouble() / (to - from)
+        }
+        val lines = ((n * 0.1).toInt()..(n * 0.9).toInt()).filter { it in 1 until n - 1 }
+        if (lines.isEmpty()) return null
+        val usual = lines.map { change(it, 0, len) }.sorted()[lines.size / 2].coerceAtLeast(1.0)
+        var bestPos = -1
+        var best = 0.0
+        for (pos in (n * 0.42).toInt()..(n * 0.58).toInt()) {
+            if (pos < 1 || pos > n - 2) continue
+            val s = minOf(change(pos, 0, len / 2), change(pos, len / 2, len)) / usual
+            if (s > best) { best = s; bestPos = pos }
+        }
+        return if (bestPos > 0 && best >= RATIO) (bestPos.toDouble() / n) to "${"%.1f".format(java.util.Locale.ROOT, best)}× the usual change" else null
     }
 
     /** Share of the lines in [from, to) along the seam at [pos] that show a step or a thin divider. */
