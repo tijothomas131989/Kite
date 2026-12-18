@@ -77,6 +77,12 @@ object ScreenshotHook {
             )
             sample.forEach { ExpensesStore.add(context, it) }
         }
+        if (app.kite.probe.family.FamilyStore.members.isEmpty()) {
+            // A sample family for the Connect to family shot (D71).
+            app.kite.probe.family.FamilyStore.setCarTablet(context, true)
+            app.kite.probe.family.FamilyStore.save(context, app.kite.probe.domain.model.FamilyMember("s1", "Thomas", "owner", app.kite.probe.domain.model.DeviceKind.PHONE))
+            app.kite.probe.family.FamilyStore.save(context, app.kite.probe.domain.model.FamilyMember("s2", "Anu", "daughter", app.kite.probe.domain.model.DeviceKind.TABLET))
+        }
         if (Drive.profile.plate == null && Drive.profile.make == null) {
             // A sample car for the Car settings shot (plan 4.4–4.5): plate with its RTO, picked from the list.
             Drive.updateProfile(
