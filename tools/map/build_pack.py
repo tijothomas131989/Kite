@@ -302,7 +302,20 @@ def dem_tile_name(lat_floor, lon_floor):
     return f"Copernicus_DSM_COG_10_{ns}{abs(lat_floor):02d}_00_{ew}{abs(lon_floor):03d}_00_DEM"
 
 
+_DEM_MEM = {}  # the last few 1° height tiles, so neighbouring map tiles do not read the same file again
+
+
 def load_dem_tile(name, cache):
+    if name in _DEM_MEM:
+        return _DEM_MEM[name]
+    tile = _load_dem_tile(name, cache)
+    if len(_DEM_MEM) >= 4:
+        _DEM_MEM.pop(next(iter(_DEM_MEM)))
+    _DEM_MEM[name] = tile
+    return tile
+
+
+def _load_dem_tile(name, cache):
     import tifffile  # BSD-3, CI only
     os.makedirs(cache, exist_ok=True)
     path = os.path.join(cache, name + ".tif")

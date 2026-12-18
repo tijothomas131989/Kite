@@ -1,8 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Play build only (D45, D57): the internet is used for exactly one thing today,
      downloading offline map files on Wi-Fi from Settings → Maps. The field-test
-     build has no such manifest and stays offline (CI checks both). -->
+     build has no such manifest and stays offline (CI checks both). The job runs
+     the map download queue on Wi-Fi only (D69). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <application>
+        <service
+            android:name="app.kite.probe.location.MapDownloadJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+    </application>
 </manifest>

@@ -4,54 +4,59 @@ import app.kite.probe.data.map.CatalogParser
 import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CatalogParserTest {
     private val sha = "a".repeat(64)
+    private val url = "https://github.com/tijothomas131989/Kite/releases/download/maps-kl"
 
-    /** The shape tools/map/build_tiles.py writes. */
+    /** The shape tools/map/build_india.py writes (format 2, D69). */
     private val sample = """
-        {"format": 1, "built": "2026-12-17T12:00Z", "osm": "2026-12-17T10:53:00Z",
+        {"format": 2, "built": "2026-12-18T12:00Z", "osm": "2026-12-18T10:53:00Z",
          "credits": ["Map data © OpenStreetMap contributors"], "licence": "ODbL", "future": {"x": 1},
-         "areas": [
-           {"id": "kottayam-district", "name": "Kottayam district", "note": "Pala, Vaikom", "tiles": ["n095e0765", "n096e0765"], "bytes": 3},
-           {"id": "empty", "name": "Nothing valid", "tiles": ["bad"]}
-         ],
-         "tiles": {
-           "n095e0765": {"s": 9.5, "w": 76.5, "n": 9.6, "e": 76.6, "map": {"file": "n095e0765.kmap", "bytes": 1000, "sha256": "$sha"}, "roads": 5,
-             "sat": {"file": "n095e0765.sat.webp", "bytes": 140, "sha256": "$sha"}, "landcover": {"file": "n095e0765.klc", "bytes": 70, "sha256": "$sha"}},
-           "n096e0765": {"s": 9.6, "w": 76.5, "n": 9.7, "e": 76.6, "map": {"file": "n096e0765.kmap", "bytes": 2500, "sha256": "$sha"},
-             "sat": {"file": "evil.webp", "bytes": 140, "sha256": "$sha"}},
-           "bad": {"s": 0, "w": 0, "n": 0, "e": 0, "map": {"file": "../../evil", "bytes": 1, "sha256": "$sha"}},
-           "n097e0765": {"s": 9.7, "w": 76.5, "n": 9.8, "e": 76.6, "map": {"file": "other.kmap", "bytes": 1, "sha256": "$sha"}}
-         }}
+         "states": [
+           {"code": "KL", "name": "Kerala", "built": "x", "osm": "y", "sat": true, "districts": [
+             {"id": "kl-kottayam", "name": "Kottayam", "s": 9.3, "w": 76.3, "n": 10.0, "e": 77.0, "tiles": 40,
+              "url": "$url/kl-kottayam.zip", "file": "kl-kottayam.zip", "bytes": 5000000, "sha256": "$sha", "sat": 12},
+             {"id": "kl-alappuzha", "name": "Alappuzha", "s": 9.0, "w": 76.2, "n": 9.9, "e": 76.6, "tiles": 20,
+              "url": "$url/kl-alappuzha.zip", "file": "kl-alappuzha.zip", "bytes": 3000000, "sha256": "$sha"},
+             {"id": "../evil", "name": "Evil", "s": 9, "w": 76, "n": 10, "e": 77, "tiles": 1,
+              "url": "$url/../evil.zip", "file": "../evil.zip", "bytes": 1, "sha256": "$sha"},
+             {"id": "kl-elsewhere", "name": "Elsewhere", "s": 9, "w": 76, "n": 10, "e": 77, "tiles": 1,
+              "url": "http://example.com/kl-elsewhere.zip", "file": "kl-elsewhere.zip", "bytes": 1, "sha256": "$sha"}
+           ]},
+           {"code": "XX", "name": "Nothing valid", "districts": []}
+         ]}
     """.trimIndent()
 
-    @Test fun readsAreasAndTiles() {
+    @Test fun readsStatesAndDistricts() {
         val c = CatalogParser.parse(sample)
-        assertEquals("2026-12-17T10:53:00Z", c.osm)
-        assertEquals(1, c.areas.size) // the area with no valid tiles is dropped
-        val a = c.areas[0]
-        assertEquals("Kottayam district", a.name)
-        assertEquals(3500L, a.bytes) // summed from the tiles, not trusted from the file
-        assertEquals(listOf("n095e0765", "n096e0765"), a.tiles)
-        assertEquals(9.6, c.tiles.getValue("n095e0765").north, 0.0)
+        assertEquals("2026-12-18T10:53:00Z", c.osm)
+        assertEquals(1, c.states.size) // the state with no valid district is dropped
+        val st = c.states[0]
+        assertEquals(listOf("Alappuzha", "Kottayam"), st.districts.map { it.name }) // sorted by name
+        val k = c.district("kl-kottayam")!!
+        assertEquals("KL", k.stateCode)
+        assertEquals(12, k.satTiles)
+        assertEquals(40, k.tiles)
+        assertEquals(8_000_000L, st.bytes)
+        assertTrue(k.inBox(9.59, 76.52))
     }
 
-    @Test fun refusesFileNamesThatAreNotTheTileName() {
+    @Test fun refusesUnsafeNamesAndOtherHosts() {
         val c = CatalogParser.parse(sample)
-        assertEquals(setOf("n095e0765", "n096e0765"), c.tiles.keys)
-        assertEquals(null, c.tiles.getValue("n096e0765").satellite) // wrong name: layer dropped, tile kept
+        assertEquals(setOf("kl-kottayam", "kl-alappuzha"), c.districts.map { it.id }.toSet())
     }
 
-    @Test fun readsTheExtraLayers() {
-        val t = CatalogParser.parse(sample).tiles.getValue("n095e0765")
-        assertEquals("n095e0765.sat.webp", t.satellite!!.file)
-        assertEquals(70L, t.landCover!!.bytes)
+    @Test fun oldFormatReadsAsEmpty() {
+        val c = CatalogParser.parse("""{"format": 1, "areas": [], "tiles": {}}""")
+        assertEquals(1, c.format)
+        assertTrue(c.states.isEmpty())
     }
 
     @Test fun refusesNewerFormatsAndJunk() {
-        assertThrows(IOException::class.java) { CatalogParser.parse("""{"format": 2}""") }
+        assertThrows(IOException::class.java) { CatalogParser.parse("""{"format": 3}""") }
         assertThrows(IOException::class.java) { CatalogParser.parse("<html>not json</html>") }
     }
 }

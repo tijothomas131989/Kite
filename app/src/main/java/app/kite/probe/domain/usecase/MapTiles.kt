@@ -3,11 +3,13 @@ package app.kite.probe.domain.usecase
 import app.kite.probe.domain.model.Areas
 import app.kite.probe.domain.model.Buildings
 import app.kite.probe.domain.model.DemGrid
-import app.kite.probe.domain.model.MapArea
 import app.kite.probe.domain.model.MapCatalog
-import app.kite.probe.domain.model.MapFile
+import app.kite.probe.domain.model.InstalledDistrict
+import app.kite.probe.domain.model.MapDistrict
 import app.kite.probe.domain.model.MapLayer
 import app.kite.probe.domain.model.MapPack
+import app.kite.probe.domain.model.DownloadState
+import app.kite.probe.domain.model.QueueItem
 import app.kite.probe.domain.model.Places
 import app.kite.probe.domain.model.Roads
 import app.kite.probe.domain.model.Shapes
@@ -53,41 +55,97 @@ object TileGrid {
     fun box(id: String): DoubleArray? = parse(id)?.let { doubleArrayOf(it[0] / 10.0, it[1] / 10.0, (it[0] + 1) / 10.0, (it[1] + 1) / 10.0) }
 }
 
-/** What an area needs from the internet, given the tiles already on the device (name → SHA-256). */
-object MapDownloadPlan {
-    /** The files of [tiles] for these layers (the map layer always). */
-    fun files(catalog: MapCatalog, tiles: List<String>, layers: Set<MapLayer>): List<MapFile> =
-        tiles.flatMap { t ->
-            val tile = catalog.tiles[t] ?: return@flatMap emptyList()
-            MapLayer.entries.filter { it == MapLayer.MAP || it in layers }.mapNotNull { tile.file(it) }
+/**
+ * The download queue of districts (owner, 18 Dec 2026: queue, pause, resume; D69). Pure rules:
+ * the Android side keeps the list, downloads the first item [next] gives and reports progress.
+ */
+object MapQueue {
+    /** Adds a district at the end, or refreshes it when the published file changed (the part already fetched is dropped). */
+    fun add(queue: List<QueueItem>, d: MapDistrict): List<QueueItem> {
+        val old = queue.firstOrNull { it.id == d.id }
+        val item = QueueItem(d.id, d.name, d.url, d.file.bytes, d.file.sha256)
+        return when {
+            old == null -> queue + item
+            old.sha256 == d.file.sha256 -> queue.map { if (it.id == d.id) it.copy(paused = false, error = null, failures = 0) else it }
+            else -> queue.map { if (it.id == d.id) item else it }
         }
-
-    /** Files of [area] that are missing or out of date. [local]: file name → SHA-256 on the device. */
-    fun needed(catalog: MapCatalog, area: MapArea, layers: Set<MapLayer>, local: Map<String, String>): List<MapFile> =
-        files(catalog, area.tiles, layers).filter { local[it.file] != it.sha256 }
-
-    fun bytes(files: List<MapFile>): Long = files.sumOf { it.bytes }
-
-    /** Size of [area] with these layers. */
-    fun areaBytes(catalog: MapCatalog, area: MapArea, layers: Set<MapLayer>): Long = bytes(files(catalog, area.tiles, layers))
-
-    /** Size of one layer of [area] (0 when the catalog has none). */
-    fun layerBytes(catalog: MapCatalog, area: MapArea, layer: MapLayer): Long =
-        area.tiles.sumOf { catalog.tiles[it]?.file(layer)?.bytes ?: 0L }
-
-    /** Tiles of [area] whose map is on the device, in any version. */
-    fun present(area: MapArea, local: Map<String, String>): Int = area.tiles.count { "$it.kmap" in local }
-
-    /** Tiles to delete with [area]: its tiles that no other kept area uses. */
-    fun removable(catalog: MapCatalog, area: MapArea, keptAreas: Set<String>): List<String> {
-        val used = catalog.areas.filter { it.id != area.id && it.id in keptAreas }.flatMap { it.tiles }.toSet()
-        return area.tiles.filter { it !in used }
     }
 
-    /** The catalog entry for a downloaded file name, or null if the catalog does not list it. */
-    fun find(catalog: MapCatalog, file: String): MapFile? {
-        val layer = MapLayer.entries.firstOrNull { file.endsWith(it.suffix) } ?: return null
-        return catalog.tiles[file.removeSuffix(layer.suffix)]?.file(layer)?.takeIf { it.file == file }
+    fun remove(queue: List<QueueItem>, id: String) = queue.filter { it.id != id }
+
+    fun pause(queue: List<QueueItem>, id: String) = queue.map { if (it.id == id) it.copy(paused = true) else it }
+
+    fun resume(queue: List<QueueItem>, id: String) = queue.map { if (it.id == id) it.copy(paused = false, error = null, failures = 0) else it }
+
+    fun pauseAll(queue: List<QueueItem>) = queue.map { it.copy(paused = true) }
+
+    fun resumeAll(queue: List<QueueItem>) = queue.map { it.copy(paused = false, error = null, failures = 0) }
+
+    /** Moves a district to the front, so it downloads next. */
+    fun first(queue: List<QueueItem>, id: String): List<QueueItem> {
+        val item = queue.firstOrNull { it.id == id } ?: return queue
+        return listOf(item) + queue.filter { it.id != id }
+    }
+
+    fun progress(queue: List<QueueItem>, id: String, done: Long) = queue.map { if (it.id == id) it.copy(done = done) else it }
+
+    /** A failure: the item stays, and goes behind the others so one broken file does not hold up the queue. */
+    fun failed(queue: List<QueueItem>, id: String, error: String): List<QueueItem> {
+        val item = queue.firstOrNull { it.id == id } ?: return queue
+        return queue.filter { it.id != id } + item.copy(error = error, failures = item.failures + 1)
+    }
+
+    /** The next district to fetch: the first one not paused that has not failed too often. */
+    fun next(queue: List<QueueItem>): QueueItem? = queue.firstOrNull { !it.paused && it.failures < MAX_FAILURES }
+
+    fun state(item: QueueItem, running: String?, onWifi: Boolean): DownloadState = when {
+        item.paused -> DownloadState.PAUSED
+        item.id == running -> DownloadState.DOWNLOADING
+        item.error != null && item.failures >= MAX_FAILURES -> DownloadState.FAILED
+        !onWifi -> DownloadState.WAITING_WIFI
+        item.error != null -> DownloadState.FAILED
+        else -> DownloadState.QUEUED
+    }
+
+    /** Tiles to delete with a district: those no other district on the device has. */
+    fun removable(installed: Map<String, InstalledDistrict>, id: String): List<String> {
+        val mine = installed[id]?.tiles ?: return emptyList()
+        val used = installed.filterKeys { it != id }.values.flatMap { it.tiles }.toSet()
+        return mine.filter { it !in used }
+    }
+
+    /** True when the device has an older file of the district, or lacks a layer it now wants. */
+    fun needsUpdate(d: MapDistrict, have: InstalledDistrict?, layers: Set<MapLayer>): Boolean {
+        if (have == null) return false
+        if (have.sha256 != d.file.sha256) return true
+        return d.satTiles > 0 && layers.any { it != MapLayer.MAP && it !in have.layers }
+    }
+
+    const val MAX_FAILURES = 5
+}
+
+/** Finding districts by the profile's words or by a position (D69). */
+object MapDistricts {
+    private fun key(s: String) = s.lowercase().replace(Regex("[^a-z]"), "")
+
+    /** The district of [state] (name) and [district] (name), as the profile gives them. */
+    fun find(catalog: MapCatalog, state: String, district: String): MapDistrict? {
+        if (district.isBlank()) return null
+        val st = catalog.states.firstOrNull { key(it.name) == key(state) || it.code.equals(state, ignoreCase = true) }
+        val pool = st?.districts ?: catalog.states.flatMap { it.districts }
+        return pool.firstOrNull { key(it.name) == key(district) }
+            ?: pool.firstOrNull { key(it.name).startsWith(key(district)) || key(district).startsWith(key(it.name)) }
+    }
+
+    /** Districts whose box holds the point, smallest box first (boxes overlap at the edges). */
+    fun at(catalog: MapCatalog, lat: Double, lon: Double): List<MapDistrict> =
+        catalog.districts.filter { it.inBox(lat, lon) }.sortedBy { (it.north - it.south) * (it.east - it.west) }
+
+    /** Districts whose name has [text], for the search box. */
+    fun search(catalog: MapCatalog, text: String): List<MapDistrict> {
+        val k = key(text)
+        if (k.length < 2) return emptyList()
+        return catalog.districts.filter { key(it.name).contains(k) }.sortedBy { it.name }
     }
 }
 

@@ -2,108 +2,140 @@ package app.kite.probe.location
 
 import android.annotation.SuppressLint
 import android.app.DownloadManager
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.kite.probe.BuildConfig
 import app.kite.probe.data.map.CatalogParser
+import app.kite.probe.domain.model.InstalledDistrict
 import app.kite.probe.domain.model.MapCatalog
+import app.kite.probe.domain.model.MapDistrict
 import app.kite.probe.domain.model.MapLayer
-import app.kite.probe.domain.usecase.MapDownloadPlan
+import app.kite.probe.domain.model.QueueItem
+import app.kite.probe.domain.usecase.MapQueue
+import app.kite.probe.domain.usecase.TileGrid
 import app.kite.probe.log.AppLog
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
- * Map downloads (D57, docs/MAP-PLAN.md M2), Play build only. The list of maps
- * (`catalog.json`) and the tiles come from this app's GitHub Release "maps".
- * Android's own download service fetches the tiles on Wi-Fi only and resumes
- * after a drop; each file is checked against its SHA-256 before the map uses it.
- * Nothing about the user is sent: only the file names, like any web page.
+ * Map downloads (D57, D69; docs/MAP-PLAN.md M2), Play build only. Every district of
+ * India is one ZIP on this app's GitHub Releases; `catalog.json` lists them by state.
+ *
+ * Kite's own download manager (owner, 18 Dec 2026: queue, pause, resume): districts wait
+ * in a queue saved on the device; a background job fetches them one by one, on Wi-Fi
+ * only, even with Kite closed and after a restart. A broken connection resumes where it
+ * stopped (HTTP Range). Each file is checked against its SHA-256, and each map part inside
+ * against the ZIP's own list, before the map uses it. Nothing about the user is sent.
  */
 object MapDownloads {
     private const val TAG = "map"
     const val BASE = "https://github.com/tijothomas131989/Kite/releases/download/maps/"
     private const val CATALOG = "maps/catalog.json"
     private const val PREFS = "map_downloads"
+    private const val JOB_ID = 4711
 
     /** False in the field-test build, which never goes online (D45). */
     val enabled: Boolean get() = !BuildConfig.FIELD_TEST
 
     var catalog by mutableStateOf<MapCatalog?>(null)
         private set
-    /** File name → SHA-256 of the map files on this device (all layers). */
-    var local by mutableStateOf<Map<String, String>>(emptyMap())
+    /** Districts on this device. */
+    var installed by mutableStateOf<Map<String, InstalledDistrict>>(emptyMap())
         private set
-    /** Areas the user downloaded (kept when other areas are deleted). */
-    var kept by mutableStateOf<Set<String>>(emptySet())
+    /** The download queue, in order. */
+    var queue by mutableStateOf<List<QueueItem>>(emptyList())
         private set
-    /** Layers the user wants (the map layer always). Satellite and land cover are on until switched off. */
+    /** The district being fetched now, and its bytes so far. */
+    var running by mutableStateOf<String?>(null)
+        private set
+    var runningDone by mutableStateOf(0L)
+        private set
+    /** "Unpacking", "Checking" or empty while [running] downloads. */
+    var runningStep by mutableStateOf("")
+        private set
+    /** Layers the user wants (the map layer always). */
     var layers by mutableStateOf(MapLayer.entries.toSet())
         private set
-    /** Download id → file name, for the files Android is still fetching. */
-    var pending by mutableStateOf<Map<Long, String>>(emptyMap())
+    /** Queue newer files of downloaded districts by itself when a new list comes (on by default). */
+    var autoUpdate by mutableStateOf(true)
         private set
-    var doneBytes by mutableStateOf(0L)
-        private set
-    var totalBytes by mutableStateOf(0L)
+    var wifi by mutableStateOf(false)
         private set
     var checking by mutableStateOf(false)
         private set
     var message by mutableStateOf("")
-    /** True while Android holds the downloads until the device is on Wi-Fi (owner, 17 Dec: queue, then download later). */
-    var waitingForWifi by mutableStateOf(false)
+    /** Old tiles from before D69 that belong to no district (kept until the user deletes them). */
+    var looseTiles by mutableStateOf(0)
         private set
 
-    /** The list of maps was fetched from GitHub in this run of the app (else it is the saved or built-in copy). */
+    /** The list of maps was fetched from GitHub in this run of the app. */
     @Volatile private var fresh = false
+    @Volatile private var lastCatalogFetch = 0L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var watcher: Job? = null
+    private var worker: Job? = null
     private var started = false
+    private val lock = Any()
 
     fun tilesDir(context: Context) = File(context.filesDir, "maps/tiles")
+    private fun dlDir(context: Context) = File(context.filesDir, "maps/dl")
+    private fun queueFile(context: Context) = File(context.filesDir, "maps/queue.json")
+    private fun installedFile(context: Context) = File(context.filesDir, "maps/installed.json")
 
-    /** Loads what is on the device and picks up downloads that ran while the app was closed. */
-    @Synchronized
+    /** Loads the list, the queue and what is on the device; starts the queue if it has work. */
     fun init(context: Context) {
-        if (started) return
-        started = true
+        synchronized(lock) {
+            if (started) return
+            started = true
+        }
         val app = context.applicationContext
         scope.launch {
-            File(app.filesDir, CATALOG).takeIf { it.isFile }?.let { f ->
-                runCatching { catalog = CatalogParser.parse(f.readText()) }
-            }
-            // First start: the copy built into the Play app, so the districts show before any Wi-Fi.
-            if (catalog == null && enabled) {
-                runCatching { catalog = CatalogParser.parse(app.assets.open(CATALOG).use { it.readBytes().toString(Charsets.UTF_8) }) }
-            }
-            local = scanLocal(app)
-            val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            kept = p.getStringSet("kept", emptySet())!!.toSet()
-            p.getStringSet("layers", null)?.let { saved ->
-                layers = MapLayer.entries.filter { it == MapLayer.MAP || it.name in saved }.toSet()
-            }
-            pending = p.getStringSet("pending", emptySet())!!.mapNotNull { e ->
-                e.substringBefore(':').toLongOrNull()?.let { it to e.substringAfter(':') }
-            }.toMap()
-            if (pending.isNotEmpty()) watch(app)
+            loadOnce(app)
+            wifi = onWifi(app)
+            if (enabled && MapQueue.next(queue) != null) schedule(app)
         }
+    }
+
+    @Volatile private var loaded = false
+
+    /** Reads the saved state once per process: from [init], or from the job when Android starts Kite for it. */
+    private fun loadOnce(app: Context) {
+        synchronized(lock) {
+            if (loaded) return
+            loaded = true
+            loadState(app)
+        }
+        File(app.filesDir, CATALOG).takeIf { it.isFile }?.let { f -> runCatching { catalog = CatalogParser.parse(f.readText()) } }
+        if ((catalog?.states?.isEmpty() != false) && enabled) {
+            // First start: the copy built into the Play app, so the districts show before any Wi-Fi.
+            runCatching { catalog = CatalogParser.parse(app.assets.open(CATALOG).use { it.readBytes().toString(Charsets.UTF_8) }) }
+        }
+        migrateV1(app)
+        countLoose(app)
     }
 
     /** True on Wi-Fi or another network that is not metered. */
@@ -118,11 +150,16 @@ object MapDownloads {
         false
     }
 
-    /** Fetches the list of maps (a few kB). Only on Wi-Fi, only when the user asks. */
+    fun refreshWifi(context: Context) {
+        wifi = onWifi(context.applicationContext)
+    }
+
+    /** Fetches the list of maps (some 100 kB). Only on Wi-Fi, only when the user asks. */
     fun refresh(context: Context) {
         if (!enabled || checking) return
         val app = context.applicationContext
-        if (!onWifi(app)) {
+        wifi = onWifi(app)
+        if (!wifi) {
             message = "Connect to Wi-Fi to check for maps"
             return
         }
@@ -131,22 +168,25 @@ object MapDownloads {
 
     /** Settings → Maps opened: get the newest list once per run, on Wi-Fi only. Quiet when it cannot. */
     fun autoCheck(context: Context) {
-        if (!enabled || fresh || checking) return
+        if (!enabled) return
         val app = context.applicationContext
-        if (onWifi(app)) scope.launch { fetchCatalog(app) }
+        wifi = onWifi(app)
+        if (!fresh && !checking && wifi) scope.launch { fetchCatalog(app) }
     }
 
     private suspend fun fetchCatalog(app: Context): Boolean = withContext(Dispatchers.IO) {
         checking = true
         message = ""
         try {
-            val text = get(BASE + "catalog.json", 2_000_000)
+            val text = String(get(BASE + "catalog.json", 8_000_000), Charsets.UTF_8)
             val c = CatalogParser.parse(text)
             File(app.filesDir, CATALOG).apply { parentFile?.mkdirs() }.writeText(text)
             catalog = c
             fresh = true
-            message = if (c.areas.isEmpty()) "No maps published yet" else ""
-            AppLog.i(TAG, "catalog built ${c.built} osm ${c.osm}: ${c.areas.size} areas, ${c.tiles.size} tiles")
+            lastCatalogFetch = System.currentTimeMillis()
+            if (c.states.isEmpty()) message = "The maps of India are being prepared. Look again later."
+            AppLog.i(TAG, "catalog format ${c.format} built ${c.built} osm ${c.osm}: ${c.states.size} states, ${c.districts.size} districts")
+            if (autoUpdate) queueUpdates(app, c)
             true
         } catch (e: Exception) {
             message = "Could not get the list of maps (${e.message ?: e.javaClass.simpleName})"
@@ -157,216 +197,441 @@ object MapDownloads {
         }
     }
 
-    /**
-     * Downloads the missing or changed tiles of an area, on Wi-Fi only. Without Wi-Fi the
-     * request waits in Android's download queue and starts by itself when the device
-     * joins Wi-Fi, even with Kite closed (owner, 17 Dec 2026).
-     */
-    fun download(context: Context, areaId: String) {
-        val app = context.applicationContext
-        val wifi = onWifi(app)
-        scope.launch {
-            // On Wi-Fi, get the newest list first, so the files match it.
-            if (wifi && !fresh) fetchCatalog(app)
-            withContext(Dispatchers.Main) { enqueue(app, areaId, wifi) }
-        }
+    private fun queueUpdates(app: Context, c: MapCatalog) {
+        val due = installed.keys.mapNotNull { c.district(it) }.filter { MapQueue.needsUpdate(it, installed[it.id], layers) }
+        if (due.isEmpty()) return
+        edit(app) { q -> due.fold(q) { acc, d -> MapQueue.add(acc, d) } }
+        AppLog.i(TAG, "auto update: ${due.joinToString { it.id }}")
+        schedule(app)
     }
 
-    private fun enqueue(app: Context, areaId: String, wifi: Boolean) {
-        val c = catalog ?: return
-        val area = c.areas.firstOrNull { it.id == areaId } ?: return
-        val dm = app.getSystemService(DownloadManager::class.java) ?: run { message = "This device has no download service"; return }
-        if (app.getExternalFilesDir(null) == null) {
-            message = "No storage for downloads right now"
-            return
-        }
-        val busy = pending.values.toSet()
-        val need = MapDownloadPlan.needed(c, area, layers, local).filter { it.file !in busy }
-        kept = kept + areaId
-        save(app)
-        if (need.isEmpty()) {
-            message = if (busy.isEmpty()) "${area.name} is up to date" else ""
-            return
-        }
-        val added = HashMap<Long, String>()
-        for (f in need) {
-            val file = f.file
-            File(app.getExternalFilesDir(null), "maps-dl/$file").delete()
-            val req = DownloadManager.Request(Uri.parse(BASE + file))
-                .setTitle("Kite map: ${area.name}")
-                .setDescription(file)
-                .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
-                .setAllowedOverMetered(false)
-                .setAllowedOverRoaming(false)
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-                .setDestinationInExternalFilesDir(app, null, "maps-dl/$file")
-            try {
-                added[dm.enqueue(req)] = file
-            } catch (e: Exception) {
-                message = "Download could not start (${e.message ?: e.javaClass.simpleName})"
-                AppLog.i(TAG, "enqueue failed: ${e.javaClass.simpleName}: ${e.message}")
-                break
+    // ---- The queue: what the screen calls --------------------------------------------------
+
+    /** Adds districts to the queue. They download on Wi-Fi, now or later, even with Kite closed. */
+    fun download(context: Context, districts: List<MapDistrict>) {
+        if (!enabled || districts.isEmpty()) return
+        val app = context.applicationContext
+        edit(app) { q -> districts.fold(q) { acc, d -> MapQueue.add(acc, d) } }
+        AppLog.i(TAG, "queued ${districts.joinToString { it.id }}")
+        wifi = onWifi(app)
+        message = if (wifi) "" else "Waiting for Wi-Fi. Downloads start by themselves when this device joins Wi-Fi, even with Kite closed."
+        schedule(app)
+    }
+
+    fun pause(context: Context, id: String) = edit(context.applicationContext) { MapQueue.pause(it, id) }
+
+    fun resume(context: Context, id: String) {
+        edit(context.applicationContext) { MapQueue.resume(it, id) }
+        schedule(context.applicationContext)
+    }
+
+    fun pauseAll(context: Context) = edit(context.applicationContext) { MapQueue.pauseAll(it) }
+
+    fun resumeAll(context: Context) {
+        edit(context.applicationContext) { MapQueue.resumeAll(it) }
+        schedule(context.applicationContext)
+    }
+
+    fun first(context: Context, id: String) = edit(context.applicationContext) { MapQueue.first(it, id) }
+
+    /** Takes a district off the queue and deletes the part already fetched. */
+    fun cancel(context: Context, id: String) {
+        val app = context.applicationContext
+        edit(app) { MapQueue.remove(it, id) }
+        scope.launch { File(dlDir(app), "$id.part").delete() }
+    }
+
+    /** Deletes a district's map parts that no other district on the device uses. */
+    fun delete(context: Context, id: String) {
+        val app = context.applicationContext
+        cancel(app, id)
+        scope.launch {
+            val gone: List<String>
+            synchronized(lock) {
+                gone = MapQueue.removable(installed, id)
+                installed = installed - id
+                saveInstalled(app)
             }
-        }
-        pending = pending + added
-        save(app)
-        if (!wifi && added.isNotEmpty()) {
-            waitingForWifi = true
-            message = "Waiting for Wi-Fi. ${area.name} downloads by itself when this device joins Wi-Fi, even with Kite closed."
-        }
-        AppLog.i(TAG, "download ${area.id}: ${added.size} files, ${MapDownloadPlan.bytes(need.filter { it.file in added.values })} bytes, layers $layers")
-        watch(app)
-    }
-
-    /** Stops the downloads still running. Finished tiles stay; Download again fetches the rest. */
-    fun stop(context: Context) {
-        val app = context.applicationContext
-        val ids = pending.keys.toLongArray()
-        if (ids.isNotEmpty()) runCatching { app.getSystemService(DownloadManager::class.java)?.remove(*ids) }
-        pending = emptyMap()
-        save(app)
-        message = "Stopped. Finished parts are kept."
-    }
-
-    /** Deletes an area's tiles that no other downloaded area uses. */
-    fun delete(context: Context, areaId: String) {
-        val c = catalog ?: return
-        val area = c.areas.firstOrNull { it.id == areaId } ?: return
-        val app = context.applicationContext
-        val gone = MapDownloadPlan.removable(c, area, kept)
-        val files = gone.flatMap { t -> MapLayer.entries.map { t + it.suffix } }.toSet()
-        val ids = pending.filterValues { it in files }.keys.toLongArray()
-        if (ids.isNotEmpty()) runCatching { app.getSystemService(DownloadManager::class.java)?.remove(*ids) }
-        pending = pending.filterValues { it !in files }
-        files.forEach { File(tilesDir(app), it).delete() }
-        kept = kept - areaId
-        save(app)
-        scope.launch {
-            local = scanLocal(app)
+            gone.forEach { t -> MapLayer.entries.forEach { File(tilesDir(app), t + it.suffix).delete() } }
+            AppLog.i(TAG, "deleted $id: ${gone.size} tiles")
             MapStore.tilesChanged(app)
         }
-        message = "${area.name} deleted"
     }
 
-    /**
-     * Turns a layer on or off. Off deletes that layer's files to free the space;
-     * on takes effect with the next Download (the area cards show what is missing).
-     */
+    /** Deletes every downloaded map and empties the queue. */
+    fun deleteAll(context: Context) {
+        val app = context.applicationContext
+        edit(app) { emptyList() }
+        scope.launch {
+            synchronized(lock) {
+                installed = emptyMap()
+                saveInstalled(app)
+            }
+            dlDir(app).deleteRecursively()
+            tilesDir(app).deleteRecursively()
+            looseTiles = 0
+            AppLog.i(TAG, "deleted all maps")
+            MapStore.tilesChanged(app)
+        }
+        message = "All downloaded maps deleted"
+    }
+
+    /** Off deletes that layer's files to free the space; on queues the districts that have the layer. */
     fun setLayer(context: Context, layer: MapLayer, on: Boolean) {
         if (layer == MapLayer.MAP) return
         val app = context.applicationContext
         layers = if (on) layers + layer else layers - layer
-        save(app)
+        savePrefs(app)
         AppLog.i(TAG, "layer ${layer.name} ${if (on) "on" else "off"}")
-        if (!on) {
-            val ids = pending.filterValues { it.endsWith(layer.suffix) }.keys.toLongArray()
-            if (ids.isNotEmpty()) runCatching { app.getSystemService(DownloadManager::class.java)?.remove(*ids) }
-            pending = pending.filterValues { !it.endsWith(layer.suffix) }
-            save(app)
-            scope.launch {
+        scope.launch {
+            if (!on) {
                 tilesDir(app).listFiles { f -> f.name.endsWith(layer.suffix) }?.forEach { it.delete() }
-                local = scanLocal(app)
-                MapStore.tilesChanged(app)
+                synchronized(lock) {
+                    installed = installed.mapValues { (_, d) -> d.copy(layers = d.layers - layer) }
+                    saveInstalled(app)
+                }
+            } else {
+                catalog?.let { c ->
+                    val due = installed.keys.mapNotNull { c.district(it) }.filter { MapQueue.needsUpdate(it, installed[it.id], layers) }
+                    if (due.isNotEmpty()) download(app, due)
+                }
             }
-        } else {
             MapStore.tilesChanged(app)
         }
     }
 
+    fun setAutoUpdate(context: Context, on: Boolean) {
+        autoUpdate = on
+        savePrefs(context.applicationContext)
+    }
+
     fun storedBytes(context: Context): Long = tilesDir(context).listFiles()?.sumOf { it.length() } ?: 0L
 
-    private fun watch(app: Context) {
-        if (watcher?.isActive == true) return
-        watcher = scope.launch {
-            val dm = app.getSystemService(DownloadManager::class.java) ?: return@launch
-            while (isActive && pending.isNotEmpty()) {
-                poll(app, dm)
-                delay(1000)
+    /** Districts with a newer file or a missing layer. */
+    fun updates(): List<MapDistrict> {
+        val c = catalog ?: return emptyList()
+        return installed.keys.mapNotNull { c.district(it) }.filter { MapQueue.needsUpdate(it, installed[it.id], layers) }
+    }
+
+    private fun edit(app: Context, change: (List<QueueItem>) -> List<QueueItem>) {
+        synchronized(lock) {
+            queue = change(queue)
+            saveQueue(app)
+        }
+    }
+
+    // ---- The background job -----------------------------------------------------------------
+
+    /** Asks Android to run the queue on Wi-Fi (now if there is Wi-Fi), also after a restart. */
+    fun schedule(context: Context) {
+        if (!enabled) return
+        val app = context.applicationContext
+        if (MapQueue.next(queue) == null || worker?.isActive == true) return
+        val js = app.getSystemService(JobScheduler::class.java) ?: return
+        // Scheduling again would stop a running job; a waiting one already has the work.
+        if (js.getPendingJob(JOB_ID) != null) return
+        val job = JobInfo.Builder(JOB_ID, ComponentName(app, MapDownloadJob::class.java))
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
+            .setPersisted(true)
+            .setBackoffCriteria(60_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+            .build()
+        try {
+            js.schedule(job)
+        } catch (e: Exception) {
+            AppLog.i(TAG, "schedule failed: ${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    /** Runs from [MapDownloadJob]. Returns true when the job should run again later. */
+    internal fun startWorker(app: Context, done: (reschedule: Boolean) -> Unit) {
+        synchronized(lock) {
+            if (worker?.isActive == true) {
+                done(false)
+                return
+            }
+            worker = scope.launch {
+                var again = false
+                try {
+                    again = work(app)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLog.i(TAG, "worker stopped: ${e.javaClass.simpleName}: ${e.message}")
+                    again = true
+                } finally {
+                    running = null
+                    runningStep = ""
+                    done(again)
+                }
             }
         }
     }
 
-    private suspend fun poll(app: Context, dm: DownloadManager) {
-        var done = 0L
-        var total = 0L
-        var paused = 0
-        val finished = HashMap<Long, Boolean>()
-        val ids = pending.keys.toLongArray()
-        try {
-            dm.query(DownloadManager.Query().setFilterById(*ids))?.use { cur ->
-                val idCol = cur.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
-                val stCol = cur.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
-                val soFar = cur.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                val size = cur.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-                val reason = cur.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)
-                val seen = HashSet<Long>()
-                while (cur.moveToNext()) {
-                    val id = cur.getLong(idCol)
-                    seen += id
-                    done += cur.getLong(soFar).coerceAtLeast(0)
-                    total += cur.getLong(size).coerceAtLeast(0)
-                    when (cur.getInt(stCol)) {
-                        DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> paused++
-                        DownloadManager.STATUS_SUCCESSFUL -> finished[id] = true
-                        DownloadManager.STATUS_FAILED -> {
-                            finished[id] = false
-                            AppLog.i(TAG, "file ${pending[id]} failed, reason ${cur.getInt(reason)}")
+    internal fun stopWorker() {
+        worker?.cancel()
+    }
+
+    private suspend fun work(app: Context): Boolean {
+        loadOnce(app)
+        while (true) {
+            wifi = onWifi(app)
+            if (!wifi) return MapQueue.next(queue) != null
+            // An old list could point at replaced files: get the newest once a day.
+            if (System.currentTimeMillis() - lastCatalogFetch > 86_400_000L) fetchCatalog(app)
+            val item = MapQueue.next(queue) ?: return false
+            kotlin.coroutines.coroutineContext.ensureActive()
+            running = item.id
+            runningDone = item.done
+            runningStep = ""
+            try {
+                val zip = fetch(app, item)
+                if (zip != null) {
+                    install(app, item, zip)
+                    edit(app) { MapQueue.remove(it, item.id) }
+                    message = ""
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val why = e.message ?: e.javaClass.simpleName
+                AppLog.i(TAG, "download ${item.id} failed: ${e.javaClass.simpleName}: $why")
+                if (!onWifi(app)) return true // Wi-Fi went away: not the file's fault
+                edit(app) { MapQueue.failed(it, item.id, why) }
+                if (e is IOException && why.startsWith("HTTP 404")) fetchCatalog(app)
+            } finally {
+                running = null
+                runningStep = ""
+            }
+        }
+    }
+
+    /**
+     * Downloads one district into `maps/dl/<id>.part`, resuming from what is there.
+     * Returns the finished file, or null when the user paused or cancelled it.
+     */
+    private suspend fun fetch(app: Context, item: QueueItem): File? {
+        val dir = dlDir(app).apply { mkdirs() }
+        val part = File(dir, "${item.id}.part")
+        if (part.length() > item.bytes) part.delete()
+        val free = app.filesDir.usableSpace
+        if (free < (item.bytes - part.length()) + item.bytes * 2 + 50_000_000L) throw IOException("not enough free space on this device")
+        if (part.length() < item.bytes) {
+            var u = URL(item.url)
+            var con: HttpURLConnection? = null
+            repeat(6) {
+                if (con != null) return@repeat
+                val c = u.openConnection() as HttpURLConnection
+                c.connectTimeout = 20_000
+                c.readTimeout = 30_000
+                c.instanceFollowRedirects = false
+                c.setRequestProperty("User-Agent", "Kite")
+                if (part.length() > 0) c.setRequestProperty("Range", "bytes=${part.length()}-")
+                when (val code = c.responseCode) {
+                    in 300..399 -> {
+                        u = URL(u, c.getHeaderField("Location") ?: throw IOException("redirect without a target"))
+                        c.disconnect()
+                        if (u.protocol != "https") throw IOException("refused a non-HTTPS redirect")
+                    }
+                    200, 206 -> con = c
+                    416 -> {
+                        c.disconnect()
+                        part.delete()
+                        throw IOException("HTTP 416, starting again")
+                    }
+                    else -> {
+                        c.disconnect()
+                        throw IOException("HTTP $code")
+                    }
+                }
+            }
+            val c = con ?: throw IOException("too many redirects")
+            try {
+                val append = c.responseCode == 206
+                if (!append && part.length() > 0) AppLog.i(TAG, "${item.id}: server cannot resume, starting again")
+                var done = if (append) part.length() else 0L
+                var lastSave = System.currentTimeMillis()
+                c.inputStream.use { input ->
+                    FileOutputStream(part, append).use { out ->
+                        val buf = ByteArray(1 shl 16)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            done += n
+                            if (done > item.bytes) throw IOException("file larger than the list says")
+                            val now = System.currentTimeMillis()
+                            if (now - lastSave > 700) {
+                                lastSave = now
+                                runningDone = done
+                                val still = queue.firstOrNull { it.id == item.id }
+                                if (still == null || still.paused) {
+                                    out.flush()
+                                    edit(app) { MapQueue.progress(it, item.id, done) }
+                                    AppLog.i(TAG, "${item.id} ${if (still == null) "cancelled" else "paused"} at $done bytes")
+                                    if (still == null) part.delete()
+                                    return null
+                                }
+                                edit(app) { MapQueue.progress(it, item.id, done) }
+                                kotlin.coroutines.coroutineContext.ensureActive()
+                            }
                         }
                     }
                 }
-                ids.filter { it !in seen }.forEach { finished[it] = false } // removed outside Kite
+                runningDone = done
+                edit(app) { MapQueue.progress(it, item.id, done) }
+            } finally {
+                c.disconnect()
             }
-        } catch (e: Exception) {
-            AppLog.i(TAG, "download query failed: ${e.javaClass.simpleName}: ${e.message}")
-            return
         }
-        doneBytes = done
-        totalBytes = total
-        waitingForWifi = paused > 0 && !onWifi(app)
-        if (finished.isEmpty()) return
-        var failed = 0
-        for ((id, ok) in finished) {
-            val file = pending[id] ?: continue
-            var installed = ok && install(app, file, keepOnMismatch = !fresh)
-            // Queued with an older list of maps (no Wi-Fi then): get the new list and check again.
-            if (ok && !installed && !fresh && fetchCatalog(app)) installed = install(app, file, keepOnMismatch = false)
-            if (!installed) failed++
-            runCatching { if (!ok) dm.remove(id) }
+        if (part.length() != item.bytes) throw IOException("download ended early (${part.length()} of ${item.bytes} bytes)")
+        runningStep = "Checking"
+        if (sha256(part) != item.sha256) {
+            part.delete()
+            edit(app) { MapQueue.progress(it, item.id, 0) }
+            throw IOException("file check failed, will fetch it again")
         }
-        pending = pending - finished.keys
-        save(app)
-        local = scanLocal(app)
-        if (failed > 0) message = "$failed map part(s) failed. Tap Download to try again."
-        if (pending.isEmpty()) {
-            if (failed == 0) message = "Maps ready"
-            withContext(Dispatchers.IO) { MapStore.tilesChanged(app) }
+        return part
+    }
+
+    /** Unpacks a checked district ZIP into the tiles folder. Only tile files listed in its manifest are used. */
+    private fun install(app: Context, item: QueueItem, zipFile: File) {
+        runningStep = "Unpacking"
+        val tilesDir = tilesDir(app).apply { mkdirs() }
+        val tiles = LinkedHashSet<String>()
+        val got = HashSet<MapLayer>()
+        ZipFile(zipFile).use { zip ->
+            val manEntry = zip.getEntry("manifest.json") ?: throw IOException("map file without a manifest")
+            if (manEntry.size > 2_000_000) throw IOException("manifest too large")
+            val man = JSONObject(zip.getInputStream(manEntry).use { it.readBytes().toString(Charsets.UTF_8) }).getJSONObject("files")
+            for (name in man.keys()) {
+                val layer = MapLayer.entries.firstOrNull { name.endsWith(it.suffix) } ?: continue
+                val tile = name.removeSuffix(layer.suffix)
+                if (TileGrid.parse(tile)?.let { (a, b) -> TileGrid.id(a, b) } != tile) continue
+                tiles += tile
+                if (layer != MapLayer.MAP && layer !in layers) continue
+                val info = man.getJSONObject(name)
+                val entry = zip.getEntry(name) ?: throw IOException("$name missing from the map file")
+                val tmp = File(tilesDir, "$name.tmp")
+                val sha = zip.getInputStream(entry).use { copyHashing(it, tmp, info.getLong("bytes")) }
+                if (sha != info.getString("sha256")) {
+                    tmp.delete()
+                    throw IOException("$name failed its check")
+                }
+                if (!tmp.renameTo(File(tilesDir, name))) throw IOException("could not store $name")
+                got += layer
+            }
+        }
+        if (tiles.isEmpty()) throw IOException("map file has no map parts")
+        synchronized(lock) {
+            installed = installed + (item.id to InstalledDistrict(item.sha256, tiles.toList(), got + MapLayer.MAP))
+            saveInstalled(app)
+        }
+        zipFile.delete()
+        AppLog.i(TAG, "installed ${item.id}: ${tiles.size} tiles, layers $got")
+        MapStore.tilesChanged(app)
+        countLoose(app)
+    }
+
+    private fun copyHashing(input: InputStream, dst: File, max: Long): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        var n = 0L
+        FileOutputStream(dst).use { out ->
+            val buf = ByteArray(1 shl 16)
+            while (true) {
+                val r = input.read(buf)
+                if (r < 0) break
+                n += r
+                if (n > max) throw IOException("map part larger than its manifest says")
+                md.update(buf, 0, r)
+                out.write(buf, 0, r)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    // ---- Saving -----------------------------------------------------------------------------
+
+    private fun loadState(app: Context) {
+        val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        p.getStringSet("layers", null)?.let { saved -> layers = MapLayer.entries.filter { it == MapLayer.MAP || it.name in saved }.toSet() }
+        autoUpdate = p.getBoolean("auto_update", true)
+        runCatching {
+            val a = JSONArray(queueFile(app).readText())
+            queue = (0 until a.length()).map { i ->
+                val o = a.getJSONObject(i)
+                QueueItem(
+                    o.getString("id"), o.getString("name"), o.getString("url"), o.getLong("bytes"), o.getString("sha256"),
+                    o.optLong("done"), o.optBoolean("paused"), o.optString("error").ifEmpty { null }, o.optInt("failures"),
+                )
+            }.filter { it.url.startsWith(CatalogParser.URL_PREFIX) }
+        }
+        runCatching {
+            val o = JSONObject(installedFile(app).readText())
+            installed = o.keys().asSequence().associateWith { id ->
+                val d = o.getJSONObject(id)
+                val t = d.getJSONArray("tiles")
+                val l = d.getJSONArray("layers")
+                InstalledDistrict(
+                    d.getString("sha256"),
+                    (0 until t.length()).map { t.getString(it) },
+                    (0 until l.length()).mapNotNull { i -> MapLayer.entries.firstOrNull { it.name == l.getString(i) } }.toSet(),
+                )
+            }
         }
     }
 
-    /** Checks the downloaded file against the catalog and moves it into the app's own storage. */
-    private fun install(app: Context, file: String, keepOnMismatch: Boolean = false): Boolean {
-        val c = catalog ?: return false
-        val want = MapDownloadPlan.find(c, file) ?: return false
-        val src = File(app.getExternalFilesDir(null), "maps-dl/${want.file}")
-        return try {
-            val sha = sha256(src)
-            if (sha != want.sha256 || src.length() != want.bytes) throw IOException("check failed")
-            val dir = tilesDir(app).apply { mkdirs() }
-            val dst = File(dir, want.file)
-            if (!src.renameTo(dst)) {
-                src.copyTo(dst, overwrite = true)
-                src.delete()
-            }
-            true
-        } catch (e: Exception) {
-            AppLog.i(TAG, "file $file not used: ${e.message}${if (keepOnMismatch) " (checking against a newer list)" else ""}")
-            if (!keepOnMismatch) src.delete()
-            false
+    private fun saveQueue(app: Context) {
+        val a = JSONArray()
+        queue.forEach { q ->
+            a.put(
+                JSONObject().put("id", q.id).put("name", q.name).put("url", q.url).put("bytes", q.bytes).put("sha256", q.sha256)
+                    .put("done", q.done).put("paused", q.paused).put("error", q.error ?: "").put("failures", q.failures),
+            )
+        }
+        writeAtomic(queueFile(app), a.toString())
+    }
+
+    private fun saveInstalled(app: Context) {
+        val o = JSONObject()
+        installed.forEach { (id, d) ->
+            o.put(id, JSONObject().put("sha256", d.sha256).put("tiles", JSONArray(d.tiles)).put("layers", JSONArray(d.layers.map { it.name })))
+        }
+        writeAtomic(installedFile(app), o.toString())
+    }
+
+    private fun writeAtomic(f: File, text: String) {
+        try {
+            f.parentFile?.mkdirs()
+            val tmp = File(f.path + ".tmp")
+            tmp.writeText(text)
+            if (!tmp.renameTo(f)) f.writeText(text)
+        } catch (e: IOException) {
+            AppLog.i(TAG, "save ${f.name} failed: ${e.message}")
         }
     }
 
-    private fun scanLocal(app: Context): Map<String, String> =
-        tilesDir(app).listFiles { f -> MapLayer.entries.any { f.name.endsWith(it.suffix) } }?.associate { it.name to sha256(it) } ?: emptyMap()
+    private fun savePrefs(app: Context) {
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putStringSet("layers", layers.map { it.name }.toSet())
+            .putBoolean("auto_update", autoUpdate)
+            .apply()
+    }
+
+    /** Before D69 Android's DownloadManager fetched single tiles: stop what it still holds. Tiles stay. */
+    private fun migrateV1(app: Context) {
+        val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val old = p.getStringSet("pending", null) ?: return
+        val ids = old.mapNotNull { it.substringBefore(':').toLongOrNull() }.toLongArray()
+        if (ids.isNotEmpty()) runCatching { app.getSystemService(DownloadManager::class.java)?.remove(*ids) }
+        app.getExternalFilesDir(null)?.let { File(it, "maps-dl").deleteRecursively() }
+        p.edit().remove("pending").remove("kept").apply()
+        AppLog.i(TAG, "moved from single-tile downloads: stopped ${ids.size}")
+    }
+
+    private fun countLoose(app: Context) {
+        val mine = installed.values.flatMap { it.tiles }.toSet()
+        looseTiles = tilesDir(app).listFiles { f -> f.name.endsWith(MapLayer.MAP.suffix) }?.count { it.name.removeSuffix(MapLayer.MAP.suffix) !in mine } ?: 0
+    }
 
     private fun sha256(f: File): String {
         val md = MessageDigest.getInstance("SHA-256")
@@ -381,15 +646,7 @@ object MapDownloads {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun save(app: Context) {
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putStringSet("kept", kept)
-            .putStringSet("layers", layers.map { it.name }.toSet())
-            .putStringSet("pending", pending.map { "${it.key}:${it.value}" }.toSet())
-            .apply()
-    }
-
-    private fun get(url: String, max: Int): String {
+    private fun get(url: String, max: Int): ByteArray {
         var u = URL(url)
         repeat(5) {
             val con = u.openConnection() as HttpURLConnection
@@ -403,10 +660,7 @@ object MapDownloads {
                         u = URL(u, con.getHeaderField("Location") ?: throw IOException("redirect without a target"))
                         if (u.protocol != "https") throw IOException("refused a non-HTTPS redirect")
                     }
-                    200 -> {
-                        val bytes = con.inputStream.use { it.readNBytesCompat(max) }
-                        return String(bytes, Charsets.UTF_8)
-                    }
+                    200 -> return con.inputStream.use { it.readAtMost(max) }
                     404 -> throw IOException("no maps published yet")
                     else -> throw IOException("HTTP $code")
                 }
@@ -417,7 +671,7 @@ object MapDownloads {
         throw IOException("too many redirects")
     }
 
-    private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
+    private fun InputStream.readAtMost(max: Int): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         val buf = ByteArray(8192)
         while (true) {
@@ -427,5 +681,22 @@ object MapDownloads {
             if (out.size() > max) throw IOException("map list too large")
         }
         return out.toByteArray()
+    }
+}
+
+/**
+ * Android runs this when the device is on Wi-Fi and the map queue has work (D69).
+ * Declared in the Play manifest only. Android may stop it after some minutes; the
+ * queue then resumes in the next run where it stopped.
+ */
+class MapDownloadJob : JobService() {
+    override fun onStartJob(params: JobParameters): Boolean {
+        MapDownloads.startWorker(applicationContext) { again -> jobFinished(params, again) }
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters): Boolean {
+        MapDownloads.stopWorker()
+        return MapQueue.next(MapDownloads.queue) != null
     }
 }

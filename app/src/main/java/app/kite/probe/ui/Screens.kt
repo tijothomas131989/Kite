@@ -233,12 +233,16 @@ private fun settingsKpis(storedMb: Long?, layout: String): List<Kpi> = listOf(
     if (layout.startsWith("Auto: ")) Kpi("Screen layout", layout.removePrefix("Auto: "), note = "chosen by Kite") else Kpi("Screen layout", layout, note = "your choice"),
 )
 
-private fun mapsNote(): String = when {
-    app.kite.probe.location.MapDownloads.pending.isNotEmpty() -> "downloading…"
-    app.kite.probe.location.MapStore.imported -> "from a file"
-    app.kite.probe.location.MapDownloads.local.isNotEmpty() -> "${app.kite.probe.location.MapDownloads.local.size} parts downloaded"
-    app.kite.probe.location.MapDownloads.enabled -> "download on Wi-Fi"
-    else -> "built in · load a file"
+private fun mapsNote(): String {
+    val d = app.kite.probe.location.MapDownloads
+    return when {
+        d.running != null -> "downloading…"
+        d.queue.isNotEmpty() && d.enabled -> "${d.queue.size} waiting for Wi-Fi"
+        app.kite.probe.location.MapStore.imported -> "from a file"
+        d.installed.isNotEmpty() -> "${d.installed.size} district${if (d.installed.size == 1) "" else "s"} downloaded"
+        d.enabled -> "download on Wi-Fi"
+        else -> "built in · load a file"
+    }
 }
 
 private fun obdNote(): String? = when {

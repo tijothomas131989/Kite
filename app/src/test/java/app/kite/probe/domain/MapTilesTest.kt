@@ -3,18 +3,21 @@ package app.kite.probe.domain
 import app.kite.probe.domain.model.Areas
 import app.kite.probe.domain.model.Buildings
 import app.kite.probe.domain.model.DemGrid
-import app.kite.probe.domain.model.MapArea
 import app.kite.probe.domain.model.MapCatalog
 import app.kite.probe.domain.model.MapFile
 import app.kite.probe.domain.model.MapLayer
 import app.kite.probe.domain.model.MapPack
-import app.kite.probe.domain.model.MapTile
+import app.kite.probe.domain.model.MapState
+import app.kite.probe.domain.model.MapDistrict
+import app.kite.probe.domain.model.InstalledDistrict
+import app.kite.probe.domain.model.DownloadState
 import app.kite.probe.domain.model.Places
 import app.kite.probe.domain.model.Roads
 import app.kite.probe.domain.model.Waterways
 import app.kite.probe.domain.usecase.Ground
 import app.kite.probe.domain.usecase.LocalProjection
-import app.kite.probe.domain.usecase.MapDownloadPlan
+import app.kite.probe.domain.usecase.MapDistricts
+import app.kite.probe.domain.usecase.MapQueue
 import app.kite.probe.domain.usecase.MapMerge
 import app.kite.probe.domain.usecase.TileGrid
 import org.junit.Assert.assertEquals
@@ -38,57 +41,84 @@ class MapTilesTest {
         assertEquals(listOf("n095e0765", "n094e0765", "n095e0766", "n094e0766"), TileGrid.block(9.51, 76.58))
     }
 
-    private fun tile(id: String, bytes: Long, sha: String) = id to MapTile(
-        0.0, 0.0, 0.0, 0.0, MapFile("$id.kmap", bytes, sha),
-        satellite = if (id == "d") null else MapFile("$id.sat.webp", 10, "s$sha"),
-        landCover = MapFile("$id.klc", 1, "l$sha"),
-    )
-
-    private val all = setOf(MapLayer.MAP, MapLayer.SATELLITE, MapLayer.LAND_COVER)
-    private val mapOnly = setOf(MapLayer.MAP)
-    private fun names(files: List<MapFile>) = files.map { it.file }
+    private fun district(id: String, name: String, state: String, s: Double, w: Double, n: Double, e: Double, sha: String = "x", sat: Int = 0) =
+        MapDistrict(id, name, state, s, w, n, e, 3, MapFile("$id.zip", 100, sha), "https://x/$id.zip", sat)
 
     private val catalog = MapCatalog(
-        1, "2026-12-17T00:00Z", "", emptyList(),
+        2, "2026-12-18T00:00Z", "", emptyList(),
         listOf(
-            MapArea("district", "Kottayam district", "", listOf("a", "b", "c"), 600),
-            MapArea("kochi", "Kottayam to Kochi", "", listOf("c", "d"), 700),
+            MapState("KL", "Kerala", listOf(
+                district("kl-kottayam", "Kottayam", "KL", 9.3, 76.3, 10.0, 77.0),
+                district("kl-ernakulam", "Ernakulam", "KL", 9.8, 76.1, 10.3, 76.9),
+            )),
+            MapState("TN", "Tamil Nadu", listOf(district("tn-the-nilgiris", "The Nilgiris", "TN", 11.1, 76.2, 11.6, 77.0))),
         ),
-        mapOf(tile("a", 100, "1"), tile("b", 200, "2"), tile("c", 300, "3"), tile("d", 400, "4")),
     )
 
-    @Test fun downloadPlanFetchesOnlyMissingOrChangedFiles() {
-        val district = catalog.areas[0]
-        assertEquals(listOf("a.kmap", "b.kmap", "c.kmap"), names(MapDownloadPlan.needed(catalog, district, mapOnly, emptyMap())))
-        val local = mapOf("a.kmap" to "1", "b.kmap" to "old", "a.sat.webp" to "s1")
-        assertEquals(listOf("b.kmap", "c.kmap"), names(MapDownloadPlan.needed(catalog, district, mapOnly, local)))
-        assertEquals(500L, MapDownloadPlan.bytes(MapDownloadPlan.needed(catalog, district, mapOnly, local)))
-        assertEquals(
-            listOf("a.klc", "b.kmap", "b.sat.webp", "b.klc", "c.kmap", "c.sat.webp", "c.klc"),
-            names(MapDownloadPlan.needed(catalog, district, all, local)),
+    @Test fun findsTheProfileDistrict() {
+        assertEquals("kl-kottayam", MapDistricts.find(catalog, "Kerala", "Kottayam")!!.id)
+        assertEquals("kl-kottayam", MapDistricts.find(catalog, "KL", "kottayam ")!!.id)
+        assertEquals("tn-the-nilgiris", MapDistricts.find(catalog, "Tamil Nadu", "The Nilgiris")!!.id)
+        assertEquals("tn-the-nilgiris", MapDistricts.find(catalog, "", "Nilgiris")?.id ?: MapDistricts.search(catalog, "Nilgiris")[0].id)
+        assertNull(MapDistricts.find(catalog, "Kerala", ""))
+        assertEquals(listOf("kl-ernakulam", "kl-kottayam"), MapDistricts.at(catalog, 9.9, 76.5).map { it.id }) // smaller box first
+        assertEquals(listOf("Ernakulam"), MapDistricts.search(catalog, "erna").map { it.name })
+    }
+
+    @Test fun queueAddsPausesResumesAndOrders() {
+        val k = catalog.district("kl-kottayam")!!
+        val e = catalog.district("kl-ernakulam")!!
+        var q = MapQueue.add(MapQueue.add(emptyList(), k), e)
+        assertEquals("kl-kottayam", MapQueue.next(q)!!.id)
+        q = MapQueue.progress(q, "kl-kottayam", 40)
+        q = MapQueue.pause(q, "kl-kottayam")
+        assertEquals("kl-ernakulam", MapQueue.next(q)!!.id)
+        assertEquals(DownloadState.PAUSED, MapQueue.state(q[0], null, true))
+        q = MapQueue.resume(q, "kl-kottayam")
+        assertEquals(40L, q[0].done) // resumes where it stopped
+        q = MapQueue.first(q, "kl-ernakulam")
+        assertEquals("kl-ernakulam", MapQueue.next(q)!!.id)
+        assertEquals(DownloadState.WAITING_WIFI, MapQueue.state(q[0], null, false))
+        assertEquals(DownloadState.DOWNLOADING, MapQueue.state(q[0], "kl-ernakulam", true))
+        q = MapQueue.pauseAll(q)
+        assertNull(MapQueue.next(q))
+        q = MapQueue.resumeAll(q)
+        q = MapQueue.add(q, k) // adding again keeps the bytes already fetched
+        assertEquals(40L, q.first { it.id == "kl-kottayam" }.done)
+        val changed = MapDistrict(k.id, k.name, "KL", k.south, k.west, k.north, k.east, 3, MapFile(k.file.file, 120, "new"), k.url)
+        q = MapQueue.add(q, changed) // a new file starts again from zero
+        assertEquals(0L, q.first { it.id == "kl-kottayam" }.done)
+        assertEquals(1, MapQueue.remove(q, "kl-kottayam").size)
+    }
+
+    @Test fun failuresGoToTheBackAndStopAfterFive() {
+        var q = MapQueue.add(MapQueue.add(emptyList(), catalog.district("kl-kottayam")!!), catalog.district("kl-ernakulam")!!)
+        q = MapQueue.failed(q, "kl-kottayam", "timeout")
+        assertEquals("kl-ernakulam", MapQueue.next(q)!!.id)
+        repeat(4) { q = MapQueue.failed(q, "kl-kottayam", "timeout") }
+        q = MapQueue.remove(q, "kl-ernakulam")
+        assertNull(MapQueue.next(q))
+        assertEquals(DownloadState.FAILED, MapQueue.state(q[0], null, true))
+        assertEquals("kl-kottayam", MapQueue.next(MapQueue.resume(q, "kl-kottayam"))!!.id) // Retry clears it
+    }
+
+    @Test fun deletingADistrictKeepsSharedTiles() {
+        val installed = mapOf(
+            "kl-kottayam" to InstalledDistrict("x", listOf("a", "b", "c"), setOf(MapLayer.MAP)),
+            "kl-ernakulam" to InstalledDistrict("x", listOf("c", "d"), setOf(MapLayer.MAP)),
         )
-        assertEquals(2, MapDownloadPlan.present(district, local))
+        assertEquals(listOf("a", "b"), MapQueue.removable(installed, "kl-kottayam"))
+        assertEquals(listOf("a", "b", "c"), MapQueue.removable(installed - "kl-ernakulam", "kl-kottayam"))
     }
 
-    @Test fun layerSizes() {
-        val kochi = catalog.areas[1]
-        assertEquals(700L, MapDownloadPlan.areaBytes(catalog, kochi, mapOnly))
-        assertEquals(700L + 10 + 2, MapDownloadPlan.areaBytes(catalog, kochi, all)) // tile d has no satellite picture
-        assertEquals(10L, MapDownloadPlan.layerBytes(catalog, kochi, MapLayer.SATELLITE))
-    }
-
-    @Test fun findsFilesByName() {
-        assertEquals("s2", MapDownloadPlan.find(catalog, "b.sat.webp")!!.sha256)
-        assertEquals("l3", MapDownloadPlan.find(catalog, "c.klc")!!.sha256)
-        assertNull(MapDownloadPlan.find(catalog, "d.sat.webp"))
-        assertNull(MapDownloadPlan.find(catalog, "x.kmap"))
-        assertNull(MapDownloadPlan.find(catalog, "a.txt"))
-    }
-
-    @Test fun deletingAnAreaKeepsTilesAnotherAreaUses() {
-        val district = catalog.areas[0]
-        assertEquals(listOf("a", "b"), MapDownloadPlan.removable(catalog, district, setOf("district", "kochi")))
-        assertEquals(listOf("a", "b", "c"), MapDownloadPlan.removable(catalog, district, setOf("district")))
+    @Test fun updatesWhenTheFileOrLayersChange() {
+        val k = catalog.district("kl-kottayam")!!
+        val all = setOf(MapLayer.MAP, MapLayer.SATELLITE, MapLayer.LAND_COVER)
+        assertEquals(false, MapQueue.needsUpdate(k, null, all))
+        assertEquals(false, MapQueue.needsUpdate(k, InstalledDistrict("x", emptyList(), setOf(MapLayer.MAP)), all)) // no pictures published
+        assertEquals(true, MapQueue.needsUpdate(k, InstalledDistrict("old", emptyList(), all), all))
+        val withSat = district("kl-kottayam", "Kottayam", "KL", 9.3, 76.3, 10.0, 77.0, sat = 4)
+        assertEquals(true, MapQueue.needsUpdate(withSat, InstalledDistrict("x", emptyList(), setOf(MapLayer.MAP)), all))
     }
 
     /** A one-road, one-place tile in its own projection, like the files CI makes. */

@@ -245,33 +245,6 @@ jobs:
           name: map-tiles
           path: out/tiles/
           retention-days: 30
-      - name: Publish to the GitHub Release "maps"
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          NOTES="Offline map tiles for Kite (docs/MAP-PLAN.md, D57). Downloaded by the app from Settings → Maps. Map data © OpenStreetMap contributors, ODbL 1.0 (openstreetmap.org/copyright); these files are offered under the ODbL. Ground height: Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA."
-          if ! gh release view maps >/dev/null 2>&1; then
-            gh release create maps --title "Kite maps" --notes "$NOTES" --prerelease --latest=false --target "$GITHUB_SHA"
-          fi
-          shopt -s nullglob
-          gh release upload maps out/tiles/*.kmap out/tiles/*.sat.webp out/tiles/*.klc --clobber
-          # The catalog goes last, so the app never sees a catalog whose files are not there yet.
-          gh release upload maps out/tiles/catalog.json --clobber
-          # Remove files that the new catalog no longer lists.
-          keep=$( (echo catalog.json; python3 -c "import json;c=json.load(open('out/tiles/catalog.json'));[print(f['file']) for t in c['tiles'].values() for k in ('map','sat','landcover') for f in [t.get(k)] if f]") )
-          gh release view maps --json assets --jq '.assets[].name' | while read -r a; do
-            echo "$keep" | grep -qx "$a" || gh release delete-asset maps "$a" --yes
-          done
-          gh release view maps --json assets --jq '.assets | length'
-      - name: Keep the Play app's built-in copy of the map list current (D67)
-        if: github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch
-        run: |
-          mkdir -p app/src/play/assets/maps
-          cp out/tiles/catalog.json app/src/play/assets/maps/catalog.json
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app/src/play/assets/maps/catalog.json
-          if git diff --cached --quiet; then echo "No change"; exit 0; fi
-          git commit -m "Map list from CI run ${{ github.run_number }} (${GITHUB_SHA::7})"
-          for i in 1 2 3; do git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0; sleep 5; done
-          exit 1
+      # Publishing moved to map-india.yml (D69): the Release "maps" now holds the all-India list
+      # (format 2). This job still makes satellite pictures and land cover into the imagery cache,
+      # which the India build puts into the district files.
