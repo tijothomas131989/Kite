@@ -10,6 +10,8 @@ blue arrows along the lane (`domain/usecase/WorldScene.kt`, painted by `ui/World
 world" of section 2 in its simplest form. The camera steps below add the real road surface and the near
 world on top of it later.
 
+Since D77 the view is drawn on the GPU (OpenGL ES 3): sunlight and shadows, sky and haze, materials painted by shaders (`app/src/main/assets/world/`), the mesh from `domain/usecase/WorldGeometry.kt`. The Canvas view stays as the fallback. Camera pictures will later replace the painted surfaces near the car (W3–W5).
+
 ## 1. What the camera gives us (still of 18 Dec, camera id 2, MT6768 car unit)
 
 | Fact | Value | What it means |

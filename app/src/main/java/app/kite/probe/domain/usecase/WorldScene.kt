@@ -75,8 +75,9 @@ class ChaseCamera {
     var fy = 1f; private set
     var rx = 1f; private set
     var ry = 0f; private set
-    private var cp = 1f
-    private var sp = 0f
+    /** Cosine and sine of the downward tilt. */
+    var cp = 1f; private set
+    var sp = 0f; private set
 
     /**
      * Aims at a car at [carX], [carY] heading [heading]. The camera sits [back] metres behind it,
@@ -134,6 +135,34 @@ class ChaseCamera {
     }
 
     private val tmp = FloatArray(3)
+
+    /**
+     * The same view as a GL view matrix (column-major), with world positions taken relative to
+     * [ox], [oy] (the GPU keeps coordinates small that way). World: x east, y north, z up.
+     */
+    fun viewMatrix(out: FloatArray, ox: Float, oy: Float) {
+        // Camera axes in the world: right, up, and back (GL looks down −z).
+        val r0 = rx; val r1 = ry; val r2 = 0f
+        val u0 = fx * sp; val u1 = fy * sp; val u2 = cp
+        val b0 = -fx * cp; val b1 = -fy * cp; val b2 = sp
+        val ex = eyeX - ox; val ey = eyeY - oy; val ez = eyeZ
+        out[0] = r0; out[4] = r1; out[8] = r2; out[12] = -(r0 * ex + r1 * ey + r2 * ez)
+        out[1] = u0; out[5] = u1; out[9] = u2; out[13] = -(u0 * ex + u1 * ey + u2 * ez)
+        out[2] = b0; out[6] = b1; out[10] = b2; out[14] = -(b0 * ex + b1 * ey + b2 * ez)
+        out[3] = 0f; out[7] = 0f; out[11] = 0f; out[15] = 1f
+    }
+
+    /** A GL projection matrix (column-major) that puts points where [project] does. */
+    fun projectionMatrix(out: FloatArray, near: Float, far: Float) {
+        java.util.Arrays.fill(out, 0f)
+        out[0] = 2f * focal / width
+        out[5] = 2f * focal / height
+        out[8] = 1f - 2f * cx / width
+        out[9] = 2f * cy / height - 1f
+        out[10] = -(far + near) / (far - near)
+        out[11] = -1f
+        out[14] = -2f * far * near / (far - near)
+    }
 
     companion object {
         /** Nothing closer than this is drawn (metres). */

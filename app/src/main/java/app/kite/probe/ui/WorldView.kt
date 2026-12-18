@@ -3,9 +3,11 @@ package app.kite.probe.ui
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import android.opengl.GLSurfaceView
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -14,6 +16,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -21,6 +24,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.withFrameNanos
 import app.kite.probe.domain.usecase.CarColours
 import app.kite.probe.domain.usecase.HeadingRules
@@ -96,12 +100,71 @@ private class PoseState {
     var x = 0f; var y = 0f; var h = 0f
     var shown = false
     var night = false
+    var drawnNight: Boolean? = null
 }
 
 /**
- * The 3D view. [horizonFrac] and [carFrac] place the horizon and the car's wheels on the screen
- * (fractions of the height), so the gauges over the picture never hide the car.
+ * The 3D view: the realistic GPU view ([WorldGl], D77) where the device can draw it, else the
+ * simple Canvas view. [horizonFrac] and [carFrac] place the horizon and the car's wheels on the
+ * screen (fractions of the height), so the gauges over the picture never hide the car.
  */
+@Composable
+fun WorldView(
+    index: WorldIndex,
+    info: WorldInfo,
+    modifier: Modifier,
+    horizonFrac: Float = 0.27f,
+    carFrac: Float = 0.5f,
+) {
+    val context = LocalContext.current
+    val gpu = remember { WorldGl.supported(context) }
+    if (gpu && !WorldGl.failed) WorldGlView(index, info, modifier, horizonFrac, carFrac)
+    else WorldCanvas(index, info, modifier, horizonFrac, carFrac)
+}
+
+/** The car colour from the profile, as ARGB. */
+private fun carArgb(): Int =
+    Drive.profile.colourHex?.let { runCatching { CarColours.argb(it).toInt() }.getOrNull() } ?: 0xFFB8BEC6.toInt()
+
+@Composable
+private fun WorldGlView(index: WorldIndex, info: WorldInfo, modifier: Modifier, horizonFrac: Float, carFrac: Float) {
+    val context = LocalContext.current
+    val scene = remember(index) { WorldScene(index) }
+    val viewRef = remember(index) { arrayOfNulls<GLSurfaceView>(1) }
+    val renderer = remember(index) {
+        WorldRenderer(context.assets, index) { viewRef[0]?.requestRender() }
+    }
+    DisposableEffect(renderer) { onDispose { renderer.release() } }
+    val color = carArgb()
+    drivePose(index, info, scene) { night ->
+        renderer.setPose(scene.carX, scene.carY, scene.carHeading, night, color, horizonFrac, carFrac)
+        viewRef[0]?.requestRender()
+    }
+    AndroidView(
+        factory = { ctx ->
+            GLSurfaceView(ctx).apply {
+                setEGLContextClientVersion(3)
+                setEGLConfigChooser(WorldConfigChooser())
+                preserveEGLContextOnPause = true
+                setRenderer(renderer)
+                renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+                contentDescription = "3D view of the road around the car"
+                // Draw at a lower resolution and let the screen scale it up: kind to budget GPUs.
+                var last = 0L
+                addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+                    val w = ((r - l) * RENDER_SCALE).toInt()
+                    val h = ((b - t) * RENDER_SCALE).toInt()
+                    val key = w.toLong() shl 32 or h.toLong()
+                    if (w > 0 && h > 0 && key != last) { last = key; holder.setFixedSize(w, h) }
+                }
+                viewRef[0] = this
+            }
+        },
+        modifier = modifier,
+        onRelease = { viewRef[0] = null },
+    )
+}
+
 @Composable
 fun WorldCanvas(
     index: WorldIndex,
@@ -110,18 +173,37 @@ fun WorldCanvas(
     horizonFrac: Float = 0.27f,
     carFrac: Float = 0.5f,
 ) {
-    val demo = worldDemo()
     val scene = remember(index) { WorldScene(index) }
     val painter = remember { WorldPainter() }
-    val pose = remember(index) { PoseState() }
     var frame by remember { mutableIntStateOf(0) }
+    scene.carColor = carArgb()
+    val pose = drivePose(index, info, scene) { night ->
+        if (scene.colors.night != night) scene.colors = WorldColors(night)
+        frame++
+    }
+
+    Canvas(modifier.semantics { contentDescription = "3D view of the road around the car" }) {
+        if (frame < 0 || !pose.shown) return@Canvas
+        scene.build(size.width, size.height, horizonFrac, carFrac)
+        drawIntoCanvas { painter.paint(it.nativeCanvas, scene) }
+    }
+}
+
+/**
+ * Follows the car: the demo car or GPS (heading from GPS while moving, else the compass), eased
+ * so the view glides, with dead reckoning between fixes. Places the car on its lane in [scene]
+ * and calls [onFrame] (with night or day) whenever the picture should change.
+ */
+@Composable
+private fun drivePose(index: WorldIndex, info: WorldInfo, scene: WorldScene, onFrame: (night: Boolean) -> Unit): PoseState {
+    val demo = worldDemo()
+    val pose = remember(index) { PoseState() }
     val demoCar = rememberMapDemo(index.pack, demo)
     val fix = GpsMonitor.fix
     val sensor = HeadingMonitor.shown(demo)?.degrees
-    val hex = Drive.profile.colourHex
-    scene.carColor = hex?.let { runCatching { CarColours.argb(it).toInt() }.getOrNull() } ?: 0xFFB8BEC6.toInt()
+    val frame by rememberUpdatedState(onFrame)
 
-    // The newest target: the demo car, or GPS (heading from GPS while moving, else the compass).
+    // The newest target.
     SideEffect {
         if (demoCar != null) {
             pose.tx = demoCar.x; pose.ty = demoCar.y; pose.th = demoCar.heading ?: pose.th
@@ -175,25 +257,20 @@ fun WorldCanvas(
                     moved = abs(dx) > 0.002f || abs(dy) > 0.002f || abs(turn) > 0.02f
                 }
             }
-            if (moved || scene.colors.night != pose.night) {
-                if (scene.colors.night != pose.night) scene.colors = WorldColors(pose.night)
+            if (moved || pose.drawnNight != pose.night) {
+                pose.drawnNight = pose.night
                 scene.place(pose.x, pose.y, pose.h)
                 if (info.limit != scene.speedLimit) info.limit = scene.speedLimit
                 val name = scene.roadName
                 if (info.road != name) info.road = name
-                frame++
+                frame(pose.night)
             } else {
                 // Parked: look again a few times a second only.
                 delay(250)
             }
         }
     }
-
-    Canvas(modifier.semantics { contentDescription = "3D view of the road around the car" }) {
-        if (frame < 0 || !pose.shown) return@Canvas
-        scene.build(size.width, size.height, horizonFrac, carFrac)
-        drawIntoCanvas { painter.paint(it.nativeCanvas, scene) }
-    }
+    return pose
 }
 
 /** Paints the scene's polygons with one reused path and paint. */
@@ -226,6 +303,8 @@ private class WorldPainter {
     }
 }
 
+/** The GPU view draws at this share of the screen's pixels (the screen scales it up). */
+private const val RENDER_SCALE = 0.75f
 /** About 20 pictures a second: smooth enough, and kind to a budget tablet's battery. */
 private const val FRAME_NS = 45_000_000L
 /** How quickly the view catches up with a new position, seconds. */

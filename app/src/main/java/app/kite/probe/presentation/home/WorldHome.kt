@@ -41,7 +41,7 @@ import app.kite.probe.ui.CompassRose
 import app.kite.probe.ui.DashColors
 import app.kite.probe.ui.DialGauge
 import app.kite.probe.ui.LocalPalette
-import app.kite.probe.ui.WorldCanvas
+import app.kite.probe.ui.WorldView
 import app.kite.probe.ui.WorldInfo
 import app.kite.probe.ui.c
 import app.kite.probe.ui.focusRing
@@ -77,7 +77,7 @@ internal fun WorldHomeContent(
         // The rear bumper sits lower than the car's middle: keep a margin.
         val carFrac = ((h - bottom) / h - 0.075f).coerceIn(0.4f, 0.8f)
         val horizonFrac = ((top + (h - bottom - top) * 0.30f) / h).coerceIn(0.12f, carFrac - 0.15f)
-        WorldCanvas(index, info, Modifier.fillMaxSize(), horizonFrac, carFrac)
+        WorldView(index, info, Modifier.fillMaxSize(), horizonFrac, carFrac)
         val bg = p.background.c()
         Box(
             Modifier.fillMaxWidth().height(top + z.gap * 3)
