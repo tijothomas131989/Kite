@@ -53,6 +53,11 @@ STATES = {
     "west bengal": "WB",
 }
 # Older ISO codes still found on some boundaries -> the current ones.
+# A state whose own outline does not close in OpenStreetMap (a disputed border) is rebuilt
+# from its districts: those left without a state whose middle lies in this box (s, w, n, e).
+FALLBACK_BOX = {"AR": (26.6, 91.5, 29.6, 97.5)}
+FALLBACK_NAME = {"AR": "Arunachal Pradesh"}
+
 OLD_CODES = {"CT": "CG", "OR": "OD", "TS": "TG", "UT": "UK", "DD": "DH", "DN": "DH"}
 
 
@@ -145,12 +150,28 @@ def plan(pbf, out_path):
             continue
         states[code] = {"code": code, "name": name, "shape": shape, "districts": []}
     print(f"plan: {len(states)} states and union territories", file=sys.stderr)
+    orphans = []
     for tags, shape in districts_raw:
         pt = shape.representative_point()
         home = next((st for st in states.values() if st["shape"].contains(pt)), None)
         if home is None:
+            orphans.append((tags, shape, pt))
             continue
         home["districts"].append((district_name(english(tags)), shape))
+    for code, (bs, bw, bn, be) in FALLBACK_BOX.items():
+        if code in states:
+            continue
+        mine = [(t, sh) for t, sh, pt in orphans if bs <= pt.y <= bn and bw <= pt.x <= be]
+        if not mine:
+            print(f"plan: {code} has no outline and no districts in OpenStreetMap; left out", file=sys.stderr)
+            continue
+        from shapely.ops import unary_union
+        states[code] = {"code": code, "name": FALLBACK_NAME[code], "shape": unary_union([sh for _, sh in mine]),
+                        "districts": [(district_name(english(t)), sh) for t, sh in mine]}
+        print(f"plan: {code} rebuilt from {len(mine)} districts (its own outline does not close)", file=sys.stderr)
+    left = [english(t) for t, sh, pt in orphans if not any(st["shape"].contains(pt) for st in states.values())]
+    if left:
+        print(f"plan: {len(left)} districts outside every state (other countries at the edge): {', '.join(sorted(left)[:20])}", file=sys.stderr)
     result = []
     for code in sorted(states):
         st = states[code]
