@@ -10,6 +10,7 @@ import android.opengl.EGLConfig
 import android.opengl.EGLDisplay
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.view.TextureView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -223,7 +224,8 @@ internal class WorldRenderer(
 
     // Building the world mesh off the GL thread.
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "world-build").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+        // Just below normal: the lowest priority starved it on a busy device (the first picture came late).
+        Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_LESS_FAVORABLE); r.run() }, "world-build").apply { isDaemon = true }
     }
     private val ready = AtomicReference<WorldBuild?>(null)
     @Volatile private var building = false
@@ -347,7 +349,7 @@ internal class WorldRenderer(
         ready.getAndSet(null)?.let { current = it; uploaded = false }
         val b = current
         if (b != null && !uploaded) uploadWorld(b)
-        if (!building && (b == null || abs(x - b.ox) > REBUILD_M || abs(y - b.oy) > REBUILD_M)) startBuild(x, y)
+        if (!building && (b == null || b.quick || abs(x - b.ox) > REBUILD_M || abs(y - b.oy) > REBUILD_M)) startBuild(x, y, quick = b == null)
         if (b == null) { clearToFog(); return }
 
         val ox = b.ox; val oy = b.oy
@@ -443,16 +445,16 @@ internal class WorldRenderer(
         }
     }
 
-    private fun startBuild(x: Float, y: Float) {
+    private fun startBuild(x: Float, y: Float, quick: Boolean) {
         building = true
         try {
             worker.execute {
                 try {
                     val t0 = System.nanoTime()
-                    val b = WorldGeometry.build(index, x, y)
+                    val b = WorldGeometry.build(index, x, y, quick)
                     ready.set(b)
                     buildFailures = 0
-                    AppLog.i("World", "built ${b.vertices.size / MeshBuilder.STRIDE} vertices, ${b.buildings} buildings, ${b.trees} trees in ${(System.nanoTime() - t0) / 1_000_000} ms")
+                    AppLog.i("World", "built${if (quick) " (quick)" else ""} ${b.vertices.size / MeshBuilder.STRIDE} vertices, ${b.buildings} buildings, ${b.trees} trees in ${(System.nanoTime() - t0) / 1_000_000} ms")
                 } catch (t: Throwable) {
                     if (++buildFailures >= 3) die("building the world: ${t.message}")
                 } finally {

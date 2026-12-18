@@ -133,6 +133,16 @@ class WorldGeometryTest {
         }
     }
 
+    @Test fun quickBuildIsSmallerAndMarked() {
+        val index = WorldIndex(worldTestPack())
+        val full = WorldGeometry.build(index, 0f, 0f)
+        val quick = WorldGeometry.build(index, 0f, 0f, quick = true)
+        assertTrue(quick.quick)
+        assertTrue(!full.quick)
+        assertTrue("${quick.vertices.size} < ${full.vertices.size}", quick.vertices.size < full.vertices.size)
+        assertTrue(quick.flatVertices > 0)
+    }
+
     @Test fun carModelIsClosedAndSized() {
         val v = CarModel.build()
         assertEquals(0, (v.size / MeshBuilder.STRIDE) % 3)

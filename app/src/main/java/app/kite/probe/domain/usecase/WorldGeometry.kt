@@ -184,6 +184,8 @@ class WorldBuild(
      * them first without the depth test, then the rest with it. No depth fight on any GPU.
      */
     val flatVertices: Int,
+    /** A short-reach first build: replace it with a full one at once. */
+    val quick: Boolean = false,
 )
 
 /** Builds the world's triangles around a point from the map (D77). */
@@ -191,9 +193,18 @@ object WorldGeometry {
     const val ROAD_RANGE = 800f
     const val BUILDING_RANGE = 520f
     const val TREE_RANGE = 380f
+    /** How far a quick build reaches, as a share of the full one. */
+    const val QUICK = 0.35f
     const val GROUND_RANGE = 3000f
 
-    fun build(index: WorldIndex, ox: Float, oy: Float): WorldBuild {
+    /**
+     * Builds the world around [ox], [oy]. A [quick] build reaches about a third as far (fast, for
+     * the first picture); the view follows it with a full one.
+     */
+    fun build(index: WorldIndex, ox: Float, oy: Float, quick: Boolean = false): WorldBuild {
+        val reach = if (quick) QUICK else 1f
+        val roadRange = ROAD_RANGE * reach
+        val buildingRange = BUILDING_RANGE * reach
         val mb = MeshBuilder()
         val land = LandRaster()
         val pack = index.pack
@@ -235,7 +246,7 @@ object WorldGeometry {
         val roads = pack.roads
         val roadIds = IntArray(roads.count)
         var nr = 0
-        index.roads.near(ox - ROAD_RANGE, oy - ROAD_RANGE, ox + ROAD_RANGE, oy + ROAD_RANGE) { i -> roadIds[nr++] = i }
+        index.roads.near(ox - roadRange, oy - roadRange, ox + roadRange, oy + roadRange) { i -> roadIds[nr++] = i }
         for (pass in 0..1) {
             for (cls in RoadClass.COUNT - 1 downTo 0) {
                 if (cls >= RoadClass.PATH || (pass == 0 && cls > RoadClass.RESIDENTIAL)) continue
@@ -266,7 +277,7 @@ object WorldGeometry {
         // Buildings: walls with windows (shader), tiled hip roofs on small houses, flat roofs on the rest.
         var nb = 0
         val b = pack.buildings
-        index.buildings.near(ox - BUILDING_RANGE, oy - BUILDING_RANGE, ox + BUILDING_RANGE, oy + BUILDING_RANGE) { i ->
+        index.buildings.near(ox - buildingRange, oy - buildingRange, ox + buildingRange, oy + buildingRange) { i ->
             val n = copyRing(b, i, ox, oy, xs, ys)
             if (n < 3 || n > 400) return@near
             land.fill(xs, ys, n, LandRaster.BUILDING)
@@ -275,11 +286,11 @@ object WorldGeometry {
         }
 
         // Trees: along roads and in yards, plantations and woods, never on a road or a roof.
-        val trees = plant(mb, land, roads, roadIds, nr, ox, oy, xs, ys)
+        val trees = plant(mb, land, roads, roadIds, nr, ox, oy, xs, ys, TREE_RANGE * reach)
 
         // Far hills all round, beyond the map's detail.
         hills(mb)
-        return WorldBuild(ox, oy, mb.toArray(), land, trees, nb, flat)
+        return WorldBuild(ox, oy, mb.toArray(), land, trees, nb, flat, quick)
     }
 
     /** A feature's points relative to the origin; drops a closing duplicate point. Returns the count. */
@@ -427,7 +438,7 @@ object WorldGeometry {
     /** Coconut palms and leafy trees. Returns how many. */
     private fun plant(
         mb: MeshBuilder, land: LandRaster, roads: app.kite.probe.domain.model.Roads, roadIds: IntArray, nr: Int,
-        ox: Float, oy: Float, xs: FloatArray, ys: FloatArray,
+        ox: Float, oy: Float, xs: FloatArray, ys: FloatArray, treeRange: Float,
     ): Int {
         var count = 0
         // Along roads (both sides), at fixed places.
@@ -443,7 +454,7 @@ object WorldGeometry {
                 val len = sqrt(dx * dx + dy * dy)
                 if (len < 0.01f) continue
                 val mx = xs[k] + dx / 2; val my = ys[k] + dy / 2
-                if (mx * mx + my * my > TREE_RANGE * TREE_RANGE) { run += len; continue }
+                if (mx * mx + my * my > treeRange * treeRange) { run += len; continue }
                 val ux = dx / len; val uy = dy / len
                 var d = (STEP - run % STEP) % STEP
                 while (d < len) {
@@ -466,7 +477,7 @@ object WorldGeometry {
             }
         }
         // In yards, plantations, parks and woods: a jittered grid, denser in woods.
-        val r = TREE_RANGE
+        val r = treeRange
         var y = -r
         while (y < r) {
             var x = -r
