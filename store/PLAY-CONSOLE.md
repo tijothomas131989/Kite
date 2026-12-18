@@ -84,6 +84,15 @@ Before you paste: install the release on a phone and check steps 2, 3 and 4 stil
 
 ## 6. Precise location declaration
 
+Play Console → App content → Location permissions (form of Dec 2026):
+- User-facing features: tick **Navigation** (position and heading on the offline map) and **Other**.
+- Other, if a box appears: "GPS speedometer and trip computer: Kite shows the car's speed and measures trip distance from GPS while the dashboard is open, when no OBD-II adapter gives the speed."
+- Precise location reason: "Kite is a car dashboard. While the app is open it uses GPS to show the car's speed, compass heading and position on its offline map, and to measure trip distance. Approximate location (about 1 to 3 km) cannot measure speed or distance, and cannot show which road the car is on, so these features would not work. Location is used only while the app is visible, never in the background. It is never sent off the device: there is no account or server, and it is not used for ads. The user can export a trip report, which reduces location precision by default. Kite targets Android 16 (API 36); a one-time location button would not work for a speedometer that needs a fix every second while driving."
+
+Other declarations answered on 18 Dec: Advertising ID **No**. Health apps: **no box ticked** (Car health is the vehicle, not a person); if Play insists, tick Other with "None. Kite is a car app. 'Car health' means the vehicle's engine fault codes read from the car, not human health. The app has no health, fitness or medical features."
+
+Older short text, if asked elsewhere:
+
 If Play Console asks why the app needs precise location:
 
 > Kite shows the car's speed, compass heading and position on its offline map, and measures trip distance, from GPS while the app is open. Approximate location (about 1 to 3 km) cannot measure speed, distance or the road the car is on. Location is used only while the app is visible, never in the background, is never sent off the device, and is not used for ads.
