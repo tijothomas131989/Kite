@@ -1,5 +1,6 @@
 package app.kite.probe.camera
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -259,7 +260,12 @@ object ScreenCapture {
     private const val CHANNEL = "camera_tests"
 }
 
-/** Foreground service Android requires for screen capture. Runs only during the test. */
+/**
+ * Foreground service Android requires for screen capture. Runs only during the test.
+ * Declared (with foregroundServiceType mediaProjection) in the field-test manifest only;
+ * the Play build never starts it, so lint's Play check has no manifest entry to read.
+ */
+@SuppressLint("ForegroundServiceType")
 class ScreenCaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
