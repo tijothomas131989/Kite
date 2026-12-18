@@ -139,9 +139,9 @@ fun ProbeApp(buildLabel: String) {
                         }
                     },
                     onMap = { selectTab(Tab.MAP) },
-                    card = { c ->
-                        HomeCardContent(
-                            c,
+                    card = { c, full, onMore ->
+                        HomeCardView(
+                            c, full, onMore,
                             onCarSettings = { open(Screen.CAR_PROFILE) },
                             onCameras = { open(Screen.CAMERAS) },
                             onHealth = { selectTab(Tab.HEALTH) },
@@ -278,18 +278,7 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
     val layout = layoutNote(LocalUiProfile.current)
     Page(title = if (wide) "Settings" else "More", onBack = onBack) {
         item {
-            // Header: the app icon and name, centred, nothing else (D46). The version is under About.
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.app_logo),
-                    contentDescription = null,
-                    modifier = Modifier.size(72.dp),
-                )
-                Text(AppBrand.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-            }
+            // The app's logo and name are in the top bar (owner, 18 Dec 2026); the version is under About.
             if (SessionLog.paused) {
                 PlainText("Logging is paused: less than 2 GB free. Export the report, then delete earlier runs.")
             }

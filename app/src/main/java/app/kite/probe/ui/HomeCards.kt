@@ -149,7 +149,7 @@ private fun TempsCard(d: DashState) {
     }
 }
 
-private fun batteryTempC(context: Context): Double? = runCatching {
+internal fun batteryTempC(context: Context): Double? = runCatching {
     val i: Intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
     if (!i.getBooleanExtra(BatteryManager.EXTRA_PRESENT, false)) return null
     val tenths = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
@@ -245,7 +245,7 @@ private fun CamerasCard(moving: Boolean, onCameras: () -> Unit) {
     }
 }
 
-private fun cameraList(context: Context): List<Pair<String, String>> = runCatching {
+internal fun cameraList(context: Context): List<Pair<String, String>> = runCatching {
     val cm = context.getSystemService(CameraManager::class.java) ?: return emptyList()
     cm.cameraIdList.map { id ->
         val facing = runCatching { cm.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) }.getOrNull()

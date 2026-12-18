@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusDirection
@@ -318,8 +319,16 @@ private fun KiteTopBar(onTheme: () -> Unit, onObd: () -> Unit, onGps: () -> Unit
     }
     CenterAlignedTopAppBar(
         title = {
+            // The app's logo and name, centred, the car's name under them (owner, 18 Dec 2026).
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(AppBrand.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.foundation.Image(
+                        androidx.compose.ui.res.painterResource(app.kite.probe.R.drawable.app_logo),
+                        contentDescription = null,
+                        modifier = Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)),
+                    )
+                    Text(AppBrand.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp))
+                }
                 Text(Drive.profile.name, fontSize = 12.sp, color = pal.muted.c(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },
@@ -342,7 +351,6 @@ private fun KiteTopBar(onTheme: () -> Unit, onObd: () -> Unit, onGps: () -> Unit
     )
 }
 
-/** How see-through the buttons and panels over the full-screen map are (0 clear, 1 solid). */
 /** Theme, OBD and GPS as bare icons over the full-screen map, close together (owner, 18 Dec). */
 @Composable
 internal fun MapStatusIcons(onTheme: () -> Unit, onObd: () -> Unit, onGps: () -> Unit) {

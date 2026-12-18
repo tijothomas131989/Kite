@@ -40,7 +40,7 @@ fun verdictColor(v: Verdict): Color = when (v) {
     Verdict.UNKNOWN -> DashColors.off
 }
 
-private fun severityColor(s: Severity): Color = when (s) {
+internal fun severityColor(s: Severity): Color = when (s) {
     Severity.STOP -> DashColors.bad
     Severity.SOON -> DashColors.warn
     Severity.WATCH -> DashColors.cold

@@ -24,6 +24,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -98,7 +100,8 @@ fun KiteHome(
     onLamp: (LampKind) -> Unit,
     /** Opens the Map page (phone only; wide screens swipe to it). */
     onMap: () -> Unit = {},
-    card: @Composable (HomeCard) -> Unit,
+    /** A card's content: [full] false is the one-screen summary, true the "More" page with every detail. */
+    card: @Composable (HomeCard, full: Boolean, onMore: () -> Unit) -> Unit,
 ) {
     val phone = LocalUiProfile.current.profile == UiProfile.PHONE
     val container = LocalAppContainer.current
@@ -112,19 +115,24 @@ fun KiteHome(
     HeadingSensorWhileShown()
     if (!phone) ImmersiveWhileShown()
     var open by rememberSaveable { mutableStateOf<HomeCard?>(null) }
+    var full by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(requestedCard) {
         requestedCard?.let { name ->
-            HomeCard.entries.firstOrNull { it.name == name }?.let { open = it }
+            HomeCard.entries.firstOrNull { it.name == name }?.let { open = it; full = false }
             onRequestTaken()
         }
     }
     Box(Modifier.fillMaxSize()) {
         if (phone) {
-            PhoneHomeContent(s, onLamp, onMap) { open = it }
+            PhoneHomeContent(s, onLamp, onMap) { open = it; full = false }
         } else {
-            TabletHomeContent(s, onTheme, onObd, onGps, onLamp) { open = it }
+            TabletHomeContent(s, onTheme, onObd, onGps, onLamp) { open = it; full = false }
         }
-        open?.let { c -> CardOverlay(c, onClose = { open = null }) { card(c) } }
+        open?.let { c ->
+            CardOverlay(c, full, onBack = { if (full) full = false else open = null }, onClose = { open = null; full = false }) {
+                card(c, full) { full = true }
+            }
+        }
     }
 }
 
@@ -460,11 +468,16 @@ private fun DockLine(cards: List<HomeCard>, height: Dp, onCard: (HomeCard) -> Un
 
 // ---------------------------------------------------------------- card overlay
 
-/** A detail card over Home: about 80% of the screen, closed with ✕, Back or a tap outside. */
+/**
+ * A detail card over Home (owner, 18 Dec 2026): about 80% of the screen, and everything in it fits
+ * without scrolling. Its "More" button opens the same card as a full page with every detail, which
+ * may scroll. Closed with ✕, Back or a tap outside; Back on the full page returns to the card.
+ */
 @Composable
-internal fun CardOverlay(c: HomeCard, onClose: () -> Unit, content: @Composable () -> Unit) {
+internal fun CardOverlay(c: HomeCard, full: Boolean, onBack: () -> Unit, onClose: () -> Unit, content: @Composable () -> Unit) {
     val p = LocalPalette.current
-    BackHandler(onBack = onClose)
+    val phone = LocalUiProfile.current.profile == UiProfile.PHONE
+    BackHandler(onBack = onBack)
     Box(
         Modifier
             .fillMaxSize()
@@ -472,21 +485,36 @@ internal fun CardOverlay(c: HomeCard, onClose: () -> Unit, content: @Composable 
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
         contentAlignment = Alignment.Center,
     ) {
+        val size = when {
+            full -> Modifier.fillMaxSize()
+            phone -> Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.88f)
+            else -> Modifier.fillMaxWidth(0.86f).fillMaxHeight(0.88f)
+        }
         Column(
-            Modifier
-                .fillMaxWidth(0.82f)
-                .fillMaxHeight(0.86f)
-                .background(p.background.c(), RoundedCornerShape(p.corner.dp))
+            size
+                .background(p.background.c(), RoundedCornerShape(if (full) 0.dp else p.corner.dp))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${c.icon}  ${c.label}", fontWeight = FontWeight.Bold, color = p.accent.c(), modifier = Modifier.weight(1f).padding(start = 8.dp))
+                if (full) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to the ${c.label} card")
+                    }
+                }
+                Text(
+                    if (full) "${c.label}: all details" else "${c.icon}  ${c.label}",
+                    fontWeight = FontWeight.Bold, color = p.accent.c(), modifier = Modifier.weight(1f).padding(start = 8.dp),
+                )
                 IconButton(onClick = onClose) {
                     Text("✕", textAlign = TextAlign.Center, modifier = Modifier.width(24.dp))
                 }
             }
-            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) { content() }
+            if (full) {
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) { content() }
+            } else {
+                Box(Modifier.fillMaxWidth().weight(1f)) { content() }
+            }
         }
     }
 }
