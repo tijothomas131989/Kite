@@ -55,13 +55,52 @@ jobs:
           python-version: "3.12"
       - name: Install tools (CI only, not in the app)
         run: pip install --quiet osmium shapely
-      - name: Download the OpenStreetMap extract of India (Geofabrik, ODbL)
+      # The last extract is kept between runs, in case the download sites cannot be reached.
+      - uses: actions/cache/restore@v4
+        with:
+          path: data/india.osm.pbf
+          key: india-pbf-${{ github.run_id }}
+          restore-keys: india-pbf-
+      - name: Download the OpenStreetMap extract of India (Geofabrik, mirror OSM France; ODbL)
+        id: pbf
         run: |
           mkdir -p data
-          curl -fsSL --retry 8 --retry-all-errors --retry-delay 30 -o data/india.osm.pbf https://download.geofabrik.de/asia/india-latest.osm.pbf
-          curl -fsSL --retry 8 --retry-all-errors --retry-delay 30 -o data/india.osm.pbf.md5 https://download.geofabrik.de/asia/india-latest.osm.pbf.md5
-          (cd data && sed 's/india-latest/india/' india.osm.pbf.md5 | md5sum -c -)
+          # Same OpenStreetMap data (ODbL) from two places; each checked against its MD5 list
+          # when there is one, and read once to be sure it is a whole file.
+          sources="https://download.geofabrik.de/asia/india-latest.osm.pbf https://download.openstreetmap.fr/extracts/asia/india-latest.osm.pbf"
+          got=""
+          for round in 1 2 3 4 5 6 7 8; do
+            for url in $sources; do
+              echo "try $round: $url"
+              rm -f data/new.osm.pbf data/new.md5
+              curl -fsSL --retry 2 --retry-all-errors --retry-delay 15 -o data/new.osm.pbf "$url" || continue
+              if curl -fsSL --retry 2 -o data/new.md5 "$url.md5"; then
+                (cd data && awk '{print $1"  new.osm.pbf"}' new.md5 | md5sum -c -) || { echo "MD5 does not match"; continue; }
+              fi
+              python3 -c "import osmium, sys; r = osmium.io.Reader(sys.argv[1]); r.header(); r.close()" data/new.osm.pbf || continue
+              mv data/new.osm.pbf data/india.osm.pbf
+              got="$url"
+              break 2
+            done
+            echo "no source answered; waiting 3 minutes"
+            sleep 180
+          done
+          if [ -n "$got" ]; then
+            echo "fresh=1" >> "$GITHUB_OUTPUT"
+            echo "Extract from $got" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -s data/india.osm.pbf ]; then
+            echo "::warning::Download sites not reachable: using the extract kept from an earlier run"
+            echo "Extract: kept from an earlier run (download sites not reachable)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::Neither download site could be reached, and no earlier extract is kept"
+            exit 1
+          fi
           ls -la data
+      - if: steps.pbf.outputs.fresh == '1'
+        uses: actions/cache/save@v4
+        with:
+          path: data/india.osm.pbf
+          key: india-pbf-${{ github.run_id }}
       - name: States, districts and their tiles
         run: python3 tools/map/build_india.py plan --pbf data/india.osm.pbf --out data/plan.json
       - name: Which states to build
