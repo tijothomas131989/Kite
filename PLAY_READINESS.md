@@ -11,7 +11,7 @@ Since the first audit (13 Dec, kept below for history) the Play build gained off
 | Signing: upload key `kite-drive-upload.jks` (D44). CI signs once the four secrets exist; until then `unsigned-draft` and Claude signs | **Done** (secrets: owner, optional) |
 | Native code: our own `libkite_core.so` (Rust, D58) for arm64-v8a and armeabi-v7a, 16 KB aligned, native debug symbols in the bundle | **Done** (CI checks) |
 | Permissions: allow-list in `tools/play-permissions.txt`, checked by CI on the release APK. New: INTERNET and ACCESS_NETWORK_STATE, only for map downloads | **Done** |
-| No foreground service, no background location, no high-rate sensors, no AD_ID in the Play build. Map downloads use the job scheduler on Wi-Fi | **Done** |
+| No foreground service, no background location, no high-rate sensors, no AD_ID in the Play build. Map downloads use the job scheduler on Wi-Fi (mobile data only when the user turns it on, D83) | **Done** |
 | Privacy policy (web and in-app, identical, effective 18 Dec): map downloads, family sharing, Gemini, backup, delete-all | **Done** |
 | Data safety: still "no data collected or shared" (reasons in `store/PLAY-CONSOLE.md` §7) | **Done** (owner confirms on Google's help page) |
 | Content rating, target audience 18+, ads none, app access notes with demo car and maps | **Done** (`store/PLAY-CONSOLE.md` §4–6) |

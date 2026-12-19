@@ -105,6 +105,8 @@ fun MapsScreen(onBack: () -> Unit) {
         }
         // Field-test build (D82): Kite itself never goes online, so the browser downloads and Kite loads the file.
         if (MapDownloads.viaBrowser) item { BrowserSteps(moving) }
+        // Phones (a SIM slot) may also use mobile data (D83). The car tablet has no SIM: Wi-Fi only, no switch.
+        if (MapDownloads.enabled && MapDownloads.hasMobileData(context)) item { MobileDataSwitch(moving) }
         item { YourDistrict(moving) }
         if (queue.isNotEmpty()) {
             item { QueueHeader(queue, moving) }
@@ -223,6 +225,23 @@ private fun openInBrowser(context: android.content.Context, d: MapDistrict) {
     safeStart(context, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(d.url)), "a web browser")
 }
 
+/** Wi-Fi only (default) or also mobile data, on devices with a SIM slot (D83). */
+@Composable
+private fun MobileDataSwitch(moving: Boolean) {
+    val context = LocalContext.current
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("Also use mobile data", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (MapDownloads.mobileData) "Maps download on Wi-Fi or mobile data. A district is about 5 to 60 MB of your data plan."
+                else "Off: maps download on Wi-Fi only.",
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = MapDownloads.mobileData, enabled = !moving, onCheckedChange = { MapDownloads.setMobileData(context, it) })
+    }
+}
+
 /** The profile's district (or the one the car is in) with one Download button. */
 @Composable
 private fun YourDistrict(moving: Boolean) {
@@ -251,8 +270,9 @@ private fun QueueHeader(queue: List<QueueItem>, moving: Boolean) {
             SectionTitle("Downloads (${queue.size})")
             Text(
                 when {
-                    MapDownloads.running != null -> "Downloading on Wi-Fi"
+                    MapDownloads.running != null -> if (MapDownloads.onWifi(context)) "Downloading on Wi-Fi" else "Downloading over mobile data"
                     !anyActive -> "All paused"
+                    !MapDownloads.wifi && MapDownloads.mobileData -> "Waiting for an internet connection. Starts by itself, even with Kite closed."
                     !MapDownloads.wifi -> "Waiting for Wi-Fi. Starts by itself, even with Kite closed."
                     else -> "Starting…"
                 },
@@ -278,6 +298,7 @@ private fun QueueRow(q: QueueItem, moving: Boolean) {
     val line = when {
         isRunning && MapDownloads.runningStep.isNotEmpty() -> MapDownloads.runningStep + "…"
         state == DownloadState.FAILED -> "Failed: ${q.error ?: "unknown"}" + if (q.failures >= MapQueue.MAX_FAILURES) ". Tap Resume to try again." else ". Will try again."
+        state == DownloadState.WAITING_WIFI && MapDownloads.mobileData -> "Waiting for a connection"
         else -> state.label
     }
     Row(

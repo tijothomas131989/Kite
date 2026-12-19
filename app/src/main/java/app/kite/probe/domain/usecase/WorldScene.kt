@@ -105,6 +105,11 @@ class ChaseCamera {
         eyeZ = up
     }
 
+    /** Lifts the camera by [dz] metres (the ground's height, for the GPU view on real terrain, D84). */
+    fun raise(dz: Float) {
+        eyeZ += dz
+    }
+
     /** Distance in front of the camera along its view axis (negative: behind). */
     fun depth(x: Float, y: Float, z: Float): Float {
         val f = (x - eyeX) * fx + (y - eyeY) * fy

@@ -89,7 +89,14 @@ object MapDownloads {
     /** Queue newer files of downloaded districts by itself when a new list comes (on by default). */
     var autoUpdate by mutableStateOf(true)
         private set
+    /** True when downloads may run now: on Wi-Fi, or on any network when [mobileData] is on. */
     var wifi by mutableStateOf(false)
+        private set
+    /**
+     * Also download over mobile data (D83). Off by default: the car tablet has no SIM and
+     * downloads on Wi-Fi only; a phone can switch it on in Settings → Maps.
+     */
+    var mobileData by mutableStateOf(false)
         private set
     var checking by mutableStateOf(false)
         private set
@@ -121,7 +128,7 @@ object MapDownloads {
         val app = context.applicationContext
         scope.launch {
             loadOnce(app)
-            wifi = onWifi(app)
+            wifi = canDownload(app)
             if (enabled && MapQueue.next(queue) != null) schedule(app)
         }
     }
@@ -156,17 +163,46 @@ object MapDownloads {
         false
     }
 
+    /** Any working internet connection (mobile data included). */
+    @SuppressLint("MissingPermission")
+    fun online(context: Context): Boolean = try {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+        caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    } catch (e: SecurityException) {
+        false
+    }
+
+    /** Downloads may run now: Wi-Fi, or any network when the user allowed mobile data (D83). */
+    fun canDownload(context: Context): Boolean = onWifi(context) || (mobileData && online(context))
+
+    /** True when this device can have mobile data at all (a SIM slot). The car tablet has none, so it never sees the switch. */
+    fun hasMobileData(context: Context): Boolean =
+        context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY)
+
+    fun setMobileData(context: Context, on: Boolean) {
+        val app = context.applicationContext
+        mobileData = on
+        savePrefs(app)
+        wifi = canDownload(app)
+        AppLog.i(TAG, "mobile data for maps: $on")
+        // The waiting job asked for Wi-Fi (or any network): ask again with the new rule.
+        app.getSystemService(JobScheduler::class.java)?.let { js -> if (worker?.isActive != true) js.cancel(JOB_ID) }
+        message = ""
+        schedule(app)
+    }
+
     fun refreshWifi(context: Context) {
-        wifi = onWifi(context.applicationContext)
+        wifi = canDownload(context.applicationContext)
     }
 
     /** Fetches the list of maps (some 100 kB). Only on Wi-Fi, only when the user asks. */
     fun refresh(context: Context) {
         if (!enabled || checking) return
         val app = context.applicationContext
-        wifi = onWifi(app)
+        wifi = canDownload(app)
         if (!wifi) {
-            message = "Connect to Wi-Fi to check for maps"
+            message = if (mobileData) "No internet connection" else "Connect to Wi-Fi to check for maps"
             return
         }
         scope.launch { fetchCatalog(app) }
@@ -176,7 +212,7 @@ object MapDownloads {
     fun autoCheck(context: Context) {
         if (!enabled) return
         val app = context.applicationContext
-        wifi = onWifi(app)
+        wifi = canDownload(app)
         if (!fresh && !checking && wifi) scope.launch { fetchCatalog(app) }
     }
 
@@ -219,8 +255,12 @@ object MapDownloads {
         val app = context.applicationContext
         edit(app) { q -> districts.fold(q) { acc, d -> MapQueue.add(acc, d) } }
         AppLog.i(TAG, "queued ${districts.joinToString { it.id }}")
-        wifi = onWifi(app)
-        message = if (wifi) "" else "Waiting for Wi-Fi. Downloads start by themselves when this device joins Wi-Fi, even with Kite closed."
+        wifi = canDownload(app)
+        message = when {
+            wifi -> ""
+            mobileData -> "Waiting for an internet connection. Downloads start by themselves, even with Kite closed."
+            else -> "Waiting for Wi-Fi. Downloads start by themselves when this device joins Wi-Fi, even with Kite closed."
+        }
         schedule(app)
     }
 
@@ -381,7 +421,7 @@ object MapDownloads {
         // Scheduling again would stop a running job; a waiting one already has the work.
         if (js.getPendingJob(JOB_ID) != null) return
         val job = JobInfo.Builder(JOB_ID, ComponentName(app, MapDownloadJob::class.java))
-            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
+            .setRequiredNetworkType(if (mobileData) JobInfo.NETWORK_TYPE_ANY else JobInfo.NETWORK_TYPE_UNMETERED)
             .setPersisted(true)
             .setBackoffCriteria(60_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
             .build()
@@ -424,7 +464,7 @@ object MapDownloads {
     private suspend fun work(app: Context): Boolean {
         loadOnce(app)
         while (true) {
-            wifi = onWifi(app)
+            wifi = canDownload(app)
             if (!wifi) return MapQueue.next(queue) != null
             // An old list could point at replaced files: get the newest once a day.
             if (System.currentTimeMillis() - lastCatalogFetch > 86_400_000L) fetchCatalog(app)
@@ -445,7 +485,7 @@ object MapDownloads {
             } catch (e: Exception) {
                 val why = e.message ?: e.javaClass.simpleName
                 AppLog.i(TAG, "download ${item.id} failed: ${e.javaClass.simpleName}: $why")
-                if (!onWifi(app)) return true // Wi-Fi went away: not the file's fault
+                if (!canDownload(app)) return true // the network went away: not the file's fault
                 edit(app) { MapQueue.failed(it, item.id, why) }
                 if (e is IOException && why.startsWith("HTTP 404")) fetchCatalog(app)
             } finally {
@@ -605,6 +645,7 @@ object MapDownloads {
         val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         p.getStringSet("layers", null)?.let { saved -> layers = MapLayer.entries.filter { it == MapLayer.MAP || it.name in saved }.toSet() }
         autoUpdate = p.getBoolean("auto_update", true)
+        mobileData = p.getBoolean("mobile_data", false)
         runCatching {
             val a = JSONArray(queueFile(app).readText())
             queue = (0 until a.length()).map { i ->
@@ -664,6 +705,7 @@ object MapDownloads {
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putStringSet("layers", layers.map { it.name }.toSet())
             .putBoolean("auto_update", autoUpdate)
+            .putBoolean("mobile_data", mobileData)
             .apply()
     }
 

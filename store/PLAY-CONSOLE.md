@@ -61,7 +61,7 @@ Until the four signing secrets exist, Claude builds 0.3.0 and later with `unsign
 | Financial features | **None**. An expense list is not a financial service. |
 | Health | No health features. |
 | Advertising ID | **No**. The app does not use it, and CI checks that no library adds the AD_ID permission. |
-| Foreground service | Not used in the Play build, so no declaration is needed. Map downloads use Android's job scheduler (Wi-Fi only), which needs no declaration. |
+| Foreground service | Not used in the Play build, so no declaration is needed. Map downloads use Android's job scheduler (Wi-Fi only, or any network when the user turns on "Also use mobile data", D83), which needs no declaration. |
 | Location permissions / precise location | See section 6. |
 | Data safety | See section 7. |
 
@@ -69,7 +69,7 @@ Until the four signing secrets exist, Claude builds 0.3.0 and later with `unsign
 
 Paste this into App access → Add instructions (name: "Demo car"):
 
-> No account or login. The app works offline; the internet is used only to download map files on Wi-Fi.
+> No account or login. The app works offline; the internet is used only to download map files on Wi-Fi (or on mobile data if the user turns that on in Settings → Maps).
 > Most screens use live data from a car's OBD-II adapter. To review without a car:
 > 1. On first start, tap "Try the demo car first (no permissions)". Or open Settings (the gear; "More" on a phone) → Demo car.
 > 2. Dash: the simulated car drives with speed, RPM, coolant and a check-engine lamp.
@@ -109,7 +109,7 @@ No background location is requested.
 
 Why "No" is correct:
 - The app has no third-party SDKs and sends nothing to the developer or anyone else. Data handled only on the device does not count as collected.
-- The Play build has the INTERNET permission for one thing only: downloading offline map files on Wi-Fi from this app's GitHub Releases (Settings → Maps, D57, D69). The requests carry no user data (only the file names of the districts chosen); the developer receives nothing, and the IP address GitHub sees is not collected by the developer. So the Data safety answers stay **No**. The privacy policy (18 Dec 2026) describes the map downloads, and that GitHub can see which districts were fetched.
+- The Play build has the INTERNET permission for one thing only: downloading offline map files on Wi-Fi (mobile data only if the user turns it on, D83) from this app's GitHub Releases (Settings → Maps, D57, D69). The requests carry no user data (only the file names of the districts chosen); the developer receives nothing, and the IP address GitHub sees is not collected by the developer. So the Data safety answers stay **No**. The privacy policy (19 Dec 2026) describes the map downloads, and that GitHub can see which districts were fetched.
 - Connect to family (D71) and Ask Gemini (D64) only hand text or files to another app the user picks in Android's share menu, at the user's tap. These are user-initiated transfers, like report export.
 - The only ways data leaves the device are actions the user starts: exporting a report or sharing a health summary through Android's share sheet, and the feedback email the user writes and sends. Google's Data safety guidance exempts transfers based on a specific user-initiated action where the user reasonably expects the data to be shared (found by searching Google's Data safety help page, answer 10787469; please read that page once while you fill in the form).
 - Backup (D59): the backup file is saved by the user through the system file picker (a user-initiated action). Android's own backup is on with include rules; that data goes to the user's own Google account through Android, end-to-end encrypted, and the developer never receives it. So the answers stay **No**. Please confirm on the same Google help page while you fill in the form.

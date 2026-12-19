@@ -213,6 +213,14 @@ class WorldBuild(
     val flatVertices: Int,
     /** A short-reach first build: replace it with a full one at once. */
     val quick: Boolean = false,
+    /** The ground's shape (D84); flat when the map has no height data. */
+    val terrain: Terrain = Terrain.flat(),
+    /**
+     * With real terrain, the first [groundVertices] are the ground: draw them with the depth
+     * test, then the shoulders and roads up to [flatVertices] in order, tested but not written,
+     * pulled slightly toward the eye (polygon offset), so hills hide the roads behind them.
+     */
+    val groundVertices: Int = 0,
 )
 
 /** Builds the world's triangles around a point from the map (D77). */
@@ -237,6 +245,11 @@ object WorldGeometry {
         val pack = index.pack
         val xs = FloatArray(4096)
         val ys = FloatArray(4096)
+        val ground = Terrain.build(pack.ground, index.proj, ox, oy)
+        // Roads cut into points about every [ROAD_STEP] m, so they follow the ground's shape.
+        val dx = if (ground.real) FloatArray(MAX_ROAD_POINTS) else xs
+        val dy = if (ground.real) FloatArray(MAX_ROAD_POINTS) else ys
+        val lift = if (ground.real) TERRAIN_LIFT else 0f
 
         // Land use into the raster, in paint order (water last).
         val order = intArrayOf(
@@ -263,9 +276,14 @@ object WorldGeometry {
             }
         }
 
-        // Ground: one big plane; the shader reads the raster for what it is made of.
-        val g = GROUND_RANGE
-        mb.quad(-g, -g, 0f, -g, -g, g, -g, 0f, g, -g, g, g, 0f, g, g, -g, g, 0f, -g, g, 0f, 0f, 1f, Mat.GROUND, 0f)
+        // Ground: the shader reads the raster for what it is made of. Flat maps: one big plane.
+        if (ground.real) {
+            terrainMesh(mb, ground)
+        } else {
+            val g = GROUND_RANGE
+            mb.quad(-g, -g, 0f, -g, -g, g, -g, 0f, g, -g, g, g, 0f, g, g, -g, g, 0f, -g, g, 0f, 0f, 1f, Mat.GROUND, 0f)
+        }
+        val groundVertices = if (ground.real) mb.vertices else 0
 
         // Roads lie flat on the ground, so they are drawn in order instead of by depth (see
         // [WorldBuild.flatVertices]): every shoulder first, then the roads, small classes first,
@@ -281,11 +299,12 @@ object WorldGeometry {
                     val i = roadIds[q]
                     if (roads.cls[i].toInt() != cls) continue
                     val w = RoadStyle.widthM(cls, roads.widthDm[i])
-                    val n = copyLine(roads, i, ox, oy, xs, ys)
+                    var n = copyLine(roads, i, ox, oy, xs, ys)
                     if (n < 2) continue
-                    val zRoad = 0.06f + (RoadClass.COUNT - cls) * 0.012f
+                    if (ground.real) n = densify(xs, ys, n, dx, dy)
+                    val zRoad = lift + 0.06f + (RoadClass.COUNT - cls) * 0.012f
                     if (pass == 0) {
-                        strip(mb, xs, ys, n, w + 2.2f, zRoad - 0.03f, Mat.SHOULDER, (w + 2.2f) * 80f)
+                        strip(mb, dx, dy, n, w + 2.2f, zRoad - 0.03f, Mat.SHOULDER, (w + 2.2f) * 80f, ground)
                         continue
                     }
                     val oneWay = (roads.flags[i].toInt() and 1) != 0
@@ -294,8 +313,8 @@ object WorldGeometry {
                     if (cls <= RoadClass.TERTIARY && w >= 6f) flags = flags or 2 // edge lines
                     if (oneWay && w >= 6.5f) flags = flags or 4 // lane dashes
                     val extra = (w * 10f).toInt() * 8f + flags
-                    strip(mb, xs, ys, n, w, zRoad, Mat.ROAD, extra)
-                    for (k in 0 until n - 1) land.line(xs[k], ys[k], xs[k + 1], ys[k + 1], w + 3f, LandRaster.ROAD)
+                    strip(mb, dx, dy, n, w, zRoad, Mat.ROAD, extra, ground)
+                    for (k in 0 until n - 1) land.line(dx[k], dy[k], dx[k + 1], dy[k + 1], w + 3f, LandRaster.ROAD)
                 }
             }
         }
@@ -308,16 +327,23 @@ object WorldGeometry {
             val n = copyRing(b, i, ox, oy, xs, ys)
             if (n < 3 || n > 400) return@near
             land.fill(xs, ys, n, LandRaster.BUILDING)
-            building(mb, b.heightDm[i], b.levels[i].toInt() and 0xFF, i, xs, ys, n)
+            // On a slope the house stands on its lowest corner; the uphill walls go into the ground.
+            if (ground.real) {
+                var base = Float.MAX_VALUE
+                for (k in 0 until n) base = min(base, ground.at(xs[k], ys[k]))
+                building(mb, b.heightDm[i], b.levels[i].toInt() and 0xFF, i, xs, ys, n, base - 0.3f, 0.3f)
+            } else {
+                building(mb, b.heightDm[i], b.levels[i].toInt() and 0xFF, i, xs, ys, n)
+            }
             nb++
         }
 
         // Trees: along roads and in yards, plantations and woods, never on a road or a roof.
-        val trees = plant(mb, land, roads, roadIds, nr, ox, oy, xs, ys, TREE_RANGE * reach)
+        val trees = plant(mb, land, roads, roadIds, nr, ox, oy, xs, ys, TREE_RANGE * reach, ground)
 
         // Far hills all round, beyond the map's detail.
-        hills(mb)
-        return WorldBuild(ox, oy, mb, land, trees, nb, flat, quick)
+        hills(mb, ground)
+        return WorldBuild(ox, oy, mb, land, trees, nb, flat, quick, ground, groundVertices)
     }
 
     /** A feature's points relative to the origin; drops a closing duplicate point. Returns the count. */
@@ -345,7 +371,8 @@ object WorldGeometry {
      * A flat band along a line with mitred joins. u runs 0..1 across (left to right), v is metres
      * along, so lane marks stay continuous round bends.
      */
-    private fun strip(mb: MeshBuilder, xs: FloatArray, ys: FloatArray, n: Int, width: Float, z: Float, mat: Float, extra: Float) {
+    private fun strip(mb: MeshBuilder, xs: FloatArray, ys: FloatArray, n: Int, width: Float, z: Float, mat: Float, extra: Float, ground: Terrain) {
+        if (ground.real) { slopedStrip(mb, xs, ys, n, width, z, mat, extra, ground); return }
         val hw = width / 2
         var run = 0f
         var plx = 0f; var ply = 0f; var prx = 0f; var pry = 0f; var pv = 0f
@@ -388,7 +415,108 @@ object WorldGeometry {
         }
     }
 
-    private fun building(mb: MeshBuilder, heightDm: Int, levels: Int, i: Int, xs: FloatArray, ys: FloatArray, n: Int) {
+    /** A house on the ground at [z0]: walls from [z0], roof [sink] + its height above it. */
+    /**
+     * The ground as triangles on the terrain grid (D84), normals per point for soft light.
+     * Cells beyond [Terrain.RANGE] from the middle are left out (the haze hides that far anyway).
+     */
+    private fun terrainMesh(mb: MeshBuilder, t: Terrain) {
+        val w = t.nx
+        val n = FloatArray(3)
+        val nrm = FloatArray(w * t.ny * 3)
+        for (j in 0 until t.ny) for (i in 0 until w) {
+            t.normalAt(i, j, n)
+            val o = (j * w + i) * 3
+            nrm[o] = n[0]; nrm[o + 1] = n[1]; nrm[o + 2] = n[2]
+        }
+        val r2 = Terrain.RANGE * Terrain.RANGE
+        for (j in 0 until t.ny - 1) {
+            for (i in 0 until w - 1) {
+                val cx = (t.xs[i] + t.xs[i + 1]) / 2; val cy = (t.ys[j] + t.ys[j + 1]) / 2
+                if (cx * cx + cy * cy > r2) continue
+                val a = j * w + i; val b = a + 1; val c = a + w + 1; val d = a + w
+                groundVertex(mb, t, nrm, a, i, j)
+                groundVertex(mb, t, nrm, b, i + 1, j)
+                groundVertex(mb, t, nrm, c, i + 1, j + 1)
+                groundVertex(mb, t, nrm, a, i, j)
+                groundVertex(mb, t, nrm, c, i + 1, j + 1)
+                groundVertex(mb, t, nrm, d, i, j + 1)
+            }
+        }
+    }
+
+    private fun groundVertex(mb: MeshBuilder, t: Terrain, nrm: FloatArray, k: Int, i: Int, j: Int) {
+        val x = t.xs[i]; val y = t.ys[j]
+        mb.vertex(x, y, t.z[k], nrm[k * 3], nrm[k * 3 + 1], nrm[k * 3 + 2], x, y, Mat.GROUND, 0f)
+    }
+
+    /** Copies a line into [ox], [oy] with extra points so no piece is longer than [ROAD_STEP]. Returns the count. */
+    private fun densify(xs: FloatArray, ys: FloatArray, n: Int, ox: FloatArray, oy: FloatArray): Int {
+        var m = 0
+        for (k in 0 until n) {
+            if (k > 0) {
+                val dx = xs[k] - xs[k - 1]; val dy = ys[k] - ys[k - 1]
+                val parts = (sqrt(dx * dx + dy * dy) / ROAD_STEP).toInt()
+                for (p in 1..parts) {
+                    if (m >= ox.size - 1) break
+                    val f = p.toFloat() / (parts + 1)
+                    ox[m] = xs[k - 1] + dx * f; oy[m] = ys[k - 1] + dy * f; m++
+                }
+            }
+            if (m >= ox.size) break
+            ox[m] = xs[k]; oy[m] = ys[k]; m++
+        }
+        return m
+    }
+
+    /** [strip] on real ground: every point at the ground's height plus [z], tilted with the ground. */
+    private fun slopedStrip(mb: MeshBuilder, xs: FloatArray, ys: FloatArray, n: Int, width: Float, z: Float, mat: Float, extra: Float, ground: Terrain) {
+        val hw = width / 2
+        var run = 0f
+        val nl0 = FloatArray(3); val nr0 = FloatArray(3); val nl1 = FloatArray(3); val nr1 = FloatArray(3)
+        var plx = 0f; var ply = 0f; var plz = 0f; var prx = 0f; var pry = 0f; var prz = 0f; var pv = 0f
+        for (k in 0 until n) {
+            var nx = 0f; var ny = 0f
+            if (k > 0) {
+                val dx = xs[k] - xs[k - 1]; val dy = ys[k] - ys[k - 1]
+                val l = sqrt(dx * dx + dy * dy).coerceAtLeast(1e-4f)
+                nx += -dy / l; ny += dx / l
+            }
+            if (k < n - 1) {
+                val dx = xs[k + 1] - xs[k]; val dy = ys[k + 1] - ys[k]
+                val l = sqrt(dx * dx + dy * dy).coerceAtLeast(1e-4f)
+                nx += -dy / l; ny += dx / l
+            }
+            val nl = sqrt(nx * nx + ny * ny).coerceAtLeast(1e-4f)
+            nx /= nl; ny /= nl
+            var scale = 1f
+            if (k > 0 && k < n - 1) {
+                val dx = xs[k + 1] - xs[k]; val dy = ys[k + 1] - ys[k]
+                val l = sqrt(dx * dx + dy * dy).coerceAtLeast(1e-4f)
+                val c = (nx * (-dy / l) + ny * (dx / l)).coerceAtLeast(0.5f)
+                scale = 1f / c
+            }
+            if (k > 0) run += sqrt((xs[k] - xs[k - 1]) * (xs[k] - xs[k - 1]) + (ys[k] - ys[k - 1]) * (ys[k] - ys[k - 1]))
+            val lx = xs[k] + nx * hw * scale; val ly = ys[k] + ny * hw * scale
+            val rx = xs[k] - nx * hw * scale; val ry = ys[k] - ny * hw * scale
+            // Each edge on the ground under it, so nothing floats on a side slope.
+            val lz = ground.at(lx, ly) + z
+            val rz = ground.at(rx, ry) + z
+            ground.normal(lx, ly, nl1); ground.normal(rx, ry, nr1)
+            if (k > 0) {
+                mb.vertex(plx, ply, plz, nl0[0], nl0[1], nl0[2], 0f, pv, mat, extra)
+                mb.vertex(prx, pry, prz, nr0[0], nr0[1], nr0[2], 1f, pv, mat, extra)
+                mb.vertex(rx, ry, rz, nr1[0], nr1[1], nr1[2], 1f, run, mat, extra)
+                mb.vertex(plx, ply, plz, nl0[0], nl0[1], nl0[2], 0f, pv, mat, extra)
+                mb.vertex(rx, ry, rz, nr1[0], nr1[1], nr1[2], 1f, run, mat, extra)
+                mb.vertex(lx, ly, lz, nl1[0], nl1[1], nl1[2], 0f, run, mat, extra)
+            }
+            plx = lx; ply = ly; plz = lz; prx = rx; pry = ry; prz = rz; pv = run
+            nl1.copyInto(nl0); nr1.copyInto(nr0)
+        }
+    }
+
+    private fun building(mb: MeshBuilder, heightDm: Int, levels: Int, i: Int, xs: FloatArray, ys: FloatArray, n: Int, z0: Float = 0f, sink: Float = 0f) {
         var area2 = 0f
         var gx = 0f; var gy = 0f
         for (k in 0 until n) {
@@ -401,7 +529,9 @@ object WorldGeometry {
         val areaM2 = abs(area2) / 2
         val hash = WorldScene.mixHash(i)
         val mapped = BuildingHeight.heightM(heightDm, levels)
-        val hM = mapped ?: if (areaM2 > 400f) 7f + (hash and 3) * 3.2f else if ((hash and 7) < 3) 6.4f else 3.4f
+        val hM0 = mapped ?: if (areaM2 > 400f) 7f + (hash and 3) * 3.2f else if ((hash and 7) < 3) 6.4f else 3.4f
+        // From here on heights are absolute: walls run from z0, the roof sits at hM.
+        val hM = z0 + sink + hM0
         val seed = (hash ushr 3 and 255).toFloat()
         // Walls. u: metres along the wall (continuing round the house), v: metres up.
         var run = 0f
@@ -414,9 +544,9 @@ object WorldGeometry {
             if (!ccw) { nx = -nx; ny = -ny }
             // Front face counter-clockwise from outside.
             if (ccw) {
-                mb.quad(x0, y0, 0f, run, 0f, x1, y1, 0f, run + len, 0f, x1, y1, hM, run + len, hM, x0, y0, hM, run, hM, nx, ny, 0f, Mat.WALL, seed)
+                mb.quad(x0, y0, z0, run, -sink, x1, y1, z0, run + len, -sink, x1, y1, hM, run + len, hM0, x0, y0, hM, run, hM0, nx, ny, 0f, Mat.WALL, seed)
             } else {
-                mb.quad(x1, y1, 0f, run + len, 0f, x0, y0, 0f, run, 0f, x0, y0, hM, run, hM, x1, y1, hM, run + len, hM, nx, ny, 0f, Mat.WALL, seed)
+                mb.quad(x1, y1, z0, run + len, -sink, x0, y0, z0, run, -sink, x0, y0, hM, run, hM0, x1, y1, hM, run + len, hM0, nx, ny, 0f, Mat.WALL, seed)
             }
             run += len
         }
@@ -465,7 +595,7 @@ object WorldGeometry {
     /** Coconut palms and leafy trees. Returns how many. */
     private fun plant(
         mb: MeshBuilder, land: LandRaster, roads: app.kite.probe.domain.model.Roads, roadIds: IntArray, nr: Int,
-        ox: Float, oy: Float, xs: FloatArray, ys: FloatArray, treeRange: Float,
+        ox: Float, oy: Float, xs: FloatArray, ys: FloatArray, treeRange: Float, ground: Terrain,
     ): Int {
         var count = 0
         // Along roads (both sides), at fixed places.
@@ -495,7 +625,7 @@ object WorldGeometry {
                         val ty = ys[k] + uy * d + ux * off * sg
                         val here = land.at(tx, ty)
                         if (here == LandRaster.ROAD.toInt() || here == LandRaster.BUILDING.toInt() || here == AreaKind.WATER) continue
-                        tree(mb, tx, ty, hsh, palm = (hsh ushr 8 and 3) != 0)
+                        tree(mb, tx, ty, hsh, palm = (hsh ushr 8 and 3) != 0, base = baseOf(ground, tx, ty))
                         count++
                     }
                     d += STEP
@@ -527,7 +657,7 @@ object WorldGeometry {
                             AreaKind.FOREST, AreaKind.PARK -> (hsh ushr 20 and 3) == 0
                             else -> (hsh ushr 20 and 3) != 0
                         }
-                        tree(mb, tx, ty, hsh, palm)
+                        tree(mb, tx, ty, hsh, palm, baseOf(ground, tx, ty))
                         count++
                     }
                 }
@@ -551,7 +681,9 @@ object WorldGeometry {
      * One tree: a trunk (four thin sides) and crossed cards that the shader cuts into fronds
      * or leaves. extra carries the seed, so each tree looks a little different.
      */
-    private fun tree(mb: MeshBuilder, x: Float, y: Float, hsh: Int, palm: Boolean) {
+    private fun baseOf(ground: Terrain, x: Float, y: Float): Float = if (ground.real) ground.at(x, y) - 0.2f else 0f
+
+    private fun tree(mb: MeshBuilder, x: Float, y: Float, hsh: Int, palm: Boolean, base: Float = 0f) {
         val seed = (hsh ushr 10 and 255).toFloat()
         val height = if (palm) 8f + (hsh ushr 12 and 7) * 0.9f else 6f + (hsh ushr 12 and 7) * 0.7f
         val tw = if (palm) 0.17f else 0.24f
@@ -559,23 +691,23 @@ object WorldGeometry {
         val la = (hsh ushr 15 and 255) / 255f * 2f * PI.toFloat()
         val lean = if (palm) 0.6f + (hsh ushr 23 and 3) * 0.35f else 0f
         val topX = x + cos(la) * lean; val topY = y + sin(la) * lean
-        val trunkTop = if (palm) height else height * 0.45f
+        val trunkTop = base + if (palm) height else height * 0.45f
         for (s in 0 until 4) {
             val a0 = s * PI.toFloat() / 2 + PI.toFloat() / 4
             val a1 = a0 + PI.toFloat() / 2
             val nx = cos(a0 + PI.toFloat() / 4); val ny = sin(a0 + PI.toFloat() / 4)
             val bw = tw * 1.3f
             mb.quad(
-                x + cos(a0) * bw, y + sin(a0) * bw, 0f, 0f, 0f,
-                x + cos(a1) * bw, y + sin(a1) * bw, 0f, 1f, 0f,
-                topX + cos(a1) * tw * 0.7f, topY + sin(a1) * tw * 0.7f, trunkTop, 1f, trunkTop,
-                topX + cos(a0) * tw * 0.7f, topY + sin(a0) * tw * 0.7f, trunkTop, 0f, trunkTop,
+                x + cos(a0) * bw, y + sin(a0) * bw, base, 0f, 0f,
+                x + cos(a1) * bw, y + sin(a1) * bw, base, 1f, 0f,
+                topX + cos(a1) * tw * 0.7f, topY + sin(a1) * tw * 0.7f, trunkTop, 1f, trunkTop - base,
+                topX + cos(a0) * tw * 0.7f, topY + sin(a0) * tw * 0.7f, trunkTop, 0f, trunkTop - base,
                 nx, ny, 0f, Mat.TRUNK, seed,
             )
         }
         // Crown: three crossed vertical cards (and one flat card for palms seen from above).
         val r = if (palm) 4.2f + (hsh ushr 26 and 3) * 0.4f else 3.0f + (hsh ushr 26 and 3) * 0.5f
-        val cz = if (palm) trunkTop else height * 0.62f
+        val cz = if (palm) trunkTop else base + height * 0.62f
         val z0 = if (palm) cz - r * 0.75f else cz - r
         val z1 = if (palm) cz + r * 0.55f else cz + r
         val mat = if (palm) Mat.PALM else Mat.CANOPY
@@ -603,17 +735,23 @@ object WorldGeometry {
         }
     }
 
-    /** A ring of soft hills 2.5–3 km away, so the horizon is never a flat line. */
-    private fun hills(mb: MeshBuilder) {
+    /**
+     * A ring of soft hills 2.5–3 km away, so the horizon is never a flat line. With real terrain
+     * the ring starts where the drawn ground ends, at the ground's height there.
+     */
+    private fun hills(mb: MeshBuilder, ground: Terrain) {
         val n = 96
-        val rIn = 2400f; val rOut = 2900f
+        val rIn = if (ground.real) Terrain.RANGE - 60f else 2400f
+        val rOut = rIn + 500f
         for (k in 0 until n) {
             val a0 = k * 2 * PI.toFloat() / n
             val a1 = (k + 1) * 2 * PI.toFloat() / n
-            val h0 = hill(a0); val h1 = hill(a1)
+            val b0 = if (ground.real) ground.at(cos(a0) * rIn, sin(a0) * rIn) else 0f
+            val b1 = if (ground.real) ground.at(cos(a1) * rIn, sin(a1) * rIn) else 0f
+            val h0 = b0 + hill(a0); val h1 = b1 + hill(a1)
             mb.quad(
-                cos(a0) * rIn, sin(a0) * rIn, -2f, a0, 0f,
-                cos(a1) * rIn, sin(a1) * rIn, -2f, a1, 0f,
+                cos(a0) * rIn, sin(a0) * rIn, b0 - 2f, a0, 0f,
+                cos(a1) * rIn, sin(a1) * rIn, b1 - 2f, a1, 0f,
                 cos(a1) * rOut, sin(a1) * rOut, h1, a1, 1f,
                 cos(a0) * rOut, sin(a0) * rOut, h0, a0, 1f,
                 -cos(a0) * HILL_N, -sin(a0) * HILL_N, 0.6f * HILL_N, Mat.HILLS, 0f,
@@ -629,6 +767,11 @@ object WorldGeometry {
     /** Scales the hills' inward-leaning normal (−cos, −sin, 0.6) to unit length. */
     private val HILL_N = 1f / sqrt(1.36f)
     private const val STEP = 11f
+    /** Longest piece of a road on real ground, metres. */
+    private const val ROAD_STEP = 6f
+    private const val MAX_ROAD_POINTS = 16384
+    /** Roads and shoulders ride this far above real ground (on top of their usual small heights). */
+    const val TERRAIN_LIFT = 0.12f
     private const val GRID = 7f
     private val WATER_W = floatArrayOf(14f, 9f, 3f, 1.5f)
 }
@@ -800,10 +943,10 @@ class WorldLighting(val night: Boolean) {
     val fogDensity = if (night) 0.0024f else 0.0013f
 
     /**
-     * The shadow camera: looks along the sunlight at [cx], [cy] (relative to the build origin),
-     * covering ±[extent] metres. Column-major, for GL.
+     * The shadow camera: looks along the sunlight at [cx], [cy] (relative to the build origin)
+     * and height [cz], covering ±[extent] metres. Column-major, for GL.
      */
-    fun shadowMatrix(out: FloatArray, cx: Float, cy: Float, extent: Float = 90f) {
+    fun shadowMatrix(out: FloatArray, cx: Float, cy: Float, extent: Float = 90f, cz: Float = 0f) {
         val d = 300f
         // Light camera axes: back = toward the sun, right = up × back, up = back × right.
         val bx = sun[0]; val by = sun[1]; val bz = sun[2]
@@ -811,7 +954,7 @@ class WorldLighting(val night: Boolean) {
         val rl = sqrt(rx * rx + ry * ry).coerceAtLeast(1e-4f)
         rx /= rl; ry /= rl
         val ux = by * rz - bz * ry; val uy = bz * rx - bx * rz; val uz = bx * ry - by * rx
-        val ex = cx + bx * d; val ey = cy + by * d; val ez = bz * d
+        val ex = cx + bx * d; val ey = cy + by * d; val ez = cz + bz * d
         // Orthographic box: x, y in ±extent, depth 1..2d.
         val sx = 1f / extent; val sz = -2f / (2 * d - 1f); val tz = -(2 * d + 1f) / (2 * d - 1f)
         val tx = -(rx * ex + ry * ey + rz * ez); val ty = -(ux * ex + uy * ey + uz * ez); val tb = -(bx * ex + by * ey + bz * ez)
@@ -862,14 +1005,41 @@ object Mat4 {
         return true
     }
 
-    /** The car's model matrix: turn by [headingDeg] (car forward = +y in its own frame), then move. */
-    fun car(out: FloatArray, x: Float, y: Float, headingDeg: Float) {
+    /**
+     * The car's model matrix: tilt nose up by [pitchDeg] and right side down by [rollDeg], turn
+     * by [headingDeg] (car forward = +y in its own frame), then move to [x], [y], [z].
+     */
+    fun car(out: FloatArray, x: Float, y: Float, headingDeg: Float, z: Float = 0f, pitchDeg: Float = 0f, rollDeg: Float = 0f) {
         val h = headingDeg * PI.toFloat() / 180f
-        // Car frame: +y forward → world (sin h, cos h); +x right → world (cos h, −sin h).
-        java.util.Arrays.fill(out, 0f)
-        out[0] = cos(h); out[1] = -sin(h)
-        out[4] = sin(h); out[5] = cos(h)
-        out[10] = 1f
-        out[12] = x; out[13] = y; out[15] = 1f
+        val p = pitchDeg * PI.toFloat() / 180f
+        val r = rollDeg * PI.toFloat() / 180f
+        val ch = cos(h); val sh = sin(h); val cp = cos(p); val sp = sin(p); val cr = cos(r); val sr = sin(r)
+        // M = H · Rx(pitch) · Ry(roll). H: car +x right → world (cos h, −sin h, 0), +y → (sin h, cos h, 0).
+        // Rx·Ry columns: x → (cr, sp·sr, −cp·sr), y → (0, cp, sp), z → (sr, −sp·cr, cp·cr).
+        fun col(o: Int, a: Float, b: Float, c: Float) {
+            out[o] = ch * a + sh * b
+            out[o + 1] = -sh * a + ch * b
+            out[o + 2] = c
+            out[o + 3] = 0f
+        }
+        col(0, cr, sp * sr, -cp * sr)
+        col(4, 0f, cp, sp)
+        col(8, sr, -sp * cr, cp * cr)
+        out[12] = x; out[13] = y; out[14] = z; out[15] = 1f
+    }
+
+    /**
+     * Turns a view matrix in place so the camera looks up by [deg] (down when negative):
+     * view = Rx(−deg) · view, in camera space.
+     */
+    fun tiltView(view: FloatArray, deg: Float) {
+        if (deg == 0f) return
+        val a = -deg * PI.toFloat() / 180f
+        val c = cos(a); val s = sin(a)
+        for (col in 0 until 4) {
+            val y = view[col * 4 + 1]; val z = view[col * 4 + 2]
+            view[col * 4 + 1] = c * y - s * z
+            view[col * 4 + 2] = s * y + c * z
+        }
     }
 }

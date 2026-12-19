@@ -19,6 +19,7 @@ import app.kite.probe.domain.usecase.CarModel
 import app.kite.probe.domain.usecase.ChaseCamera
 import app.kite.probe.domain.usecase.Mat4
 import app.kite.probe.domain.usecase.MeshBuilder
+import app.kite.probe.domain.usecase.Terrain
 import app.kite.probe.domain.usecase.WorldBuild
 import app.kite.probe.domain.usecase.WorldGeometry
 import app.kite.probe.domain.usecase.WorldIndex
@@ -32,7 +33,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan
+import kotlin.math.max
 
 /**
  * The realistic world view (D77): the map around the car drawn on the GPU with OpenGL ES 3 —
@@ -244,7 +248,8 @@ internal class WorldRenderer(
     private lateinit var world: Prog
     private lateinit var shadow: Prog
     private lateinit var sky: Prog
-    private var worldVao = 0; private var worldVbo = 0; private var worldCount = 0; private var flatCount = 0
+    private var worldVao = 0; private var worldVbo = 0; private var worldCount = 0; private var flatCount = 0; private var groundCount = 0
+    private var terrain = Terrain.flat()
     private var carVao = 0; private var carCount = 0
     private var chevVao = 0; private var chevCount = 0
     private var skyVao = 0
@@ -355,14 +360,29 @@ internal class WorldRenderer(
         if (!shown) { clearToFog(); return }
 
         val ox = shownOx; val oy = shownOy
+        val lx = x - ox; val ly = y - oy
         cam.aim(x, y, h, width.toFloat(), height.toFloat(), hf, cf)
+        // On real ground (D84): the car stands on the road and leans with it; the camera rides
+        // behind at the ground's height and tilts with the road ahead.
+        val t = terrain
+        var carZ = 0f; var pitch = 0f; var roll = 0f; var tilt = 0f
+        if (t.real) {
+            val fx = cam.fx; val fy = cam.fy
+            carZ = t.at(lx, ly) + WorldGeometry.TERRAIN_LIFT + 0.08f
+            pitch = atanDeg(t.grade(lx, ly, fx, fy, 1.6f))
+            roll = atanDeg(-t.grade(lx, ly, cam.rx, cam.ry, 0.8f))
+            tilt = 0.55f * atanDeg(t.grade(lx + fx * 6f, ly + fy * 6f, fx, fy, 12f))
+            val ex = cam.eyeX - ox; val ey = cam.eyeY - oy
+            val under = t.at(ex, ey)
+            cam.raise(max(0.5f * (carZ + under), under + 1.4f - 3f))
+        }
         cam.viewMatrix(view, ox, oy)
+        Mat4.tiltView(view, tilt)
         cam.projectionMatrix(proj, NEAR, FAR)
         Mat4.multiply(vp, proj, view)
         Mat4.invert(inv, vp)
-        val lx = x - ox; val ly = y - oy
-        light.shadowMatrix(lvp, lx, ly)
-        Mat4.car(carM, lx, ly, h)
+        light.shadowMatrix(lvp, lx, ly, cz = carZ)
+        Mat4.car(carM, lx, ly, h, carZ, pitch, roll)
 
         // 1. Shadow map: depth seen from the sun, around the car.
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, shadowFbo)
@@ -420,11 +440,25 @@ internal class WorldRenderer(
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowTex)
         world.int("uShadow", 1)
         world.mat("uModel", ident)
-        // Flat layers in order, without depth (they lie under everything else), then the rest.
-        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glBindVertexArray(worldVao)
-        if (flatCount > 0) GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, flatCount)
-        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        if (groundCount > 0) {
+            // Real ground (D84): the ground with depth, then shoulders and roads in order, tested
+            // against it but not written, pulled a little toward the eye; hills hide roads behind them.
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, groundCount)
+            if (flatCount > groundCount) {
+                GLES30.glDepthMask(false)
+                GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
+                GLES30.glPolygonOffset(-1f, -4f)
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, groundCount, flatCount - groundCount)
+                GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
+                GLES30.glDepthMask(true)
+            }
+        } else {
+            // Flat map: flat layers in order, without depth (they lie under everything else), then the rest.
+            GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+            if (flatCount > 0) GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, flatCount)
+            GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        }
         if (worldCount > flatCount) GLES30.glDrawArrays(GLES30.GL_TRIANGLES, flatCount, worldCount - flatCount)
         world.mat("uModel", carM)
         GLES30.glEnable(GLES30.GL_BLEND)
@@ -441,7 +475,7 @@ internal class WorldRenderer(
             val bits = IntArray(2)
             GLES30.glGetIntegerv(GLES30.GL_DEPTH_BITS, bits, 0)
             GLES30.glGetIntegerv(GLES30.GL_SAMPLES, bits, 1)
-            AppLog.i("World", "first frame ${width}x$height, depth ${bits[0]} bits, ${bits[1]}x samples, $worldCount vertices ($flatCount flat)")
+            AppLog.i("World", "first frame ${width}x$height, depth ${bits[0]} bits, ${bits[1]}x samples, $worldCount vertices ($flatCount flat, $groundCount ground, terrain ${if (terrain.real) "real" else "flat"})")
             val e = GLES30.glGetError()
             if (e != GLES30.GL_NO_ERROR) die("GL error 0x${e.toString(16)} on the first frame")
         }
@@ -456,7 +490,7 @@ internal class WorldRenderer(
                     val b = WorldGeometry.build(index, x, y, quick)
                     ready.set(b)
                     buildFailures = 0
-                    AppLog.i("World", "built${if (quick) " (quick)" else ""} ${b.mesh.vertices} vertices, ${b.buildings} buildings, ${b.trees} trees in ${(System.nanoTime() - t0) / 1_000_000} ms")
+                    AppLog.i("World", "built${if (quick) " (quick)" else ""} ${b.mesh.vertices} vertices, ${b.buildings} buildings, ${b.trees} trees${if (b.terrain.real) ", real ground" else ""} in ${(System.nanoTime() - t0) / 1_000_000} ms")
                 } catch (t: Throwable) {
                     if (++buildFailures >= 3) die("building the world: ${t.message}")
                 } finally {
@@ -491,6 +525,8 @@ internal class WorldRenderer(
         }
         worldCount = mesh.vertices
         flatCount = b.flatVertices.coerceIn(0, worldCount)
+        groundCount = b.groundVertices.coerceIn(0, flatCount)
+        terrain = b.terrain
         val land = b.land
         GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, landTex)
@@ -515,6 +551,8 @@ internal class WorldRenderer(
         dead = true
         WorldGl.fail(why)
     }
+
+    private fun atanDeg(grade: Float): Float = (atan(grade.toDouble()) * 180.0 / PI).toFloat()
 
     private fun drawMesh(vao: Int, count: Int) {
         if (count == 0) return
