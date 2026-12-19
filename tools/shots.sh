@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Store screenshots from the real app on a CI emulator (D41).
-# Usage: tools/shots.sh APK OUT_DIR phone|tablet
+# Usage: tools/shots.sh APK OUT_DIR phone|tablet|car853|car1024|tv
+#   car853  = the car unit of field report 1: 1280x720 px at 240 dpi = 853x480 dp
+#   car1024 = a 1024x600 head unit at 160 dpi (plan step 1.10)
+#   tv      = an Android TV emulator, 1920x1080
 # The debug build reads screenshot extras (ui/ScreenshotHook.kt): sample
 # papers and expenses, the demo car, and which screen to open.
 set -u
 APK="$1"; OUT="$2"; KIND="$3"
-PKG=in.kite.app
+PKG=app.kite.drive
 ACT=$PKG/app.kite.probe.MainActivity
 mkdir -p "$OUT"
 
@@ -13,7 +16,13 @@ adb wait-for-device
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
-if [ "$KIND" = tablet ]; then adb shell wm density 240; else adb shell wm density 420; fi
+case "$KIND" in
+  tablet) adb shell wm density 240 ;;
+  car853) adb shell wm size 1280x720; adb shell wm density 240 ;;
+  car1024) adb shell wm size 1024x600; adb shell wm density 160 ;;
+  tv) : ;; # the TV image's own size and density
+  *) adb shell wm density 420 ;;
+esac
 adb shell wm size
 adb shell wm density
 
@@ -24,6 +33,9 @@ adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 093
 adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false
 adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4
 adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false
+# Home hides the system bars on wide screens (plan 3.12). Android's one-time
+# "Viewing full screen" tip would cover the screenshots, so mark it as seen.
+adb shell settings put secure immersive_mode_confirmations confirmed
 
 adb install -r -g "$APK" || exit 1
 
@@ -46,6 +58,63 @@ shot 04-health 12 --ez shot_seed true --es shot_screen HEALTH
 shot 05-themes 5 --ez shot_seed true --es shot_screen THEMES
 shot 06-dashboard-racing 27 --ez shot_seed true --es shot_screen DASHBOARD --ei shot_theme 2
 shot 07-more 5 --ez shot_seed true --es shot_screen SETTINGS --ei shot_theme 0
+# Settings → Maps (D57): downloads in the Play build, map files in both.
+shot 21-maps 6 --ez shot_seed true --es shot_screen MAPS
+# Settings → Backup and restore (plan 4.1).
+shot 22-backup 5 --ez shot_seed true --es shot_screen BACKUP
+shot 23-profile 5 --ez shot_seed true --es shot_screen PROFILE
+# Settings → Connect to family (D71).
+shot 26-family 5 --ez shot_seed true --es shot_screen FAMILY
+# Car settings: plate with its RTO, the car picked from Kite's list (plan 4.4–4.5, D63).
+shot 24-car 5 --ez shot_seed true --es shot_screen CAR_PROFILE
+# The same screen scrolled to the car card and its colour cards (D64).
+SIDE=$(adb shell wm size | tr -d '\r' | awk -F'[ x]' '/size/{a=$3; b=$4} END{print (a<b)?a:b}')
+for _ in 1 2; do adb shell input swipe $((SIDE/2)) $((SIDE*3/4)) $((SIDE/2)) $((SIDE/6)) 500; sleep 1; done
+sleep 2
+adb exec-out screencap -p > "$OUT/25-car-colours.png"
+echo "shot 25-car-colours"
+
+# OBD connect wizard (plan 2.6) on every screen: USB cable at "Find", Bluetooth after the type step.
+shot 08b-obd-usb 6 --ez shot_seed true --es shot_screen OBD_HELPER --es shot_obd usb
+shot 08c-obd-bluetooth 6 --ez shot_seed true --es shot_screen OBD_HELPER --es shot_obd bluetooth
+
+# Layout checks for car units and TV (plan step 1.10): the OBD helper and Screen layout.
+case "$KIND" in
+  car853|car1024|tv)
+    shot 08-obd-helper 6 --ez shot_seed true --es shot_screen OBD_HELPER
+    shot 09-screen-layout 5 --ez shot_seed true --es shot_screen SCREEN_LAYOUT
+    shot 18-map-page 8 --ez shot_seed true --es shot_screen MAP
+    shot 19-papers-in-health 8 --ez shot_seed true --es shot_screen PAPERS
+    ;;
+  phone)
+    # Phones have no swipe pages: Map opens from the heading row on Home (plan 3.10).
+    shot 18-map-page 8 --ez shot_seed true --es shot_screen MAP
+    ;;
+esac
+
+# TV remote smoke test (plan 3.11): from Home, D-pad left until the page changes.
+# The first press only puts focus on Home; at its left edge the next opens Map.
+if [ "$KIND" = tv ]; then
+  adb shell am start -S -W -n "$ACT" --ez shot_seed true --es shot_screen DASHBOARD > /dev/null
+  sleep 8
+  for i in 1 2 3 4 5 6; do adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1; done
+  sleep 2
+  adb exec-out screencap -p > "$OUT/20-dpad-left-to-map.png"
+  echo "shot 20-dpad-left-to-map"
+fi
+
+# The Home detail cards (plan 3.4): all 8 on the car unit's size, two on the others.
+case "$KIND" in
+  car853) CARDS="ENGINE FUEL TEMPS TRIP ELECTRICAL MOTION CAMERAS CODES" ;;
+  car1024|tv) CARDS="ENGINE CODES" ;;
+  phone) CARDS="ENGINE" ;;
+  *) CARDS="" ;;
+esac
+n=10
+for c in $CARDS; do
+  shot "$n-card-$(echo "$c" | tr 'A-Z' 'a-z')" 12 --ez shot_seed true --es shot_screen DASHBOARD --es shot_card "$c"
+  n=$((n + 1))
+done
 
 # No crash: the app must still be running.
 adb shell pidof $PKG > /dev/null || { echo "::error::The app is not running after the screenshots"; adb logcat -d -b crash | tail -50; exit 1; }

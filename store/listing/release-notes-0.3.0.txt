@@ -1,0 +1,9 @@
+<en-IN>
+• Offline maps for every district of India: pick by state, download on Wi-Fi, with a queue, pause and resume.
+• OBD adapters over Bluetooth, BLE or USB, with a step-by-step pairing helper.
+• New Home: big-screen cards that fit without scrolling, compass, profile and car cards.
+• Type your exact car variant and ask the Gemini app about it.
+• Connect to family: send car data, photos and reports.
+• Backup and restore with a password.
+• Many stability fixes.
+</en-IN>

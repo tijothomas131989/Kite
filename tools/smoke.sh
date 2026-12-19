@@ -78,6 +78,43 @@ echo "Rotate"
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1; step 12-landscape 4
 adb shell settings put system user_rotation 0; step 13-portrait 4
+echo "Android backup (plan 4.2): back up, reinstall, and the welcome must not come back"
+adb shell bmgr enable true > /dev/null
+adb shell settings put secure backup_auto_restore 1
+# The rules back up to the cloud only when it is end-to-end encrypted; the test transport says so on request.
+adb shell settings put secure backup_local_transport_parameters "fake_encryption_flag=true,is_encrypted=true"
+adb shell bmgr transport com.android.localtransport/.LocalTransport | tee "$OUT/bmgr.txt"
+# Android skips an app that is on screen, and one that was force-stopped: go Home and wait.
+adb shell input keyevent KEYCODE_HOME
+sleep 6
+adb shell bmgr backupnow $PKG 2>&1 | tee -a "$OUT/bmgr.txt"
+adb shell dumpsys backup > "$OUT/dumpsys-backup.txt" 2>&1 || true
+grep -iE "encrypt|$PKG" "$OUT/dumpsys-backup.txt" | head -8
+adb uninstall $PKG > /dev/null
+adb install -r "$APK" > /dev/null || { echo "::error::Reinstall failed"; exit 1; }
+welcome_shown() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > "$OUT/ui.xml"
+  grep -q 'text="Try the demo car' "$OUT/ui.xml"
+}
+adb shell am start -W -n $PKG/app.kite.probe.MainActivity > /dev/null
+step 20-after-reinstall 8
+if welcome_shown; then
+  echo "  not restored on install; asking bmgr to restore"
+  adb shell am force-stop $PKG
+  # Newer Android wants the restore set token: "bmgr list sets" prints "<token> : <name>".
+  adb shell bmgr list sets 2>&1 | tee -a "$OUT/bmgr.txt"
+  TOKEN=$(adb shell bmgr list sets 2>/dev/null | tr -d '\r' | awk '$2 == ":" { print $1; exit }')
+  if [ -n "$TOKEN" ]; then
+    adb shell bmgr restore "$TOKEN" $PKG 2>&1 | tee -a "$OUT/bmgr.txt"
+  else
+    adb shell bmgr restore $PKG 2>&1 | tee -a "$OUT/bmgr.txt"
+  fi
+  sleep 3
+  adb shell am start -W -n $PKG/app.kite.probe.MainActivity > /dev/null
+  step 21-after-restore 8
+fi
+if welcome_shown; then echo "::error::Android backup did not bring back the settings (see bmgr.txt)"; exit 1; else echo "ok   Android backup restored the settings"; fi
 crash_report > /dev/null
 if [ -s "$OUT/crash.txt" ]; then echo "::warning::Crash buffer is not empty"; tail -n 40 "$OUT/crash.txt"; fi
 echo "Release smoke test passed."

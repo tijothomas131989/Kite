@@ -12,6 +12,8 @@ import app.kite.probe.core.ExpenseKind
 import app.kite.probe.core.PaperKind
 import app.kite.probe.log.AppLog
 import app.kite.probe.obd.ObdManager
+import app.kite.probe.profile.ProfileStore
+import app.kite.probe.trip.Drive
 import app.kite.probe.trip.ExpensesStore
 import app.kite.probe.trip.PapersStore
 import java.time.LocalDate
@@ -28,6 +30,12 @@ object ScreenshotHook {
     /** Back stack to open, e.g. "DASHBOARD,PAPERS". Read once by ProbeApp. */
     var requestedStack: String? by mutableStateOf(null)
 
+    /** A Home detail card to open (plan 3.4), e.g. "ENGINE". Read once by the tablet Home. */
+    var requestedCard: String? by mutableStateOf(null)
+
+    /** OBD wizard (plan 2.6): "usb" or "bluetooth" picks the adapter type for a screenshot. Read once. */
+    var obdWay: String? = null
+
     fun take(context: Context, intent: Intent?) {
         if (!BuildConfig.DEBUG || intent == null) return
         intent.getStringExtra("shot_welcome")?.let { if (it == "reset") WelcomeStore.reset(context) }
@@ -39,6 +47,8 @@ object ScreenshotHook {
                 requestedStack = if (s == Screen.DASHBOARD.name) s else "${Screen.DASHBOARD.name},$s"
             }
         }
+        requestedCard = intent.getStringExtra("shot_card")
+        obdWay = intent.getStringExtra("shot_obd")
         AppLog.i("shot", "Screenshot extras taken")
     }
 
@@ -66,6 +76,32 @@ object ScreenshotHook {
                 Expense(8, d(2), ExpenseKind.FUEL, 1976.0, litres = 19.0, odometerKm = 42040.0, fullTank = true, place = "Kochi"),
             )
             sample.forEach { ExpensesStore.add(context, it) }
+        }
+        if (app.kite.probe.family.FamilyStore.members.isEmpty()) {
+            // A sample family for the Connect to family shot (D71).
+            app.kite.probe.family.FamilyStore.setCarTablet(context, true)
+            app.kite.probe.family.FamilyStore.save(context, app.kite.probe.domain.model.FamilyMember("s1", "Thomas", "owner", app.kite.probe.domain.model.DeviceKind.PHONE))
+            app.kite.probe.family.FamilyStore.save(context, app.kite.probe.domain.model.FamilyMember("s2", "Anu", "daughter", app.kite.probe.domain.model.DeviceKind.TABLET))
+        }
+        if (Drive.profile.plate == null && Drive.profile.make == null) {
+            // A sample car for the Car settings shot (plan 4.4–4.5): plate with its RTO, picked from the list.
+            Drive.updateProfile(
+                Drive.profile.copy(
+                    plate = "KL 05 AB 1234",
+                    make = "Maruti Suzuki",
+                    model = "Swift",
+                    variant = "ZXi+ 1.2L Z-Series MT",
+                    catalogueId = "IN_MARUTI_SUZUKI_SWIFT_ZXI_1_2L_Z_SERIES_MT_2025",
+                    tankLitres = 37.0,
+                    typicalKmPerLitre = 24.8,
+                    colourName = "Luster Blue",
+                    colourHex = "#2D5DA8",
+                ),
+            )
+        }
+        if (ProfileStore.profile.district.isBlank()) {
+            // Kottayam district, so Car settings lists its RTO codes (D64).
+            ProfileStore.save(context, ProfileStore.profile.copy(country = "IN", state = "KL", district = "Kottayam", city = "Kottayam"))
         }
         ObdManager.connectDemo(context)
     }

@@ -36,6 +36,9 @@ object ReportHtml {
         if (r.crashes.isNotEmpty()) {
             h.raw("<div class=\"warn\">").text("The app crashed ${r.crashes.size}× during testing. See ${r.crashes.joinToString()} in logs.").raw("</div>")
         }
+        if (r.unexpectedStops.isNotEmpty()) {
+            h.raw("<div class=\"warn\">").text("Earlier runs that stopped unexpectedly: " + r.unexpectedStops.joinToString(" · ") + ". See stability.txt and previous-logcat.txt in logs.").raw("</div>")
+        }
         device(h, r.device)
         graphics(h, r.graphics)
         cameras(h, r.cameras)
@@ -45,7 +48,7 @@ object ReportHtml {
             location(h, r.location)
             obd(h, r.obd)
             crossCheck(h, r.crossCheck)
-            stress(h, r.stress)
+            if (r.answers.q5Stress != ReportAnswers.NONE) stress(h, r.stress)
             r.carProfile?.let {
                 h.raw("<section><h2>Car settings</h2><pre>").text(it).raw("</pre></section>")
             }
@@ -59,6 +62,7 @@ object ReportHtml {
         val lights = listOf(a.q1Tablet, a.q2Cameras, a.q3Obd, a.q4GpsSensors, a.q5Stress)
         h.raw("<section><h2>Summary</h2><ol class=\"lights\">")
         lights.forEachIndexed { i, light ->
+            if (light == ReportAnswers.NONE) return@forEachIndexed
             h.raw("<li><span class=\"dot $light\">").text(light).raw("</span><b>").text(QUESTIONS[i]).raw("</b><br><span class=\"why\">")
                 .text(a.why.getOrNull(i) ?: "").raw("</span></li>")
         }
@@ -228,6 +232,14 @@ object ReportHtml {
                 h, listOf("PID", "Value", "Samples", "Per second", "Round trip ms", "No data"),
                 o.pids.map { listOf(it.pid, "${it.name} (${it.unit})", it.samples, it.achievedHz?.let { v -> fmt(v, 1) }, it.roundTripMsMedian, it.noDataCount) },
             )
+            // OBD LAB (plan 2.11): which Mode 01 PIDs the car offers, by block (0100, 0120, 0140, 0160).
+            val offered = o.supportedPids.mapNotNull { app.kite.probe.domain.usecase.PidGrid.parse(it) }.toSet()
+            table(
+                h, listOf("Mode 01 PIDs", "Offered", "Which"),
+                app.kite.probe.domain.usecase.PidGrid.blocks(offered).map { b ->
+                    listOf(b.range, "${b.offered.size} of ${b.pids.size}", b.offered.joinToString(" ") { app.kite.probe.domain.usecase.PidGrid.hex(it) }.ifEmpty { "none" })
+                },
+            )
         }
         h.raw("</section>")
     }
@@ -337,8 +349,10 @@ object SummaryMd {
         append("Tablet: ${r.device?.manufacturer ?: "?"} ${r.device?.model ?: ""}, Android ${r.device?.android?.release ?: "?"}  \n")
         append("Created: ${r.createdAt}, app ${r.app.version}${r.app.commit?.let { " ($it)" } ?: ""}\n\n")
         append("| Question | Light | Why |\n|---|---|---|\n")
-        q.forEachIndexed { i, (name, light) -> append("| $name | $light | ${(a.why.getOrNull(i) ?: "").replace("|", "/")} |\n") }
+        q.forEachIndexed { i, (name, light) -> if (light != ReportAnswers.NONE) append("| $name | $light | ${(a.why.getOrNull(i) ?: "").replace("|", "/")} |\n") }
         append("\nCross-checks saved: ${r.crossCheck.size}. Crashes: ${r.crashes.size}.\n")
+        r.crashes.forEach { append("- crash file: $it\n") }
+        r.unexpectedStops.forEach { append("- stopped unexpectedly: ${it.replace("|", "/")}\n") }
         append("\nOpen report.html for the details. Raw logs are in logs/, one folder per app run.\n")
     }
 }

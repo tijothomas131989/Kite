@@ -55,6 +55,9 @@ jobs:
           echo "KITE_DEBUG_KEYSTORE=$KS" >> "$GITHUB_ENV"
           chmod +x gradlew
 
+      # NDK r28 (strips libraries, native debug symbols) and Rust for the world core (D58).
+      - uses: ./.github/actions/rust-android
+
       - name: Unit tests
         run: ./gradlew --no-daemon testPlayDebugUnitTest
 
@@ -63,14 +66,6 @@ jobs:
 
       - name: Build the field-test APK (Kite Probe)
         run: ./gradlew --no-daemon assembleFieldtestDebug
-
-      - name: Install NDK r28 (strips libraries and extracts native debug symbols)
-        run: |
-          NDK=28.2.13676358
-          if [ ! -d "$ANDROID_HOME/ndk/$NDK" ]; then
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
-          fi
-          ls "$ANDROID_HOME/ndk"
 
       # The upload key comes only from repository secrets and goes to a temp
       # file. Nothing about it is printed. Without the secrets the Play bundle
@@ -98,21 +93,45 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.jks"
 
-      - name: Guard - no INTERNET permission in any build
+      - name: Guard - in-app privacy policy is the same file as the web copy
+        run: |
+          if ! cmp -s docs/privacy.html app/src/main/assets/privacy.html; then
+            echo "::error::app/src/main/assets/privacy.html differs from docs/privacy.html. Copy docs/privacy.html over it."
+            exit 1
+          fi
+          echo "Privacy policy copies match."
+
+      - name: Guard - clean-architecture layers (D48)
+        run: tools/check_layers.sh
+
+      - name: Guard - internet only in the Play build, and no tracking libraries (D45, D57)
         run: |
           MANIFESTS=$(find app/build/intermediates -path "*merged_manifest*" -name AndroidManifest.xml)
           if [ -z "$MANIFESTS" ]; then
             echo "::error::No merged manifest found, cannot check the INTERNET permission."
             exit 1
           fi
+          FT=0
           for M in $MANIFESTS; do
             echo "Checking $M"
-            # Match the permission entry itself, not comments that mention it.
-            if grep -E -q 'android:name="android\.permission\.INTERNET"' "$M"; then
-              echo "::error::INTERNET permission found in $M. The app must stay offline."
-              exit 1
-            fi
+            # The field-test build stays offline. Match the permission entry itself, not comments.
+            case "$M" in
+              *ieldtest*)
+                FT=$((FT + 1))
+                if grep -E -q 'android:name="android\.permission\.INTERNET"' "$M"; then
+                  echo "::error::INTERNET permission found in $M. The field-test build must stay offline."
+                  exit 1
+                fi ;;
+            esac
           done
+          [ "$FT" -gt 0 ] || { echo "::error::No field-test manifest was checked."; exit 1; }
+          # Never analytics, crash reporting, ads or remote config, in any build (CLAUDE.md rule 1).
+          ./gradlew --no-daemon -q :app:dependencies --configuration playReleaseRuntimeClasspath > deps.txt
+          if grep -Ei 'firebase-(analytics|crashlytics|config|perf|messaging)|play-services-(ads|analytics|measurement)|crashlytics|sentry|bugsnag|appcenter|amplitude|mixpanel|segment\.analytics|facebook|appsflyer|adjust' deps.txt; then
+            echo "::error::A tracking, crash-reporting or ads library is in the Play build."
+            exit 1
+          fi
+          echo "Internet guard passed."
 
       - name: Collect the Play files
         run: |
@@ -133,6 +152,12 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           python3 tools/check_16kb.py dist/play/*.aab dist/play/*.apk
           "$BT/zipalign" -c -P 16 -v 4 "$(ls dist/play/*.apk | head -n 1)" | tail -n 3
+          # The Rust world core (D58) must be in the Play build for both ARM ABIs.
+          for abi in arm64-v8a armeabi-v7a; do
+            unzip -l "$(ls dist/play/*.apk | head -n 1)" | grep -q "lib/$abi/libkite_core.so" \
+              || { echo "::error::libkite_core.so missing for $abi"; exit 1; }
+          done
+          unzip -l "$(ls dist/play/*.apk | head -n 1)" | grep libkite_core
 
       - name: Licence report (fails on a forbidden licence)
         run: ./gradlew --no-daemon :app:licenceReport
@@ -167,3 +192,51 @@ jobs:
             app/build/test-results/**
           retention-days: 7
           if-no-files-found: ignore
+
+  # One fixed page with the newest APKs, easy to open on a phone (owner, 18 Dec 2026):
+  # https://github.com/tijothomas131989/Kite/releases/tag/test-build
+  # Replaced after every green build of a work branch. A pre-release, never "latest";
+  # Play releases still come from version tags (release.yml).
+  test-build:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: test-build-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kite-probe-apk
+          path: in/probe
+      - uses: actions/download-artifact@v4
+        with:
+          name: kite-play
+          path: in/play
+      - name: Put the APKs on the "Test build" page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          N="${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
+          mkdir out
+          cp "$(ls in/probe/*.apk | head -n 1)" "out/kite-test-app-build${N}.apk"
+          cp "$(ls in/play/*.apk | head -n 1)" "out/kite-play-app-build${N}.apk"
+          cp "$(ls in/play/*.aab | head -n 1)" "out/kite-play-bundle-build${N}.aab"
+          ls -la out
+          NOTES=$(printf '%s\n' \
+            "Newest build: number ${GITHUB_RUN_NUMBER}, commit ${GITHUB_SHA::7}, branch ${GITHUB_REF_NAME}, $(date -u '+%d %b %Y %H:%M') UTC." \
+            "" \
+            "- **kite-play-app-…apk**: the Play app, \"Kite\" (app.kite.drive). Daily features and map downloads. Install this on your phone or tablet." \
+            "- **kite-test-app-…apk**: the field-test app, \"Kite\" with a TEST tag (app.kite.probe). All Probe tests, never goes online. For the car unit and the helper." \
+            "- **kite-play-bundle-…aab**: the same Play app as a bundle, for Play Console upload. Not for installing." \
+            "" \
+            "Both apps can be installed side by side. A newer build installs over the older one." \
+            "This page is replaced after every green build.")
+          gh release delete test-build --cleanup-tag --yes 2>/dev/null || true
+          gh release create test-build out/* --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Test build ${GITHUB_RUN_NUMBER} (newest APKs)" --notes "$NOTES"
+          gh release view test-build --json url,assets --jq '.url, (.assets[] | .name)'

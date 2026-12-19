@@ -1,0 +1,64 @@
+# Kite world core in Rust (D58, docs/MAP-PLAN.md M3): tests on Linux, then the
+# Android libraries (arm64-v8a, armeabi-v7a) with 16 KB pages, and their sizes.
+# The core reads the same test map file as the app's Kotlin reader.
+name: Rust core
+
+on:
+  push:
+    paths:
+      - "core/**"
+      - "app/src/test/resources/maps/**"
+      - ".github/workflows/core.yml"
+  pull_request:
+    paths:
+      - "core/**"
+  workflow_dispatch:
+
+concurrency:
+  group: core-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+          rustc --version
+      - name: Tests
+        run: cargo test --locked
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Dependencies and their licences (register in docs/LICENCES-AND-LEGAL.md)
+        run: cargo tree --locked -e normal --prefix none --format "{p} {l}" | sort -u
+      - name: Android libraries
+        run: |
+          cargo install cargo-ndk --version 4.1.2 --locked
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          echo "NDK: $ANDROID_NDK_HOME"
+          RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" \
+            cargo ndk -t arm64-v8a -t armeabi-v7a -o ../out/jniLibs build --release --locked
+          ls -la ../out/jniLibs/*
+          for so in ../out/jniLibs/*/libkite_core.so; do
+            "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf -lW "$so" | grep LOAD
+            align=$("$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf -lW "$so" | awk '/LOAD/{print $NF}' | sort -u)
+            for a in $align; do [ $((a)) -ge 16384 ] || { echo "::error::$so is not 16 KB aligned ($a)"; exit 1; }; done
+            s=$(stat -c %s "$so"); echo "$so: $s bytes"
+            [ "$s" -lt 3000000 ] || { echo "::error::$so is over 3 MB"; exit 1; }
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kite-core-jnilibs
+          path: out/jniLibs/
+          retention-days: 14

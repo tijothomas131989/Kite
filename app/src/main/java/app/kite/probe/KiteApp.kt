@@ -1,6 +1,7 @@
 package app.kite.probe
 
 import android.app.Application
+import app.kite.probe.di.AppContainer
 import app.kite.probe.log.AppLog
 import app.kite.probe.log.CrashLog
 import app.kite.probe.log.SessionLog
@@ -18,8 +19,13 @@ import kotlinx.coroutines.launch
 
 /** Starts what must run whatever screen is open: logs, crash file, the car loop, sensor logging. */
 class KiteApp : Application() {
+    /** Manual wiring for the clean-architecture code (D48). */
+    lateinit var container: AppContainer
+        private set
+
     override fun onCreate() {
         super.onCreate()
+        container = AppContainer(this)
         AppLog.init(this)
         app.kite.probe.ui.AppBrand.name = getString(R.string.app_name)
         CrashLog.install(this)
@@ -30,11 +36,16 @@ class KiteApp : Application() {
         app.kite.probe.ui.WelcomeStore.load(this)
         PapersStore.load(this)
         ExpensesStore.load(this)
+        app.kite.probe.backup.Backups.load(this)
+        app.kite.probe.profile.ProfileStore.load(this)
+        app.kite.probe.family.FamilyStore.load(this)
         Reminders.schedule(this)
         // Continuous sensor logs are a field-test tool (D41): the Play build saves battery and storage.
         if (BuildConfig.FIELD_TEST) SensorLogger.start(this)
+        // Look back at how earlier runs ended (plan step 0.2).
+        MainScope().launch(Dispatchers.IO + app.kite.probe.log.LogErrors) { runCatching { app.kite.probe.log.StartupCheck.run(this@KiteApp) } }
         // Storage budget: now, then every 5 minutes (D34).
-        MainScope().launch(Dispatchers.IO) {
+        MainScope().launch(Dispatchers.IO + app.kite.probe.log.LogErrors) {
             while (true) {
                 runCatching { SessionLog.housekeeping(this@KiteApp) }
                 delay(5 * 60_000L)

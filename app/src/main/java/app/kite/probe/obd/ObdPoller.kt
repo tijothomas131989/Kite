@@ -77,11 +77,16 @@ class ObdPoller(
     private var medium = IntArray(0)
     private var slow = IntArray(0)
 
-    /** Adapter set-up and first contact with the car. Throws [ObdLinkException] if the adapter does not answer. */
-    suspend fun start(): ObdStartInfo {
+    /**
+     * Adapter set-up and first contact with the car. Throws [ObdLinkException] if the adapter does not answer.
+     * [softReset] sends ATD (defaults, no reboot) instead of ATZ: some clones drop the Bluetooth link on ATZ (D79).
+     */
+    suspend fun start(softReset: Boolean = false): ObdStartInfo {
         val notes = ArrayList<String>()
-        val reset = session.send("ATZ", 4_000)
-        if (reset.reply is ElmReply.Error) throw ObdLinkException("adapter did not answer ATZ: ${(reset.reply as ElmReply.Error).message}")
+        val resetCmd = if (softReset) "ATD" else "ATZ"
+        val reset = session.send(resetCmd, 4_000)
+        if (reset.reply is ElmReply.Error) throw ObdLinkException("adapter did not answer $resetCmd: ${(reset.reply as ElmReply.Error).message}")
+        if (softReset) notes += "Started with ATD instead of ATZ (the link broke during an earlier start-up)."
         for (c in listOf("ATE0", "ATL0", "ATS0", "ATH0", "ATAT1", "ATSP0")) {
             val r = session.send(c)
             if (r.reply !is ElmReply.Lines) notes += "$c: ${describe(r.reply)}"

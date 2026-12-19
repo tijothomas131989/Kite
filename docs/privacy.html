@@ -18,10 +18,10 @@
 </head>
 <body>
 <h1>Kite privacy policy</h1>
-<p class="meta">App: Kite (Android, package <code>in.kite.app</code>). Effective date: 13 December 2026.</p>
+<p class="meta">App: Kite (Android, package <code>app.kite.drive</code>). Effective date: 19 December 2026.</p>
 
 <div class="box">
-  <strong>In short:</strong> Kite has no account, no server and no internet permission. Everything it reads or you enter stays on your device. We, the developer, receive nothing. Data leaves your device only when you choose to share or export it yourself.
+  <strong>In short:</strong> Kite has no account and no server. Everything it reads or you enter stays on your device. We, the developer, receive nothing. The internet is used for one thing only: downloading offline maps when you ask, on Wi-Fi (or also on mobile data, if you turn that on). Data leaves your device only when you choose to share or export it yourself.
 </div>
 
 <h2>Who we are</h2>
@@ -30,12 +30,12 @@
 <h2>What the app does</h2>
 <p>Kite shows your car's live data on a dashboard (through an OBD-II Bluetooth adapter and the device's GPS), reminds you about car papers (PUC, insurance, registration, licence, FASTag, service), keeps a list of car expenses, explains engine fault codes, and can show the car's cameras where the device allows it. It also includes a demo car with sample data.</p>
 
-<h2>No internet, no accounts, no third parties</h2>
+<h2>No accounts, no tracking, internet only for maps</h2>
 <ul>
-  <li>The app does not ask for Android's internet permission, so it cannot send data anywhere by itself.</li>
+  <li>The app uses the internet for one thing only: when you tap Download in Settings → Maps, it downloads offline map files on Wi-Fi, or also on mobile data if you turn on "Also use mobile data" (see "Map downloads" below). It sends nothing about you, your car or your location.</li>
   <li>There is no sign-in and no cloud account.</li>
   <li>The app contains no advertising, analytics, crash-reporting or tracking code, and no third-party software that collects data. The open-source libraries it uses (from Google and JetBrains) run only on your device.</li>
-  <li>Android backup of the app's data to the cloud is turned off.</li>
+  <li>Android's own backup may copy a small part of the app's data to your Google account (see "Backups" below). We cannot see it.</li>
 </ul>
 
 <h2>What the app reads and stores on your device</h2>
@@ -44,37 +44,48 @@
   <tr><td><strong>Precise location</strong> (GPS), only while the app is open</td><td>Speed, trip distance and GPS quality on the dashboard.</td><td>On the device, in trip and log files. Never in the background.</td></tr>
   <tr><td><strong>Camera</strong> pictures and short recordings, only when you open the Cameras screen</td><td>Preview and photos of the car's cameras, and a check of which cameras the device can reach.</td><td>On the device, in the app's private storage.</td></tr>
   <tr><td><strong>Car data from OBD-II</strong>: speed, engine values, fault codes and the vehicle identification number (VIN)</td><td>Dashboard, car health and fault-code explanations. The app only reads from the car and never changes or clears anything.</td><td>On the device, in log files.</td></tr>
-  <tr><td><strong>Car papers dates and expenses</strong> you type in</td><td>Reminders and expense totals.</td><td>On the device.</td></tr>
+  <tr><td><strong>Car papers dates, expenses and the registration number</strong> you type in</td><td>Reminders and expense totals.</td><td>On the device.</td></tr>
+  <tr><td><strong>Your profile</strong> if you fill it in: name, photo, mobile number, email, and where you live (country, state, district, city, PIN)</td><td>So the app can greet you, and fill in forms and reminders for your area. The PIN code is looked up in a list inside the app, not online.</td><td>On the device.</td></tr>
   <tr><td><strong>SMS text you share or paste</strong> (for example a FASTag or fuel message)</td><td>To fill in an expense for you. The app cannot read your messages; it sees only the text you share with it. The message text is not kept, only the details you save (amount, date, type and place, for example a toll plaza).</td><td>On the device.</td></tr>
   <tr><td><strong>Device details</strong> (model, Android version, sensors, screen, memory, temperature) and app logs</td><td>Device checks, and to explain problems if you send a report.</td><td>On the device.</td></tr>
 </table>
 <p>Old logs and recordings are deleted automatically when they pass a storage limit.</p>
 
+<h2>Backups</h2>
+<p>Android's own backup is on for a small part of the app's data: your profile and photo, papers dates, expenses, car settings, cars you added with Gemini, cross-checks, theme and screen choices. Logs, reports, recordings, location tracks, the OBD adapter and maps are never included. Android stores this backup in your Google account only when it is end-to-end encrypted with your screen lock, and uses it when you set up a new device or reinstall Kite. We cannot see it. You can turn it off in your device's backup settings.</p>
+
 <h2>When data leaves your device</h2>
 <p>Only when you act:</p>
 <ul>
+  <li><strong>Backup file</strong> (Settings → Backup and restore): you choose where to save it, for example on the device, a USB drive or your own cloud storage. It holds your profile and photo, papers dates, expenses, car settings, cars you added with Gemini, cross-checks and screen choices, with no logs, reports, recordings or location tracks. You can lock it with a password (AES-256).</li>
   <li><strong>Export or share a report</strong>, or share a car-health summary. Android's share sheet asks you where to send it (for example email or a messaging app). Before a report is made, two options are on by default: <em>reduce location precision</em> and <em>leave out the VIN</em>. A copy of the report is also saved in your device's <code>Documents/Kite</code> folder.</li>
+  <li><strong>Ask Gemini</strong> (Car settings): a question about your car model (make, model, variant, year and fuel; nothing personal, never the registration number) is copied to the clipboard, and goes to the Gemini app, or another app you pick, only when you tap Open Gemini. That app's own privacy policy applies. You paste the answer back yourself; Kite keeps the car's specifications in your own car list on this device.</li>
   <li><strong>Send feedback</strong> opens your own email app with a message to us. You see and send it yourself; it includes the app version and device model.</li>
   <li><strong>Official websites</strong> such as Parivahan, e-Challan and the PUC portal open in your browser. Those sites have their own privacy policies.</li>
 </ul>
 
+<h2>Map downloads</h2>
+<p>Offline maps are files published on GitHub (a service of GitHub, Inc., owned by Microsoft), on this app's public project page. When you tap Download in Settings → Maps, Kite fetches the map list and the map file of each district you chose, on Wi-Fi only, also in the background until the downloads you queued are done. On a device with a SIM card you can turn on "Also use mobile data" in Settings → Maps (off by default); then downloads also run on mobile data, which your mobile plan may charge for. If "Keep maps up to date" is on, Kite also fetches newer files of the districts you downloaded. As with any website, GitHub sees your network's IP address and which files are fetched, and so can tell which districts' maps you downloaded. Kite sends no account, device ID, location or other data with these requests. GitHub's privacy statement applies to those requests: <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement</a>. Downloaded maps stay on your device; delete them in Settings → Maps. In the test version of the app (the icon with the TEST tag), the app itself never goes online: Download opens the district's map file in your web browser, which fetches it from the same GitHub page under the browser's own terms, and the app then reads the file you pick from your device.</p>
+<p>The map data comes from OpenStreetMap (© OpenStreetMap contributors, ODbL), the ground height from Copernicus, the satellite pictures from Copernicus Sentinel-2 and the land cover from ESA WorldCover (CC BY 4.0); the credits are shown on the map.</p>
+
 <h2>Sharing between devices</h2>
-<p>This version does not connect to other phones, tablets or TVs and does not sync data between devices. If a later version adds this, it will work over your own home network without our servers, and this policy will be updated first.</p>
+<p>Settings → Connect to family lets you send car data (a backup file, with an optional password), a car health summary, photos and videos you pick, and the diagnostic report to your family. Kite hands the file to the app you choose in Android's share menu, for example Quick Share, which sends it straight to a phone nearby without the internet. If you choose another app, that app sends it under its own terms. The family list (names, relation and device type) stays on this device and goes into backups. Kite itself does not connect to other phones, tablets or TVs and does not sync data in the background. If a later version adds a direct link, it will work between your own devices without our servers, and this policy will be updated first.</p>
 
 <h2>Permissions</h2>
 <p>Every permission is optional. The app explains each one before Android asks, and never asks while the car is moving.</p>
 <ul>
   <li><strong>Location (precise and approximate):</strong> speed and trips from GPS, while the app is open.</li>
-  <li><strong>Nearby devices (Bluetooth):</strong> connect to your paired OBD-II adapter.</li>
+  <li><strong>Nearby devices (Bluetooth):</strong> find, pair and connect to your OBD-II adapter. Never used to find where you are. On Android 11 and older, Android needs Location switched on to find Bluetooth devices; the app does not record location for this.</li>
   <li><strong>Camera:</strong> show the car's cameras when you open the Cameras screen.</li>
   <li><strong>Notifications:</strong> reminders before papers are due.</li>
   <li><strong>Run at start-up:</strong> to set the paper reminders again after the device restarts.</li>
+  <li><strong>Internet and network state</strong> (no prompt): only to download offline maps, and to check first that the device is on Wi-Fi (or online at all, if you allowed mobile data).</li>
 </ul>
 
 <h2>Keeping and deleting your data</h2>
 <ul>
   <li>Data stays until you delete it or remove the app.</li>
-  <li>In the app: <em>More → Delete all my data</em> removes papers, expenses, car settings, photos, recordings, logs and the report copies in <code>Documents/Kite</code>.</li>
+  <li>In the app: <em>Settings (More on a phone) → Delete all my data</em> removes papers, expenses, car settings, cars you added, your profile and photo, the family list, downloaded maps, reminders, recordings, logs and the report copies in <code>Documents/Kite</code>. Backup files you saved yourself stay where you put them; delete them with your file manager. An Android backup in your Google account is managed in your device's backup settings.</li>
   <li>Uninstalling the app removes everything except report copies you saved in <code>Documents/Kite</code>; delete those with your file manager.</li>
   <li>Because we never receive your data, we cannot see, change or delete it for you, and we have nothing to hand over to anyone.</li>
 </ul>

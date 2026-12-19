@@ -26,6 +26,9 @@ object AppLog {
     fun i(tag: String, message: String) {
         Log.i("Kite/$tag", message)
         csv?.row(tag, message)
+        // Every line reaches the disk at once (field report 1): a run killed by
+        // Android or a driver crash must not lose its last lines. app.log is small.
+        csv?.flush()
         recent.addLast("${Instant.now()} $tag: $message")
         while (recent.size > 200) recent.removeFirst()
     }

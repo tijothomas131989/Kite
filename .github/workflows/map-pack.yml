@@ -1,0 +1,250 @@
+# Builds the offline map files (docs/MAP-PLAN.md, D56) from OpenStreetMap (Overpass)
+# and Copernicus DEM, and commits them to app/src/builtinMap/assets/maps on working branches
+# (field-test and debug builds). Download tiles for the Play build: the "tiles" job (D57).
+# Runs only when the map tools change, never on every app build: the data is fetched
+# once and reviewed like code. The app itself stays offline.
+name: Map pack
+
+on:
+  push:
+    paths:
+      - "tools/map/**"
+      - ".github/workflows/map-pack.yml"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Build every download tile (tools/map/areas.json) and publish them to the GitHub Release 'maps'"
+        type: boolean
+        default: false
+      imagery_only:
+        description: "With publish: only add satellite pictures and land cover to the tiles already published (no map rebuild)"
+        type: boolean
+        default: false
+
+# A publish run (hours) has its own group, so an ordinary push never cancels it.
+concurrency:
+  group: map-pack-${{ github.ref }}-${{ inputs.publish && 'publish' || 'build' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools (CI only, not in the app)
+        run: pip install --quiet numpy tifffile imagecodecs rasterio pyproj pillow
+      - name: Licence pages of the data sources (read before shipping; licence-check skill)
+        continue-on-error: true
+        run: |
+          mkdir -p out/licences
+          python3 - <<'PY'
+          import re, urllib.request, html
+          pages = {
+              "osm-copyright": "https://www.openstreetmap.org/copyright",
+              "osm-attribution": "https://osmfoundation.org/wiki/Licence/Attribution_Guidelines",
+              "copernicus-cop-dem": "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
+              "copernicus-dem-spacedata": "https://spacedata.copernicus.eu/collections/copernicus-digital-elevation-model",
+          }
+          for name, url in pages.items():
+              try:
+                  req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (kite licence check)"})
+                  raw = urllib.request.urlopen(req, timeout=60).read().decode("utf-8", "replace")
+              except Exception as ex:
+                  print(f"== {name}: FAILED {ex}"); continue
+              text = re.sub(r"(?s)<(script|style).*?</\1>", " ", raw)
+              text = html.unescape(re.sub(r"<[^>]+>", " ", text))
+              text = re.sub(r"\s+", " ", text)
+              open(f"out/licences/{name}.txt", "w").write(text)
+              print(f"== {name} ({url}): {len(text)} chars")
+              for m in re.finditer(r"(?i)[^.]{0,300}(licen[cs]e|attribution|commercial|copyright|©|DLR|Airbus)[^.]{0,300}\.", text):
+                  print("  -", m.group(0).strip()[:600])
+          PY
+          # PDFs linked from the Copernicus pages (licence annex), as text.
+          pip install --quiet pypdf
+          python3 - <<'PY'
+          import re, urllib.request, io
+          from pypdf import PdfReader
+          src = open("out/licences/copernicus-cop-dem.txt").read() if __import__("os").path.exists("out/licences/copernicus-cop-dem.txt") else ""
+          raw = ""
+          try:
+              raw = urllib.request.urlopen(urllib.request.Request(
+                  "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
+                  headers={"User-Agent": "Mozilla/5.0"}), timeout=90).read().decode("utf-8", "replace")
+          except Exception as ex:
+              print("page FAILED", ex)
+          links = sorted(set(re.findall(r'href="([^"]+)"', raw)))
+          lic = [l for l in links if re.search(r"(?i)licen|annex|\.pdf|terms", l)]
+          print("== licence links on the COP-DEM page:"); [print("   ", l) for l in lic]
+          urls = [l if l.startswith("http") else "https://dataspace.copernicus.eu" + l for l in lic if ".pdf" in l.lower()]
+          urls += ["https://spacedata.copernicus.eu/documents/20123/121286/CSCDA_ESA_Mission-specific+Annex_31_Oct_22.pdf"]
+          for url in urls[:6]:
+              try:
+                  print("== fetching", url)
+                  data = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=180).read()
+                  text = " ".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(data)).pages)
+                  text = re.sub(r"\s+", " ", text)
+                  open("out/licences/" + url.rsplit("/", 1)[-1][:60] + ".txt", "w").write(text)
+                  print("== pdf", len(text), "chars")
+                  for m in re.finditer(r"(?i)[^.]{0,300}(COP-DEM|Copernicus DEM|GLO-30|WorldDEM|commercial|any purpose|free of charge|redistribut)[^.]{0,300}\.", text):
+                      print("  -", m.group(0).strip()[:600])
+              except Exception as ex:
+                  print("== annex FAILED", ex)
+          PY
+      - name: Self-test
+        run: |
+          python3 tools/map/build_pack.py --self-test
+          python3 tools/map/build_tiles.py --self-test
+          python3 tools/map/build_imagery.py --self-test
+      - name: Test file matches the one in the unit tests
+        run: |
+          python3 tools/map/build_pack.py --tiny /tmp/tiny.kmap
+          # Compare the content, not the gzip bytes (zlib versions differ).
+          cmp <(gzip -dc /tmp/tiny.kmap) <(gzip -dc app/src/test/resources/maps/tiny.kmap)
+      - name: Build the map files
+        run: |
+          mkdir -p out
+          python3 - <<'PY'
+          import json, subprocess
+          cfg = json.load(open("tools/map/regions.json"))
+          for r in cfg["regions"]:
+              bbox = ",".join(str(v) for v in r["bbox"])
+              print("building", r["name"], bbox, flush=True)
+              cmd = ["python3", "tools/map/build_pack.py", "--name", r["name"], "--bbox", bbox,
+                     "--out", "out/" + r["file"], "--save-osm", "out/" + r["file"] + ".osm.json"]
+              if not r.get("dem", False):
+                  cmd.append("--no-dem")
+              subprocess.run(cmd, check=True)
+          PY
+          ls -la out
+          # Guard: the APK must stay small.
+          for f in out/*.kmap; do s=$(stat -c %s "$f"); echo "$f $s bytes"; [ "$s" -lt 15000000 ] || { echo "::error::$f is over 15 MB"; exit 1; }; done
+      - name: One download tile (smoke test, Kottayam town; reuses the town's map data)
+        run: python3 tools/map/build_tiles.py --only n095e0765 --out out/smoke-tile --osm-json out/kottayam.kmap.osm.json
+      - name: Smoke test - satellite picture and land cover of the same tile (MAP-PLAN M4)
+        run: |
+          python3 tools/map/build_imagery.py --tile n095e0765 --out out/smoke-tile
+          ls -la out/smoke-tile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: map-packs
+          path: out/
+          retention-days: 30
+
+  commit:
+    needs: build
+    if: github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: map-packs
+          path: out
+      - name: Commit the map files to this branch
+        run: |
+          mkdir -p app/src/builtinMap/assets/maps
+          cp out/*.kmap app/src/builtinMap/assets/maps/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/builtinMap/assets/maps
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git commit -m "Map files from CI run ${{ github.run_number }} (${GITHUB_SHA::7})"
+          for i in 1 2 3; do git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0; sleep 5; done
+          exit 1
+
+  # Download tiles (D57): only when asked (Actions → Map pack → Run workflow, publish = true,
+  # or a pushed commit whose message has [publish-maps]),
+  # about once a month. Never on every push: the public Overpass servers are shared.
+  tiles:
+    if: (github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-maps]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools (CI only, not in the app)
+        run: pip install --quiet numpy tifffile imagecodecs rasterio pyproj pillow
+      # The public Overpass server can be slow for hours. Each tile's OpenStreetMap answer
+      # and the ground-height files are cached, also when the build fails or runs out of
+      # time, so a rerun in the same month carries on where the last one stopped.
+      - name: Month (OpenStreetMap answers are reused only within a month)
+        id: month
+        run: echo "m=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: out/osm
+          key: osm-tiles-${{ steps.month.outputs.m }}-${{ github.run_id }}
+          restore-keys: osm-tiles-${{ steps.month.outputs.m }}-
+      # Satellite pictures and land cover change once a year: kept between runs.
+      - uses: actions/cache/restore@v4
+        with:
+          path: out/img
+          key: imagery-v1-${{ github.run_id }}
+          restore-keys: imagery-v1-
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/kite-dem
+          key: dem-v1-${{ github.run_id }}
+          restore-keys: dem-v1-
+      - name: Pictures for the published tiles (imagery only)
+        if: inputs.imagery_only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out/prev out/img out/tiles
+          gh release download maps -p catalog.json -D out/prev
+          python3 tools/map/build_tiles.py --add-imagery out/prev/catalog.json --out out/tiles --img-cache out/img
+      - name: Build every tile and the catalog
+        if: ${{ !inputs.imagery_only }}
+        timeout-minutes: 270
+        run: |
+          mkdir -p out/osm out/img
+          echo "OpenStreetMap answers already here: $(ls out/osm | wc -l)"
+          python3 tools/map/build_tiles.py --areas tools/map/areas.json --out out/tiles --osm-cache out/osm \
+            --imagery --img-cache out/img
+      - name: Keep the OpenStreetMap answers for a rerun
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: out/osm
+          key: osm-tiles-${{ steps.month.outputs.m }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Keep the satellite pictures and land cover
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: out/img
+          key: imagery-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Keep the ground-height files
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/kite-dem
+          key: dem-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Sizes
+        run: |
+          ls -la out/tiles | head -80
+          du -sh out/tiles
+          python3 -c "import json;c=json.load(open('out/tiles/catalog.json'));[print(a['id'],len(a['tiles']),'tiles',round(a['bytes']/1e6,1),'MB') for a in c['areas']]"
+          # Guard: one tile must stay small enough for a weak Wi-Fi.
+          for f in out/tiles/*.kmap; do [ -e "$f" ] || continue; s=$(stat -c %s "$f"); [ "$s" -lt 20000000 ] || { echo "::error::$f is over 20 MB"; exit 1; }; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: map-tiles
+          path: out/tiles/
+          retention-days: 30
+      # Publishing moved to map-india.yml (D69): the Release "maps" now holds the all-India list
+      # (format 2). This job still makes satellite pictures and land cover into the imagery cache,
+      # which the India build puts into the district files.

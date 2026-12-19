@@ -37,3 +37,25 @@ Built in this order, one CI-checked step at a time.
 - [x] Bottom bar: Dash, Papers, Expenses, Health, More.
 - [x] App bar: "Kite" centred, theme button on the left, OBD and GPS status icons on the right.
 - [x] Compact cards, lamps that fit on a phone, speed source as chips.
+
+## 6. Backup and restore (plan 4.1–4.2, D59)
+
+- [x] Settings → Backup and restore: save a backup file anywhere with the system file picker, optional password (AES-256-GCM).
+- [x] Restore: open a file, type the password if it has one, see what is inside (date, car, papers, expenses, cross-checks), confirm. Locked while the car moves. Kite restarts afterwards.
+- [x] Settings shows "Last backup".
+- [x] Android's own backup on, with the same list (papers, theme and screen choices, car profile, expenses, cross-checks). Cloud only when end-to-end encrypted.
+- [ ] Field check: back up on the tablet, restore on a phone.
+
+## 7. Profile, plate, car list and reminders (plan 4.3–4.6; D60, D61, D63)
+
+- [x] Settings → My profile: photo, name, mobile, email, country, state (Unicode CLDR), district, city, PIN. Gentle checks; locked while moving.
+- [ ] PIN → district and state: waits for India Post's file from data.gov.in.
+- [x] Car settings: registration number with a format check (state and Bharat series).
+- [x] District list for every Indian state (781 districts), with a typed name allowed when missing (D63).
+- [x] RTO office under the plate, for example "KL 05: Kottayam RTO" (1,356 codes, D63).
+- [x] Car settings → Choose from the list: brand → model → variant (136 variants, 25 brands) fills fuel, tank, engine size and claimed economy for checking, and shows brochure facts. Analysis: `docs/CAR-DATA.md` (D63).
+- [x] List up to December 2026; newer cars or missing details: "Ask Gemini" question with Copy button, paste answer saves to the owner's own list and fills the form (D64).
+- [x] RTO list for the profile's district above the plate; colour cards for the car's colours (D64).
+- [x] Daily reminder check at about 4 am, silent before 7 am; monthly "check challans"; taps open Papers; e-Challan copies the car number.
+- [x] Car settings: make, model, variant, year; "Ask Gemini" handoff and paste-back with range checks (D62). Field check: does the Gemini app take the shared question?
+- [x] Car settings: red line learned from OBD; "use the car's own odometer" when the car reports it (plan 4.5 part).

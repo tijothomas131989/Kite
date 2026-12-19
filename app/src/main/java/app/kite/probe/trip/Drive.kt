@@ -6,16 +6,17 @@ import android.util.AtomicFile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.kite.probe.domain.usecase.MovingRule
 import app.kite.probe.location.GpsMonitor
 import app.kite.probe.obd.ObdManager
+import java.io.File
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
-import java.io.File
-import java.time.LocalDate
 
 /** Everything the dashboard shows, refreshed 4 times a second. Null means "not known now". */
 data class DashState(
@@ -61,7 +62,7 @@ data class DashState(
  * adds up the trip, and keeps the car profile (with Kite's odometer) on disk.
  */
 object Drive {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + app.kite.probe.log.LogErrors)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = true }
     private var started = false
     private lateinit var file: AtomicFile
@@ -95,10 +96,7 @@ object Drive {
     /** True when either speed source says the car is moving: editing is locked then. */
     fun isMoving(): Boolean {
         val d = dash ?: return false
-        // The demo car's pretend speed never locks the app (D41): a reviewer or
-        // tester must reach every screen. Real GPS speed still counts.
-        val obd = if (ObdManager.isDemo) 0.0 else d.speedObd ?: 0.0
-        return obd > 3 || (d.speedGps ?: 0.0) > 5
+        return MovingRule.isMoving(d.speedObd, d.speedGps, ObdManager.isDemo)
     }
 
     private suspend fun loop() {
@@ -145,6 +143,10 @@ object Drive {
             val dEngine = trip.engineSeconds - lastEngine
             lastDistance = trip.distanceKm
             lastEngine = trip.engineSeconds
+            // The red line is learned from OBD (plan 4.5): keep the highest believable RPM of a real car.
+            if (rpm != null && rpm in 1000.0..10000.0 && !ObdManager.isDemo && rpm > profile.highestRpmSeen + 50) {
+                profile = profile.copy(highestRpmSeen = rpm)
+            }
             if (dKm > 0 || dEngine > 0) {
                 // Read the profile again here, so an edit saved from the settings screen is not overwritten.
                 val current = profile

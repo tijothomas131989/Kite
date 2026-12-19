@@ -18,6 +18,7 @@ import app.kite.probe.sensors.SensorRateTester
 import app.kite.probe.sensors.SensorsProbe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -27,7 +28,7 @@ import kotlinx.coroutines.withContext
  * and moving between screens.
  */
 object ProbeRunner {
-    private val scope = MainScope()
+    private val scope = MainScope() + app.kite.probe.log.LogErrors
 
     var device by mutableStateOf<DeviceSection?>(null)
         private set
