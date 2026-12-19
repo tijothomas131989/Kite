@@ -177,4 +177,21 @@ class MapTilesTest {
         assertEquals(10f, Ground.heightM(g, 9.62, 76.51)!!, 1e-3f)
         assertEquals(30f, Ground.heightM(g, 9.58, 76.51)!!, 1e-3f)
     }
+
+    @Test fun highGroundInMetresJoinsGroundInDecimetres() {
+        val step = 0.01
+        val low = DemGrid(9.62, 76.50, step, 3, 3, ShortArray(9) { 31000 }) // 3100 m, decimetres
+        val high = DemGrid(9.60, 76.50, step, 3, 3, ShortArray(9) { 5200 }, unitM = 1f) // 5200 m, metres (D85)
+        assertEquals(5200f, Ground.heightM(high, 9.59, 76.51)!!, 1e-3f)
+        val g = MapMerge.merge(
+            listOf(
+                pack(9.6, 76.5, listOf(doubleArrayOf(9.61, 76.51), doubleArrayOf(9.62, 76.52)), doubleArrayOf(9.61, 76.51), low),
+                pack(9.5, 76.5, listOf(doubleArrayOf(9.55, 76.51), doubleArrayOf(9.56, 76.52)), doubleArrayOf(9.55, 76.51), high),
+            ),
+            "two",
+        ).ground!!
+        assertEquals(1f, g.unitM, 0f)
+        assertEquals(3100f, Ground.heightM(g, 9.62, 76.51)!!, 1e-3f)
+        assertEquals(5200f, Ground.heightM(g, 9.58, 76.51)!!, 1e-3f)
+    }
 }

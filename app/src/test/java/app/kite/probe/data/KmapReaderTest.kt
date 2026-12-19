@@ -63,6 +63,15 @@ class KmapReaderTest {
         assertEquals(null, Ground.heightM(g, 9.60, 76.51))
     }
 
+    /** tiny-high.kmap: the same grid at 5000–5080 m, stored in whole metres (section 7, D85). */
+    @Test fun highGroundInMetres() {
+        val g = javaClass.getResourceAsStream("/maps/tiny-high.kmap")!!.use { KmapReader.read(it) }.ground!!
+        assertEquals(1f, g.unitM, 0f)
+        assertEquals(5000f, Ground.heightM(g, 9.52, 76.50)!!, 0.001f)
+        assertEquals(5080f, Ground.heightM(g, 9.50, 76.52)!!, 0.001f)
+        assertEquals(5040f, Ground.heightM(g, 9.51, 76.51)!!, 0.001f)
+    }
+
     @Test(expected = IOException::class)
     fun refusesOtherFiles() {
         val bytes = ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write("NOPE".toByteArray()) } }.toByteArray()

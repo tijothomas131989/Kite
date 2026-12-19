@@ -54,6 +54,17 @@ fn ground_height_from_the_grid() {
 }
 
 #[test]
+fn high_ground_in_whole_metres() {
+    // tiny-high.kmap: the same grid at 5000–5080 m, in section 7 (metres, D85).
+    let g = read_kmap(include_bytes!("../../app/src/test/resources/maps/tiny-high.kmap")).unwrap().ground.unwrap();
+    assert_eq!(g.unit_m, 1.0);
+    let h = |lat, lon| height_m(&g, lat, lon);
+    assert!((h(9.52, 76.50).unwrap() - 5000.0).abs() < 1e-3);
+    assert!((h(9.50, 76.52).unwrap() - 5080.0).abs() < 1e-3);
+    assert!((h(9.51, 76.51).unwrap() - 5040.0).abs() < 1e-3);
+}
+
+#[test]
 fn grade_and_slope_of_the_test_hill() {
     // The test grid rises 10 m per 0.01° east (about 1097 m) and 30 m per 0.01° south (about 1112 m).
     let g = read_kmap(TINY).unwrap().ground.unwrap();

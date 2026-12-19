@@ -94,8 +94,10 @@ pub struct DemGrid {
     pub step: f64,
     pub rows: usize,
     pub cols: usize,
-    /// Decimetres; [`DemGrid::NONE`] where there is no value.
+    /// Decimetres (or metres, see `unit_m`); [`DemGrid::NONE`] where there is no value.
     pub dm: Vec<i16>,
+    /// Metres per stored unit: 0.1 (section 6) or 1.0 (section 7, ground above 3276 m, D85).
+    pub unit_m: f32,
 }
 
 impl DemGrid {
@@ -303,7 +305,8 @@ pub fn read_kmap(file: &[u8]) -> Result<MapPack, Error> {
                 }
                 pack.places = p;
             }
-            6 => {
+            // Ground height: 6 in decimetres, 7 in whole metres (high ground, D85).
+            6 | 7 => {
                 let (lat, lon, step) = (d.f64()?, d.f64()?, d.f64()?);
                 let rows = d.var()? as usize;
                 let cols = d.var()? as usize;
@@ -312,7 +315,8 @@ pub fn read_kmap(file: &[u8]) -> Result<MapPack, Error> {
                 }
                 let bytes = d.take(rows * cols * 2)?;
                 let dm = bytes.as_chunks::<2>().0.iter().map(|c| i16::from_be_bytes(*c)).collect();
-                pack.ground = Some(DemGrid { lat, lon, step, rows, cols, dm });
+                let unit_m = if tag == 7 { 1.0 } else { 0.1 };
+                pack.ground = Some(DemGrid { lat, lon, step, rows, cols, dm, unit_m });
             }
             t => return Err(Error::UnknownSection(t)),
         }

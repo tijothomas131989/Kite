@@ -1,0 +1,5 @@
+<en-IN>
+• 3D road view with real hills and valleys from the map's height data: roads, houses and trees sit on the ground, and the car tilts up and down slopes.
+• Maps on phones: "Also use mobile data" in Settings → Maps (off by default). Devices without a SIM keep downloading on Wi-Fi only.
+• Maps for every district in India.
+</en-IN>

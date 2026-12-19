@@ -134,8 +134,8 @@ class MapDraw(val pack: MapPack) {
                 val e = g.dm[r * g.cols + c + 1]; val w = g.dm[r * g.cols + c - 1]
                 val n = g.dm[(r - 1) * g.cols + c]; val s = g.dm[(r + 1) * g.cols + c]
                 if (e == NONE || w == NONE || n == NONE || s == NONE) continue
-                val gx = -EXAGGERATE * (e - w) / 10f / (2 * dx)
-                val gy = -EXAGGERATE * (n - s) / 10f / (2 * dy)
+                val gx = -EXAGGERATE * (e - w) * g.unitM / (2 * dx)
+                val gy = -EXAGGERATE * (n - s) * g.unitM / (2 * dy)
                 val len = sqrt(gx * gx + gy * gy + 1f)
                 val d = (gx * lx + gy * ly + lz) / len - lz
                 val alpha = (min(1f, kotlin.math.abs(d) * 1.6f) * 80).toInt()

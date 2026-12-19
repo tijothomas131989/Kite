@@ -46,7 +46,7 @@ object Ground {
         if (a == DemGrid.NONE || b == DemGrid.NONE || d == DemGrid.NONE || e == DemGrid.NONE) return null
         val top = a + (b - a) * fc
         val bottom = d + (e - d) * fc
-        return (top + (bottom - top) * fr) / 10f
+        return (top + (bottom - top) * fr) * g.unitM
     }
 }
 

@@ -84,12 +84,13 @@ object KmapReader {
                     }
                     places = Places(count, x, y, kind, nm)
                 }
-                6 -> {
+                // Ground height: 6 in decimetres, 7 in whole metres (high ground, D85).
+                6, 7 -> {
                     val lat = d.readDouble(); val lon = d.readDouble(); val step = d.readDouble()
                     val rows = d.varInt(); val cols = d.varInt()
                     if (rows < 2 || cols < 2 || rows.toLong() * cols > 4_000_000) throw IOException("Ground grid $rows × $cols is not usable")
                     val dm = ShortArray(rows * cols) { d.readShort() }
-                    ground = DemGrid(lat, lon, step, rows, cols, dm)
+                    ground = DemGrid(lat, lon, step, rows, cols, dm, if (tag == 7) 1f else 0.1f)
                 }
                 else -> throw IOException("Unknown map section $tag (a newer map file?)")
             }

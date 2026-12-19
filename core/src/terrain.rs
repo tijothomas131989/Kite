@@ -44,7 +44,7 @@ pub fn height_m(g: &DemGrid, lat: f64, lon: f64) -> Option<f32> {
     let (a, b, d, e) = (a as f32, b as f32, d as f32, e as f32);
     let top = a + (b - a) * fc;
     let bottom = d + (e - d) * fc;
-    Some((top + (bottom - top) * fr) / 10.0)
+    Some((top + (bottom - top) * fr) * g.unit_m)
 }
 
 /// The point `dist_m` metres from (lat, lon) toward `heading_deg` (0 = north, clockwise).

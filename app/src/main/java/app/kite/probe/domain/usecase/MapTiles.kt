@@ -264,7 +264,10 @@ object MapMerge {
         return out
     }
 
-    /** One grid covering all tiles, if they share the same step and lattice; else the first grid. */
+    /**
+     * One grid covering all tiles, if they share the same step and lattice; else the first grid.
+     * Tiles in decimetres and in metres (high ground, D85) together: all in metres.
+     */
     internal fun ground(grids: List<DemGrid>): DemGrid? {
         if (grids.size <= 1) return grids.firstOrNull()
         val step = grids[0].step
@@ -274,17 +277,19 @@ object MapMerge {
         val rows = grids.maxOf { ((top - it.lat) / step).roundToInt() + it.rows }
         val cols = grids.maxOf { ((it.lon - left) / step).roundToInt() + it.cols }
         if (rows.toLong() * cols > 8_000_000L) return grids[0] // more than about 16 MB: keep it small
+        val unit = grids.maxOf { it.unitM }
         val dm = ShortArray(rows * cols) { DemGrid.NONE }
         for (g in grids) {
+            val k = g.unitM / unit
             val r0 = ((top - g.lat) / step).roundToInt()
             val c0 = ((g.lon - left) / step).roundToInt()
             for (r in 0 until g.rows) {
                 for (c in 0 until g.cols) {
                     val v = g.dm[r * g.cols + c]
-                    if (v != DemGrid.NONE) dm[(r0 + r) * cols + c0 + c] = v
+                    if (v != DemGrid.NONE) dm[(r0 + r) * cols + c0 + c] = if (k == 1f) v else Math.round(v * k).toShort()
                 }
             }
         }
-        return DemGrid(top, left, step, rows, cols, dm)
+        return DemGrid(top, left, step, rows, cols, dm, unit)
     }
 }

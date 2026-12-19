@@ -516,14 +516,18 @@ def write_pack(name, box, feats, dem, built=None):
         o.svar(int(round(y * 10)))
 
     if dem is not None:
-        o.u8(6)
+        # Section 6: decimetres in 16 bits (up to 3276.7 m). Higher ground (the Himalaya):
+        # section 7, the same layout in whole metres (D85); readers before 0.4.4 do not know it.
+        high = any(v != -32768 and not -32767 <= v <= 32767 for v in dem["dm"])
+        o.u8(7 if high else 6)
         o.var(1)
         o.f64(dem["lat"])
         o.f64(dem["lon"])
         o.f64(dem["step"])
         o.var(dem["rows"])
         o.var(dem["cols"])
-        o.b.write(struct.pack(f">{len(dem['dm'])}h", *dem["dm"]))
+        vals = [v if v == -32768 else int(round(v / 10)) for v in dem["dm"]] if high else dem["dm"]
+        o.b.write(struct.pack(f">{len(vals)}h", *vals))
 
     o.u8(0)
     stats = {"roads": len(roads), "buildings": len(buildings), "areas": len(areas),
@@ -550,6 +554,11 @@ def tiny_feats():
     return roads, buildings, areas, waterways, pois
 
 
+def tiny_high_dem():
+    # The same grid on high ground: 5000..5080 m (stored in metres, section 7, D85).
+    return dict(tiny_dem(), dm=[50000 + v * 100 for v in range(9)])
+
+
 def tiny_dem():
     # 3 x 3 grid, 0.01° apart, heights 0..80 m from north-west to south-east.
     return {"lat": 9.52, "lon": 76.50, "step": 0.01, "rows": 3, "cols": 3, "dm": [v * 100 for v in range(9)]}
@@ -561,6 +570,12 @@ def self_test():
     assert raw[:4] == b"KMAP", raw[:4]
     assert stats == {"roads": 2, "buildings": 1, "areas": 1, "waterways": 1, "places": 1, "names": 5, "dem": "3x3"}, stats
     assert raw[-1] == 0
+    # Ground above 3276.7 m goes into section 7 in whole metres (D85); the tail is 3 x 3 big-endian shorts.
+    high = dict(tiny_dem(), dm=[52000 + v * 10 for v in range(9)])
+    raw = gzip.decompress(write_pack("Tiny", TINY_BOX, tiny_feats(), high, built="2026-12-17T00:00Z")[0])
+    # tag, count, 3 doubles, rows, cols, 9 shorts, end mark: 47 bytes from the tag to the end.
+    assert raw[-47] == 7, raw[-47]
+    assert struct.unpack(">9h", raw[-19:-1])[0] == 5200, raw[-47:]
     # ring stitching: two halves of a square become one ring
     half1 = {"type": "way", "role": "outer", "geometry": [{"lat": 0, "lon": 0}, {"lat": 0, "lon": 1}, {"lat": 1, "lon": 1}]}
     half2 = {"type": "way", "role": "outer", "geometry": [{"lat": 0, "lon": 0}, {"lat": 1, "lon": 0}, {"lat": 1, "lon": 1}]}
@@ -595,6 +610,9 @@ def main():
         with open(a.tiny, "wb") as f:
             f.write(data)
         print("tiny", stats, len(data), "bytes")
+        high, _ = write_pack("Tiny high", TINY_BOX, tiny_feats(), tiny_high_dem(), built="2026-12-17T00:00Z")
+        with open(os.path.join(os.path.dirname(a.tiny) or ".", "tiny-high.kmap"), "wb") as f:
+            f.write(high)
         return
     s, w, n, e = (float(v) for v in a.bbox.split(","))
     if not (s < n and w < e) or (n - s) * (e - w) > 1.0:

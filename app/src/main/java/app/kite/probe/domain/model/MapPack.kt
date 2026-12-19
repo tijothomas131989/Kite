@@ -63,10 +63,14 @@ class Places(val count: Int, val x: FloatArray, val y: FloatArray, val kind: Byt
 
 /**
  * Ground height on a regular latitude/longitude grid (Copernicus DEM, about 30 m).
- * Row 0 is the north edge. Decimetres; [NONE] where there is no value.
+ * Row 0 is the north edge. Decimetres (or metres, see [unitM]); [NONE] where there is no value.
  * It is the ground with trees and roofs (a surface model), not the road itself.
  */
-class DemGrid(val lat: Double, val lon: Double, val step: Double, val rows: Int, val cols: Int, val dm: ShortArray) {
+class DemGrid(
+    val lat: Double, val lon: Double, val step: Double, val rows: Int, val cols: Int, val dm: ShortArray,
+    /** Metres per stored unit: 0.1 (decimetres, map section 6) or 1 (whole metres, section 7, for ground above 3276 m, D85). */
+    val unitM: Float = 0.1f,
+) {
     companion object {
         const val NONE: Short = -32768
     }
