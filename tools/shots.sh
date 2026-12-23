@@ -134,8 +134,9 @@ reality_at() { # name, seconds, extras...
   timeout 30 adb exec-out screencap -p > "$OUT/$name.png" || echo "screencap did not return"
   echo "shot $name"
 }
+# Reality view shots on the tablet only: the car and TV emulators' software GPU died on them (D91).
 case "$KIND" in
-  car853|car1024|tv)
+  tablet)
     CLIP=dev-assets/footage/360-quad-19s.mp4
     if [ -f "$CLIP" ]; then
       adb shell am start -S -W -n "$ACT" --ez shot_seed true --es shot_screen DASHBOARD > /dev/null
