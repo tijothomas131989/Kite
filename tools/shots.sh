@@ -123,7 +123,7 @@ reality_at() { # name, seconds, extras...
   local name="$1" t="$2"; shift 2
   adb logcat -c
   # Single top: a running Kite gets the new moment in onNewIntent (without it Android only brings the task forward).
-  adb shell am start -W --activity-single-top -n "$ACT" "$@" --es shot_screen REALITY --ef shot_reality_at "$t"
+  timeout 60 adb shell am start -W --activity-single-top -n "$ACT" "$@" --es shot_screen REALITY --ef shot_reality_at "$t" || echo "am start did not return"
   for i in $(seq 1 90); do
     adb logcat -d -s Kite/shot:I | grep -q "Reality view at $t" && break
     sleep 2
@@ -141,6 +141,10 @@ case "$KIND" in
       sleep 3
       adb exec-in run-as $PKG sh -c 'mkdir -p files/shot && cat > files/shot/footage.mp4' < "$CLIP" \
         || { adb push "$CLIP" /data/local/tmp/footage.mp4 && adb shell run-as $PKG sh -c 'mkdir -p files/shot && cp /data/local/tmp/footage.mp4 files/shot/footage.mp4'; }
+      # A night-style copy of the clip (D89), copied the same way while the app is stopped.
+      NIGHT=dev-assets/footage/360-quad-night-8s.mp4
+      HAVE_NIGHT=""
+      if [ -f "$NIGHT" ] && timeout 120 adb exec-in run-as $PKG sh -c 'cat > files/shot/night.mp4' < "$NIGHT"; then HAVE_NIGHT=1; fi
       adb shell run-as $PKG ls -l files/shot
       adb shell am force-stop $PKG
       reality_at 30-reality-reversing 3.0 --ez shot_seed true --es shot_footage shot/footage.mp4
@@ -156,10 +160,7 @@ case "$KIND" in
       adb exec-out screencap -p > "$OUT/34-reality-details.png"
       echo "shot 34-reality-details"
       # The same clip made dark like night video: the colour fix (D89) should bring it up.
-      NIGHT=dev-assets/footage/360-quad-night-8s.mp4
-      if [ -f "$NIGHT" ]; then
-        adb exec-in run-as $PKG sh -c 'cat > files/shot/night.mp4' < "$NIGHT" \
-          || { adb push "$NIGHT" /data/local/tmp/night.mp4 && adb shell run-as $PKG sh -c 'cp /data/local/tmp/night.mp4 files/shot/night.mp4'; }
+      if [ -n "$HAVE_NIGHT" ]; then
         reality_at 36-reality-night 7.0 --es shot_footage shot/night.mp4
       fi
     else

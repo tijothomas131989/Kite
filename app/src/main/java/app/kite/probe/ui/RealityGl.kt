@@ -219,6 +219,7 @@ private class RealityThread(
     private var statsReady = false
     private val envTex = IntArray(2); private val envFbo = IntArray(2)
     private var curEnv = 0
+    private var skyTick = 0
     private var vbo = 0; private var vao = 0
     private lateinit var copyProg: Prog
     private lateinit var droneProg: Prog
@@ -316,7 +317,7 @@ private class RealityThread(
         for (i in 0..1) { memTex[i] = colorTex(MEM, MEM); memFbo[i] = fbo(memTex[i]) }
         scratchTex = colorTex(SCRATCH, SCRATCH); scratchFbo = fbo(scratchTex)
         for (i in 0..1) {
-            statTex[i] = colorTex(4, 1, GLES30.GL_NEAREST); statFbo[i] = fbo(statTex[i])
+            statTex[i] = colorTex(4, 2, GLES30.GL_NEAREST); statFbo[i] = fbo(statTex[i])
             envTex[i] = colorTex(ENV_W, ENV_H); envFbo[i] = fbo(envTex[i])
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, envTex[i])
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT)
@@ -379,7 +380,8 @@ private class RealityThread(
             stats(if (jump || !statsReady) 1f else 0.12f)
             if (pose.set) {
                 remember(px, py, ph, pt)
-                rememberSky(ph, jump)
+                // The sky and walls change slowly: every third frame is enough (kind to budget GPUs).
+                if (jump || ++skyTick % 3 == 0) rememberSky(ph, jump)
             }
         }
 
@@ -405,7 +407,7 @@ private class RealityThread(
     private fun stats(rate: Float) {
         val next = 1 - curStat
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, statFbo[next])
-        GLES30.glViewport(0, 0, 4, 1)
+        GLES30.glViewport(0, 0, 4, 2)
         statProg.use()
         rig(statProg, grade = false)
         bind2d(5, statTex[curStat]); statProg.int("uStatPrev", 5)
@@ -658,9 +660,9 @@ private class RealityThread(
         const val RES = 0.05f
         /** The square updated each frame: 256 texels = 12.8 m. */
         const val SCRATCH = 256
-        /** Sky and wall memory: world direction, 512 round × 256 from just below level to straight up. */
-        const val ENV_W = 512
-        const val ENV_H = 256
+        /** Sky and wall memory: world direction, 256 round × 128 from just below level to straight up. */
+        const val ENV_W = 256
+        const val ENV_H = 128
 
         const val H300 = "#version 300 es\nprecision highp float;\nprecision highp int;\n"
 
@@ -730,19 +732,14 @@ bool blocked(vec3 c, vec3 p) {
 }
 
 // Camera i's picture brought to one brightness and white balance (D89): its typical colour
-// (from the stats pass) is pulled to a common grey, dark pictures are lifted, highlights rolled off.
+// (stats pass, row 0) is pulled to a common grey (gain in row 1), dark pictures lifted, highlights rolled off.
 vec3 grade(int i, vec3 c) {
     if (uGrade < 0.5) return c;
-    vec3 m = texelFetch(uStats, ivec2(i, 0), 0).rgb;
-    m *= m;
-    float ml = dot(m, LUM);
-    vec3 wb = clamp(vec3(ml) / max(m, vec3(0.02)), 0.85, 1.18);
-    float g = clamp(0.40 / max(ml, 0.02), 0.8, 5.0);
-    vec3 x = max(c * wb * g, 0.0);
-    float dark = clamp((0.30 - ml) / 0.22, 0.0, 1.0);
-    x = pow(x, vec3(1.0 - 0.30 * dark));
-    vec3 sh = 0.62 + 0.38 * (1.0 - exp(-(x - 0.62) / 0.38));
-    return mix(x, sh, step(0.62, x));
+    vec4 k = texelFetch(uStats, ivec2(i, 1), 0);  // rgb: gain / 5, a: darkness
+    vec3 x = c * k.rgb * 5.0;
+    if (k.a > 0.01) x = pow(x, vec3(1.0 - 0.30 * k.a));
+    vec3 t = max(x - 0.62, 0.0) / 0.38;
+    return mix(x, 0.62 + 0.38 * t / (1.0 + t), step(0.62, x));
 }
 
 // Far hit of the ray o + t d (o inside) with the dome, half an ellipsoid A × B × C.
@@ -853,8 +850,14 @@ void main() {
         }
     }
     vec3 m = n > 0.0 ? s / n : vec3(0.65);
-    vec3 prev = texelFetch(uStatPrev, ivec2(i, 0), 0).rgb;
-    o = vec4(mix(prev, m, uStatRate), 1.0);
+    vec3 mean = mix(texelFetch(uStatPrev, ivec2(i, 0), 0).rgb, m, uStatRate);
+    if (gl_FragCoord.y < 1.0) { o = vec4(mean, 1.0); return; }
+    // Row 1: the correction itself, worked out once here instead of per pixel.
+    vec3 t = mean * mean;
+    float ml = dot(t, LUM);
+    vec3 wb = clamp(vec3(ml) / max(t, vec3(0.02)), 0.85, 1.18);
+    float g = clamp(0.40 / max(ml, 0.02), 0.8, 5.0);
+    o = vec4(min(wb * g / 5.0, vec3(1.0)), clamp((0.30 - ml) / 0.22, 0.0, 1.0));
 }
 """
         // Sky and wall memory: texel = a world direction from EYE0 to the dome; kept where seen well.
