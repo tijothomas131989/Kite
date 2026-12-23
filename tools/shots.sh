@@ -173,7 +173,7 @@ case "$KIND" in
 esac
 
 # No crash: the app must still be running.
-adb shell pidof $PKG > /dev/null || { echo "::error::The app is not running after the screenshots"; adb logcat -d -b crash | tail -50; exit 1; }
+timeout 30 adb shell pidof $PKG > /dev/null || { echo "::error::The app is not running after the screenshots"; adb logcat -d -b crash | tail -50; exit 1; }
 adb logcat -d -b crash > "$OUT/crash-log.txt"
 if [ -s "$OUT/crash-log.txt" ]; then echo "::warning::Crash buffer is not empty"; cat "$OUT/crash-log.txt" | tail -40; fi
 exit 0

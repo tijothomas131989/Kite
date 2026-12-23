@@ -175,7 +175,7 @@ internal class RealityVideoView(
         }
     }
 
-    private fun scaled(px: Int) = (px * RENDER_SCALE).toInt().coerceAtLeast(1)
+    private fun scaled(px: Int) = (px * RENDER_SCALE).toInt().coerceAtLeast(16)
 
     companion object {
         /** Draw at a lower resolution; the view scales it up. Kind to budget GPUs. */
@@ -275,20 +275,39 @@ private class RealityThread(
             videoSurface = s
             onVideoSurface(s)
             AppLog.i("reality", "GPU reality view ready: ${GLES30.glGetString(GLES30.GL_RENDERER)}")
+            var quality = 1f
+            var applied = -1f
+            var cost = 0f
             while (true) {
                 var w = 0; var h = 0
+                var sized = false
                 lock.withLock {
                     while (!exit && !dirty) wake.await()
                     if (exit) return
                     dirty = false
+                    sized = resized
                     resized = false
                     w = width; h = height
                 }
-                draw(w, h)
+                // Slow GPU: draw fewer pixels (down to 40 %), and come back up when there is room.
+                if (cost > SLOW_MS && quality > MIN_QUALITY) quality = (quality * 0.85f).coerceAtLeast(MIN_QUALITY)
+                else if (cost in 0.1f..FAST_MS && quality < 1f) quality = (quality * 1.05f).coerceAtMost(1f)
+                val qw = (w * quality).toInt().coerceAtLeast(16); val qh = (h * quality).toInt().coerceAtLeast(16)
+                if (sized || kotlin.math.abs(quality - applied) > 0.04f) {
+                    output.setDefaultBufferSize(qw, qh)
+                    if (applied > 0f && kotlin.math.abs(quality - applied) > 0.04f) AppLog.i("reality", "Drawing at ${(quality * 100).toInt()} % (frame ${cost.toInt()} ms)")
+                    applied = quality
+                }
+                val t0 = System.nanoTime()
+                draw(qw, qh)
                 if (!EGL14.eglSwapBuffers(display, surface)) {
                     val e = EGL14.eglGetError()
                     if (e == EGL14.EGL_CONTEXT_LOST || e == EGL14.EGL_BAD_SURFACE || e == EGL14.EGL_BAD_NATIVE_WINDOW) return
                 }
+                val ms = (System.nanoTime() - t0) / 1e6f
+                cost = if (cost <= 0f) ms else cost * 0.8f + ms * 0.2f
+                // Leave the GPU and CPU some breathing room, so the rest of the device stays responsive.
+                if (ms > FAST_MS) Thread.sleep((ms * 0.5f).toLong().coerceAtMost(120L))
             }
         } catch (_: InterruptedException) {
         } catch (t: Throwable) {
@@ -653,6 +672,10 @@ private class RealityThread(
     companion object {
         const val FRAME_W = 1280
         const val FRAME_H = 720
+        /** Frame cost (ms) above which fewer pixels are drawn, and below which more again. */
+        const val SLOW_MS = 45f
+        const val FAST_MS = 22f
+        const val MIN_QUALITY = 0.4f
         const val MASK_W = 640
         const val MASK_H = 360
         /** Memory mosaic: 1024 texels of 5 cm = 51 m square around the car. */
