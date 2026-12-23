@@ -279,7 +279,7 @@ private class RealityThread(
             onVideoSurface(s)
             AppLog.i("reality", "GPU reality view ready: ${GLES30.glGetString(GLES30.GL_RENDERER)}")
             // Start a little low; it climbs to full when the GPU keeps up.
-            var quality = minOf(0.7f, maxQuality)
+            var quality = minOf(0.7f, RealityGl.maxQuality)
             var applied = -1f
             var cost = 0f
             while (true) {
@@ -295,7 +295,7 @@ private class RealityThread(
                 }
                 // Slow GPU: draw fewer pixels (down to 40 %), and come back up when there is room.
                 if (cost > SLOW_MS && quality > MIN_QUALITY) quality = (quality * 0.85f).coerceAtLeast(MIN_QUALITY)
-                else if (cost in 0.1f..FAST_MS && quality < maxQuality) quality = (quality * 1.05f).coerceAtMost(maxQuality)
+                else if (cost in 0.1f..FAST_MS && quality < RealityGl.maxQuality) quality = (quality * 1.05f).coerceAtMost(RealityGl.maxQuality)
                 val qw = (w * quality).toInt().coerceAtLeast(16); val qh = (h * quality).toInt().coerceAtLeast(16)
                 if (sized || kotlin.math.abs(quality - applied) > 0.04f) {
                     output.setDefaultBufferSize(qw, qh)
