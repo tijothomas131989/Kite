@@ -763,9 +763,9 @@ vec3 grade(int i, vec3 c) {
     if (uGrade < 0.5) return c;
     vec4 k = texelFetch(uStats, ivec2(i, 1), 0);  // rgb: gain / 5, a: darkness
     vec3 x = c * k.rgb * 5.0;
-    if (k.a > 0.01) x = pow(x, vec3(1.0 - 0.30 * k.a));
-    vec3 t = max(x - 0.62, 0.0) / 0.38;
-    return mix(x, 0.62 + 0.38 * t / (1.0 + t), step(0.62, x));
+    if (k.a > 0.01) x = pow(x, vec3(1.0 - 0.25 * k.a));
+    vec3 t = max(x - 0.55, 0.0) / 0.45;
+    return mix(x, 0.55 + 0.45 * t / (1.0 + t), step(0.55, x));
 }
 
 // Far hit of the ray o + t d (o inside) with the dome, half an ellipsoid A × B × C.
@@ -868,7 +868,8 @@ void main() {
     for (int y = 0; y < 14; y++) {
         for (int x = 0; x < 14; x++) {
             vec2 q = cc + (vec2(float(x), float(y)) / 13.0 * 2.0 - 1.0) * 260.0;
-            if (length(q - cc) > 265.0 || q.x < 2.0 || q.y < 2.0 || q.x > ${QuadRig.QUARTER_W - 2f} || q.y > ${QuadRig.QUARTER_H - 2f}) continue;
+            // The ground half of the lens only: the road sets the exposure, not a dark sky or trees.
+            if (q.y < cc.y || length(q - cc) > 265.0 || q.x < 2.0 || q.y < 2.0 || q.x > ${QuadRig.QUARTER_W - 2f} || q.y > ${QuadRig.QUARTER_H - 2f}) continue;
             vec2 uv = (q + uCamA[i].xy) / vec2(${QuadRig.FRAME_W}, ${QuadRig.FRAME_H});
             if (uHasMask > 0.5 && texture(uMask, uv).r > 0.5) continue;
             s += sqrt(texture(uFrame, vec2(uv.x, 1.0 - uv.y)).rgb);
@@ -881,13 +882,16 @@ void main() {
     // Row 1: the correction itself, worked out once here instead of per pixel.
     vec3 t = mean * mean;
     float ml = dot(t, LUM);
-    vec3 wb = clamp(vec3(ml) / max(t, vec3(0.02)), 0.85, 1.18);
-    float g = clamp(0.40 / max(ml, 0.02), 0.8, 5.0);
-    o = vec4(min(wb * g / 5.0, vec3(1.0)), clamp((0.30 - ml) / 0.22, 0.0, 1.0));
+    // Never darken (daylight stays as recorded); lift a dark picture up to 2.2×, then its shadows.
+    float g = clamp(0.40 / max(ml, 0.02), 1.0, 2.2);
+    float dark = clamp((0.30 - ml) / 0.20, 0.0, 1.0);
+    // White balance only as the picture gets dark (street lights are orange); daylight keeps its colour.
+    vec3 wb = mix(vec3(1.0), clamp(vec3(ml) / max(t, vec3(0.02)), 0.85, 1.18), dark);
+    o = vec4(min(wb * g / 5.0, vec3(1.0)), dark);
 }
 """
         // Sky and wall memory: texel = a world direction from EYE0 to the dome; kept where seen well.
-        const val ENV_FS = """
+        val ENV_FS = """
 uniform sampler2D uEnvPrev;
 uniform float uEnvReset;
 void main() {
@@ -898,8 +902,23 @@ void main() {
     vec3 p = EYE0 + dome(EYE0, dir) * dir;
     if (p.z < 0.0) { o = prev; return; }
     vec4 c = live(p);
-    if (c.a < 0.3) { o = prev; return; }
-    float k = prev.a < 0.5 ? 1.0 : 0.35 * c.a;
+    if (c.a < 0.3) {
+        // Never seen this high: grow up from the texel below, a little fainter each row (colour is
+        // premultiplied by cover), so tree tops and the real sky stretch up and fade into plain sky.
+        ivec2 at = ivec2(gl_FragCoord.xy);
+        vec4 below = vec4(0.0);
+        if (uEnvReset < 0.5 && at.y > 0) {
+            // Softened sideways as it grows, so no hard stripes; round the circle at the edges.
+            int w = ${ENV_W};
+            vec4 l = texelFetch(uEnvPrev, ivec2((at.x + w - 1) % w, at.y - 1), 0);
+            vec4 m = texelFetch(uEnvPrev, ivec2(at.x, at.y - 1), 0);
+            vec4 r = texelFetch(uEnvPrev, ivec2((at.x + 1) % w, at.y - 1), 0);
+            below = (l + 2.0 * m + r) * (0.25 * 0.94);
+        }
+        o = (prev.a > 0.98 || prev.a >= below.a) ? prev : below;
+        return;
+    }
+    float k = prev.a < 0.98 ? 1.0 : 0.35 * c.a;
     o = vec4(mix(prev.rgb, c.rgb, k), 1.0);
 }
 """
