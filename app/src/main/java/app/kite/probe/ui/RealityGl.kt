@@ -403,7 +403,7 @@ private class RealityThread(
         val fl = kotlin.math.sqrt(fx * fx + fy * fy + fz * fz); fx /= fl; fy /= fl; fz /= fl
         // right = fw × z, up = right × fw
         var rx = fy; var ry = -fx; val rl = kotlin.math.sqrt(rx * rx + ry * ry); rx /= rl; ry /= rl
-        val ux = -fz * ry; val uy = fz * rx; val uz = rx * fy - ry * fx
+        val ux = ry * fz; val uy = -rx * fz; val uz = rx * fy - ry * fx
         val halfX = tan(Math.toRadians(34.0)).toFloat()
         val halfY = halfX * h / w.coerceAtLeast(1)
 
