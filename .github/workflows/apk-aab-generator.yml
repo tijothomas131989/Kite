@@ -15,7 +15,7 @@ name: APK and AAB Generator
 #                                 the debug build (installs, but not for Play).
 #   kite-probe-<version>.apk      the field-test build (TEST icon, all Probe tests).
 #
-# It also runs on the 1st of every month without making a release, so a change in the
+# It also runs on the 1st of every month (and when this file changes) without making a release, so a change in the
 # build tools shows up as a failed run long before anyone needs a build.
 
 on:
@@ -31,6 +31,10 @@ on:
         default: ""
   schedule:
     - cron: "17 3 1 * *"
+  # A change to this file builds once (no release), to prove it still works.
+  push:
+    paths:
+      - ".github/workflows/apk-aab-generator.yml"
 
 permissions:
   contents: write
