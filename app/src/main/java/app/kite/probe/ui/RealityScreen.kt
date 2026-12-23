@@ -26,10 +26,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -57,12 +57,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import app.kite.probe.domain.model.RoadClass
-import app.kite.probe.domain.usecase.Along
 import app.kite.probe.domain.usecase.FootageMotion
 import app.kite.probe.domain.usecase.FootageTrack
-import app.kite.probe.domain.usecase.HeadingRules
-import app.kite.probe.domain.usecase.WorldIndex
+import app.kite.probe.domain.usecase.StillPixels
 import app.kite.probe.footage.FootageReader
 import app.kite.probe.footage.RealityState
 import app.kite.probe.log.AppLog
@@ -77,9 +74,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Reality view, development stage (D86): a 360° car video beside the 3D world, the car in the
- * world moving as the video shows, read from the picture alone (no OBD, no GPS). Opened from
- * the Files page. Later it joins Home (owner, 23 Dec 2026).
+ * Reality view, development stage (D86, D88): a 360° car video turned live into a photoreal 3D
+ * world seen from a drone, made of the video's own pixels ([RealityGl]), with the car moving as
+ * the video shows (read from the picture alone: no OBD, no GPS). Opened from the Files page.
+ * Later it joins Home (owner, 23 Dec 2026).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,33 +120,53 @@ private class Readout {
     var row by mutableIntStateOf(-1)
 }
 
+/** Whichever player is on screen: the GPU reality view, or the plain video as a fallback. */
+private class Playback {
+    var gl: RealityVideoView? = null
+    var plain: VideoView? = null
+    var plainPlayer: android.media.MediaPlayer? = null
+
+    fun position(): Int? = gl?.position() ?: plain?.let { runCatching { it.currentPosition }.getOrNull() }
+    fun isPlaying(): Boolean = gl?.isPlaying() ?: plain?.isPlaying ?: false
+    fun play() { gl?.play() ?: plain?.start() }
+    fun pause() { gl?.pause() ?: plain?.pause() }
+    fun seekTo(ms: Int, exact: Boolean = false) {
+        gl?.let { it.seekTo(ms, exact); return }
+        val mp = plainPlayer
+        if (exact && mp != null) runCatching { mp.seekTo(ms.toLong(), android.media.MediaPlayer.SEEK_CLOSEST) }.onFailure { plain?.seekTo(ms) }
+        else plain?.seekTo(ms)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RealityBody(uri: android.net.Uri) {
     val context = LocalContext.current
     val pal = LocalPalette.current
     val track = RealityState.track
-    val index = rememberWorldIndex()
-    val follow = remember { WorldFollow() }
-    val worldInfo = remember { WorldInfo() }
     val readout = remember { Readout() }
-    val videoRef = remember { arrayOfNulls<VideoView>(1) }
-    val playerRef = remember { arrayOfNulls<android.media.MediaPlayer>(1) }
+    val pose = remember(uri) { RealityPose() }
+    val playback = remember(uri) { Playback() }
+    val gpu = remember { RealityGl.supported(context) } && !RealityGl.failed
+    var drone by remember { mutableStateOf(true) }
     var durationMs by remember(uri) { mutableIntStateOf(0) }
     var positionMs by remember(uri) { mutableIntStateOf(0) }
     var playing by remember(uri) { mutableStateOf(false) }
     var videoError by remember(uri) { mutableStateOf<String?>(null) }
 
-    // Read the car's movement out of the whole video once (in the background, with progress).
+    // Read the car's movement (and where our own car is in the picture) out of the whole video once.
     LaunchedEffect(uri) {
         if (RealityState.info == null) RealityState.info = withContext(Dispatchers.IO) { FootageReader.info(context, uri) }
         if (RealityState.done) return@LaunchedEffect
         RealityState.restart()
         val t = RealityState.track
         try {
-            withContext(Dispatchers.Default) {
-                FootageReader.read(context, uri, t) { p -> RealityState.progress = p }
+            val mask = withContext(Dispatchers.Default) {
+                val still = StillPixels()
+                FootageReader.read(context, uri, t, still) { p -> RealityState.progress = p }
+                still.mask().also { AppLog.i("reality", "Own car mask from ${still.frames} moving frames: ${if (it == null) "too few" else "ready"}") }
             }
+            RealityState.carMask = mask
             RealityState.done = true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -157,42 +175,38 @@ private fun RealityBody(uri: android.net.Uri) {
             RealityState.error = "Kite could not read this video (${e.message ?: e.javaClass.simpleName})."
         }
     }
+    val carMask = RealityState.carMask
+    LaunchedEffect(carMask, playback.gl) { playback.gl?.setMask(carMask) }
 
-    // Debug screenshots (D86): once the movement is read and the video is ready, show one moment, paused.
+    // Debug screenshots (D86, D88): play the 6 s before the moment, so the memory world fills in, then pause.
     val shotAt = ScreenshotHook.realityAt
     LaunchedEffect(shotAt, RealityState.done, durationMs) {
         val at = shotAt ?: return@LaunchedEffect
         if (!RealityState.done || durationMs <= 0) return@LaunchedEffect
         val ms = (at * 1000).toInt().coerceIn(0, durationMs)
-        val mp = playerRef[0]
-        // Exact frame, not the nearest key frame.
-        if (mp != null) runCatching { mp.seekTo(ms.toLong(), android.media.MediaPlayer.SEEK_CLOSEST) }.onFailure { videoRef[0]?.seekTo(ms) }
-        else videoRef[0]?.seekTo(ms)
-        videoRef[0]?.pause()
-        positionMs = ms
+        playback.seekTo((ms - 6000).coerceAtLeast(0), exact = true)
+        kotlinx.coroutines.delay(400)
+        playback.play()
+        var waited = 0
+        while ((playback.position() ?: 0) < ms - 60 && waited < 20_000) { kotlinx.coroutines.delay(20); waited += 20 }
+        playback.pause()
+        positionMs = playback.position() ?: ms
         ScreenshotHook.realityAt = null
         AppLog.i("shot", "Reality view at $at s")
     }
 
-    // Where the drive starts on the map: the main road near the map's centre, like the preview drive.
-    val start = remember(index) { index?.let { startOn(it) } }
-
-    // Follow the video: its position picks the movement row, which moves the car in the world.
-    LaunchedEffect(uri, track, start) {
+    // Follow the video: its position picks the movement row, which places the car for the 3D view.
+    LaunchedEffect(uri, track) {
         val out = FloatArray(6)
-        val world = FloatArray(3)
         var lastUi = 0L
         var lastPos = 0L
         while (true) {
             val now = withFrameNanos { it }
-            val v = videoRef[0]
-            val pos = v?.let { runCatching { it.currentPosition }.getOrNull() } ?: positionMs
-            if (track.at(pos / 1000f, out)) {
-                if (start != null) {
-                    FootageTrack.onMap(out[0], out[1], out[2], start[0], start[1], start[2], world)
-                    follow.x = world[0]; follow.y = world[1]; follow.heading = world[2]
-                    follow.set = true
-                }
+            val pos = playback.position() ?: positionMs
+            val sec = pos / 1000f
+            if (track.at(sec, out)) {
+                pose.x = out[0]; pose.y = out[1]; pose.heading = out[2]; pose.timeSec = sec
+                pose.set = true
                 if (now - lastUi > 150_000_000L) {
                     lastUi = now
                     readout.describe = FootageMotion.describe(out[3], out[4])
@@ -200,13 +214,13 @@ private fun RealityBody(uri: android.net.Uri) {
                     readout.yaw = out[4]
                     readout.turned = out[2]
                     readout.conf = out[5]
-                    readout.row = track.indexAt(pos / 1000f)
+                    readout.row = track.indexAt(sec)
                 }
             }
             if (now - lastPos > 150_000_000L) {
                 lastPos = now
                 positionMs = pos
-                v?.let { playing = it.isPlaying }
+                playing = playback.isPlaying()
             }
         }
     }
@@ -216,38 +230,28 @@ private fun RealityBody(uri: android.net.Uri) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            "In development · the car's movement comes from the video alone, no OBD or GPS",
+            "In development · a 3D world made live from the video's own pixels · movement from the video alone, no OBD or GPS",
             fontSize = 13.sp,
             color = DashColors.warn,
         )
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val wide = maxWidth >= 800.dp
-            val video: @Composable (Modifier) -> Unit = { m ->
-                VideoPane(uri, m, videoRef, playerRef, onPrepared = { durationMs = it }, onError = { videoError = it })
-            }
-            val world: @Composable (Modifier) -> Unit = { m ->
-                WorldPane(index, worldInfo, follow, start != null, readout, m)
-            }
-            if (wide) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    video(Modifier.weight(1f).aspectRatio(16f / 9f))
-                    world(Modifier.weight(1f).aspectRatio(16f / 9f))
-                }
+        // As big as fits: the whole picture on screen with the controls under it.
+        val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            val w = minOf(maxWidth, (screenH - 230.dp).coerceAtLeast(200.dp) * (16f / 9f))
+            val m = Modifier.width(w).aspectRatio(16f / 9f)
+            if (gpu) {
+                RealityPane(uri, pose, drone, m, playback, readout, onPrepared = { durationMs = it }, onError = { videoError = it })
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    video(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-                    world(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-                }
+                VideoPane(uri, m, playback, onPrepared = { durationMs = it }, onError = { videoError = it })
             }
         }
         videoError?.let { Text(it, color = DashColors.bad, fontSize = 14.sp) }
 
-        // Play, pause and seek.
+        // Play, pause, seek, and which picture.
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Button(onClick = {
-                val v = videoRef[0] ?: return@Button
-                if (v.isPlaying) v.pause() else v.start()
-                playing = v.isPlaying
+                if (playback.isPlaying()) playback.pause() else playback.play()
+                playing = playback.isPlaying()
             }) { Text(if (playing) "Pause" else "Play") }
             Text(
                 "${FootageTrack.clock(positionMs / 1000f)} / ${FootageTrack.clock(durationMs / 1000f)}",
@@ -258,12 +262,24 @@ private fun RealityBody(uri: android.net.Uri) {
                 value = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
                 onValueChange = { f ->
                     val ms = (f * durationMs).toInt()
-                    videoRef[0]?.seekTo(ms)
+                    playback.seekTo(ms)
                     positionMs = ms
                 },
                 enabled = durationMs > 0,
                 modifier = Modifier.weight(1f),
             )
+        }
+        if (gpu) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = drone, onClick = { drone = true }, label = { Text("3D drone view") })
+                FilterChip(selected = !drone, onClick = { drone = false }, label = { Text("Cameras as recorded") })
+                Text(
+                    if (drone) "Drag the picture to fly round the car; up and down to come closer." else "The 2×2 picture exactly as the camera recorded it.",
+                    fontSize = 13.sp,
+                    color = pal.muted.c(),
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
+            }
         }
 
         // Reading progress, or what went wrong.
@@ -322,20 +338,48 @@ private fun RealityBody(uri: android.net.Uri) {
         }
         Text(
             "Kite expects the 2×2 picture of a 360° camera: front top-left, rear top-right, left side bottom-left, " +
-                "right side bottom-right. A turn moves all four views the same way; driving moves the side views apart. " +
-                "Speeds are rough: good for slow town driving, not a speedometer.",
+                "right side bottom-right. Each fisheye is unwrapped and laid on the ground and walls round the car, live; " +
+                "the ground already passed stays in memory. Walls, trees and parked cars still lie on the bowl's wall, " +
+                "not yet in true 3D. Speeds are rough: good for slow town driving, not a speedometer.",
             fontSize = 13.sp,
             color = pal.muted.c(),
         )
-        if (index == null) {
-            Text("No offline map here yet: download a district in Settings → Maps to see the drive in the 3D world.", fontSize = 13.sp, color = pal.muted.c())
-        }
         Box(Modifier.height(24.dp))
     }
 }
 
 @Composable
-private fun VideoPane(uri: android.net.Uri, modifier: Modifier, ref: Array<VideoView?>, player: Array<android.media.MediaPlayer?>, onPrepared: (Int) -> Unit, onError: (String) -> Unit) {
+private fun RealityPane(
+    uri: android.net.Uri,
+    pose: RealityPose,
+    drone: Boolean,
+    modifier: Modifier,
+    playback: Playback,
+    readout: Readout,
+    onPrepared: (Int) -> Unit,
+    onError: (String) -> Unit,
+) {
+    Box(modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
+        AndroidView(
+            factory = { ctx ->
+                RealityVideoView(ctx, uri, pose, onPrepared, onError).also {
+                    it.carColor = carArgb()
+                    it.setMask(RealityState.carMask)
+                    playback.gl = it
+                }
+            },
+            update = { it.drone = drone },
+            modifier = Modifier.fillMaxSize(),
+            onRelease = { v -> if (playback.gl === v) playback.gl = null },
+        )
+        if (drone) {
+            Text(readout.describe, style = mapText(14.sp), modifier = Modifier.align(Alignment.TopStart).padding(10.dp))
+        }
+    }
+}
+
+@Composable
+private fun VideoPane(uri: android.net.Uri, modifier: Modifier, playback: Playback, onPrepared: (Int) -> Unit, onError: (String) -> Unit) {
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { ctx ->
@@ -343,7 +387,7 @@ private fun VideoPane(uri: android.net.Uri, modifier: Modifier, ref: Array<Video
                     contentDescription = "The 360° video"
                     setOnPreparedListener { mp ->
                         mp.isLooping = false
-                        player[0] = mp
+                        playback.plainPlayer = mp
                         onPrepared(mp.duration)
                         seekTo(1)
                     }
@@ -353,38 +397,14 @@ private fun VideoPane(uri: android.net.Uri, modifier: Modifier, ref: Array<Video
                         true
                     }
                     setVideoURI(uri)
-                    ref[0] = this
+                    playback.plain = this
                 }
             },
             modifier = Modifier.fillMaxSize(),
-            onRelease = { v -> v.stopPlayback(); if (ref[0] === v) ref[0] = null },
+            onRelease = { v -> v.stopPlayback(); if (playback.plain === v) { playback.plain = null; playback.plainPlayer = null } },
         )
     }
-    DisposableEffect(uri) { onDispose { ref[0]?.pause() } }
-}
-
-@Composable
-private fun WorldPane(index: WorldIndex?, info: WorldInfo, follow: WorldFollow, placed: Boolean, readout: Readout, modifier: Modifier) {
-    val pal = LocalPalette.current
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(pal.card.c())) {
-        if (index != null && placed) {
-            WorldView(index, info, Modifier.fillMaxSize(), horizonFrac = 0.3f, carFrac = 0.62f, follow = follow)
-            Text(
-                readout.describe,
-                style = mapText(14.sp),
-                modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
-            )
-        } else {
-            Column(Modifier.align(Alignment.Center).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("3D world", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (index == null) "Needs an offline map. Settings → Maps." else "This map has no road to start on.",
-                    fontSize = 14.sp,
-                    color = pal.muted.c(),
-                )
-            }
-        }
-    }
+    DisposableEffect(uri) { onDispose { playback.plain?.pause() } }
 }
 
 @Composable
@@ -408,16 +428,6 @@ private fun degText(d: Float): String = when {
     d > 1f -> "${d.roundToInt()}° right"
     d < -1f -> "${(-d).roundToInt()}° left"
     else -> "0°"
-}
-
-/** The main road near the map's centre, 30 % along, and its heading: x, y, heading. */
-private fun startOn(index: WorldIndex): FloatArray? {
-    val roads = index.pack.roads
-    val road = Along.longestNearCentre(roads, roads.cls, RoadClass.SECONDARY, 600f)
-    if (road < 0) return null
-    val out = FloatArray(2)
-    val h = Along.at(roads, road, Along.lengthM(roads, road) * 0.3f, out)
-    return floatArrayOf(out[0], out[1], HeadingRules.norm(h))
 }
 
 /** The whole path, fitted to the box, start at the green dot, the car now at the white one. */

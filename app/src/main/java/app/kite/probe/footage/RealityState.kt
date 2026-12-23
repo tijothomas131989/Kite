@@ -23,6 +23,8 @@ object RealityState {
     var done by mutableStateOf(false)
     var error: String? by mutableStateOf(null)
     var info: FootageReader.Info? by mutableStateOf(null)
+    /** Our own car in the 640×360 picture (255 = car body), once the video is read (D88). */
+    var carMask: ByteArray? by mutableStateOf(null)
 
     fun open(uri: Uri, name: String) {
         if (uri == this.uri) return
@@ -33,10 +35,12 @@ object RealityState {
         done = false
         error = null
         info = null
+        carMask = null
     }
 
     /** Read again from the start (after an error, or a reading that was stopped half way). */
     fun restart() {
+        carMask = null
         track = FootageTrack()
         progress = 0f
         done = false

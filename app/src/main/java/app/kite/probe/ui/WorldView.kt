@@ -146,7 +146,7 @@ fun WorldView(
 }
 
 /** The car colour from the profile, as ARGB. */
-private fun carArgb(): Int =
+internal fun carArgb(): Int =
     Drive.profile.colourHex?.let { runCatching { CarColours.argb(it).toInt() }.getOrNull() } ?: 0xFFB8BEC6.toInt()
 
 @Composable

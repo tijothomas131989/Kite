@@ -9,6 +9,7 @@ import android.media.MediaFormat
 import android.net.Uri
 import app.kite.probe.domain.usecase.FootageMotion
 import app.kite.probe.domain.usecase.FootageTrack
+import app.kite.probe.domain.usecase.StillPixels
 import app.kite.probe.log.AppLog
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -38,10 +39,11 @@ object FootageReader {
     }.getOrNull()
 
     /**
-     * Reads the whole video into [track], calling [onProgress] with 0..1 now and then.
+     * Reads the whole video into [track], calling [onProgress] with 0..1 now and then. Frames
+     * where the car moves also go into [still], which finds our own car body (D88).
      * Cancel the coroutine to stop. Throws when the video cannot be decoded.
      */
-    suspend fun read(context: Context, uri: Uri, track: FootageTrack, onProgress: (Float) -> Unit) {
+    suspend fun read(context: Context, uri: Uri, track: FootageTrack, still: StillPixels? = null, onProgress: (Float) -> Unit) {
         val ex = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -93,7 +95,10 @@ object FootageReader {
                         ?: shrink.fromBuffer(c.getOutputBuffer(o), info, gray)
                     if (ok) {
                         val sec = info.presentationTimeUs / 1e6
-                        if (motion.push(gray, sec)) track.add(motion, sec.toFloat())
+                        if (motion.push(gray, sec)) {
+                            track.add(motion, sec.toFloat())
+                            if (still != null && (kotlin.math.abs(motion.speedMps) > 0.5f || kotlin.math.abs(motion.yawDps) > 4f)) still.add(gray)
+                        }
                         frames++
                     }
                 }
