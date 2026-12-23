@@ -665,14 +665,18 @@ vec4 cam(int i, vec3 p) {
     if (th > ${QuadRig.MAX_THETA}) return vec4(0.0);
     vec2 dir = normalize(vec2(a, b) + vec2(1e-7, 0.0));
     vec2 q = uCamA[i].zw + uCamB[i].x * th * vec2(dir.x, -dir.y);
-    vec2 dq = q - uCamA[i].zw;
-    if (dot(dq, dq) > ${QuadRig.MAX_RADIUS * QuadRig.MAX_RADIUS}) return vec4(0.0);
+    float rq = length(q - uCamA[i].zw);
+    if (rq > ${QuadRig.MAX_RADIUS}) return vec4(0.0);
     if (q.x < 1.0 || q.x > ${QuadRig.QUARTER_W - 2f} || q.y < 1.0 || q.y > ${QuadRig.QUARTER_H - 2f}) return vec4(0.0);
+    // Fade out before the lens's dark rim and the quarter's edges, so no seam shows on the road.
+    float edge = (1.0 - smoothstep(${QuadRig.MAX_RADIUS - 45f}, ${QuadRig.MAX_RADIUS}, rq))
+        * smoothstep(0.0, 14.0, min(q.x, ${QuadRig.QUARTER_W} - q.x)) * smoothstep(0.0, 14.0, min(q.y, ${QuadRig.QUARTER_H} - q.y));
     vec2 uv = (q + uCamA[i].xy) / vec2(${QuadRig.FRAME_W}, ${QuadRig.FRAME_H});
     if (uHasMask > 0.5 && texture(uMask, uv).r > 0.5) return vec4(0.0);
     if (blocked(pos, p)) return vec4(0.0);
     float c = cos(min(th, 1.553));
-    float w = c * c / ((0.5 + len) * (0.5 + len));
+    float w = edge * c * c / ((0.5 + len) * (0.5 + len));
+    if (w < 1e-6) return vec4(0.0);
     return vec4(texture(uFrame, vec2(uv.x, 1.0 - uv.y)).rgb * w, w);
 }
 
@@ -772,22 +776,36 @@ void main() {
             col *= mix(0.45, 1.0, smoothstep(0.0, 0.7, length(q)));
         }
     }
-    // Our car: body and glasshouse, lit by the sun, with the sky in the paint.
-    vec3 n1; vec3 n2;
-    float tb = box(e, d, vec3(-${QuadRig.BODY_X}, -${QuadRig.BODY_Y}, 0.18), vec3(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}, 0.95), n1);
-    float tc = box(e, d, vec3(-0.72, -1.05, 0.95), vec3(0.72, 0.85, 1.48), n2);
+    // Our car: body, glasshouse and wheels, lit by the sun, with the sky in the paint.
+    vec3 n1; vec3 n2; vec3 nw;
+    float tb = box(e, d, vec3(-${QuadRig.BODY_X}, -${QuadRig.BODY_Y}, 0.22), vec3(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}, 0.92), n1);
+    float tc = box(e, d, vec3(-0.70, -1.05, 0.92), vec3(0.70, 0.80, 1.46), n2);
     float tp = (ground || wall) ? length(p - e) : 1e9;
     float tcar = tb > 0.0 ? tb : 1e9;
     vec3 nrm = n1;
-    bool glass = false;
-    if (tc > 0.0 && tc < tcar) { tcar = tc; nrm = n2; glass = nrm.z < 0.5; }
+    int part = 0; // 0 paint, 1 glass, 2 tyre
+    if (tc > 0.0 && tc < tcar) { tcar = tc; nrm = n2; part = n2.z < 0.5 ? 1 : 0; }
+    for (int k = 0; k < 4; k++) {
+        float sx = (k % 2 == 0) ? -1.0 : 1.0;
+        float sy = (k < 2) ? -1.0 : 1.0;
+        vec3 wc = vec3(sx * 0.80, sy * 1.22, 0.0);
+        float tw2 = box(e, d, wc - vec3(0.10, 0.31, 0.0), wc + vec3(0.10, 0.31, 0.60), nw);
+        if (tw2 > 0.0 && tw2 < tcar) { tcar = tw2; nrm = nw; part = 2; }
+    }
     if (tcar < tp) {
+        vec3 hp = e + tcar * d;
         vec3 r = reflect(d, nrm);
         float diff = max(dot(nrm, SUN), 0.0);
         float fres = pow(1.0 - max(dot(-d, nrm), 0.0), 3.0);
-        vec3 paint = uCarColor * (0.28 + 0.72 * diff) + vec3(0.9) * pow(max(dot(r, SUN), 0.0), 40.0);
-        vec3 glassCol = vec3(0.06, 0.08, 0.10) + sky(r) * 0.35;
-        col = glass ? glassCol : mix(paint, sky(r), 0.12 + 0.5 * fres);
+        vec3 body = uCarColor * (hp.z < 0.42 ? 0.45 : 1.0);
+        vec3 paint = body * (0.30 + 0.70 * diff) + vec3(0.9) * pow(max(dot(r, SUN), 0.0), 40.0);
+        if (nrm.y < -0.5 && hp.z > 0.66 && hp.z < 0.84 && abs(hp.x) > 0.48) paint = vec3(0.75, 0.06, 0.05); // tail lights
+        if (nrm.y > 0.5 && hp.z > 0.62 && hp.z < 0.78 && abs(hp.x) > 0.45) paint = vec3(0.92, 0.92, 0.86); // headlights
+        if (part == 2) col = vec3(0.05) + vec3(0.06) * diff;
+        else if (part == 1) col = vec3(0.06, 0.08, 0.10) + sky(r) * 0.35;
+        else col = mix(paint, sky(r), 0.10 + 0.45 * fres);
+        // Edges a touch darker, so the shape reads.
+        col *= 0.88 + 0.12 * abs(dot(nrm, vec3(0.0, 0.0, 1.0)));
     }
     o = vec4(col, 1.0);
 }
