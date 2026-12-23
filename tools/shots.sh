@@ -144,7 +144,9 @@ case "$KIND" in
       # A night-style copy of the clip (D89), copied the same way while the app is stopped.
       NIGHT=dev-assets/footage/360-quad-night-8s.mp4
       HAVE_NIGHT=""
-      if [ -f "$NIGHT" ] && timeout 120 adb exec-in run-as $PKG sh -c 'cat > files/shot/night.mp4' < "$NIGHT"; then HAVE_NIGHT=1; fi
+      # adb push, not exec-in: a second exec-in hung adb on some emulators.
+      if [ -f "$NIGHT" ] && timeout 120 adb push "$NIGHT" /data/local/tmp/night.mp4 > /dev/null \
+        && timeout 60 adb shell run-as $PKG cp /data/local/tmp/night.mp4 files/shot/night.mp4; then HAVE_NIGHT=1; fi
       adb shell run-as $PKG ls -l files/shot
       adb shell am force-stop $PKG
       reality_at 30-reality-reversing 3.0 --ez shot_seed true --es shot_footage shot/footage.mp4
