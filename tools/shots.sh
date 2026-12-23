@@ -121,16 +121,17 @@ done
 # into the debug app's files, opened, read, then shown paused at a few moments of the drive.
 reality_at() { # name, seconds, extras...
   local name="$1" t="$2"; shift 2
-  adb logcat -c
+  # Every adb call has a time limit: on a busy emulator one can hang for good (seen in CI, D89).
+  timeout 20 adb logcat -c || echo "logcat -c did not return"
   # Single top: a running Kite gets the new moment in onNewIntent (without it Android only brings the task forward).
   timeout 60 adb shell am start -W --activity-single-top -n "$ACT" "$@" --es shot_screen REALITY --ef shot_reality_at "$t" || echo "am start did not return"
   for i in $(seq 1 90); do
-    adb logcat -d -s Kite/shot:I | grep -q "Reality view at $t" && break
+    timeout 15 adb logcat -d -s Kite/shot:I | grep -q "Reality view at $t" && break
     sleep 2
   done
-  adb logcat -d -s Kite/shot:I Kite/footage:I | tail -n 4
+  timeout 15 adb logcat -d -s Kite/shot:I Kite/footage:I | tail -n 4
   sleep 5
-  adb exec-out screencap -p > "$OUT/$name.png"
+  timeout 30 adb exec-out screencap -p > "$OUT/$name.png" || echo "screencap did not return"
   echo "shot $name"
 }
 case "$KIND" in
@@ -157,9 +158,9 @@ case "$KIND" in
       reality_at 35-reality-full 13.0 --ez shot_reality_full true
       reality_at 33-reality-driving 17.5 --ez shot_reality_full false
       # The readout under the pictures: speed, turn, path and what the video shows.
-      adb shell input swipe 500 500 500 80 800
+      timeout 20 adb shell input swipe 500 500 500 80 800
       sleep 3
-      adb exec-out screencap -p > "$OUT/34-reality-details.png"
+      timeout 30 adb exec-out screencap -p > "$OUT/34-reality-details.png"
       echo "shot 34-reality-details"
       # The same clip made dark like night video: the colour fix (D89) should bring it up.
       if [ -n "$HAVE_NIGHT" ]; then
