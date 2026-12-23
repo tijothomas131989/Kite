@@ -177,7 +177,7 @@ internal class RealityVideoView(
     companion object {
         /** Draw at a lower resolution; the view scales it up. Kind to budget GPUs. */
         const val RENDER_SCALE = 0.6f
-        const val DEFAULT_ZOOM = 0.68f
+        const val DEFAULT_ZOOM = 0.76f
     }
 }
 
@@ -397,8 +397,8 @@ private class RealityThread(
         val k = view.zoom
         val a = Math.toRadians(view.orbitDeg.toDouble())
         val sa = sin(a).toFloat(); val ca = cos(a).toFloat()
-        val ex = -sa * QuadRig.WALL_A * k; val ey = -ca * QuadRig.WALL_B * k; val ez = 1.4f + 5.6f * k
-        val tx = sa * 2.5f; val ty = ca * 2.5f; val tz = 0.6f
+        val ex = -sa * QuadRig.WALL_A * k; val ey = -ca * QuadRig.WALL_B * k; val ez = 1.6f + 6.4f * k
+        val tx = sa * 2.8f; val ty = ca * 2.8f; val tz = 0f
         var fx = tx - ex; var fy = ty - ey; var fz = tz - ez
         val fl = kotlin.math.sqrt(fx * fx + fy * fy + fz * fz); fx /= fl; fy /= fl; fz /= fl
         // right = fw × z, up = right × fw
@@ -765,9 +765,13 @@ void main() {
     if (ground || wall) {
         vec4 c = live(p);
         vec4 m = ground ? memory(p.xy) : vec4(0.0);
+        // Smooth filtering mixes filled cells with empty (black) ones at the memory's edge:
+        // divide by the cover, and fade the memory in with it, so no dark seam shows.
+        float cover = clamp(m.a, 0.0, 1.0);
+        if (cover > 0.004) m.rgb /= cover;
         float rg = length(vec2(p.x, p.y * 0.6));
-        float a = (ground && m.a > 0.0) ? clamp((rg - 2.2) / 2.0, 0.0, 1.0) : 0.0;
-        if (c.a <= 0.0) a = m.a > 0.0 ? 1.0 : 0.0;
+        float a = ground ? clamp((rg - 2.2) / 2.0, 0.0, 1.0) * smoothstep(0.2, 0.9, cover) : 0.0;
+        if (c.a <= 0.0) a = cover > 0.004 ? smoothstep(0.0, 0.6, cover) : 0.0;
         vec3 base = c.a > 0.0 ? c.rgb : (ground ? vec3(0.24, 0.24, 0.25) : sky(d));
         col = mix(base, m.rgb, a);
         if (ground) {
