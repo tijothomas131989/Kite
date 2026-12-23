@@ -10,6 +10,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.kite.probe.data.map.KmapReader
 import app.kite.probe.data.map.LandCoverReader
+import app.kite.probe.data.map.WorldReader
+import app.kite.probe.domain.model.WorldOutline
+import app.kite.probe.domain.usecase.MapLevels
 import app.kite.probe.domain.model.LandCover
 import app.kite.probe.domain.model.MapLayer
 import app.kite.probe.data.world.WorldCore
@@ -36,6 +39,7 @@ import kotlinx.coroutines.withContext
 object MapStore {
     private const val TAG = "map"
     private const val IMPORTED = "maps/imported.kmap"
+    private const val WORLD = "maps/world.kwld"
 
     var pack by mutableStateOf<MapPack?>(null)
         private set
@@ -48,6 +52,21 @@ object MapStore {
 
     /** Tiles in the map now (empty when it is not made of tiles). */
     var tiles by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    /**
+     * Every map tile on the device (D91). The map page draws all of them, each in its own place
+     * on the world outline; [tiles] is only the block around the car for the 3D view and the core.
+     */
+    var installedTiles by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** Goes up when tile files or their layers change, so drawings made from them are made again. */
+    var tileEpoch by mutableStateOf(0)
+        private set
+
+    /** The whole world's outline (Natural Earth, built in; D91), or null until read. */
+    var world by mutableStateOf<WorldOutline?>(null)
         private set
 
     /** Satellite pictures and land cover of the tiles on screen (MAP-PLAN M4); empty when there are none. */
@@ -66,6 +85,37 @@ object MapStore {
         // Both builds: the field-test build has no queue, but it keeps districts loaded from files (D82).
         MapDownloads.init(app)
         scope.launch { loadBest(app) }
+        scope.launch {
+            try {
+                world = app.assets.open(WORLD).use { WorldReader.read(it) }.also { AppLog.i(TAG, "world outline: ${it.countries} countries") }
+            } catch (e: Exception) {
+                AppLog.i(TAG, "world outline unreadable: ${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * One downloaded tile for the map page (D91): the full map, or with [overview] only its main
+     * roads, rivers and big areas. Null when it is missing or unreadable. Call off the main thread.
+     */
+    fun readTile(context: Context, tile: String, overview: Boolean): MapPack? = try {
+        val f = File(MapDownloads.tilesDir(context), "$tile.kmap")
+        if (!f.isFile) null else f.inputStream().use { KmapReader.read(it) }.let { if (overview) MapLevels.overview(it) else it }
+    } catch (e: Exception) {
+        AppLog.i(TAG, "tile $tile unreadable: ${e.message}")
+        null
+    }
+
+    /** One downloaded tile's pictures, shrunk by [sample] (1 = full size). Null when it has none. */
+    fun readTileImagery(context: Context, tile: String, sample: Int, landCover: Boolean): TileImagery? {
+        val dir = MapDownloads.tilesDir(context)
+        val layers = MapDownloads.layers
+        return readImagery(
+            tile,
+            File(dir, "$tile.sat.webp").takeIf { MapLayer.SATELLITE in layers && it.isFile }?.let { f -> { f.inputStream() } },
+            File(dir, "$tile.klc").takeIf { landCover && MapLayer.LAND_COVER in layers && it.isFile }?.let { f -> { f.readBytes() } },
+            sample,
+        )
     }
 
     /** Copies a `.kmap` file the user picked, checks it, and uses it. Returns a message for the screen. */
@@ -109,6 +159,7 @@ object MapStore {
     /** Downloads finished, tiles were deleted or a layer was switched: load again. */
     fun tilesChanged(context: Context) {
         layersChanged = true
+        tileEpoch++
         val app = context.applicationContext
         scope.launch { loadBest(app) }
     }
@@ -123,6 +174,9 @@ object MapStore {
     @Synchronized
     private fun loadBest(context: Context) {
         val t0 = SystemClock.elapsedRealtime()
+        val onDevice = MapDownloads.tilesDir(context).listFiles { f -> f.name.endsWith(".kmap") }
+            ?.map { it.name.removeSuffix(".kmap") }?.filter { TileGrid.parse(it) != null }?.toSet().orEmpty()
+        if (onDevice != installedTiles) installedTiles = onDevice
         try {
             val file = File(context.filesDir, IMPORTED)
             if (file.isFile) {
@@ -247,11 +301,11 @@ object MapStore {
     }
 
     /** Reads one tile's pictures. A bad file is logged and left out; the map still works. */
-    private fun readImagery(tile: String, sat: (() -> java.io.InputStream)?, landCover: (() -> ByteArray)?): TileImagery? {
+    private fun readImagery(tile: String, sat: (() -> java.io.InputStream)?, landCover: (() -> ByteArray)?, sample: Int = 1): TileImagery? {
         val box = TileGrid.box(tile) ?: return null
         val bmp: Bitmap? = sat?.let { open ->
             try {
-                val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
+                val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565; inSampleSize = sample }
                 open().use { BitmapFactory.decodeStream(it, null, opts) } ?: throw java.io.IOException("not a picture")
             } catch (e: Exception) {
                 AppLog.i(TAG, "satellite $tile unreadable: ${e.message}")
@@ -268,7 +322,7 @@ object MapStore {
             }
         }
         if (bmp == null && lc == null) return null
-        AppLog.i(TAG, "imagery $tile: satellite ${bmp?.let { "${it.width}x${it.height}" } ?: "none"}, land cover ${lc?.let { "${it.width}x${it.height}" } ?: "none"}")
+        if (sample == 1) AppLog.i(TAG, "imagery $tile: satellite ${bmp?.let { "${it.width}x${it.height}" } ?: "none"}, land cover ${lc?.let { "${it.width}x${it.height}" } ?: "none"}")
         return TileImagery(tile, box[0], box[1], box[2], box[3], bmp, lc, lcBytes)
     }
 }

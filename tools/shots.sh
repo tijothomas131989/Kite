@@ -150,7 +150,8 @@ case "$KIND" in
         && timeout 60 adb shell run-as $PKG cp /data/local/tmp/night.mp4 files/shot/night.mp4; then HAVE_NIGHT=1; fi
       adb shell run-as $PKG ls -l files/shot
       adb shell am force-stop $PKG
-      reality_at 30-reality-reversing 3.0 --ez shot_seed true --es shot_footage shot/footage.mp4
+      # The emulators' software GPU stalls on the full view: draw at most 45 % of the pixels here.
+      reality_at 30-reality-reversing 3.0 --ez shot_seed true --es shot_footage shot/footage.mp4 --ef shot_reality_scale 0.45
       reality_at 31-reality-stopped 8.0
       reality_at 32-reality-turning 13.0
       reality_at 33-reality-driving 17.5

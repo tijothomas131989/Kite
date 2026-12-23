@@ -108,6 +108,8 @@ fun KiteHome(
     onMap: () -> Unit = {},
     /** Opens Settings → Maps, to download a district (D82). */
     onMaps: () -> Unit = {},
+    /** Opens the 360° reality view, which needs no map (D91). */
+    onReality: () -> Unit = {},
     /** A card's content: [full] false is the one-screen summary, true the "More" page with every detail. */
     card: @Composable (HomeCard, full: Boolean, onMore: () -> Unit) -> Unit,
 ) {
@@ -136,10 +138,10 @@ fun KiteHome(
         if (phone) {
             PhoneHomeContent(s, onLamp, onMap, onWorld = { phoneWorld = true }) { open = it; full = false }
         } else {
-            TabletHomeContent(s, onTheme, onObd, onGps, onLamp, onMaps) { open = it; full = false }
+            TabletHomeContent(s, onTheme, onObd, onGps, onLamp, onMaps, onReality) { open = it; full = false }
         }
         // Phones (D81): the 3D road view full screen, over Home.
-        if (phone && phoneWorld) PhoneWorld(s, onClose = { phoneWorld = false }, onMaps = { phoneWorld = false; onMaps() })
+        if (phone && phoneWorld) PhoneWorld(s, onClose = { phoneWorld = false }, onMaps = { phoneWorld = false; onMaps() }, onReality = { phoneWorld = false; onReality() })
         open?.let { c ->
             CardOverlay(c, full, onBack = { if (full) full = false else open = null }, onClose = { open = null; full = false }) {
                 card(c, full) { full = true }
@@ -174,6 +176,7 @@ internal fun TabletHomeContent(
     onGps: () -> Unit,
     onLamp: (LampKind) -> Unit,
     onMaps: () -> Unit,
+    onReality: () -> Unit,
     onCard: (HomeCard) -> Unit,
 ) {
     // The world view (D76) when a map covers the car (or in demo mode); the classic dials otherwise or by choice.
@@ -201,7 +204,7 @@ internal fun TabletHomeContent(
             prefs.edit().putBoolean(KEY_WORLD, world).apply()
         }
     }
-    if (needMap) NeedMapDialog(onDismiss = { needMap = false }, onMaps = { needMap = false; onMaps() })
+    if (needMap) NeedMapDialog(onDismiss = { needMap = false }, onMaps = { needMap = false; onMaps() }, onReality = { needMap = false; onReality() })
     if (showWorld && index != null) {
         WorldHomeContent(index, s, onTheme, onObd, onGps, onLamp, onCard, toggle)
         return

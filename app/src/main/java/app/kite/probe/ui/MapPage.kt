@@ -62,6 +62,10 @@ import app.kite.probe.domain.usecase.TerrainWords
 import app.kite.probe.domain.model.LandCover
 import app.kite.probe.data.world.WorldCore
 import app.kite.probe.location.MapStore
+import app.kite.probe.domain.usecase.LocalProjection
+import app.kite.probe.domain.usecase.MapLevels
+import app.kite.probe.domain.usecase.TileGrid
+import androidx.compose.runtime.DisposableEffect
 import app.kite.probe.presentation.profile.LocalUiProfile
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
@@ -106,36 +110,48 @@ fun MapPage(
     LaunchedEffect(Unit) { MapStore.ensureLoaded(context) }
     // Downloaded tiles follow the car (D57): a new 2 × 2 block loads when it moves on.
     LaunchedEffect(fix?.latitude, fix?.longitude) { fix?.let { MapStore.focus(context, it.latitude, it.longitude) } }
+    // The map around the car (the 3D view and the world core use it too): readings, the demo drive.
     val pack = MapStore.pack
-    // Paths and hill shading for the map, made off the main thread once per map file.
-    val draw by produceState<MapDraw?>(null, pack) { value = pack?.let { withContext(Dispatchers.Default) { MapDraw(it) } } }
-    // Satellite pictures and land cover of the tiles (MAP-PLAN M4), made off the main thread.
+    val proj = remember(pack) { pack?.let { LocalProjection(it.lat0, it.lon0) } }
+    // What the page draws (D91): the world outline, every downloaded tile in its place, and the
+    // built-in or loaded map when it is not made of tiles.
+    val installed = MapStore.installedTiles
+    val basePack = pack?.takeIf { MapStore.tiles.isEmpty() }
+    val baseDraw by produceState<MapDraw?>(null, basePack) { value = basePack?.let { withContext(Dispatchers.Default) { MapDraw(it) } } }
     val imageryList = MapStore.imagery
-    val imagery by produceState<ImageryDraw?>(null, draw, imageryList, p.dark) {
-        val d = draw
+    val baseImagery by produceState<ImageryDraw?>(null, baseDraw, imageryList, p.dark) {
+        val d = baseDraw
         value = if (d == null || imageryList.isEmpty()) null else withContext(Dispatchers.Default) { ImageryDraw(d, imageryList, p.dark) }
     }
-    val mapDemo = rememberMapDemo(draw?.pack, demo)
-    val heading = mapDemo?.let { Heading(it.heading ?: 0f, HeadingSource.DEMO) } ?: HeadingMonitor.shown(demo)
-    val car: CarOnMap? = when {
-        mapDemo != null -> mapDemo
-        draw != null && fix != null && draw!!.pack.contains(fix.latitude, fix.longitude) ->
-            CarOnMap(draw!!.proj.x(fix.longitude), draw!!.proj.y(fix.latitude), heading?.degrees)
-        else -> null
+    val frameAt = MapLevels.frame(installed, pack?.lat0, pack?.lon0, fix?.latitude, fix?.longitude)
+    val frame = remember(frameAt[0], frameAt[1]) { LocalProjection(frameAt[0], frameAt[1]) }
+    val world = MapStore.world
+    val worldPaths by produceState<WorldPaths?>(null, world, frame) { value = world?.let { withContext(Dispatchers.Default) { WorldPaths(it, frame) } } }
+    val scene by produceState<MapScene?>(null, frame, worldPaths, installed, baseDraw, baseImagery) {
+        value = withContext(Dispatchers.Default) { MapScene(frame, worldPaths, installed, baseDraw, baseImagery) }
     }
-    val ground = draw?.let { d ->
-        val g = d.pack.ground
+    val epoch = MapStore.tileEpoch
+    val cache = remember(installed, epoch, p.dark) { if (installed.isEmpty()) null else MapTileCache(context.applicationContext, p.dark) }
+    DisposableEffect(cache) { onDispose { cache?.close() } }
+    val mapDemo = rememberMapDemo(pack, demo)
+    val heading = mapDemo?.let { Heading(it.heading ?: 0f, HeadingSource.DEMO) } ?: HeadingMonitor.shown(demo)
+    // Where the car is, anywhere on the world: the demo car on the map, or the GPS fix.
+    val carLat = mapDemo?.let { proj?.lat(it.y) } ?: fix?.latitude
+    val carLon = mapDemo?.let { proj?.lon(it.x) } ?: fix?.longitude
+    val car: CarOnMap? = if (carLat != null && carLon != null) {
+        CarOnMap(frame.x(carLon), frame.y(carLat), mapDemo?.heading ?: heading?.degrees)
+    } else null
+    val ground = pack?.let { pk ->
+        val g = pk.ground
         when {
-            g == null -> null
-            mapDemo != null -> Ground.heightM(g, d.proj.lat(mapDemo.y), d.proj.lon(mapDemo.x))
-            fix != null -> Ground.heightM(g, fix.latitude, fix.longitude)
-            else -> null
+            g == null || carLat == null || carLon == null -> null
+            else -> Ground.heightM(g, carLat, carLon)
         }
     }
     // Terrain from the Rust world core (D58): the grade ahead while moving, the ground slope when still.
-    val terrain: Pair<String, String>? = draw?.takeIf { WorldCore.grounds > 0 }?.let { d ->
-        val lat = mapDemo?.let { d.proj.lat(it.y) } ?: fix?.latitude
-        val lon = mapDemo?.let { d.proj.lon(it.x) } ?: fix?.longitude
+    val terrain: Pair<String, String>? = pack?.takeIf { WorldCore.grounds > 0 }?.let {
+        val lat = carLat
+        val lon = carLon
         val dir = mapDemo?.heading ?: fix?.takeIf { (it.speedKmh ?: 0f) >= 5f }?.bearingDeg
         when {
             lat == null || lon == null -> "Road grade" to "—"
@@ -150,7 +166,7 @@ fun MapPage(
         withContext(Dispatchers.Default) { WorldCore.resetMotion() }
         motion = null
     }
-    val demoAt = draw?.let { d -> mapDemo?.let { Triple(d.proj.lat(it.y), d.proj.lon(it.x), it.heading) } }
+    val demoAt = proj?.let { pr -> mapDemo?.let { Triple(pr.lat(it.y), pr.lon(it.x), it.heading) } }
     LaunchedEffect(demoAt) {
         val (lat, lon, dir) = demoAt ?: return@LaunchedEffect
         motion = withContext(Dispatchers.Default) {
@@ -167,15 +183,17 @@ fun MapPage(
         MotionLog.note(m, f.elapsedNs)
     }
     // Land cover under the car, from the world core (ESA WorldCover).
-    val landHere: String? = draw?.takeIf { imagery?.hasLand == true }?.let { d ->
-        val lat = mapDemo?.let { d.proj.lat(it.y) } ?: fix?.latitude
-        val lon = mapDemo?.let { d.proj.lon(it.x) } ?: fix?.longitude
-        if (lat == null || lon == null) "—" else WorldCore.landCoverAt(lat, lon)?.let { LandCover.name(it) } ?: "—"
+    val landHere: String? = pack?.takeIf { imageryList.any { it.landCover != null } }?.let {
+        if (carLat == null || carLon == null) "—" else WorldCore.landCoverAt(carLat, carLon)?.let { LandCover.name(it) } ?: "—"
     }
-    val awayKm = draw?.let { d ->
-        if (fix == null || car != null) null
-        else TrackMath.distanceM(fix.latitude, fix.longitude, d.pack.lat0, d.pack.lon0) / 1000
+    // The car is on no map on the device: how far the nearest one is.
+    val awayKm = if (fix == null || mapDemo != null) null else {
+        val onMap = TileGrid.idAt(fix.latitude, fix.longitude) in installed || basePack?.contains(fix.latitude, fix.longitude) == true
+        val near = installed.mapNotNull { TileGrid.centre(it) }.minByOrNull { TrackMath.distanceM(fix.latitude, fix.longitude, it[0], it[1]) }
+            ?: basePack?.let { doubleArrayOf(it.lat0, it.lon0) }
+        if (onMap || near == null) null else TrackMath.distanceM(fix.latitude, fix.longitude, near[0], near[1]) / 1000
     }
+    val satHere = (cache?.let { it.version >= 0 && it.anySatellite } == true) || baseImagery?.hasSatellite == true
     val phone = LocalUiProfile.current.profile == UiProfile.PHONE
     var panel by rememberSaveable { mutableStateOf(MapPanel.NONE) }
     // Full screen (owner, 17 Dec 2026): the map fills the page; everything else floats over it.
@@ -186,11 +204,10 @@ fun MapPage(
         val narrow = maxWidth < 440.dp
         // Free room for the floating buttons: the top row, and the page dots at the bottom.
         val chrome = PaddingValues(top = 64.dp, bottom = 40.dp)
-        val d = draw
-        if (d != null) {
+        val sc = scene
+        if (sc != null) {
             RealMap(
-                d, car, if (demo) null else TrackStore.track, headingUp, showBuildings, showTerrain,
-                imagery, showSatellite,
+                sc, cache, car, if (demo) null else TrackStore.track, headingUp, showBuildings, showTerrain, showSatellite,
                 oneFingerPan = phone, modifier = Modifier.fillMaxSize(), fullBleed = true, chrome = chrome,
             )
         } else {
@@ -230,7 +247,7 @@ fun MapPage(
         }
         // The car is outside this map: a short note in the bottom-left corner; a tap explains.
         var awayOpen by rememberSaveable { mutableStateOf(false) }
-        if (d != null && awayKm != null) {
+        if (awayKm != null) {
             val km = if (awayKm >= 10) awayKm.toInt().toString() else f1(awayKm)
             MapCornerNote(
                 Icons.Filled.Warning, DashColors.warn, "Off map · $km km",
@@ -239,10 +256,10 @@ fun MapPage(
             ) { awayOpen = true }
             if (awayOpen) {
                 MapPopup("The car is off this map", onClose = { awayOpen = false }) {
-                    Text("The car is $km km from the map in use (${d.pack.name}).", fontSize = 15.sp)
+                    Text("The car is $km km from the nearest map on this device.", fontSize = 15.sp)
                     Text(
-                        "The car and its track show again when it drives into the map. To see where the car is now, download " +
-                            "the map of that district.",
+                        "The world outline still shows where it is. To see its streets, download the map of that district: " +
+                            "it fits in its place beside the maps you have.",
                         fontSize = 14.sp, color = p.muted.c(),
                     )
                     TextButton(onClick = { awayOpen = false; onMaps() }) { Text("Download maps") }
@@ -259,8 +276,8 @@ fun MapPage(
             MapPanel.NONE -> Unit
             MapPanel.LAYERS -> GlassPanel("Map layers", panelModifier, { panel = MapPanel.NONE }) {
                 MapFileSection(
-                    draw?.pack, showBuildings, { showBuildings = it }, showTerrain, { showTerrain = it },
-                    satellite = if (imagery?.hasSatellite == true) showSatellite else null, onSatellite = { showSatellite = it },
+                    pack, installed.size, showBuildings, { showBuildings = it }, showTerrain, { showTerrain = it },
+                    satellite = if (satHere) showSatellite else null, onSatellite = { showSatellite = it },
                     onMaps = { panel = MapPanel.NONE; onMaps() },
                 )
             }
@@ -268,7 +285,7 @@ fun MapPage(
                 Stat("Heading", heading?.let { "${HeadingRules.name16(it.degrees)} ${it.degrees.toInt()}° · ${it.source.label}" } ?: "drive a little: GPS gives the heading")
                 Stat("GPS speed", fix?.speedKmh?.let { "${it.toInt()} km/h" } ?: "—")
                 Stat("Altitude (GPS)", fix?.altitudeM?.let { "${f0(it)} m" } ?: "—")
-                if (draw?.pack?.ground != null) Stat("Ground height (map)", ground?.let { "${f0(it.toDouble())} m" } ?: "—")
+                if (pack?.ground != null) Stat("Ground height (map)", ground?.let { "${f0(it.toDouble())} m" } ?: "—")
                 terrain?.let { (title, value) -> Stat(title, value) }
                 landHere?.let { Stat("Land here", it) }
                 Stat(

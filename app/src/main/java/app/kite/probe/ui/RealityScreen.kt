@@ -110,9 +110,36 @@ fun RealityScreen(onBack: () -> Unit) {
             when {
                 // Rule 4: a video and a 3D view are not for the driver.
                 Drive.isMoving() -> Message("Park to use the reality view", "It plays a video and a 3D view, so it waits until the car stands still.")
-                uri == null -> Message("No video open", "Open the Files page and tap Choose video under Recordings.")
+                uri == null -> ChooseVideo()
                 else -> RealityBody(uri, full) { full = it }
             }
+        }
+    }
+}
+
+/**
+ * No video open yet: pick one here. The reality view is built from the video alone, so it needs
+ * no offline map (owner, 23 Dec 2026; D91).
+ */
+@Composable
+private fun ChooseVideo() {
+    val context = LocalContext.current
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val name = runCatching {
+                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull() ?: "Video"
+            RealityState.open(uri, app.kite.probe.domain.usecase.FileLibrary.cleanName(name, "Video"))
+        }
+    }
+    Column(Modifier.padding(24.dp).widthIn(max = 600.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Reality view from a 360° video", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "Choose a video from the car's 360° camera. Kite builds the 3D world from the video's own pictures: no offline map, OBD or GPS needed.",
+            fontSize = 16.sp, color = LocalPalette.current.muted.c(), modifier = Modifier.padding(top = 8.dp),
+        )
+        Button(onClick = { pick.launchSafely(context, arrayOf("video/*"), "choosing a video") }, modifier = Modifier.padding(top = 16.dp)) {
+            Text("Choose video")
         }
     }
 }

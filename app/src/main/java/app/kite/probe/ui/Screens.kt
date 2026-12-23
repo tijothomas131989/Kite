@@ -158,6 +158,7 @@ fun ProbeApp(buildLabel: String) {
                     },
                     onMap = { selectTab(Tab.MAP) },
                     onMaps = { open(Screen.MAPS) },
+                    onReality = { open(Screen.REALITY) },
                     card = { c, full, onMore ->
                         HomeCardView(
                             c, full, onMore,

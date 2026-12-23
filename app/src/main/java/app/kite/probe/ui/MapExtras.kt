@@ -58,6 +58,8 @@ internal fun rememberMapDemo(pack: MapPack?, demo: Boolean): CarOnMap? {
 @Composable
 internal fun MapFileSection(
     pack: MapPack?,
+    /** Downloaded tiles on the device (D91). */
+    tilesOnDevice: Int,
     buildings: Boolean,
     onBuildings: (Boolean) -> Unit,
     terrain: Boolean,
@@ -71,12 +73,21 @@ internal fun MapFileSection(
     val p = LocalPalette.current
     Column(Modifier.padding(start = 8.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Offline map", fontSize = 13.sp, color = p.muted.c())
+        Text(
+            "The whole world's outline is always there. Every map you download or load fits in its own place on it, " +
+                "so districts side by side read as one map.",
+            fontSize = 13.sp, color = p.muted.c(),
+        )
         if (pack == null) {
             Text(MapStore.status, fontSize = 15.sp)
         } else {
-            Text(pack.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(
-                "${pack.roads.count} roads · ${pack.buildings.count} buildings · ${pack.places.count} places · " +
+                if (tilesOnDevice > 0) "Downloaded maps · $tilesOnDevice tiles (about ${tilesOnDevice * 120} km²)" else pack.name,
+                fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            )
+            Text(
+                if (tilesOnDevice > 0) "Around the car now: ${pack.roads.count} roads · ${pack.buildings.count} buildings · built ${pack.built.take(10)}"
+                else "${pack.roads.count} roads · ${pack.buildings.count} buildings · ${pack.places.count} places · " +
                     "built ${pack.built.take(10)}${if (MapStore.imported) " · from a file" else ""}",
                 fontSize = 13.sp, color = p.muted.c(),
             )

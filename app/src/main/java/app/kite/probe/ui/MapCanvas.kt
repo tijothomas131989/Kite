@@ -48,6 +48,7 @@ import app.kite.probe.domain.model.RoadClass
 import app.kite.probe.domain.model.Shapes
 import app.kite.probe.domain.model.WaterwayKind
 import app.kite.probe.domain.usecase.LocalProjection
+import app.kite.probe.domain.usecase.MapLevels
 import app.kite.probe.domain.usecase.RoadStyle
 import app.kite.probe.domain.usecase.TrackBuffer
 import kotlin.math.PI
@@ -167,6 +168,12 @@ class MapDraw(val pack: MapPack) {
 /** Map colours: one set for dark themes, one for light ones. */
 private class MapColors(dark: Boolean) {
     val land = if (dark) 0xFF17202A.toInt() else 0xFFF2EFE9.toInt()
+    /** The world outline (D91): sea, land outside the downloaded tiles, borders, the downloaded area. */
+    val sea = if (dark) 0xFF0D1B2A.toInt() else 0xFFB9D6E3.toInt()
+    val worldLand = land
+    val border = if (dark) 0xFF5C6B7D.toInt() else 0xFFA79BA8.toInt()
+    val coverage = if (dark) 0xCC2E7D5B.toInt() else 0xCC7CC49A.toInt()
+    val loading = if (dark) 0xFF1E2833.toInt() else 0xFFE9E5DC.toInt()
     val area = IntArray(AreaKind.COUNT).also { a ->
         a[AreaKind.WATER] = if (dark) 0xFF1D4E78.toInt() else 0xFFAAD3DF.toInt()
         a[AreaKind.WETLAND] = if (dark) 0xFF1E3F48.toInt() else 0xFFC8E3DC.toInt()
@@ -218,14 +225,15 @@ class CarOnMap(val x: Float, val y: Float, val heading: Float?)
  */
 @Composable
 fun RealMap(
-    draw: MapDraw,
+    /** The world outline, the downloaded tiles and the map in use, in one projection (D91). */
+    scene: MapScene,
+    /** Reads the downloaded tiles on screen; null when there are none. */
+    cache: MapTileCache?,
     car: CarOnMap?,
     track: TrackBuffer?,
     headingUp: Boolean,
     showBuildings: Boolean,
     showTerrain: Boolean,
-    /** Satellite pictures and land cover of the tiles (null: none). */
-    imagery: ImageryDraw?,
     /** Satellite pictures instead of the map's land colours (when the tiles have them). */
     showSatellite: Boolean,
     /** Phones: one finger drags the map. Swipe-page screens: one finger turns pages, two move the map. */
@@ -238,10 +246,12 @@ fun RealMap(
 ) {
     val pal = LocalPalette.current
     val colors = remember(pal.dark) { MapColors(pal.dark) }
-    // View: centre in map metres and zoom in pixels per metre (0 = fit the map on first draw).
-    var cx by rememberSaveable { mutableFloatStateOf(0f) }
-    var cy by rememberSaveable { mutableFloatStateOf(0f) }
-    var scale by rememberSaveable { mutableFloatStateOf(0f) }
+    // View: centre in the frame's metres and zoom in pixels per metre (0 = fit on first draw).
+    // A new frame (other maps on the device) starts the view again.
+    val frameKey = "${scene.frame.lat0},${scene.frame.lon0}"
+    var cx by rememberSaveable(frameKey) { mutableFloatStateOf(0f) }
+    var cy by rememberSaveable(frameKey) { mutableFloatStateOf(0f) }
+    var scale by rememberSaveable(frameKey) { mutableFloatStateOf(0f) }
     var follow by rememberSaveable { mutableStateOf(true) }
     val tools = remember { DrawTools() }
     val rot = if (headingUp && car?.heading != null) car.heading else 0f
@@ -249,7 +259,7 @@ fun RealMap(
     val carNow by rememberUpdatedState(car)
     val rotNow by rememberUpdatedState(rot)
 
-    Box(modifier.clipToBounds().background(androidx.compose.ui.graphics.Color(colors.land), RoundedCornerShape(if (fullBleed) 0.dp else 16.dp))) {
+    Box(modifier.clipToBounds().background(androidx.compose.ui.graphics.Color(colors.sea), RoundedCornerShape(if (fullBleed) 0.dp else 16.dp))) {
         Canvas(
             Modifier
                 .fillMaxSize()
@@ -279,21 +289,24 @@ fun RealMap(
                         } while (event.changes.any { it.pressed })
                     }
                 }
-                .semantics { contentDescription = "Offline map of ${draw.pack.name}" },
+                .semantics { contentDescription = "Offline map" },
         ) {
+            // Reading the version draws again when a tile is ready.
+            if ((cache?.version ?: 0) < 0) return@Canvas
             val w = size.width
             val h = size.height
             if (scale <= 0f) {
-                scale = min(w / (draw.maxX - draw.minX), h / (draw.maxY - draw.minY)).coerceIn(MIN_SCALE, MAX_SCALE)
+                val f = scene.fitBox
+                scale = min(w / max(f.width(), 1f), h / max(f.height(), 1f)).coerceIn(MIN_SCALE, MAX_SCALE)
                 if (car != null) scale = max(scale, w / 1500f)
-                cx = (draw.minX + draw.maxX) / 2; cy = (draw.minY + draw.maxY) / 2
+                cx = f.centerX(); cy = f.centerY()
             }
             val vx = if (following) car!!.x else cx
             val vy = if (following) car!!.y else cy
             drawIntoCanvas { canvas ->
-                tools.drawMap(
-                    canvas.nativeCanvas, draw, colors, density, w, h, vx, vy, scale, rot, showBuildings, showTerrain, track, car,
-                    imagery, showSatellite && imagery?.hasSatellite == true,
+                tools.drawScene(
+                    canvas.nativeCanvas, scene, cache, colors, density, w, h, vx, vy, scale, rot, showBuildings, showTerrain, track, car,
+                    showSatellite,
                 )
             }
         }
@@ -323,8 +336,11 @@ fun RealMap(
         ScaleBar(scale, colors, fullBleed, Modifier.align(Alignment.BottomEnd).padding(chrome).padding(end = 10.dp, bottom = 26.dp))
         // The credit line is required by the data licences: always visible, short. A tap opens the full licence lines.
         var credits by remember { mutableStateOf(false) }
-        val short = "© OpenStreetMap" + (if (draw.pack.ground != null || imagery != null) " · Copernicus" else "") +
-            (if (imagery?.hasLand == true && !(showSatellite && imagery.hasSatellite)) " · ESA" else "") + "  ⓘ"
+        val maps = scene.installed.isNotEmpty() || scene.base != null
+        val imagery = scene.baseImagery
+        val sat = cache?.anySatellite == true || imagery?.hasSatellite == true
+        val short = (if (maps) "© OpenStreetMap · Copernicus" else "Natural Earth") +
+            (if (!(showSatellite && sat) && (imagery?.hasLand == true || cache != null)) " · ESA" else "") + "  ⓘ"
         Text(
             short,
             style = if (fullBleed) mapText(11.sp) else androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(colors.label)),
@@ -341,21 +357,29 @@ fun RealMap(
         )
         if (credits) {
             MapPopup("Map data and licences", onClose = { credits = false }) {
-                Text("Map data © OpenStreetMap contributors, under the Open Database Licence (ODbL).", fontSize = 15.sp)
-                Text(draw.pack.sources.trim(), fontSize = 14.sp, color = pal.muted.c())
-                val more = imageryCredits(imagery, showSatellite).trim()
+                if (maps) {
+                    Text("Map data © OpenStreetMap contributors, under the Open Database Licence (ODbL).", fontSize = 15.sp)
+                    Text(
+                        (scene.base?.pack?.sources ?: cache?.sources)?.trim()
+                            ?: ("Ground height: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 " +
+                                "provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the " +
+                                "Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30."),
+                        fontSize = 14.sp, color = pal.muted.c(),
+                    )
+                }
+                val more = imageryCredits(sat, imagery?.hasLand == true || cache != null, showSatellite).trim()
                 if (more.isNotEmpty()) Text(more, fontSize = 14.sp, color = pal.muted.c())
+                Text("World outline: Made with Natural Earth (public domain), India's own borders.", fontSize = 14.sp, color = pal.muted.c())
             }
         }
     }
 }
 
 /** Full credit lines for the pictures on the map (Copernicus Sentinel data notice; WorldCover CC BY 4.0). */
-private fun imageryCredits(img: ImageryDraw?, satellite: Boolean): String {
-    if (img == null) return ""
+private fun imageryCredits(hasSatellite: Boolean, hasLand: Boolean, satellite: Boolean): String {
     val sb = StringBuilder()
-    if (satellite && img.hasSatellite) sb.append("\nSatellite pictures: contains modified Copernicus Sentinel data 2023–2025.")
-    if (img.hasLand && !(satellite && img.hasSatellite)) {
+    if (satellite && hasSatellite) sb.append("\nSatellite pictures: contains modified Copernicus Sentinel data 2023–2025.")
+    if (hasLand && !(satellite && hasSatellite)) {
         sb.append("\nLand cover: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0).")
     }
     return sb.toString()
@@ -404,7 +428,8 @@ internal fun niceMetres(m: Float): Float {
     }
 }
 
-private const val MIN_SCALE = 0.01f
+/** The whole world fits on a phone (D91). */
+private const val MIN_SCALE = 0.00001f
 private const val MAX_SCALE = 12f
 
 /** Paints, matrix and buffers kept between frames, so drawing creates no objects. */
@@ -434,34 +459,176 @@ private class DrawTools {
         }
     }
 
-    fun drawMap(
-        c: android.graphics.Canvas, d: MapDraw, col: MapColors, u: Float, w: Float, h: Float, vx: Float, vy: Float, s: Float, rot: Float,
-        buildings: Boolean, terrain: Boolean, track: TrackBuffer?, car: CarOnMap?,
-        img: ImageryDraw?, satellite: Boolean,
+    private val tileList = ArrayList<String>()
+    private var tileListKey = ""
+    private var names = 0
+
+    /**
+     * One frame of the map page (D91): the world outline, the map in use where no downloaded
+     * tile covers it, every downloaded tile on screen in its own place, then the track, the car
+     * and the labels. Creates no objects once the tiles are read.
+     */
+    fun drawScene(
+        c: android.graphics.Canvas, sc: MapScene, cache: MapTileCache?, col: MapColors, u: Float, w: Float, h: Float,
+        vx: Float, vy: Float, s: Float, rot: Float, buildings: Boolean, terrain: Boolean, track: TrackBuffer?, car: CarOnMap?,
+        satelliteWanted: Boolean,
     ) {
         m.reset()
         m.preTranslate(w / 2, h / 2)
         m.preRotate(-rot)
         m.preScale(s, -s)
         m.preTranslate(-vx, -vy)
-        // What part of the map is on screen: a box around the turned view.
+        // What part of the frame is on screen: a box around the turned view.
         val r = sqrt(w * w + h * h) / 2 / s
         val vx0 = vx - r; val vx1 = vx + r; val vy0 = vy - r; val vy1 = vy + r
-        if (visible.size < d.cells) visible = BooleanArray(d.cells) // once per map file
+        val fr = sc.frame
+        // Downloaded tiles on screen, nearest the middle first (worked out again only when the view moves a lot).
+        val key = "${(vx0 / 2000).toInt()},${(vy0 / 2000).toInt()},${(vx1 / 2000).toInt()},${(vy1 / 2000).toInt()},${sc.installed.size}"
+        if (key != tileListKey) {
+            tileListKey = key
+            tileList.clear()
+            tileList.addAll(MapLevels.visible(sc.installed, fr.lat(vy0).coerceAtLeast(-90.0), fr.lon(vx0).coerceAtLeast(-180.0), fr.lat(vy1).coerceAtMost(90.0), fr.lon(vx1).coerceAtMost(180.0)))
+        }
+        val zoom = MapLevels.zoom(s, tileList.size)
+        cache?.want(if (zoom == MapLevels.Zoom.WORLD) emptyList() else tileList, zoom == MapLevels.Zoom.DETAIL)
+        val satellite = satelliteWanted && (cache?.anySatellite == true || sc.baseImagery?.hasSatellite == true)
+
+        c.save()
+        c.concat(m)
+        // 1. The world: countries over the sea, then their borders.
+        val wp = sc.world
+        if (wp != null) {
+            val lv = wp.levels[if (s < 0.0002f || wp.levels.size == 1) 0 else wp.levels.size - 1]
+            fill.color = col.worldLand
+            for (i in lv.indices) if (inView(wp.boxes, i, vx0, vy0, vx1, vy1)) c.drawPath(lv[i], fill)
+            stroke.color = col.border
+            stroke.strokeWidth = 1.2f * u / s
+            for (i in lv.indices) if (inView(wp.boxes, i, vx0, vy0, vx1, vy1)) c.drawPath(lv[i], stroke)
+        }
+        // 2. The map in use (built in, or a file), except where a downloaded tile covers it.
+        val base = sc.base
+        val ba = sc.baseAffine
+        if (base != null && ba != null) {
+            c.save()
+            for (t in tileList) sc.tileRects[t]?.let { c.clipOutRect(it) }
+            c.translate(ba[1], ba[2])
+            c.scale(ba[0], 1f)
+            layer(c, base, sc.baseImagery, (vx0 - ba[1]) / ba[0], vy0 - ba[2], (vx1 - ba[1]) / ba[0], vy1 - ba[2], col, s, buildings, terrain, satellite)
+            c.restore()
+        }
+        // 3. Downloaded tiles: far out a coloured patch, closer their roads and rivers, close in everything.
+        if (zoom == MapLevels.Zoom.WORLD || cache == null) {
+            fill.color = col.coverage
+            for (t in tileList) sc.tileRects[t]?.let { c.drawRect(it, fill) }
+        } else {
+            val full = zoom == MapLevels.Zoom.DETAIL
+            for (t in tileList) {
+                val tr = sc.tileRects[t] ?: continue
+                val tl = cache.get(t, full)
+                if (tl == null) {
+                    fill.color = col.loading
+                    c.drawRect(tr, fill)
+                    continue
+                }
+                val a = layerAffine(tl.draw, fr)
+                c.save()
+                c.clipRect(tr)
+                c.translate(a[1], a[2])
+                c.scale(a[0], 1f)
+                layer(c, tl.draw, tl.imagery, (vx0 - a[1]) / a[0], vy0 - a[2], (vx1 - a[1]) / a[0], vy1 - a[2], col, s, buildings, terrain, satellite)
+                c.restore()
+            }
+        }
+        // The drive so far.
+        if (track != null && track.size >= 2) {
+            trackPath.rewind()
+            for (i in 0 until track.size) {
+                val x = fr.x(track.lon(i)); val y = fr.y(track.lat(i))
+                if (i == 0) trackPath.moveTo(x, y) else trackPath.lineTo(x, y)
+            }
+            stroke.color = col.track
+            stroke.strokeWidth = 4f / s
+            c.drawPath(trackPath, stroke)
+        }
+        c.restore()
+
+        // The downloaded area as a dot when it is too small to see (the whole world on screen).
+        val box = sc.installedBox
+        if (box != null && box.width() * s < 14f * u) {
+            pt[0] = box.centerX(); pt[1] = box.centerY()
+            m.mapPoints(pt)
+            fill.color = col.halo
+            c.drawCircle(pt[0], pt[1], 8f * u, fill)
+            fill.color = col.coverage or (0xFF shl 24)
+            c.drawCircle(pt[0], pt[1], 6f * u, fill)
+        }
+        // Country names far out; place names close in.
+        if (wp != null && s < 0.004f) countryNames(c, wp, col, u, w, h, s)
+        names = 0
+        if (s >= 1.5f) {
+            if (base != null && ba != null) placeNames(c, base, ba, col, u, w, h)
+            if (cache != null && zoom == MapLevels.Zoom.DETAIL) {
+                for (t in tileList) {
+                    val tl = cache.get(t, true) ?: continue
+                    if (!tl.overview) placeNames(c, tl.draw, layerAffine(tl.draw, fr), col, u, w, h)
+                }
+            }
+        }
+
+        // The car: an arrow if the heading is known, a dot if not. Same size at every zoom.
+        if (car != null) {
+            pt[0] = car.x; pt[1] = car.y
+            m.mapPoints(pt)
+            fill.color = col.halo
+            c.drawCircle(pt[0], pt[1], 13f * u, fill)
+            fill.color = col.car
+            if (car.heading == null) {
+                c.drawCircle(pt[0], pt[1], 9f * u, fill)
+            } else {
+                c.save()
+                c.translate(pt[0], pt[1])
+                c.rotate(car.heading - rot)
+                carPath.rewind()
+                carPath.moveTo(0f, -15f * u); carPath.lineTo(9.5f * u, 10f * u); carPath.lineTo(0f, 5f * u); carPath.lineTo(-9.5f * u, 10f * u); carPath.close()
+                c.drawPath(carPath, fill)
+                c.restore()
+            }
+        }
+    }
+
+    private val affineOut = FloatArray(3)
+    private var affineFor: MapDraw? = null
+    private var affineFrame: LocalProjection? = null
+
+    /** A layer's metres to the frame's (cached for the last layer asked). */
+    private fun layerAffine(d: MapDraw, fr: LocalProjection): FloatArray {
+        if (affineFor !== d || affineFrame !== fr) {
+            MapLevels.affine(d.pack.lat0, d.pack.lon0, fr.lat0, fr.lon0).copyInto(affineOut)
+            affineFor = d; affineFrame = fr
+        }
+        return affineOut
+    }
+
+    private fun inView(b: FloatArray, i: Int, x0: Float, y0: Float, x1: Float, y1: Float) =
+        b[i * 4] <= x1 && b[i * 4 + 2] >= x0 && b[i * 4 + 1] <= y1 && b[i * 4 + 3] >= y0
+
+    /** One map file or tile, in its own metres; the canvas already places it in the frame. */
+    private fun layer(
+        c: android.graphics.Canvas, d: MapDraw, img: ImageryDraw?, vx0: Float, vy0: Float, vx1: Float, vy1: Float,
+        col: MapColors, s: Float, buildings: Boolean, terrain: Boolean, satelliteWanted: Boolean,
+    ) {
+        if (visible.size < d.cells) visible = BooleanArray(d.cells)
         val cells = d.cells
         for (i in 0 until cells) {
             visible[i] = d.cellBox[i * 4] <= vx1 && d.cellBox[i * 4 + 2] >= vx0 && d.cellBox[i * 4 + 1] <= vy1 && d.cellBox[i * 4 + 3] >= vy0
         }
-
-        c.save()
-        c.concat(m)
+        val satellite = satelliteWanted && img?.hasSatellite == true
         if (satellite) {
             // Satellite pictures instead of the land colours; roads and rivers on top.
             pictures(c, img!!.rects, img.satellite, vx0, vy0, vx1, vy1)
         } else {
-            // Land cover first, where the tiles have it: OpenStreetMap's land use goes over it.
+            // Land cover where the tile has it (it knows the sea); else the world outline shows through.
             if (img != null && img.hasLand) pictures(c, img.rects, img.land, vx0, vy0, vx1, vy1)
-            // Land use, green and water areas.
             for (k in AREA_ORDER) {
                 fill.color = col.area[k]
                 group(c, d, MapDraw.G_AREA + k, cells, fill)
@@ -504,17 +671,6 @@ private class DrawTools {
             stroke.strokeWidth = width
             group(c, d, MapDraw.G_ROAD + k, cells, stroke)
         }
-        // The drive so far.
-        if (track != null && track.size >= 2) {
-            trackPath.rewind()
-            for (i in 0 until track.size) {
-                val x = d.proj.x(track.lon(i)); val y = d.proj.y(track.lat(i))
-                if (i == 0) trackPath.moveTo(x, y) else trackPath.lineTo(x, y)
-            }
-            stroke.color = col.track
-            stroke.strokeWidth = 4f / s
-            c.drawPath(trackPath, stroke)
-        }
         // Places as small dots.
         if (s >= 0.4f) {
             val pl = d.pack.places
@@ -525,46 +681,50 @@ private class DrawTools {
                 c.drawCircle(x, y, 5f / s, fill)
             }
         }
-        c.restore()
+    }
 
-        // Place names, upright on screen, when zoomed in.
-        if (s >= 1.5f) {
-            val pl = d.pack.places
-            text.textSize = 13f * u
-            var shown = 0
-            for (i in 0 until pl.count) {
-                val name = d.pack.names[pl.name[i]]
-                if (name.isEmpty()) continue
-                pt[0] = pl.x[i]; pt[1] = pl.y[i]
-                m.mapPoints(pt)
-                if (pt[0] < 0 || pt[0] > w || pt[1] < 0 || pt[1] > h) continue
-                text.style = Paint.Style.STROKE; text.strokeWidth = 3f * u; text.color = col.halo
-                c.drawText(name, pt[0] + 6f * u, pt[1] + 4.5f * u, text)
-                text.style = Paint.Style.FILL; text.color = col.label
-                c.drawText(name, pt[0] + 6f * u, pt[1] + 4.5f * u, text)
-                if (++shown >= 40) break
-            }
-        }
-
-        // The car: an arrow if the heading is known, a dot if not. Same size at every zoom.
-        if (car != null) {
-            pt[0] = car.x; pt[1] = car.y
+    /** Place names of one layer, upright on screen; at most 40 on screen in all. */
+    private fun placeNames(c: android.graphics.Canvas, d: MapDraw, a: FloatArray, col: MapColors, u: Float, w: Float, h: Float) {
+        val pl = d.pack.places
+        text.textSize = 13f * u
+        for (i in 0 until pl.count) {
+            if (names >= 40) return
+            val name = d.pack.names[pl.name[i]]
+            if (name.isEmpty()) continue
+            pt[0] = pl.x[i] * a[0] + a[1]; pt[1] = pl.y[i] + a[2]
             m.mapPoints(pt)
-            fill.color = col.halo
-            c.drawCircle(pt[0], pt[1], 13f * u, fill)
-            fill.color = col.car
-            if (car.heading == null) {
-                c.drawCircle(pt[0], pt[1], 9f * u, fill)
-            } else {
-                c.save()
-                c.translate(pt[0], pt[1])
-                c.rotate(car.heading - rot)
-                carPath.rewind()
-                carPath.moveTo(0f, -15f * u); carPath.lineTo(9.5f * u, 10f * u); carPath.lineTo(0f, 5f * u); carPath.lineTo(-9.5f * u, 10f * u); carPath.close()
-                c.drawPath(carPath, fill)
-                c.restore()
-            }
+            if (pt[0] < 0 || pt[0] > w || pt[1] < 0 || pt[1] > h) continue
+            label(c, name, pt[0] + 6f * u, pt[1] + 4.5f * u, col, u)
+            names++
         }
+    }
+
+    /** Country names far out: the big ones first, smaller ones as the map comes closer. */
+    private fun countryNames(c: android.graphics.Canvas, wp: WorldPaths, col: MapColors, u: Float, w: Float, h: Float, s: Float) {
+        val maxRank = when {
+            s < 0.00003f -> 2
+            s < 0.0001f -> 3
+            s < 0.0004f -> 5
+            else -> 7
+        }
+        text.textSize = 12f * u
+        var shown = 0
+        for (i in wp.names.indices) {
+            if (wp.rank[i] > maxRank) continue
+            pt[0] = wp.labelX[i]; pt[1] = wp.labelY[i]
+            m.mapPoints(pt)
+            if (pt[0] < 0 || pt[0] > w || pt[1] < 0 || pt[1] > h) continue
+            val half = text.measureText(wp.names[i]) / 2
+            label(c, wp.names[i], pt[0] - half, pt[1], col, u)
+            if (++shown >= 60) return
+        }
+    }
+
+    private fun label(c: android.graphics.Canvas, t: String, x: Float, y: Float, col: MapColors, u: Float) {
+        text.style = Paint.Style.STROKE; text.strokeWidth = 3f * u; text.color = col.halo
+        c.drawText(t, x, y, text)
+        text.style = Paint.Style.FILL; text.color = col.label
+        c.drawText(t, x, y, text)
     }
 
     private fun group(c: android.graphics.Canvas, d: MapDraw, g: Int, cells: Int, paint: Paint) {

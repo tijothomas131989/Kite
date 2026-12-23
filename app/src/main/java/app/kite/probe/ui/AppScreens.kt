@@ -285,6 +285,10 @@ fun LicencesScreen(onBack: () -> Unit) {
                 "Copernicus Sentinel data, free and open (Sentinel Data Legal Notice)",
             )
             KeyValue(
+                "World outline (built in): Made with Natural Earth, countries in India's point of view",
+                "Public domain",
+            )
+            KeyValue(
                 "Land cover (downloaded map layer): © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data " +
                     "(2021) processed by ESA WorldCover consortium",
                 "CC BY 4.0",

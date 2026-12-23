@@ -251,18 +251,24 @@ private fun PreviewNote(modifier: Modifier) {
 
 /** The 3D view needs an offline map and none is loaded (D81). */
 @Composable
-internal fun NeedMapDialog(onDismiss: () -> Unit, onMaps: () -> Unit) {
+internal fun NeedMapDialog(onDismiss: () -> Unit, onMaps: () -> Unit, onReality: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("No offline map yet") },
         text = {
             Text(
-                "The 3D view is built from an offline map, and none is loaded. Download your district, then tap 3D view again. " +
-                    "Where the car is not on the map, Kite shows a preview drive.",
+                "The 3D road view is built from an offline map, and none is loaded. Download your district, then tap 3D view again. " +
+                    "Where the car is not on the map, Kite shows a preview drive.\n\n" +
+                    "The 360° reality view needs no map: it is built from a 360° camera video alone.",
             )
         },
         confirmButton = { TextButton(onClick = onMaps) { Text("Download maps") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Not now") } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onReality) { Text("360° video") }
+                TextButton(onClick = onDismiss) { Text("Not now") }
+            }
+        },
     )
 }
 
@@ -272,7 +278,7 @@ internal fun NeedMapDialog(onDismiss: () -> Unit, onMaps: () -> Unit) {
  * drive on the loaded map otherwise; a note when no map is loaded.
  */
 @Composable
-internal fun PhoneWorld(s: HomeUiState, onClose: () -> Unit, onMaps: () -> Unit) {
+internal fun PhoneWorld(s: HomeUiState, onClose: () -> Unit, onMaps: () -> Unit, onReality: () -> Unit) {
     val p = LocalPalette.current
     val index = rememberWorldIndex()
     val realCar = worldHasCar(index, worldDemoCar())
@@ -295,6 +301,11 @@ internal fun PhoneWorld(s: HomeUiState, onClose: () -> Unit, onMaps: () -> Unit)
                     fontSize = textSize(16.dp), color = p.muted.c(), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
                 )
                 Button(onClick = onMaps, modifier = Modifier.padding(top = 16.dp)) { Text("Download maps") }
+                Text(
+                    "The 360° reality view needs no map: it is built from a 360° camera video alone.",
+                    fontSize = textSize(15.dp), color = p.muted.c(), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 20.dp),
+                )
+                androidx.compose.material3.OutlinedButton(onClick = onReality, modifier = Modifier.padding(top = 8.dp)) { Text("Open a 360° video") }
             }
         }
         val bg = p.background.c()

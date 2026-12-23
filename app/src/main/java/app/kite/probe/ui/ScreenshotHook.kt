@@ -61,6 +61,7 @@ object ScreenshotHook {
             else AppLog.i("shot", "No footage file at files/$name")
         }
         if (intent.hasExtra("shot_reality_at")) realityAt = intent.getFloatExtra("shot_reality_at", 0f)
+        if (intent.hasExtra("shot_reality_scale")) RealityGl.maxQuality = intent.getFloatExtra("shot_reality_scale", 1f).coerceIn(0.2f, 1f)
         realityFull = if (intent.hasExtra("shot_reality_full")) intent.getBooleanExtra("shot_reality_full", false) else null
         obdWay = intent.getStringExtra("shot_obd")
         AppLog.i("shot", "Screenshot extras taken")
