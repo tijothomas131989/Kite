@@ -275,7 +275,8 @@ private class RealityThread(
             videoSurface = s
             onVideoSurface(s)
             AppLog.i("reality", "GPU reality view ready: ${GLES30.glGetString(GLES30.GL_RENDERER)}")
-            var quality = 1f
+            // Start a little low; it climbs to full when the GPU keeps up.
+            var quality = 0.7f
             var applied = -1f
             var cost = 0f
             while (true) {
@@ -300,6 +301,8 @@ private class RealityThread(
                 }
                 val t0 = System.nanoTime()
                 draw(qw, qh)
+                // Wait for the GPU, so the time is real and work never piles up behind the screen.
+                GLES30.glFinish()
                 if (!EGL14.eglSwapBuffers(display, surface)) {
                     val e = EGL14.eglGetError()
                     if (e == EGL14.EGL_CONTEXT_LOST || e == EGL14.EGL_BAD_SURFACE || e == EGL14.EGL_BAD_NATIVE_WINDOW) return
@@ -673,8 +676,8 @@ private class RealityThread(
         const val FRAME_W = 1280
         const val FRAME_H = 720
         /** Frame cost (ms) above which fewer pixels are drawn, and below which more again. */
-        const val SLOW_MS = 45f
-        const val FAST_MS = 22f
+        const val SLOW_MS = 40f
+        const val FAST_MS = 20f
         const val MIN_QUALITY = 0.4f
         const val MASK_W = 640
         const val MASK_H = 360
