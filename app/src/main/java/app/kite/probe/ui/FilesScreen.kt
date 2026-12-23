@@ -268,7 +268,8 @@ fun FilesScreen(onBack: () -> Unit, onReality: () -> Unit) {
                         else -> 2
                     }
                     val gap = 10.dp
-                    val tileW = (maxWidth - gap * (cols - 1)) / cols
+                    // 1 dp spare: rounding to whole pixels must not push the last card to the next row.
+                    val tileW = (maxWidth - gap * (cols - 1)) / cols - 1.dp
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.padding(top = 4.dp)) {
                         FileCategory.of(FileGroup.PAPERS).forEach { c ->
                             PaperTile(c, counts[c] ?: 0, Modifier.width(tileW)) {
