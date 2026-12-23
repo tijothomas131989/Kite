@@ -122,7 +122,8 @@ done
 reality_at() { # name, seconds, extras...
   local name="$1" t="$2"; shift 2
   adb logcat -c
-  adb shell am start -W -n "$ACT" "$@" --es shot_screen REALITY --ef shot_reality_at "$t" > /dev/null
+  # Single top: a running Kite gets the new moment in onNewIntent (without it Android only brings the task forward).
+  adb shell am start -W --activity-single-top -n "$ACT" "$@" --es shot_screen REALITY --ef shot_reality_at "$t"
   for i in $(seq 1 90); do
     adb logcat -d -s Kite/shot:I | grep -q "Reality view at $t" && break
     sleep 2
