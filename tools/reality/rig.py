@@ -2,12 +2,13 @@
 import numpy as np
 from PIL import Image
 D=np.pi/180
+# Tilts, turns, roll and heights fitted by calib.py (D89).
 # name: quarter offset, centre in quarter, f, position (x right, y forward, z up, m), yaw (deg, 0=forward, +=right), pitch down (deg), roll
 CAMS={
- 'front':dict(off=(0,0),   c=(335.8,155.9), f=197., pos=( 0.00, 1.85,0.60), yaw=0,   pitch=4,  roll=0),
- 'rear': dict(off=(640,0), c=(322.0,174.3), f=200., pos=( 0.00,-1.85,0.95), yaw=180, pitch=23, roll=0),
- 'left': dict(off=(0,360), c=(310.4,179.2), f=198., pos=(-0.95, 0.85,1.00), yaw=-90, pitch=42, roll=0),
- 'right':dict(off=(640,360),c=(323.0,175.3),f=198., pos=( 0.95, 0.85,1.00), yaw=90,  pitch=42, roll=0),
+ 'front':dict(off=(0,0),   c=(335.8,155.9), f=197., pos=( 0.00, 1.85,0.60), yaw=0,     pitch=1.1,  roll=0.4),
+ 'rear': dict(off=(640,0), c=(322.0,174.3), f=200., pos=( 0.00,-1.85,1.24), yaw=176.4, pitch=29.1, roll=1.7),
+ 'left': dict(off=(0,360), c=(310.4,179.2), f=198., pos=(-0.95, 0.85,1.20), yaw=-84.6, pitch=43.6, roll=1.7),
+ 'right':dict(off=(640,360),c=(323.0,175.3),f=198., pos=( 0.95, 0.85,1.32), yaw=86.2,  pitch=49.1, roll=3.9),
 }
 def basis(c):
     y=c['yaw']*D; p=c['pitch']*D; r=c['roll']*D

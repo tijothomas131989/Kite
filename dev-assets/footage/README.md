@@ -32,4 +32,7 @@ estimator is plain Kotlin (`app/src/main/java/app/kite/probe/domain/usecase/Foot
 feed it 640×360 grey frames, for example from
 `ffmpeg -i 360-quad-19s.mp4 -vf scale=640:360,format=gray -f rawvideo gray.raw`.
 
+`360-quad-night-8s.mp4` is 9.5–17.5 s of the same clip made dark and warm like night video
+(ffmpeg eq gamma 0.5, colour mixer, noise), to test the colour fix (D89) in the CI screenshots.
+
 The owner's own recording. Do not publish it outside this repository.

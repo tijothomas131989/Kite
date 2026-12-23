@@ -1,6 +1,9 @@
 package app.kite.probe.ui
 
+import android.app.Activity
+import android.content.ContextWrapper
 import android.widget.VideoView
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,8 +43,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -53,6 +58,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,20 +94,24 @@ import kotlin.math.sin
 @Composable
 fun RealityScreen(onBack: () -> Unit) {
     val uri = RealityState.uri
+    var full by rememberSaveable { mutableStateOf(false) }
+    if (Drive.isMoving() || uri == null) full = false
+    val shotFull = ScreenshotHook.realityFull
+    LaunchedEffect(shotFull) { shotFull?.let { full = it; ScreenshotHook.realityFull = null } }
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (!full) TopAppBar(
                 title = { Text("Reality view", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
             )
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().padding(if (full) androidx.compose.foundation.layout.PaddingValues() else padding), contentAlignment = Alignment.TopCenter) {
             when {
                 // Rule 4: a video and a 3D view are not for the driver.
                 Drive.isMoving() -> Message("Park to use the reality view", "It plays a video and a 3D view, so it waits until the car stands still.")
                 uri == null -> Message("No video open", "Open the Files page and tap Choose video under Recordings.")
-                else -> RealityBody(uri)
+                else -> RealityBody(uri, full) { full = it }
             }
         }
     }
@@ -140,7 +155,7 @@ private class Playback {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RealityBody(uri: android.net.Uri) {
+private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) -> Unit) {
     val context = LocalContext.current
     val pal = LocalPalette.current
     val track = RealityState.track
@@ -225,7 +240,56 @@ private fun RealityBody(uri: android.net.Uri) {
         }
     }
 
-    Column(
+    // One picture that moves between the page and full screen without restarting the video.
+    val pane = remember(uri, gpu) {
+        movableContentOf { m: Modifier ->
+            if (gpu) {
+                RealityPane(uri, pose, drone, m, playback, readout, onPrepared = { durationMs = it }, onError = { videoError = it })
+            } else {
+                VideoPane(uri, m, playback, onPrepared = { durationMs = it }, onError = { videoError = it })
+            }
+        }
+    }
+    val playPause = {
+        if (playback.isPlaying()) playback.pause() else playback.play()
+        playing = playback.isPlaying()
+    }
+    val seek = { f: Float ->
+        val ms = (f * durationMs).toInt()
+        playback.seekTo(ms)
+        positionMs = ms
+    }
+
+    if (full) {
+        BackHandler { setFull(false) }
+        HideSystemBars()
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            pane(Modifier.fillMaxSize())
+            CornerButton(expand = false, onClick = { setFull(false) }, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Button(onClick = playPause) { Text(if (playing) "Pause" else "Play") }
+                Text(
+                    "${FootageTrack.clock(positionMs / 1000f)} / ${FootageTrack.clock(durationMs / 1000f)}",
+                    fontSize = 15.sp,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
+                Slider(
+                    value = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
+                    onValueChange = seek,
+                    enabled = durationMs > 0,
+                    modifier = Modifier.weight(1f),
+                )
+                if (gpu) {
+                    FilterChip(selected = drone, onClick = { drone = !drone }, label = { Text(if (drone) "3D" else "Cameras", color = Color.White) }, modifier = Modifier.padding(start = 10.dp))
+                }
+            }
+        }
+    } else Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).widthIn(max = 1400.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -238,21 +302,16 @@ private fun RealityBody(uri: android.net.Uri) {
         val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
         BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             val w = minOf(maxWidth, (screenH - 230.dp).coerceAtLeast(200.dp) * (16f / 9f))
-            val m = Modifier.width(w).aspectRatio(16f / 9f)
-            if (gpu) {
-                RealityPane(uri, pose, drone, m, playback, readout, onPrepared = { durationMs = it }, onError = { videoError = it })
-            } else {
-                VideoPane(uri, m, playback, onPrepared = { durationMs = it }, onError = { videoError = it })
+            Box(Modifier.width(w).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) {
+                pane(Modifier.fillMaxSize())
+                CornerButton(expand = true, onClick = { setFull(true) }, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
             }
         }
         videoError?.let { Text(it, color = DashColors.bad, fontSize = 14.sp) }
 
         // Play, pause, seek, and which picture.
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Button(onClick = {
-                if (playback.isPlaying()) playback.pause() else playback.play()
-                playing = playback.isPlaying()
-            }) { Text(if (playing) "Pause" else "Play") }
+            Button(onClick = playPause) { Text(if (playing) "Pause" else "Play") }
             Text(
                 "${FootageTrack.clock(positionMs / 1000f)} / ${FootageTrack.clock(durationMs / 1000f)}",
                 fontSize = 15.sp,
@@ -260,11 +319,7 @@ private fun RealityBody(uri: android.net.Uri) {
             )
             Slider(
                 value = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
-                onValueChange = { f ->
-                    val ms = (f * durationMs).toInt()
-                    playback.seekTo(ms)
-                    positionMs = ms
-                },
+                onValueChange = seek,
                 enabled = durationMs > 0,
                 modifier = Modifier.weight(1f),
             )
@@ -273,6 +328,7 @@ private fun RealityBody(uri: android.net.Uri) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = drone, onClick = { drone = true }, label = { Text("3D drone view") })
                 FilterChip(selected = !drone, onClick = { drone = false }, label = { Text("Cameras as recorded") })
+                FilterChip(selected = false, onClick = { setFull(true) }, label = { Text("Full screen") })
                 Text(
                     if (drone) "Drag the picture to fly round the car; up and down to come closer." else "The 2×2 picture exactly as the camera recorded it.",
                     fontSize = 13.sp,
@@ -338,8 +394,8 @@ private fun RealityBody(uri: android.net.Uri) {
         }
         Text(
             "Kite expects the 2×2 picture of a 360° camera: front top-left, rear top-right, left side bottom-left, " +
-                "right side bottom-right. Each fisheye is unwrapped and laid on the ground and walls round the car, live; " +
-                "the ground already passed stays in memory. Walls, trees and parked cars still lie on the bowl's wall, " +
+                "right side bottom-right. Each fisheye is colour-matched, unwrapped and laid on the ground and a dome round the car, live; " +
+                "the ground, walls and sky already seen stay in memory and fill blind spots. Walls, trees and parked cars still lie on the dome, " +
                 "not yet in true 3D. Speeds are rough: good for slow town driving, not a speedometer.",
             fontSize = 13.sp,
             color = pal.muted.c(),
@@ -359,7 +415,7 @@ private fun RealityPane(
     onPrepared: (Int) -> Unit,
     onError: (String) -> Unit,
 ) {
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
+    Box(modifier.background(Color.Black)) {
         AndroidView(
             factory = { ctx ->
                 RealityVideoView(ctx, uri, pose, onPrepared, onError).also {
@@ -378,9 +434,53 @@ private fun RealityPane(
     }
 }
 
+/** Four corner marks: open full screen ([expand]) or close it. Drawn, so no icon library is needed. */
+@Composable
+private fun CornerButton(expand: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val label = if (expand) "Full screen" else "Leave full screen"
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.45f)).semantics { contentDescription = label },
+    ) {
+        Canvas(Modifier.width(22.dp).height(22.dp)) {
+            val s = size.minDimension
+            val k = s * 0.36f
+            val sw = s * 0.12f
+            fun corner(x: Float, y: Float, dx: Float, dy: Float) {
+                // Expand: marks point out to the corners; leave: they point in.
+                val ox = if (expand) x else x + dx * k
+                val oy = if (expand) y else y + dy * k
+                val sx = if (expand) dx else -dx
+                val sy = if (expand) dy else -dy
+                drawLine(Color.White, Offset(ox, oy), Offset(ox + sx * k, oy), sw, StrokeCap.Round)
+                drawLine(Color.White, Offset(ox, oy), Offset(ox, oy + sy * k), sw, StrokeCap.Round)
+            }
+            corner(0f, 0f, 1f, 1f)
+            corner(s, 0f, -1f, 1f)
+            corner(0f, s, 1f, -1f)
+            corner(s, s, -1f, -1f)
+        }
+    }
+}
+
+/** Full screen hides the status and navigation bars; a swipe from the edge shows them for a moment. */
+@Composable
+private fun HideSystemBars() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        var c = view.context
+        while (c is ContextWrapper && c !is Activity) c = c.baseContext
+        val window = (c as? Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+}
+
 @Composable
 private fun VideoPane(uri: android.net.Uri, modifier: Modifier, playback: Playback, onPrepared: (Int) -> Unit, onError: (String) -> Unit) {
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
+    Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { ctx ->
                 VideoView(ctx).apply {

@@ -22,11 +22,11 @@ class QuadRigTest {
         assertEquals("$name theta", th, out[2], 0.001f)
     }
 
-    @Test fun frontCameraSeesTheRoadAhead() = check("front", 0.5f, 5f, 0f, 366.343f, 179.040f, 0.1945f)
-    @Test fun rearCameraSeesBehind() = check("rear", -1f, -5f, 0f, 1021.127f, 153.232f, 0.3138f)
-    @Test fun leftCameraSeesTheLeft() = check("left", -3f, 1f, 0f, 323.573f, 484.000f, 0.2866f)
-    @Test fun rightCameraSeesTheRight() = check("right", 3f, -1f, 0f, 1099.461f, 488.935f, 0.7279f)
-    @Test fun aPointAboveTheGround() = check("front", 2f, 4f, 1.2f, 482.125f, 101.137f, 0.7931f)
+    @Test fun frontCameraSeesTheRoadAhead() = check("front", 0.5f, 5f, 0f, 366.185f, 189.143f, 0.2286f)
+    @Test fun rearCameraSeesBehind() = check("rear", -1f, -5f, 0f, 1031.980f, 152.322f, 0.3667f)
+    @Test fun leftCameraSeesTheLeft() = check("left", -3f, 1f, 0f, 308.108f, 493.094f, 0.2331f)
+    @Test fun rightCameraSeesTheRight() = check("right", 3f, -1f, 0f, 1106.283f, 503.124f, 0.7417f)
+    @Test fun aPointAboveTheGround() = check("front", 2f, 4f, 1.2f, 481.786f, 110.221f, 0.7765f)
 
     @Test fun frontCameraCannotSeeBehindTheCar() {
         assertFalse(QuadRig.project(cam("front"), 0f, -6f, 0f, FloatArray(3)))

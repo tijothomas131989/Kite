@@ -147,11 +147,21 @@ case "$KIND" in
       reality_at 31-reality-stopped 8.0
       reality_at 32-reality-turning 13.0
       reality_at 33-reality-driving 17.5
+      # Full screen (D89), then back to the page for the readout.
+      reality_at 35-reality-full 13.0 --ez shot_reality_full true
+      reality_at 33-reality-driving 17.5 --ez shot_reality_full false
       # The readout under the pictures: speed, turn, path and what the video shows.
       adb shell input swipe 500 500 500 80 800
       sleep 3
       adb exec-out screencap -p > "$OUT/34-reality-details.png"
       echo "shot 34-reality-details"
+      # The same clip made dark like night video: the colour fix (D89) should bring it up.
+      NIGHT=dev-assets/footage/360-quad-night-8s.mp4
+      if [ -f "$NIGHT" ]; then
+        adb exec-in run-as $PKG sh -c 'cat > files/shot/night.mp4' < "$NIGHT" \
+          || { adb push "$NIGHT" /data/local/tmp/night.mp4 && adb shell run-as $PKG sh -c 'cp /data/local/tmp/night.mp4 files/shot/night.mp4'; }
+        reality_at 36-reality-night 7.0 --es shot_footage shot/night.mp4
+      fi
     else
       echo "::warning::$CLIP missing, no reality view screenshots"
     fi

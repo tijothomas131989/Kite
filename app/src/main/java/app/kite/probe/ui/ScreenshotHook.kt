@@ -36,6 +36,9 @@ object ScreenshotHook {
     /** Reality view (D86): seconds into the open video to show, then pause. Read once by RealityScreen. */
     var realityAt: Float? by mutableStateOf(null)
 
+    /** Reality view (D89): true opens it full screen, false leaves full screen. Read once. */
+    var realityFull: Boolean? by mutableStateOf(null)
+
     /** OBD wizard (plan 2.6): "usb" or "bluetooth" picks the adapter type for a screenshot. Read once. */
     var obdWay: String? = null
 
@@ -58,6 +61,7 @@ object ScreenshotHook {
             else AppLog.i("shot", "No footage file at files/$name")
         }
         if (intent.hasExtra("shot_reality_at")) realityAt = intent.getFloatExtra("shot_reality_at", 0f)
+        realityFull = if (intent.hasExtra("shot_reality_full")) intent.getBooleanExtra("shot_reality_full", false) else null
         obdWay = intent.getStringExtra("shot_obd")
         AppLog.i("shot", "Screenshot extras taken")
     }

@@ -13,8 +13,8 @@ import kotlin.math.sqrt
 /**
  * The 360° camera rig behind a 2×2 quad video (D88): four fisheye lenses, front top-left,
  * rear top-right, left side bottom-left, right side bottom-right. Lens circles were fitted
- * from the owner's clip (`tools/reality/fit.py`); mounting heights and tilts were read from
- * the horizon in the 16 flat views. Pixels are in a 1280×720 frame (each quarter 640×360),
+ * from the owner's clip (`tools/reality/fit.py`); mounting heights, tilts, turns and roll were
+ * then fitted so the cameras agree where they see the same ground (`tools/reality/calib.py`, D89). Pixels are in a 1280×720 frame (each quarter 640×360),
  * so any video of the same 16:9 layout works at any size.
  *
  * Car frame: x right, y forward, z up, metres, origin at the middle of the car on the ground.
@@ -36,17 +36,22 @@ object QuadRig {
     const val BODY_Z0 = 0.15f
     const val BODY_Z1 = 1.55f
 
-    /** The bowl the cameras are painted on: flat ground, then a wall on this ellipse (m). */
-    const val WALL_A = 5.5f
-    const val WALL_B = 11f
-    const val WALL_TOP = 9f
+    /**
+     * The bowl the cameras are painted on (m): flat ground inside the ellipse A × B, then a dome
+     * (half an ellipsoid A × B × C) that rises like a wall and closes over the top as the sky.
+     */
+    const val WALL_A = 4.5f
+    const val WALL_B = 10f
+    const val DOME_C = 16f
+    /** Directions are measured from here (car frame) for the sky and wall memory. */
+    const val EYE_Z = 1.0f
 
     class Cam(
         val name: String,
         val offX: Float, val offY: Float,
         val cx: Float, val cy: Float, val f: Float,
         val px: Float, val py: Float, val pz: Float,
-        yawDeg: Float, pitchDeg: Float,
+        yawDeg: Float, pitchDeg: Float, rollDeg: Float = 0f,
     ) {
         /** Lens axis, image right and image up, in the car frame. */
         val d = FloatArray(3)
@@ -58,18 +63,23 @@ object QuadRig {
             d[0] = (sin(y) * cos(p)).toFloat(); d[1] = (cos(y) * cos(p)).toFloat(); d[2] = (-sin(p)).toFloat()
             // right = d × up(0,0,1), then up = right × d
             val n = hypot(d[1], d[0])
-            r[0] = d[1] / n; r[1] = -d[0] / n; r[2] = 0f
-            u[0] = r[1] * d[2] - r[2] * d[1]
-            u[1] = r[2] * d[0] - r[0] * d[2]
-            u[2] = r[0] * d[1] - r[1] * d[0]
+            val r0 = floatArrayOf(d[1] / n, -d[0] / n, 0f)
+            val u0 = floatArrayOf(
+                r0[1] * d[2] - r0[2] * d[1],
+                r0[2] * d[0] - r0[0] * d[2],
+                r0[0] * d[1] - r0[1] * d[0],
+            )
+            // Roll about the lens axis.
+            val ro = Math.toRadians(rollDeg.toDouble()); val cr = cos(ro).toFloat(); val sr = sin(ro).toFloat()
+            for (k in 0..2) { r[k] = r0[k] * cr + u0[k] * sr; u[k] = u0[k] * cr - r0[k] * sr }
         }
     }
 
     val CAMS = arrayOf(
-        Cam("front", 0f, 0f, 335.8f, 155.9f, 197f, 0f, 1.85f, 0.60f, 0f, 4f),
-        Cam("rear", 640f, 0f, 322.0f, 174.3f, 200f, 0f, -1.85f, 0.95f, 180f, 23f),
-        Cam("left", 0f, 360f, 310.4f, 179.2f, 198f, -0.95f, 0.85f, 1.00f, -90f, 42f),
-        Cam("right", 640f, 360f, 323.0f, 175.3f, 198f, 0.95f, 0.85f, 1.00f, 90f, 42f),
+        Cam("front", 0f, 0f, 335.8f, 155.9f, 197f, 0f, 1.85f, 0.60f, 0f, 1.1f, 0.4f),
+        Cam("rear", 640f, 0f, 322.0f, 174.3f, 200f, 0f, -1.85f, 1.24f, 176.4f, 29.1f, 1.7f),
+        Cam("left", 0f, 360f, 310.4f, 179.2f, 198f, -0.95f, 0.85f, 1.20f, -84.6f, 43.6f, 1.7f),
+        Cam("right", 640f, 360f, 323.0f, 175.3f, 198f, 0.95f, 0.85f, 1.32f, 86.2f, 49.1f, 3.9f),
     )
 
     /**

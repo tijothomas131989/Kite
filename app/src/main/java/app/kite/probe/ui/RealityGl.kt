@@ -39,7 +39,10 @@ import kotlin.math.tan
  * 3. That point is looked up in the four fisheyes (the same sums as `QuadRig.project`); the
  *    camera that sees it most squarely and closest wins. Our own car body is masked out.
  * 4. Memory: the ground seen so far is laid into a mosaic, placed by the movement read from
- *    the video (D86), so the road under and behind the car stays filled in.
+ *    the video (D86), so the road under and behind the car stays filled in. The walls and sky
+ *    seen so far are kept too, by direction, and fill what no camera sees now (D89).
+ * 5. Colour: each camera's picture is brought to the same brightness and white balance before
+ *    it is used, so night video and a dark camera match the others (D89).
  *
  * Nothing is uploaded or saved; it is all drawn on the device, live.
  */
@@ -210,11 +213,19 @@ private class RealityThread(
     private val memTex = IntArray(2); private val memFbo = IntArray(2)
     private var cur = 0
     private var scratchTex = 0; private var scratchFbo = 0
+    // Per-camera picture statistics (4×1) and the sky and wall memory, each in two that take turns.
+    private val statTex = IntArray(2); private val statFbo = IntArray(2)
+    private var curStat = 0
+    private var statsReady = false
+    private val envTex = IntArray(2); private val envFbo = IntArray(2)
+    private var curEnv = 0
     private var vbo = 0; private var vao = 0
     private lateinit var copyProg: Prog
     private lateinit var droneProg: Prog
     private lateinit var memProg: Prog
     private lateinit var rawProg: Prog
+    private lateinit var statProg: Prog
+    private lateinit var envProg: Prog
 
     // Memory mosaic: texel (i, j) is world (x0 + (i + 0.5) * RES, y0 + (j + 0.5) * RES).
     private var memX0 = 0f; private var memY0 = 0f
@@ -304,6 +315,12 @@ private class RealityThread(
         frameTex = colorTex(FRAME_W, FRAME_H); frameFbo = fbo(frameTex)
         for (i in 0..1) { memTex[i] = colorTex(MEM, MEM); memFbo[i] = fbo(memTex[i]) }
         scratchTex = colorTex(SCRATCH, SCRATCH); scratchFbo = fbo(scratchTex)
+        for (i in 0..1) {
+            statTex[i] = colorTex(4, 1, GLES30.GL_NEAREST); statFbo[i] = fbo(statTex[i])
+            envTex[i] = colorTex(ENV_W, ENV_H); envFbo[i] = fbo(envTex[i])
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, envTex[i])
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT)
+        }
         clearMem()
 
         maskTex = gen { GLES30.glGenTextures(1, it, 0) }
@@ -327,6 +344,8 @@ private class RealityThread(
         rawProg = Prog(VS300, RAW_FS)
         droneProg = Prog(VS300, COMMON + DRONE_FS)
         memProg = Prog(VS300, COMMON + MEM_FS)
+        statProg = Prog(VS300, COMMON + STAT_FS)
+        envProg = Prog(VS300, COMMON + ENV_FS)
     }
 
     private fun draw(w: Int, h: Int) {
@@ -355,7 +374,14 @@ private class RealityThread(
         }
 
         val px = pose.x; val py = pose.y; val ph = pose.heading; val pt = pose.timeSec
-        if (view.drone && fresh && pose.set) remember(px, py, ph, pt)
+        if (view.drone && fresh) {
+            val jump = !memReady || jumped(pt)
+            stats(if (jump || !statsReady) 1f else 0.12f)
+            if (pose.set) {
+                remember(px, py, ph, pt)
+                rememberSky(ph, jump)
+            }
+        }
 
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glViewport(0, 0, w, h)
@@ -372,6 +398,39 @@ private class RealityThread(
         raw(pad, pad, pw, phh)
     }
 
+    /** True when the video jumped (a seek), so the memories start again. */
+    private fun jumped(now: Float) = now < lastPoseTime - 0.25f || now > lastPoseTime + 1.5f
+
+    /** Each camera's typical colour, smoothed over a few frames, for [COMMON]'s grade(). */
+    private fun stats(rate: Float) {
+        val next = 1 - curStat
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, statFbo[next])
+        GLES30.glViewport(0, 0, 4, 1)
+        statProg.use()
+        rig(statProg, grade = false)
+        bind2d(5, statTex[curStat]); statProg.int("uStatPrev", 5)
+        statProg.float("uStatRate", rate)
+        tri()
+        curStat = next
+        statsReady = true
+    }
+
+    /** Lays the walls and sky the cameras see now into the memory by world direction. */
+    private fun rememberSky(ph: Float, reset: Boolean) {
+        val next = 1 - curEnv
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, envFbo[next])
+        GLES30.glViewport(0, 0, ENV_W, ENV_H)
+        envProg.use()
+        rig(envProg)
+        val hr = Math.toRadians(ph.toDouble())
+        envProg.vec4("uPose", 0f, 0f, cos(hr).toFloat(), sin(hr).toFloat())
+        bind2d(5, envTex[curEnv]); envProg.int("uEnvPrev", 5)
+        envProg.float("uEnvReset", if (reset) 1f else 0f)
+        tri()
+        curEnv = next
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+    }
+
     private fun raw(x: Int, y: Int, w: Int, h: Int) {
         // Keep 16:9.
         var vw = w; var vh = w * 9 / 16
@@ -382,7 +441,7 @@ private class RealityThread(
         tri()
     }
 
-    private fun rig(p: Prog) {
+    private fun rig(p: Prog, grade: Boolean = true) {
         GLES30.glUniform4fv(p.loc("uCamA"), 4, camA, 0)
         GLES30.glUniform4fv(p.loc("uCamB"), 4, camB, 0)
         GLES30.glUniform3fv(p.loc("uCamD"), 4, camD, 0)
@@ -391,6 +450,9 @@ private class RealityThread(
         p.float("uHasMask", if (maskUploaded != null) 1f else 0f)
         bind2d(0, frameTex); p.int("uFrame", 0)
         bind2d(1, maskTex); p.int("uMask", 1)
+        bind2d(3, statTex[curStat]); p.int("uStats", 3)
+        p.float("uGrade", if (grade && statsReady) 1f else 0f)
+        bind2d(4, envTex[curEnv]); p.int("uEnv", 4)
     }
 
     private fun drone(w: Int, h: Int, px: Float, py: Float, ph: Float) {
@@ -420,6 +482,7 @@ private class RealityThread(
         droneProg.vec4("uPose", px, py, cos(hr).toFloat(), sin(hr).toFloat())
         droneProg.vec4("uMemRect", memX0, memY0, MEM * RES, if (memReady) 1f else 0f)
         bind2d(2, memTex[cur]); droneProg.int("uMemory", 2)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glViewport(0, 0, w, h)
         tri()
     }
@@ -427,7 +490,7 @@ private class RealityThread(
     /** Lays the ground the cameras see now into the memory mosaic. */
     private fun remember(px: Float, py: Float, ph: Float, t: Float) {
         // Jumped in the video: start the memory again.
-        if (!memReady || t < lastPoseTime - 0.25f || t > lastPoseTime + 1.5f) {
+        if (!memReady || jumped(t)) {
             clearMem()
             memX0 = snap(px - MEM * RES / 2); memY0 = snap(py - MEM * RES / 2)
             memReady = true
@@ -481,7 +544,7 @@ private class RealityThread(
     }
 
     private fun clearMem() {
-        for (f in memFbo) {
+        for (f in memFbo + envFbo) {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, f)
             GLES30.glClearColor(0f, 0f, 0f, 0f)
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
@@ -502,10 +565,10 @@ private class RealityThread(
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex)
     }
 
-    private fun colorTex(w: Int, h: Int): Int {
+    private fun colorTex(w: Int, h: Int, filter: Int = GLES30.GL_LINEAR): Int {
         val t = gen { GLES30.glGenTextures(1, it, 0) }
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, t)
-        texParams(GLES30.GL_LINEAR)
+        texParams(filter)
         GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, w, h, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
         return t
     }
@@ -595,6 +658,9 @@ private class RealityThread(
         const val RES = 0.05f
         /** The square updated each frame: 256 texels = 12.8 m. */
         const val SCRATCH = 256
+        /** Sky and wall memory: world direction, 512 round × 256 from just below level to straight up. */
+        const val ENV_W = 512
+        const val ENV_H = 256
 
         const val H300 = "#version 300 es\nprecision highp float;\nprecision highp int;\n"
 
@@ -635,8 +701,19 @@ uniform vec3 uCamR[4];
 uniform vec3 uCamU[4];
 uniform vec4 uPose;
 uniform vec4 uMemRect;
+uniform sampler2D uStats;
+uniform sampler2D uEnv;
+uniform float uGrade;
 in vec2 vUv;
 out vec4 o;
+const float A = ${QuadRig.WALL_A};
+const float B = ${QuadRig.WALL_B};
+const float C = ${QuadRig.DOME_C};
+const vec3 EYE0 = vec3(0.0, 0.0, ${QuadRig.EYE_Z});
+const float EL0 = -0.30;
+const float EL1 = 1.5708;
+const float TAU = 6.2831853;
+const vec3 LUM = vec3(0.299, 0.587, 0.114);
 const vec3 BODY_LO = vec3(-${QuadRig.BODY_X}, -${QuadRig.BODY_Y}, ${QuadRig.BODY_Z0});
 const vec3 BODY_HI = vec3(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}, ${QuadRig.BODY_Z1});
 
@@ -652,8 +729,43 @@ bool blocked(vec3 c, vec3 p) {
     return a < b - 1e-4;
 }
 
-// Colour (rgb) and weight (a) of the car-frame point p as camera i sees it.
-vec4 cam(int i, vec3 p) {
+// Camera i's picture brought to one brightness and white balance (D89): its typical colour
+// (from the stats pass) is pulled to a common grey, dark pictures are lifted, highlights rolled off.
+vec3 grade(int i, vec3 c) {
+    if (uGrade < 0.5) return c;
+    vec3 m = texelFetch(uStats, ivec2(i, 0), 0).rgb;
+    m *= m;
+    float ml = dot(m, LUM);
+    vec3 wb = clamp(vec3(ml) / max(m, vec3(0.02)), 0.85, 1.18);
+    float g = clamp(0.40 / max(ml, 0.02), 0.8, 5.0);
+    vec3 x = max(c * wb * g, 0.0);
+    float dark = clamp((0.30 - ml) / 0.22, 0.0, 1.0);
+    x = pow(x, vec3(1.0 - 0.30 * dark));
+    vec3 sh = 0.62 + 0.38 * (1.0 - exp(-(x - 0.62) / 0.38));
+    return mix(x, sh, step(0.62, x));
+}
+
+// Far hit of the ray o + t d (o inside) with the dome, half an ellipsoid A × B × C.
+float dome(vec3 o, vec3 d) {
+    vec3 s = vec3(1.0 / A, 1.0 / B, 1.0 / C);
+    vec3 os = o * s;
+    vec3 ds = d * s;
+    float qa = dot(ds, ds);
+    float qb = 2.0 * dot(os, ds);
+    float qc = dot(os, os) - 1.0;
+    return (-qb + sqrt(max(qb * qb - 4.0 * qa * qc, 0.0))) / (2.0 * qa);
+}
+
+// Where the dome point p (car frame) is in the sky and wall memory: world direction from EYE0.
+vec2 envUv(vec3 p) {
+    vec3 v = p - EYE0;
+    float az = atan(v.x, v.y) + atan(uPose.w, uPose.z);
+    float el = atan(v.z, length(v.xy));
+    return vec2(az / TAU, (el - EL0) / (EL1 - EL0));
+}
+
+// Colour (rgb) and weight (a) of the car-frame point p as camera i sees it; conf = how well.
+vec4 cam(int i, vec3 p, inout float conf) {
     vec3 pos = uCamB[i].yzw;
     vec3 v = p - pos;
     float len = length(v);
@@ -677,12 +789,15 @@ vec4 cam(int i, vec3 p) {
     float c = cos(min(th, 1.553));
     float w = edge * c * c / ((0.5 + len) * (0.5 + len));
     if (w < 1e-6) return vec4(0.0);
-    return vec4(texture(uFrame, vec2(uv.x, 1.0 - uv.y)).rgb * w, w);
+    conf = max(conf, edge * (1.0 - smoothstep(1.20, 1.55, th)));
+    return vec4(grade(i, texture(uFrame, vec2(uv.x, 1.0 - uv.y)).rgb) * w, w);
 }
 
+// The cameras' colour at p; a = confidence 0..1 (0: no camera sees it now).
 vec4 live(vec3 p) {
-    vec4 s = cam(0, p) + cam(1, p) + cam(2, p) + cam(3, p);
-    return s.a > 1e-6 ? vec4(s.rgb / s.a, s.a) : vec4(0.0);
+    float conf = 0.0;
+    vec4 s = cam(0, p, conf) + cam(1, p, conf) + cam(2, p, conf) + cam(3, p, conf);
+    return s.a > 1e-6 && conf > 0.0 ? vec4(s.rgb / s.a, conf) : vec4(0.0);
 }
 
 vec2 toWorld(vec2 p) {
@@ -713,9 +828,50 @@ void main() {
     k *= k;
     bool under = abs(p.x) < 0.9 && abs(p.y) < 2.0;
     vec4 c = (k > 0.02 && !under) ? live(vec3(p, 0.0)) : vec4(0.0);
-    if (c.a <= 0.0) { o = prev; return; }
-    float a = prev.a > 0.0 ? clamp(k * 0.5, 0.0, 1.0) : 1.0;
+    if (c.a < 0.15) { o = prev; return; }
+    float a = prev.a > 0.0 ? clamp(k * 0.5 * c.a, 0.0, 1.0) : 1.0;
     o = vec4(mix(prev.rgb, c.rgb, a), 1.0);
+}
+"""
+        // Stats pass: texel i = camera i's typical colour (mean of the square root), smoothed in time.
+        val STAT_FS = """
+uniform sampler2D uStatPrev;
+uniform float uStatRate;
+void main() {
+    int i = int(gl_FragCoord.x);
+    vec2 cc = uCamA[i].zw;
+    vec3 s = vec3(0.0);
+    float n = 0.0;
+    for (int y = 0; y < 14; y++) {
+        for (int x = 0; x < 14; x++) {
+            vec2 q = cc + (vec2(float(x), float(y)) / 13.0 * 2.0 - 1.0) * 260.0;
+            if (length(q - cc) > 265.0 || q.x < 2.0 || q.y < 2.0 || q.x > ${QuadRig.QUARTER_W - 2f} || q.y > ${QuadRig.QUARTER_H - 2f}) continue;
+            vec2 uv = (q + uCamA[i].xy) / vec2(${QuadRig.FRAME_W}, ${QuadRig.FRAME_H});
+            if (uHasMask > 0.5 && texture(uMask, uv).r > 0.5) continue;
+            s += sqrt(texture(uFrame, vec2(uv.x, 1.0 - uv.y)).rgb);
+            n += 1.0;
+        }
+    }
+    vec3 m = n > 0.0 ? s / n : vec3(0.65);
+    vec3 prev = texelFetch(uStatPrev, ivec2(i, 0), 0).rgb;
+    o = vec4(mix(prev, m, uStatRate), 1.0);
+}
+"""
+        // Sky and wall memory: texel = a world direction from EYE0 to the dome; kept where seen well.
+        const val ENV_FS = """
+uniform sampler2D uEnvPrev;
+uniform float uEnvReset;
+void main() {
+    vec4 prev = uEnvReset > 0.5 ? vec4(0.0) : texelFetch(uEnvPrev, ivec2(gl_FragCoord.xy), 0);
+    float az = vUv.x * TAU - atan(uPose.w, uPose.z);
+    float el = EL0 + vUv.y * (EL1 - EL0);
+    vec3 dir = vec3(sin(az) * cos(el), cos(az) * cos(el), sin(el));
+    vec3 p = EYE0 + dome(EYE0, dir) * dir;
+    if (p.z < 0.0) { o = prev; return; }
+    vec4 c = live(p);
+    if (c.a < 0.3) { o = prev; return; }
+    float k = prev.a < 0.5 ? 1.0 : 0.35 * c.a;
+    o = vec4(mix(prev.rgb, c.rgb, k), 1.0);
 }
 """
         // Drone pass: ray from the drone camera into the bowl, painted from the cameras and memory.
@@ -726,8 +882,6 @@ uniform vec3 uRt;
 uniform vec3 uUp;
 uniform vec2 uHalf;
 uniform vec3 uCarColor;
-const float A = ${QuadRig.WALL_A};
-const float B = ${QuadRig.WALL_B};
 const vec3 SUN = vec3(0.42, -0.30, 0.86);
 
 // Ray against a box: distance (or -1) and the face normal.
@@ -750,41 +904,42 @@ void main() {
     vec2 ndc = vUv * 2.0 - 1.0;
     vec3 d = normalize(uFw + ndc.x * uHalf.x * uRt + ndc.y * uHalf.y * uUp);
     vec3 e = uEye;
-    // Ground inside the ellipse, else the wall (the eye is always inside).
+    // Ground inside the ellipse, else the dome: a wall that closes over the top (the eye is inside).
     float tg = d.z < -1e-4 ? -e.z / d.z : 1e9;
     vec3 pg = e + tg * d;
     bool ground = tg < 1e8 && (pg.x * pg.x / (A * A) + pg.y * pg.y / (B * B)) <= 1.0;
-    float qa = d.x * d.x / (A * A) + d.y * d.y / (B * B);
-    float qb = 2.0 * (e.x * d.x / (A * A) + e.y * d.y / (B * B));
-    float qc = e.x * e.x / (A * A) + e.y * e.y / (B * B) - 1.0;
-    float disc = qb * qb - 4.0 * qa * qc;
-    float tw = (-qb + sqrt(max(disc, 0.0))) / (2.0 * qa);
-    vec3 p = ground ? pg : e + tw * d;
-    bool wall = !ground && disc > 0.0 && tw > 0.0 && p.z < ${QuadRig.WALL_TOP};
-    vec3 col = sky(d);
-    if (ground || wall) {
-        vec4 c = live(p);
-        vec4 m = ground ? memory(p.xy) : vec4(0.0);
+    vec3 p = ground ? pg : e + dome(e, d) * d;
+    vec4 c = live(p);
+    vec3 col;
+    if (ground) {
+        vec4 m = memory(p.xy);
         // Smooth filtering mixes filled cells with empty (black) ones at the memory's edge:
         // divide by the cover, and fade the memory in with it, so no dark seam shows.
         float cover = clamp(m.a, 0.0, 1.0);
         if (cover > 0.004) m.rgb /= cover;
+        float have = smoothstep(0.2, 0.9, cover);
         float rg = length(vec2(p.x, p.y * 0.6));
-        float a = ground ? clamp((rg - 2.2) / 2.0, 0.0, 1.0) * smoothstep(0.2, 0.9, cover) : 0.0;
-        if (c.a <= 0.0) a = cover > 0.004 ? smoothstep(0.0, 0.6, cover) : 0.0;
-        vec3 base = c.a > 0.0 ? c.rgb : (ground ? vec3(0.24, 0.24, 0.25) : sky(d));
+        // Far ground is sharper from memory (seen close up a moment ago); where no camera sees
+        // well now (blind spots, our car's shadow), memory fills in.
+        float a = max(clamp((rg - 2.2) / 2.0, 0.0, 1.0), 1.0 - c.a) * have;
+        vec3 base = c.a > 0.0 ? c.rgb : vec3(0.24, 0.24, 0.25);
         col = mix(base, m.rgb, a);
-        if (ground) {
-            // Soft shadow round our car.
-            vec2 q = max(abs(p.xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}), 0.0);
-            col *= mix(0.45, 1.0, smoothstep(0.0, 0.7, length(q)));
-        }
+        vec2 q = max(abs(p.xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}), 0.0);
+        col *= mix(0.45, 1.0, smoothstep(0.0, 0.7, length(q)));
+    } else {
+        // Walls and sky: the cameras where they see well, else what they saw before in that
+        // direction, else a plain sky.
+        vec4 en = texture(uEnv, envUv(p));
+        float cover = clamp(en.a, 0.0, 1.0);
+        if (cover > 0.004) en.rgb /= cover;
+        vec3 back = mix(sky(d), en.rgb, smoothstep(0.1, 0.8, cover));
+        col = mix(back, c.rgb, smoothstep(0.0, 0.45, c.a));
     }
     // Our car: body, glasshouse and wheels, lit by the sun, with the sky in the paint.
     vec3 n1; vec3 n2; vec3 nw;
     float tb = box(e, d, vec3(-${QuadRig.BODY_X}, -${QuadRig.BODY_Y}, 0.22), vec3(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}, 0.92), n1);
     float tc = box(e, d, vec3(-0.70, -1.05, 0.92), vec3(0.70, 0.80, 1.46), n2);
-    float tp = (ground || wall) ? length(p - e) : 1e9;
+    float tp = length(p - e);
     float tcar = tb > 0.0 ? tb : 1e9;
     vec3 nrm = n1;
     int part = 0; // 0 paint, 1 glass, 2 tyre
