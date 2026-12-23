@@ -133,6 +133,7 @@ private fun RealityBody(uri: android.net.Uri) {
     val worldInfo = remember { WorldInfo() }
     val readout = remember { Readout() }
     val videoRef = remember { arrayOfNulls<VideoView>(1) }
+    val playerRef = remember { arrayOfNulls<android.media.MediaPlayer>(1) }
     var durationMs by remember(uri) { mutableIntStateOf(0) }
     var positionMs by remember(uri) { mutableIntStateOf(0) }
     var playing by remember(uri) { mutableStateOf(false) }
@@ -155,6 +156,22 @@ private fun RealityBody(uri: android.net.Uri) {
             AppLog.i("footage", "Reading failed: ${e.javaClass.simpleName}: ${e.message}")
             RealityState.error = "Kite could not read this video (${e.message ?: e.javaClass.simpleName})."
         }
+    }
+
+    // Debug screenshots (D86): once the movement is read and the video is ready, show one moment, paused.
+    val shotAt = ScreenshotHook.realityAt
+    LaunchedEffect(shotAt, RealityState.done, durationMs) {
+        val at = shotAt ?: return@LaunchedEffect
+        if (!RealityState.done || durationMs <= 0) return@LaunchedEffect
+        val ms = (at * 1000).toInt().coerceIn(0, durationMs)
+        val mp = playerRef[0]
+        // Exact frame, not the nearest key frame.
+        if (mp != null) runCatching { mp.seekTo(ms.toLong(), android.media.MediaPlayer.SEEK_CLOSEST) }.onFailure { videoRef[0]?.seekTo(ms) }
+        else videoRef[0]?.seekTo(ms)
+        videoRef[0]?.pause()
+        positionMs = ms
+        ScreenshotHook.realityAt = null
+        AppLog.i("shot", "Reality view at $at s")
     }
 
     // Where the drive starts on the map: the main road near the map's centre, like the preview drive.
@@ -206,7 +223,7 @@ private fun RealityBody(uri: android.net.Uri) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val wide = maxWidth >= 800.dp
             val video: @Composable (Modifier) -> Unit = { m ->
-                VideoPane(uri, m, videoRef, onPrepared = { durationMs = it }, onError = { videoError = it })
+                VideoPane(uri, m, videoRef, playerRef, onPrepared = { durationMs = it }, onError = { videoError = it })
             }
             val world: @Composable (Modifier) -> Unit = { m ->
                 WorldPane(index, worldInfo, follow, start != null, readout, m)
@@ -318,7 +335,7 @@ private fun RealityBody(uri: android.net.Uri) {
 }
 
 @Composable
-private fun VideoPane(uri: android.net.Uri, modifier: Modifier, ref: Array<VideoView?>, onPrepared: (Int) -> Unit, onError: (String) -> Unit) {
+private fun VideoPane(uri: android.net.Uri, modifier: Modifier, ref: Array<VideoView?>, player: Array<android.media.MediaPlayer?>, onPrepared: (Int) -> Unit, onError: (String) -> Unit) {
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { ctx ->
@@ -326,6 +343,7 @@ private fun VideoPane(uri: android.net.Uri, modifier: Modifier, ref: Array<Video
                     contentDescription = "The 360° video"
                     setOnPreparedListener { mp ->
                         mp.isLooping = false
+                        player[0] = mp
                         onPrepared(mp.duration)
                         seekTo(1)
                     }

@@ -117,6 +117,46 @@ for c in $CARDS; do
   n=$((n + 1))
 done
 
+# Reality view (D86): the owner's 19 s 360° clip from dev-assets/ (never in the APK) is copied
+# into the debug app's files, opened, read, then shown paused at a few moments of the drive.
+reality_at() { # name, seconds, extras...
+  local name="$1" t="$2"; shift 2
+  adb logcat -c
+  adb shell am start -W -n "$ACT" "$@" --es shot_screen REALITY --ef shot_reality_at "$t" > /dev/null
+  for i in $(seq 1 90); do
+    adb logcat -d -s Kite/shot:I | grep -q "Reality view at $t" && break
+    sleep 2
+  done
+  adb logcat -d -s Kite/shot:I Kite/footage:I | tail -n 4
+  sleep 5
+  adb exec-out screencap -p > "$OUT/$name.png"
+  echo "shot $name"
+}
+case "$KIND" in
+  car853|car1024|tv)
+    CLIP=dev-assets/footage/360-quad-19s.mp4
+    if [ -f "$CLIP" ]; then
+      adb shell am start -S -W -n "$ACT" --ez shot_seed true --es shot_screen DASHBOARD > /dev/null
+      sleep 3
+      adb exec-in run-as $PKG sh -c 'mkdir -p files/shot && cat > files/shot/footage.mp4' < "$CLIP" \
+        || { adb push "$CLIP" /data/local/tmp/footage.mp4 && adb shell run-as $PKG sh -c 'mkdir -p files/shot && cp /data/local/tmp/footage.mp4 files/shot/footage.mp4'; }
+      adb shell run-as $PKG ls -l files/shot
+      adb shell am force-stop $PKG
+      reality_at 30-reality-reversing 3.0 --ez shot_seed true --es shot_footage shot/footage.mp4
+      reality_at 31-reality-stopped 8.0
+      reality_at 32-reality-turning 13.0
+      reality_at 33-reality-driving 17.5
+      # The readout under the pictures: speed, turn, path and what the video shows.
+      adb shell input swipe 500 500 500 80 800
+      sleep 3
+      adb exec-out screencap -p > "$OUT/34-reality-details.png"
+      echo "shot 34-reality-details"
+    else
+      echo "::warning::$CLIP missing, no reality view screenshots"
+    fi
+    ;;
+esac
+
 # No crash: the app must still be running.
 adb shell pidof $PKG > /dev/null || { echo "::error::The app is not running after the screenshots"; adb logcat -d -b crash | tail -50; exit 1; }
 adb logcat -d -b crash > "$OUT/crash-log.txt"

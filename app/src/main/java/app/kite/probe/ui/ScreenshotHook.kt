@@ -33,6 +33,9 @@ object ScreenshotHook {
     /** A Home detail card to open (plan 3.4), e.g. "ENGINE". Read once by the tablet Home. */
     var requestedCard: String? by mutableStateOf(null)
 
+    /** Reality view (D86): seconds into the open video to show, then pause. Read once by RealityScreen. */
+    var realityAt: Float? by mutableStateOf(null)
+
     /** OBD wizard (plan 2.6): "usb" or "bluetooth" picks the adapter type for a screenshot. Read once. */
     var obdWay: String? = null
 
@@ -48,6 +51,13 @@ object ScreenshotHook {
             }
         }
         requestedCard = intent.getStringExtra("shot_card")
+        // Reality view: CI copies the development clip into files/ (tools/shots.sh), then opens it here.
+        intent.getStringExtra("shot_footage")?.let { name ->
+            val f = java.io.File(context.filesDir, name)
+            if (f.isFile) app.kite.probe.footage.RealityState.open(android.net.Uri.fromFile(f), f.name)
+            else AppLog.i("shot", "No footage file at files/$name")
+        }
+        if (intent.hasExtra("shot_reality_at")) realityAt = intent.getFloatExtra("shot_reality_at", 0f)
         obdWay = intent.getStringExtra("shot_obd")
         AppLog.i("shot", "Screenshot extras taken")
     }
