@@ -125,6 +125,7 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           tools/check_permissions.sh dist/*.apk "$BT/aapt2"
           python3 tools/check_16kb.py dist/*.aab dist/*.apk
+          tools/check_no_media.sh dist/*.aab dist/*.apk
           "$BT/zipalign" -c -P 16 -v 4 dist/*.apk | tail -n 1
           if [ "$SIGNING" = "secrets" ]; then
             "$BT/apksigner" verify dist/*.apk

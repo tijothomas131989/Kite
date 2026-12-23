@@ -8,6 +8,7 @@ enum class KitePage(val title: String, val parkedOnly: Boolean) {
     MAP("Map", false),
     HOME("Home", false),
     HEALTH("Car health", true),
+    FILES("Files", true),
     SETTINGS("Settings", true),
     EXPENSES("Expenses", true),
     ;

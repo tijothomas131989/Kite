@@ -54,6 +54,7 @@ shot 00-welcome 4 --es shot_welcome reset
 shot 01-dashboard 27 --ez shot_seed true --es shot_screen DASHBOARD
 shot 02-papers 6 --ez shot_seed true --es shot_screen PAPERS
 shot 03-expenses 6 --ez shot_seed true --es shot_screen EXPENSES
+shot 03b-files 6 --ez shot_seed true --es shot_screen FILES
 shot 04-health 12 --ez shot_seed true --es shot_screen HEALTH
 shot 05-themes 5 --ez shot_seed true --es shot_screen THEMES
 shot 06-dashboard-racing 27 --ez shot_seed true --es shot_screen DASHBOARD --ei shot_theme 2

@@ -80,7 +80,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 enum class Screen {
-    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP, MAPS, BACKUP, PROFILE, FAMILY
+    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP, MAPS, BACKUP, PROFILE, FAMILY, FILES, REALITY
 }
 
 /**
@@ -176,6 +176,8 @@ fun ProbeApp(buildLabel: String) {
                     HealthScreen(back) { open(Screen.OBD) }
                 }
                 Tab.MORE -> SettingsScreen(buildLabel, back, open)
+                // Papers, health reports and recordings in one place (D86).
+                Tab.FILES -> FilesScreen(back, onReality = { open(Screen.REALITY) })
                 // The offline trip view (plan 3.9).
                 Tab.MAP -> MapPage(onMaps = { open(Screen.MAPS) }) { MapStatusIcons(onTheme = { open(Screen.THEMES) }, onObd = openObd, onGps = { open(Screen.LOCATION) }) }
             }
@@ -200,10 +202,11 @@ fun ProbeApp(buildLabel: String) {
         Screen.PROFILE -> ProfileScreen(back)
         Screen.FAMILY -> FamilyScreen(back, onBackup = { open(Screen.BACKUP) }, onReport = { open(Screen.REPORT) })
         Screen.PRIVACY -> PrivacyScreen(back)
+        Screen.REALITY -> RealityScreen(back)
         Screen.SCREEN_LAYOUT -> app.kite.probe.presentation.settings.ScreenLayoutScreen(back)
         Screen.OBD_HELPER -> app.kite.probe.presentation.obd.ObdHelperScreen(back, onDashboard = { stack = Screen.DASHBOARD.name }, moving = { app.kite.probe.trip.Drive.isMoving() })
         // Tabs are drawn by the shell above.
-        Screen.DASHBOARD, Screen.SETTINGS, Screen.PAPERS, Screen.EXPENSES, Screen.HEALTH, Screen.MAP -> Unit
+        Screen.DASHBOARD, Screen.SETTINGS, Screen.PAPERS, Screen.EXPENSES, Screen.HEALTH, Screen.MAP, Screen.FILES -> Unit
     }
 }
 
@@ -407,7 +410,7 @@ private fun AppSection(onOpen: (Screen) -> Unit, buildLabel: String) {
     } else {
         AppRow("Demo car", "sample data, no car needed", enabled = !moving) { ObdManager.connectDemo(context) }
     }
-    PlainText("Delete all data removes papers, expenses, car settings, cars you added, your profile and photo, the family list, downloaded maps, reminders, recordings, logs and report copies. Backup files you saved elsewhere stay.", muted = true)
+    PlainText("Delete all data removes papers, files you added, expenses, car settings, cars you added, your profile and photo, the family list, downloaded maps, reminders, recordings, logs and report copies. Backup files you saved elsewhere stay.", muted = true)
     DeleteAllDataRow(enabled = !moving)
     SectionTitle("About")
     PlainText(buildLabel, muted = true)

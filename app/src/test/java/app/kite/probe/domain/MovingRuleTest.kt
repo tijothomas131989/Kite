@@ -25,18 +25,19 @@ class MovingRuleTest {
 
     @Test fun onlyFormPagesLockWhileMoving() {
         val locked = KitePage.entries.filter { MovingRule.locked(it, moving = true) }
-        assertEquals(listOf(KitePage.HEALTH, KitePage.SETTINGS, KitePage.EXPENSES), locked)
+        assertEquals(listOf(KitePage.HEALTH, KitePage.FILES, KitePage.SETTINGS, KitePage.EXPENSES), locked)
         assertTrue(KitePage.entries.none { MovingRule.locked(it, moving = false) })
     }
 
     @Test fun pagesInOrderAndOpenOnHome() {
-        assertEquals(listOf("Map", "Home", "Car health", "Settings", "Expenses"), KitePage.entries.map { it.title })
+        assertEquals(listOf("Map", "Home", "Car health", "Files", "Settings", "Expenses"), KitePage.entries.map { it.title })
         assertEquals(KitePage.HOME, KitePage.START)
     }
 
     @Test fun dpadPagesStopAtTheEnds() {
         assertEquals(KitePage.MAP, KitePage.HOME.beside(-1))
         assertEquals(KitePage.HEALTH, KitePage.HOME.beside(1))
+        assertEquals(KitePage.FILES, KitePage.HEALTH.beside(1))
         assertEquals(null, KitePage.MAP.beside(-1))
         assertEquals(null, KitePage.EXPENSES.beside(1))
     }

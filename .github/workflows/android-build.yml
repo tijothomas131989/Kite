@@ -142,6 +142,9 @@ jobs:
           cp app/build/outputs/native-debug-symbols/playRelease/native-debug-symbols.zip dist/play/ 2>/dev/null || echo "No native debug symbols file (no symbols to extract)."
           ls -la dist/play
 
+      - name: Guard - no development videos in the app (D86)
+        run: tools/check_no_media.sh dist/play/*.aab dist/play/*.apk $(find app/build/outputs/apk/fieldtest/debug -name "*.apk")
+
       - name: Play permissions must be on the allow-list
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)

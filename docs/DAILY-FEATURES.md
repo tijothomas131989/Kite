@@ -59,3 +59,14 @@ Built in this order, one CI-checked step at a time.
 - [x] Daily reminder check at about 4 am, silent before 7 am; monthly "check challans"; taps open Papers; e-Challan copies the car number.
 - [x] Car settings: make, model, variant, year; "Ask Gemini" handoff and paste-back with range checks (D62). Field check: does the Gemini app take the shared question?
 - [x] Car settings: red line learned from OBD; "use the car's own odometer" when the car reports it (plan 4.5 part).
+
+## 8. Files page (D86)
+
+- [x] Files in the phone bottom bar and as a swipe page (car units, tablets, TV); locked while moving.
+- [x] Shelves: Car papers (RC book, licence, insurance, PUC, FASTag, service, other), Health reports, Recordings.
+- [x] Search by name, shelf, common words (dl, policy, pcc), kind and date.
+- [x] Add from the photo picker (no permission), the file picker (PDF, photos, videos) or the camera.
+- [x] Open, share, rename, move to another shelf, delete; photos open inside Kite, PDFs and videos in the device's viewer.
+- [x] Save today's health report onto the Health shelf.
+- [x] Reality view (in development) from Recordings: a 360° video drives the car in the 3D world, from the picture alone.
+- [ ] Merge the reality view into Home (owner, later).

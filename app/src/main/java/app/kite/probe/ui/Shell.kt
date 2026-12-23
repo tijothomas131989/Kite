@@ -82,13 +82,14 @@ import kotlinx.coroutines.flow.drop
 val LocalInShell = compositionLocalOf { false }
 
 /**
- * The main places. Phones show the five with [onPhoneBar] in the bottom bar;
+ * The main places. Phones show the six with [onPhoneBar] in the bottom bar;
  * car units, tablets and TV swipe between the [KitePage]s (plan 3.5).
  * [lockedWhileMoving] tabs are forms: parked car or passenger only (rule 4).
  */
 enum class Tab(val screen: Screen, val label: String, val lockedWhileMoving: Boolean, val onPhoneBar: Boolean = true) {
     DASH(Screen.DASHBOARD, "Dash", false),
     PAPERS(Screen.PAPERS, "Papers", true),
+    FILES(Screen.FILES, "Files", true),
     EXPENSES(Screen.EXPENSES, "Expenses", true),
     HEALTH(Screen.HEALTH, "Health", true),
     MORE(Screen.SETTINGS, "More", false),
@@ -101,6 +102,7 @@ enum class Tab(val screen: Screen, val label: String, val lockedWhileMoving: Boo
             DASH -> KitePage.HOME
             PAPERS, HEALTH -> KitePage.HEALTH
             EXPENSES -> KitePage.EXPENSES
+            FILES -> KitePage.FILES
             MORE -> KitePage.SETTINGS
             MAP -> KitePage.MAP
         }
@@ -114,6 +116,7 @@ enum class Tab(val screen: Screen, val label: String, val lockedWhileMoving: Boo
             KitePage.HEALTH -> HEALTH
             KitePage.SETTINGS -> MORE
             KitePage.EXPENSES -> EXPENSES
+            KitePage.FILES -> FILES
         }
     }
 }
@@ -407,7 +410,8 @@ private fun KiteBottomBar(tab: Tab, moving: Boolean, onTab: (Tab) -> Unit) {
                 onClick = { if (t != tab) onTab(t) },
                 enabled = !(moving && t.lockedWhileMoving),
                 icon = { TabIcon(t, verdict) },
-                label = { Text(t.label, fontSize = 12.sp, maxLines = 1) },
+                // Six places: a little smaller, so "Expenses" fits a 360 dp phone.
+                label = { Text(t.label, fontSize = 11.sp, maxLines = 1, softWrap = false) },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = pal.accent.c(),
                     selectedTextColor = pal.accent.c(),
@@ -427,6 +431,7 @@ private fun TabIcon(t: Tab, verdict: Verdict) {
     when (t) {
         Tab.DASH -> Icon(KiteIcons.Car, contentDescription = null)
         Tab.PAPERS -> Icon(Icons.Filled.DateRange, contentDescription = null)
+        Tab.FILES -> Icon(KiteIcons.Folder, contentDescription = null)
         Tab.EXPENSES -> Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
             Text("₹", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }

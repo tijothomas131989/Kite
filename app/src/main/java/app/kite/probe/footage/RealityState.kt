@@ -1,0 +1,45 @@
+package app.kite.probe.footage
+
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.kite.probe.domain.usecase.FootageTrack
+
+/**
+ * The video open in the reality view (D86) and the movement read from it so far. Kept while
+ * the app runs, so going back to the Files page and in again does not read the video twice.
+ */
+object RealityState {
+    var uri: Uri? by mutableStateOf(null)
+        private set
+    var name: String by mutableStateOf("")
+        private set
+    /** The movement read so far; replaced when another video is opened. */
+    var track: FootageTrack by mutableStateOf(FootageTrack())
+        private set
+    var progress by mutableFloatStateOf(0f)
+    var done by mutableStateOf(false)
+    var error: String? by mutableStateOf(null)
+    var info: FootageReader.Info? by mutableStateOf(null)
+
+    fun open(uri: Uri, name: String) {
+        if (uri == this.uri) return
+        this.uri = uri
+        this.name = name
+        track = FootageTrack()
+        progress = 0f
+        done = false
+        error = null
+        info = null
+    }
+
+    /** Read again from the start (after an error, or a reading that was stopped half way). */
+    fun restart() {
+        track = FootageTrack()
+        progress = 0f
+        done = false
+        error = null
+    }
+}

@@ -1,0 +1,194 @@
+package app.kite.probe.footage
+
+import android.content.Context
+import android.media.Image
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.net.Uri
+import app.kite.probe.domain.usecase.FootageMotion
+import app.kite.probe.domain.usecase.FootageTrack
+import app.kite.probe.log.AppLog
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import java.nio.ByteBuffer
+
+/**
+ * Reads a 360° video frame by frame (D86): Android's own decoder, no library. Each frame's
+ * brightness is shrunk to 640×360 grey and handed to [FootageMotion]; the movement goes
+ * into a [FootageTrack]. Nothing leaves the device; the video is only read.
+ *
+ * Buffers are made once per video, not per frame (rule 7).
+ */
+object FootageReader {
+    class Info(val width: Int, val height: Int, val durationSec: Float, val mime: String)
+
+    /** Video size and length, or null when it has no video Android can decode. */
+    fun info(context: Context, uri: Uri): Info? = runCatching {
+        val ex = MediaExtractor()
+        try {
+            ex.setDataSource(context, uri, null)
+            val t = videoTrack(ex) ?: return null
+            val f = ex.getTrackFormat(t)
+            Info(f.getInteger(MediaFormat.KEY_WIDTH), f.getInteger(MediaFormat.KEY_HEIGHT), durationSec(f), f.getString(MediaFormat.KEY_MIME) ?: "?")
+        } finally {
+            ex.release()
+        }
+    }.getOrNull()
+
+    /**
+     * Reads the whole video into [track], calling [onProgress] with 0..1 now and then.
+     * Cancel the coroutine to stop. Throws when the video cannot be decoded.
+     */
+    suspend fun read(context: Context, uri: Uri, track: FootageTrack, onProgress: (Float) -> Unit) {
+        val ex = MediaExtractor()
+        var codec: MediaCodec? = null
+        try {
+            ex.setDataSource(context, uri, null)
+            val t = videoTrack(ex) ?: error("no video in this file")
+            ex.selectTrack(t)
+            val format = ex.getTrackFormat(t)
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: error("unknown video type")
+            val duration = durationSec(format)
+            format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
+            val c = MediaCodec.createDecoderByType(mime)
+            codec = c
+            c.configure(format, null, null, 0)
+            c.start()
+            AppLog.i("footage", "Reading $mime ${format.getInteger(MediaFormat.KEY_WIDTH)}x${format.getInteger(MediaFormat.KEY_HEIGHT)}, ${"%.1f".format(duration)} s with ${c.name}")
+            val motion = FootageMotion()
+            val gray = ByteArray(FootageMotion.W * FootageMotion.H)
+            val shrink = Shrinker()
+            val info = MediaCodec.BufferInfo()
+            var inputDone = false
+            var frames = 0
+            var lastProgress = -1f
+            val started = System.nanoTime()
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                if (!inputDone) {
+                    val i = c.dequeueInputBuffer(TIMEOUT_US)
+                    if (i >= 0) {
+                        val buf = c.getInputBuffer(i)!!
+                        val n = ex.readSampleData(buf, 0)
+                        if (n < 0) {
+                            c.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            c.queueInputBuffer(i, 0, n, ex.sampleTime, 0)
+                            ex.advance()
+                        }
+                    }
+                }
+                val o = c.dequeueOutputBuffer(info, TIMEOUT_US)
+                if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    shrink.format = c.outputFormat
+                    continue
+                }
+                if (o < 0) continue
+                val eos = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+                if (info.size > 0) {
+                    val ok = runCatching { c.getOutputImage(o) }.getOrNull()?.use { shrink.fromImage(it, gray) }
+                        ?: shrink.fromBuffer(c.getOutputBuffer(o), info, gray)
+                    if (ok) {
+                        val sec = info.presentationTimeUs / 1e6
+                        if (motion.push(gray, sec)) track.add(motion, sec.toFloat())
+                        frames++
+                    }
+                }
+                c.releaseOutputBuffer(o, false)
+                if (duration > 0f) {
+                    val p = (info.presentationTimeUs / 1e6f / duration).coerceIn(0f, 1f)
+                    if (p - lastProgress >= 0.01f) { lastProgress = p; onProgress(p) }
+                }
+                if (eos) break
+            }
+            onProgress(1f)
+            val ms = (System.nanoTime() - started) / 1_000_000
+            AppLog.i("footage", "Read $frames frames in $ms ms; ${track.size} movement rows, ${"%.0f".format(track.distanceM())} m")
+        } finally {
+            runCatching { codec?.stop() }
+            runCatching { codec?.release() }
+            ex.release()
+        }
+    }
+
+    private fun videoTrack(ex: MediaExtractor): Int? =
+        (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
+
+    private fun durationSec(f: MediaFormat): Float =
+        if (f.containsKey(MediaFormat.KEY_DURATION)) f.getLong(MediaFormat.KEY_DURATION) / 1e6f else 0f
+
+    private const val TIMEOUT_US = 10_000L
+
+    /** Shrinks a decoded frame's brightness to 640×360 by averaging blocks of pixels. */
+    private class Shrinker {
+        var format: MediaFormat? = null
+        private var row = ByteArray(0)
+        private var acc = IntArray(FootageMotion.W)
+        private var cols = IntArray(0)
+        private var colsFor = -1
+
+        fun fromImage(img: Image, out: ByteArray): Boolean {
+            val y = img.planes.getOrNull(0) ?: return false
+            val crop = img.cropRect
+            return shrink(y.buffer, y.rowStride, y.pixelStride, crop.left, crop.top, crop.width(), crop.height(), out)
+        }
+
+        /** Older decoders without images: the brightness plane comes first in the buffer. */
+        fun fromBuffer(buf: ByteBuffer?, info: MediaCodec.BufferInfo, out: ByteArray): Boolean {
+            val f = format ?: return false
+            buf ?: return false
+            val w = f.getInteger(MediaFormat.KEY_WIDTH)
+            val h = f.getInteger(MediaFormat.KEY_HEIGHT)
+            val stride = if (f.containsKey(MediaFormat.KEY_STRIDE)) f.getInteger(MediaFormat.KEY_STRIDE).coerceAtLeast(w) else w
+            if (info.size < stride * h) return false
+            buf.position(info.offset)
+            val slice = buf.slice()
+            return shrink(slice, stride, 1, 0, 0, w, h, out)
+        }
+
+        private fun shrink(buf: ByteBuffer, rowStride: Int, pixelStride: Int, left: Int, top: Int, w: Int, h: Int, out: ByteArray): Boolean {
+            if (w < FootageMotion.W / 4 || h < FootageMotion.H / 4) return false
+            val tw = FootageMotion.W; val th = FootageMotion.H
+            // Which source columns feed each target column: at most 4 a side, spread over the block.
+            val perX = (w / tw).coerceIn(1, 4)
+            val perY = (h / th).coerceIn(1, 4)
+            if (colsFor != w * 31 + pixelStride) {
+                cols = IntArray(tw * perX)
+                for (tx in 0 until tw) {
+                    val x0 = tx * w / tw
+                    val span = ((tx + 1) * w / tw - x0).coerceAtLeast(1)
+                    for (k in 0 until perX) cols[tx * perX + k] = (left + x0 + k * span / perX) * pixelStride
+                }
+                colsFor = w * 31 + pixelStride
+            }
+            val need = ((left + w - 1) * pixelStride + 1).coerceAtLeast(1)
+            if (row.size < need) row = ByteArray(need)
+            val lim = buf.limit()
+            for (ty in 0 until th) {
+                java.util.Arrays.fill(acc, 0)
+                val y0 = ty * h / th
+                val span = ((ty + 1) * h / th - y0).coerceAtLeast(1)
+                for (k in 0 until perY) {
+                    val sy = top + y0 + k * span / perY
+                    val start = sy * rowStride
+                    if (start + need > lim) return false
+                    buf.position(start)
+                    buf.get(row, 0, need)
+                    var i = 0
+                    for (tx in 0 until tw) {
+                        var s = 0
+                        for (j in 0 until perX) { s += row[cols[i++]].toInt() and 0xFF }
+                        acc[tx] += s
+                    }
+                }
+                val n = perX * perY
+                val o = ty * tw
+                for (tx in 0 until tw) out[o + tx] = (acc[tx] / n).toByte()
+            }
+            return true
+        }
+    }
+}

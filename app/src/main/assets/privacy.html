@@ -18,7 +18,7 @@
 </head>
 <body>
 <h1>Kite privacy policy</h1>
-<p class="meta">App: Kite (Android, package <code>app.kite.drive</code>). Effective date: 19 December 2026.</p>
+<p class="meta">App: Kite (Android, package <code>app.kite.drive</code>). Effective date: 23 December 2026.</p>
 
 <div class="box">
   <strong>In short:</strong> Kite has no account and no server. Everything it reads or you enter stays on your device. We, the developer, receive nothing. The internet is used for one thing only: downloading offline maps when you ask, on Wi-Fi (or also on mobile data, if you turn that on). Data leaves your device only when you choose to share or export it yourself.
@@ -47,12 +47,13 @@
   <tr><td><strong>Car papers dates, expenses and the registration number</strong> you type in</td><td>Reminders and expense totals.</td><td>On the device.</td></tr>
   <tr><td><strong>Your profile</strong> if you fill it in: name, photo, mobile number, email, and where you live (country, state, district, city, PIN)</td><td>So the app can greet you, and fill in forms and reminders for your area. The PIN code is looked up in a list inside the app, not online.</td><td>On the device.</td></tr>
   <tr><td><strong>SMS text you share or paste</strong> (for example a FASTag or fuel message)</td><td>To fill in an expense for you. The app cannot read your messages; it sees only the text you share with it. The message text is not kept, only the details you save (amount, date, type and place, for example a toll plaza).</td><td>On the device.</td></tr>
+  <tr><td><strong>Files you add</strong> on the Files page: photos, PDFs and videos of your papers (RC, licence, insurance, PUC and others), health reports and car videos</td><td>To keep your car's papers and videos in one place and find them by search. You pick each file yourself with Android's photo picker or file picker, or take a photo with the camera; Kite cannot see your other photos or files. Kite copies the file into its own storage. A 360° car video you open in the reality view is only read on the device, to work out how the car moved.</td><td>On the device, in the app's private storage. Never uploaded, and not in backups.</td></tr>
   <tr><td><strong>Device details</strong> (model, Android version, sensors, screen, memory, temperature) and app logs</td><td>Device checks, and to explain problems if you send a report.</td><td>On the device.</td></tr>
 </table>
 <p>Old logs and recordings are deleted automatically when they pass a storage limit.</p>
 
 <h2>Backups</h2>
-<p>Android's own backup is on for a small part of the app's data: your profile and photo, papers dates, expenses, car settings, cars you added with Gemini, cross-checks, theme and screen choices. Logs, reports, recordings, location tracks, the OBD adapter and maps are never included. Android stores this backup in your Google account only when it is end-to-end encrypted with your screen lock, and uses it when you set up a new device or reinstall Kite. We cannot see it. You can turn it off in your device's backup settings.</p>
+<p>Android's own backup is on for a small part of the app's data: your profile and photo, papers dates, expenses, car settings, cars you added with Gemini, cross-checks, theme and screen choices. Logs, reports, recordings, files you added on the Files page, location tracks, the OBD adapter and maps are never included. Android stores this backup in your Google account only when it is end-to-end encrypted with your screen lock, and uses it when you set up a new device or reinstall Kite. We cannot see it. You can turn it off in your device's backup settings.</p>
 
 <h2>When data leaves your device</h2>
 <p>Only when you act:</p>
@@ -60,6 +61,7 @@
   <li><strong>Backup file</strong> (Settings → Backup and restore): you choose where to save it, for example on the device, a USB drive or your own cloud storage. It holds your profile and photo, papers dates, expenses, car settings, cars you added with Gemini, cross-checks and screen choices, with no logs, reports, recordings or location tracks. You can lock it with a password (AES-256).</li>
   <li><strong>Export or share a report</strong>, or share a car-health summary. Android's share sheet asks you where to send it (for example email or a messaging app). Before a report is made, two options are on by default: <em>reduce location precision</em> and <em>leave out the VIN</em>. A copy of the report is also saved in your device's <code>Documents/Kite</code> folder.</li>
   <li><strong>Ask Gemini</strong> (Car settings): a question about your car model (make, model, variant, year and fuel; nothing personal, never the registration number) is copied to the clipboard, and goes to the Gemini app, or another app you pick, only when you tap Open Gemini. That app's own privacy policy applies. You paste the answer back yourself; Kite keeps the car's specifications in your own car list on this device.</li>
+  <li><strong>Open or share a file</strong> from the Files page: Android asks which app opens it (for example a PDF viewer) or where to send it, and only that one file is handed over.</li>
   <li><strong>Send feedback</strong> opens your own email app with a message to us. You see and send it yourself; it includes the app version and device model.</li>
   <li><strong>Official websites</strong> such as Parivahan, e-Challan and the PUC portal open in your browser. Those sites have their own privacy policies.</li>
 </ul>
@@ -76,7 +78,8 @@
 <ul>
   <li><strong>Location (precise and approximate):</strong> speed and trips from GPS, while the app is open.</li>
   <li><strong>Nearby devices (Bluetooth):</strong> find, pair and connect to your OBD-II adapter. Never used to find where you are. On Android 11 and older, Android needs Location switched on to find Bluetooth devices; the app does not record location for this.</li>
-  <li><strong>Camera:</strong> show the car's cameras when you open the Cameras screen.</li>
+  <li><strong>Camera:</strong> show the car's cameras when you open the Cameras screen, and take a photo of a paper when you choose Take a photo on the Files page.</li>
+  <li><strong>Photos and files:</strong> no permission. Kite uses Android's photo picker and file picker, which show Kite only the files you choose.</li>
   <li><strong>Notifications:</strong> reminders before papers are due.</li>
   <li><strong>Run at start-up:</strong> to set the paper reminders again after the device restarts.</li>
   <li><strong>Internet and network state</strong> (no prompt): only to download offline maps, and to check first that the device is on Wi-Fi (or online at all, if you allowed mobile data).</li>
@@ -85,7 +88,7 @@
 <h2>Keeping and deleting your data</h2>
 <ul>
   <li>Data stays until you delete it or remove the app.</li>
-  <li>In the app: <em>Settings (More on a phone) → Delete all my data</em> removes papers, expenses, car settings, cars you added, your profile and photo, the family list, downloaded maps, reminders, recordings, logs and the report copies in <code>Documents/Kite</code>. Backup files you saved yourself stay where you put them; delete them with your file manager. An Android backup in your Google account is managed in your device's backup settings.</li>
+  <li>In the app: <em>Settings (More on a phone) → Delete all my data</em> removes papers, files you added, expenses, car settings, cars you added, your profile and photo, the family list, downloaded maps, reminders, recordings, logs and the report copies in <code>Documents/Kite</code>. Backup files you saved yourself stay where you put them; delete them with your file manager. An Android backup in your Google account is managed in your device's backup settings.</li>
   <li>Uninstalling the app removes everything except report copies you saved in <code>Documents/Kite</code>; delete those with your file manager.</li>
   <li>Because we never receive your data, we cannot see, change or delete it for you, and we have nothing to hand over to anyone.</li>
 </ul>

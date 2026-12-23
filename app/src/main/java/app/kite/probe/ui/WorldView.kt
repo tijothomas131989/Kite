@@ -102,6 +102,17 @@ class WorldInfo {
     var road by mutableStateOf<String?>(null)
 }
 
+/**
+ * A pose to follow instead of GPS or the demo route: the reality view (D86) sets it from the
+ * movement read out of a 360° video. Plain fields, read every frame; [set] false until the first.
+ */
+class WorldFollow {
+    @Volatile var x = 0f
+    @Volatile var y = 0f
+    @Volatile var heading = 0f
+    @Volatile var set = false
+}
+
 /** The car's pose as drawn: eased toward the newest GPS fix (or demo step) so the view glides. */
 private class PoseState {
     var tx = 0f; var ty = 0f; var th = 0f
@@ -126,11 +137,12 @@ fun WorldView(
     modifier: Modifier,
     horizonFrac: Float = 0.27f,
     carFrac: Float = 0.5f,
+    follow: WorldFollow? = null,
 ) {
     val context = LocalContext.current
     val gpu = remember { WorldGl.supported(context) }
-    if (gpu && !WorldGl.failed) WorldGlView(index, info, modifier, horizonFrac, carFrac)
-    else WorldCanvas(index, info, modifier, horizonFrac, carFrac)
+    if (gpu && !WorldGl.failed) WorldGlView(index, info, modifier, horizonFrac, carFrac, follow)
+    else WorldCanvas(index, info, modifier, horizonFrac, carFrac, follow)
 }
 
 /** The car colour from the profile, as ARGB. */
@@ -138,7 +150,7 @@ private fun carArgb(): Int =
     Drive.profile.colourHex?.let { runCatching { CarColours.argb(it).toInt() }.getOrNull() } ?: 0xFFB8BEC6.toInt()
 
 @Composable
-private fun WorldGlView(index: WorldIndex, info: WorldInfo, modifier: Modifier, horizonFrac: Float, carFrac: Float) {
+private fun WorldGlView(index: WorldIndex, info: WorldInfo, modifier: Modifier, horizonFrac: Float, carFrac: Float, follow: WorldFollow?) {
     val context = LocalContext.current
     val scene = remember(index) { WorldScene(index) }
     val viewRef = remember(index) { arrayOfNulls<WorldTextureView>(1) }
@@ -147,7 +159,7 @@ private fun WorldGlView(index: WorldIndex, info: WorldInfo, modifier: Modifier, 
     }
     DisposableEffect(renderer) { onDispose { renderer.release() } }
     val color = carArgb()
-    drivePose(index, info, scene) { night ->
+    drivePose(index, info, scene, follow) { night ->
         renderer.setPose(scene.carX, scene.carY, scene.carHeading, night, color, horizonFrac, carFrac)
         viewRef[0]?.requestRender()
     }
@@ -170,12 +182,13 @@ fun WorldCanvas(
     modifier: Modifier,
     horizonFrac: Float = 0.27f,
     carFrac: Float = 0.5f,
+    follow: WorldFollow? = null,
 ) {
     val scene = remember(index) { WorldScene(index) }
     val painter = remember { WorldPainter() }
     var frame by remember { mutableIntStateOf(0) }
     scene.carColor = carArgb()
-    val pose = drivePose(index, info, scene) { night ->
+    val pose = drivePose(index, info, scene, follow) { night ->
         if (scene.colors.night != night) scene.colors = WorldColors(night)
         frame++
     }
@@ -193,17 +206,19 @@ fun WorldCanvas(
  * and calls [onFrame] (with night or day) whenever the picture should change.
  */
 @Composable
-private fun drivePose(index: WorldIndex, info: WorldInfo, scene: WorldScene, onFrame: (night: Boolean) -> Unit): PoseState {
-    val demo = worldDemo()
+private fun drivePose(index: WorldIndex, info: WorldInfo, scene: WorldScene, follow: WorldFollow?, onFrame: (night: Boolean) -> Unit): PoseState {
+    val demo = follow != null || worldDemo()
     val pose = remember(index) { PoseState() }
-    val demoCar = rememberMapDemo(index.pack, demo)
+    val demoCar = rememberMapDemo(index.pack, demo && follow == null)
     val fix = GpsMonitor.fix
     val sensor = HeadingMonitor.shown(demo)?.degrees
     val frame by rememberUpdatedState(onFrame)
 
     // The newest target.
     SideEffect {
-        if (demoCar != null) {
+        if (follow != null) {
+            // The followed pose is read in the frame loop below.
+        } else if (demoCar != null) {
             pose.tx = demoCar.x; pose.ty = demoCar.y; pose.th = demoCar.heading ?: pose.th
             pose.mps = DEMO_MPS
             pose.atNs = SystemClock.elapsedRealtimeNanos()
@@ -226,7 +241,13 @@ private fun drivePose(index: WorldIndex, info: WorldInfo, scene: WorldScene, onF
             if (last != 0L && now - last < FRAME_NS) continue
             val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.25f)
             last = now
-            if (!pose.has) { delay(200); continue }
+            if (follow != null && follow.set) {
+                pose.tx = follow.x; pose.ty = follow.y; pose.th = follow.heading
+                pose.mps = 0f
+                pose.atNs = SystemClock.elapsedRealtimeNanos()
+                pose.has = true
+            }
+            if (!pose.has) { delay(if (follow != null) 50 else 200); continue }
             // Day or night by the clock (the demo is always by day, for the screenshots).
             if (now - lastNight > 30_000_000_000L || lastNight < 0) {
                 val hour = LocalTime.now().hour
@@ -257,14 +278,15 @@ private fun drivePose(index: WorldIndex, info: WorldInfo, scene: WorldScene, onF
             }
             if (moved || pose.drawnNight != pose.night) {
                 pose.drawnNight = pose.night
-                scene.place(pose.x, pose.y, pose.h)
+                // A followed pose drives freely; GPS and the demo keep to the lane.
+                scene.place(pose.x, pose.y, pose.h, onLane = follow == null)
                 if (info.limit != scene.speedLimit) info.limit = scene.speedLimit
                 val name = scene.roadName
                 if (info.road != name) info.road = name
                 frame(pose.night)
             } else {
-                // Parked: look again a few times a second only.
-                delay(250)
+                // Parked: look again a few times a second only (a followed pose may move any moment).
+                delay(if (follow != null) 40 else 250)
             }
         }
     }
