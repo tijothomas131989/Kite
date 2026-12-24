@@ -1,0 +1,50 @@
+# Kite's depth model file (D93, docs/REALITY-PLAN.md V3.2). Depth Anything V2 Small
+# (Apache-2.0; Small only), from a pinned ONNX export, converted to LiteRT and checked
+# against the original by tools/depth/build_model.py. Published to the GitHub Release
+# "models"; the app build fetches it from there and checks its sha256 (app/depth-model.sha256),
+# so every APK carries exactly this file and the app never downloads a model itself.
+#
+# Runs when tools/depth/ changes, or Actions -> Run workflow.
+name: Depth model
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/depth/**"
+      - ".github/workflows/depth-model.yml"
+
+concurrency:
+  group: depth-model
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the converter (CI only, not in the app)
+        run: pip install --quiet -r tools/depth/requirements.txt
+      - name: Build and check the model
+        run: python3 tools/depth/build_model.py --work build/depth --out dist/depth
+      - name: Publish to the GitHub Release "models"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="Model files built into Kite. depth-v2s-364x266.tflite: Depth Anything V2 Small (Apache-2.0, github.com/DepthAnything/Depth-Anything-V2), converted from huggingface.co/onnx-community/depth-anything-v2-small by tools/depth/build_model.py; depth-model.json lists the sources and checks."
+          gh release view models >/dev/null 2>&1 || gh release create models --title "Kite models" --notes "$NOTES" --prerelease --latest=false --target "$GITHUB_SHA"
+          for f in dist/depth/*; do
+            for i in 1 2 3 4; do gh release upload models "$f" --clobber && break; sleep $((i * 15)); done
+          done
+          echo "sha256 for app/depth-model.sha256:"; cat dist/depth/depth-model.json | python3 -c "import json,sys; print(json.load(sys.stdin)['sha256'])"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: depth-model
+          path: dist/depth/depth-model.json
