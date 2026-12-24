@@ -252,6 +252,8 @@ private class RealityThread(
     @Volatile var splats: SplatCloud? = null
     private var splatVao = 0; private var splatVbo = 0; private var splatGlMade = false
     private var splatCount = 0
+    private var occlTex = 0; private var occlFbo = 0; private var occlReady = false
+    private var pointMax = 1f
     // The near splats are picked off this thread (they come from a file): one pick at a time,
     // into one buffer that this thread takes over when it is ready.
     private val splatWorker = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "kite-splat-pick") }
@@ -317,6 +319,7 @@ private class RealityThread(
     private lateinit var droneProg: Prog
     private lateinit var splatProg: Prog
     private lateinit var composeProg: Prog
+    private lateinit var occlProg: Prog
     private lateinit var memProg: Prog
     private lateinit var rawProg: Prog
     private lateinit var statProg: Prog
@@ -503,6 +506,23 @@ private class RealityThread(
         droneProg = Prog(VS300, COMMON + DRONE_FS)
         splatProg = Prog(SPLAT_VS, SPLAT_FS)
         composeProg = Prog(VS300, COMPOSE_FS)
+        occlProg = Prog(OCCL_VS, OCCL_FS)
+        // The occlusion map: a depth texture alone (sampled as distances, nearest texel).
+        occlTex = gen { GLES30.glGenTextures(1, it, 0) }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, occlTex)
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT24, OCCL_W, OCCL_H, 0, GLES30.GL_DEPTH_COMPONENT, GLES30.GL_UNSIGNED_INT, null)
+        texParams(GLES30.GL_NEAREST)
+        occlFbo = gen { GLES30.glGenFramebuffers(1, it, 0) }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, occlFbo)
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_TEXTURE_2D, occlTex, 0)
+        GLES30.glDrawBuffers(1, intArrayOf(GLES30.GL_NONE), 0)
+        GLES30.glReadBuffer(GLES30.GL_NONE)
+        val st = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+        check(st == GLES30.GL_FRAMEBUFFER_COMPLETE) { "occlusion framebuffer incomplete: 0x${Integer.toHexString(st)}" }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        val ps = FloatArray(2)
+        GLES30.glGetFloatv(GLES30.GL_ALIASED_POINT_SIZE_RANGE, ps, 0)
+        pointMax = ps[1].coerceAtLeast(1f)
         memProg = Prog(VS300, COMMON + MEM_FS)
         statProg = Prog(VS300, COMMON + STAT_FS)
         envProg = Prog(VS300, COMMON + ENV_FS)
@@ -541,7 +561,10 @@ private class RealityThread(
         }
 
         val px = pose.x; val py = pose.y; val ph = pose.heading; val pt = pose.timeSec
+        // The splats first: what they hide from each camera is known before anything is painted from the cameras.
+        if (view.drone && pose.set) uploadSplats(px, py)
         if (view.drone && fresh) {
+            if (pose.set) occlusion(px, py, ph)
             val jump = !worldReady || jumped(pt)
             stats(if (jump || !statsReady) 1f else 0.12f)
             if (pose.set) {
@@ -571,7 +594,6 @@ private class RealityThread(
             raw(0, 0, w, h)
             return
         }
-        if (pose.set) uploadSplats(px, py)
         if (splatCount > 0 && pose.set) {
             // With splats: the drone pass into our own framebuffer with its depth, the splats on
             // it, then both to the screen.
@@ -762,6 +784,8 @@ private class RealityThread(
         bind2d(4, envTex[curEnv]); p.int("uEnv", 4)
         bind2d(6, wallTex); p.int("uWalls", 6)
         bind2d(7, skyTex[curSky]); p.int("uSky", 7)
+        bind2d(OCCL_UNIT, occlTex); p.int("uOccl", OCCL_UNIT)
+        p.float("uOcclOn", if (occlReady) 1f else 0f)
     }
 
     private fun setPose(p: Prog, px: Float, py: Float, ph: Float) {
@@ -937,6 +961,38 @@ private class RealityThread(
         bind2d(1, accTex); composeProg.int("uAcc", 1)
         composeProg.float("uGain", accGain)
         tri()
+    }
+
+    /**
+     * What each camera sees nearest now (V4.4): the splats as round points at their distance
+     * from that camera, in that camera's quarter of a half-size frame. The passes that paint
+     * from the cameras ([CAMS] `clearOf`) then skip a camera whose line to a point is blocked
+     * by a nearer splat: a pole does not paint the wall behind it, a hedge not the road.
+     */
+    private fun occlusion(px: Float, py: Float, ph: Float) {
+        if (splatCount <= 0) { occlReady = false; return }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, occlFbo)
+        GLES30.glViewport(0, 0, OCCL_W, OCCL_H)
+        GLES30.glClearDepthf(1f)
+        GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT)
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDepthFunc(GLES30.GL_LESS)
+        GLES30.glDepthMask(true)
+        occlProg.use()
+        occlReady = false // not read while it is drawn
+        rig(occlProg, grade = false)
+        bind2d(OCCL_UNIT, 0) // the map is drawn into: not bound for reading meanwhile
+        setPose(occlProg, px, py, ph)
+        occlProg.float("uPointMax", pointMax)
+        GLES30.glBindVertexArray(splatVao)
+        for (i in 0 until 4) {
+            occlProg.int("uCam", i)
+            GLES30.glDrawArraysInstanced(GLES30.GL_POINTS, 0, 1, splatCount)
+        }
+        GLES30.glBindVertexArray(vao)
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        occlReady = true
     }
 
     /** Lays the free ground the cameras see now into the memory mosaic, keeping the sharpest view of each spot. */
@@ -1149,6 +1205,26 @@ private class RealityThread(
         /** Splats this near the car (m) take the cameras' pixels; farther ones are too small in the picture. */
         const val SPLAT_LIVE_M = 14f
         /** A camera's detail at a splat ([DETAIL] = 1) from which its pixels start to show, and fully show. */
+        /** Occlusion map (V4.4): size (half the camera frame), farthest distance stored, its scale to the frame. */
+        const val OCCL_W = 640
+        const val OCCL_H = 360
+        const val OCCL_SCALE = 0.5f
+        const val OCCL_FAR = 60f
+        /** Splats this near the car (m) can hide what is behind them from a camera. */
+        const val OCCL_RANGE = 20f
+        /** A point counts as hidden this far (m, plus a share of its distance: the depth's error) behind the nearest splat. */
+        const val OCCL_M = 0.15f
+        const val OCCL_SHARE = 0.04f
+        /** For a splat, the nearer thing must stand this far (m, plus a share of the distance) before it. */
+        const val OCCL_SPLAT_M = 0.4f
+        const val OCCL_SPLAT_SHARE = 0.08f
+        /** What a blocked camera counts for when a splat chooses its camera. */
+        const val OCCL_PREFER = 0.25f
+        /** The map is written this many splat radii behind each splat. */
+        const val OCCL_BIAS_R = 2f
+        const val OCCL_UNIT = 14
+        /** What a blocked camera still counts for where it is all there is. */
+        const val OCCL_BLOCKED = 0.05f
         const val SPLAT_LIVE_Q0 = 0.05f
         const val SPLAT_LIVE_Q1 = 0.3f
         /** Stored chunks this near the car are drawn, metres. */
@@ -1232,6 +1308,10 @@ uniform vec3 uCamD[4];
 uniform vec3 uCamR[4];
 uniform vec3 uCamU[4];
 uniform float uGrade;
+// What each camera sees nearest now (V4.4): the splats' distances from it, laid out as the
+// four-camera frame; on (1) once it is drawn for the frame.
+uniform sampler2D uOccl;
+uniform float uOcclOn;
 const vec3 BODY_LO = vec3(-${QuadRig.BODY_X}, -${QuadRig.BODY_Y}, ${QuadRig.BODY_Z0});
 const vec3 BODY_HI = vec3(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}, ${QuadRig.BODY_Z1});
 // Pixels per metre (in the 1280×720 frame) that count as full detail.
@@ -1289,6 +1369,22 @@ bool see(int i, vec3 p, out vec2 uv, out float edge, out float len, out float th
     return true;
 }
 vec3 pick(sampler2D f, vec2 uv) { return texture(f, vec2(uv.x, 1.0 - uv.y)).rgb; }
+
+// How clear a camera's line is to the point it sees at uv, len metres away: 1 when nothing
+// stands nearer on that line by more than m0 + share × len, 0 when a splat does (a pole before
+// a wall, a hedge before the road), so the camera's pixel there is the nearer thing's.
+float clearBy(vec2 uv, float len, float m0, float share) {
+    if (uOcclOn < 0.5) return 1.0;
+    float d = texture(uOccl, vec2(uv.x, 1.0 - uv.y)).r * ${OCCL_FAR};
+    float m = m0 + share * len;
+    return 1.0 - smoothstep(m, 2.0 * m, len - d);
+}
+// For the ground: anything standing before it hides it.
+float clearOf(vec2 uv, float len) { return clearBy(uv, len, ${OCCL_M}, ${OCCL_SHARE}); }
+// For a splat: only a thing clearly apart (a pole well before a wall); within a thick hedge, or
+// a car's roof behind its side, the fused surface is too rough to tell, and the camera's pixel
+// there is still the same thing.
+float clearSplat(vec2 uv, float len) { return clearBy(uv, len, ${OCCL_SPLAT_M}, ${OCCL_SPLAT_SHARE}); }
 """
 
         val COMMON = """
@@ -1316,7 +1412,10 @@ const float FAR = ${QuadRig.OBS_FAR};
 // The cameras' colour at the car-frame point p on a surface facing n. Each camera counts by
 // the detail it has there (pixels per metre): the sharpest view wins, similar views blend, so
 // one thing is not drawn twice. a = that detail, 0..1; vis = how clearly any camera sees p.
-vec4 live(vec3 p, vec3 n, out float vis) {
+// With [occl], a camera whose line to p is blocked by a nearer splat counts for little (V4.4): a
+// clear camera or the memory wins, and only where nothing else knows the spot does the blocked
+// view still paint it (better than a hole). The walls go without: they are a backdrop guess.
+vec4 liveOf(vec3 p, vec3 n, bool occl, out float vis) {
     vis = 0.0;
     vec3 s = vec3(0.0);
     float ws = 0.0;
@@ -1325,6 +1424,7 @@ vec4 live(vec3 p, vec3 n, out float vis) {
         vec2 uv; float edge; float len; float th;
         if (!see(i, p, uv, edge, len, th)) continue;
         vec3 v = (p - uCamB[i].yzw) / max(len, 1e-4);
+        if (occl) edge *= mix(${OCCL_BLOCKED}, 1.0, clearOf(uv, len));
         float q = edge * uCamB[i].x / len * sqrt(max(abs(dot(n, v)), 0.03)) / DETAIL;
         float w = q * q * q + 1e-12;
         s += grade(i, pick(uFrame, uv)) * w;
@@ -1334,6 +1434,7 @@ vec4 live(vec3 p, vec3 n, out float vis) {
     }
     return ws > 0.0 ? vec4(s / ws, clamp(qm, 0.0, 1.0)) : vec4(0.0);
 }
+vec4 live(vec3 p, vec3 n, out float vis) { return liveOf(p, n, true, vis); }
 
 vec2 toWorld(vec2 p) {
     return uPose.xy + vec2(p.x * uPose.z + p.y * uPose.w, -p.x * uPose.w + p.y * uPose.z);
@@ -1704,7 +1805,7 @@ void main() {
     if (tw < 0.0) { o = prev; return; }
     vec3 p = EYE0 + tw * dir;
     float vis;
-    vec4 c = live(p, vec3(-normalize(p.xy), 0.0), vis);
+    vec4 c = liveOf(p, vec3(-normalize(p.xy), 0.0), false, vis);
     if (vis < 0.3) { o = prev; return; }
     // Soft at the edge of what was seen, so the edge does not show as steps.
     float a = smoothstep(0.3, 0.8, vis);
@@ -1794,7 +1895,12 @@ void main() {
         if (!see(i, c, uv, edge, len, th)) continue;
         // As live() counts it: either face (the fused facing is rough in leaves).
         float f = abs(dot(n, to)) / max(len, 1e-4);
-        float qi = edge * uCamB[i].x / len * sqrt(max(f, 0.03)) / DETAIL;
+        // A camera with something clearly nearer on its line to the splat counts for less, so a
+        // camera that sees it clear is taken if there is one. Not for nothing: 51–71 % of the
+        // splats near the car stand behind others as a camera sees them now (built at other
+        // moments: back leaves, roofs, through gaps), and their stored colour is a worse guess
+        // than the camera's pixel there (measured on clip B, D100).
+        float qi = edge * mix(${OCCL_PREFER}, 1.0, clearSplat(uv, len)) * uCamB[i].x / len * sqrt(max(f, 0.03)) / DETAIL;
         if (qi > vQ) { vQ = qi; vCam = i; }
     }
     // The stored colour (raw, from when it was built) graded as the camera facing it is now.
@@ -1826,6 +1932,39 @@ void main() {
     // yet a surface covers fully, so its edge is crisp instead of ghosting (V4.3).
     float w = exp(-1.5 * r2) * (0.35 + 0.65 * vCol.a) * uGain;
     o = vec4(col * w, w);
+}
+"""
+
+        // The occlusion map (V4.4): each splat as a round point where camera uCam sees it, at its
+        // distance from that camera (depth = distance / OCCL_FAR), into that camera's quarter.
+        val OCCL_VS = """
+${CAMS}
+layout(location = 1) in vec4 aPosR;
+layout(location = 3) in vec4 aCol;
+uniform vec4 uPose;
+uniform int uCam;
+uniform float uPointMax;
+void main() {
+    vec2 dw = aPosR.xy - uPose.xy;
+    vec3 c = vec3(dw.x * uPose.z - dw.y * uPose.w, dw.x * uPose.w + dw.y * uPose.z, aPosR.z);
+    gl_PointSize = 1.0;
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    if (aPosR.w <= 0.0 || aCol.a * 255.0 < ${SPLAT_SURE_MIN}.0 - 0.5 || length(c.xy) > ${OCCL_RANGE}) return;
+    vec2 uv; float edge; float len; float th;
+    if (!see(uCam, c, uv, edge, len, th)) return;
+    // Written a little behind the splat (a shadow map's bias): a surface seen at a slant does
+    // not hide itself where its widened points overlap.
+    float d = len + ${OCCL_BIAS_R} * aPosR.w;
+    gl_Position = vec4(uv.x * 2.0 - 1.0, (1.0 - uv.y) * 2.0 - 1.0, clamp(d / ${OCCL_FAR}, 0.0, 1.0) * 2.0 - 1.0, 1.0);
+    // Half as wide again as the splat, so neighbours close the gaps between them.
+    gl_PointSize = clamp(3.0 * aPosR.w / len * uCamB[uCam].x * ${OCCL_SCALE}, 1.0, uPointMax);
+}
+"""
+        const val OCCL_FS = """
+out vec4 o;
+void main() {
+    if (length(gl_PointCoord - 0.5) > 0.5) discard;
+    o = vec4(0.0);
 }
 """
 
@@ -1887,7 +2026,7 @@ void main() {
     vec3 wcol = vec3(0.0);
     if (tw > 0.0) {
         vec3 p = e + tw * d;
-        vec4 c = live(p, vec3(-normalize(p.xy), 0.0), vis);
+        vec4 c = liveOf(p, vec3(-normalize(p.xy), 0.0), false, vis);
         vec4 en = texture(uEnv, envUv(p));
         float cover = smoothstep(0.05, 0.9, en.a);
         float now = smoothstep(0.0, 0.45, vis);

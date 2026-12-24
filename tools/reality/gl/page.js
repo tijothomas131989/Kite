@@ -46,6 +46,17 @@ async function run(opts) {
     gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, 24, 20); gl.vertexAttribDivisor(3, 1);
     gl.bindVertexArray(vao); console.log('splats', splatN);
   }
+  // RealityThread.occlusion (V4.4): the splats' distances from each camera, in a depth texture laid out as the frame.
+  const OW = 640, OH = 360; const occlP = prog(SH.OCCL_VS, SH.OCCL_FS); let occlReady = false;
+  const occlT = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, occlT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, OW, OH, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+  const occlF = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, occlF); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, occlT, 0);
+  gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('occl fbo');
+  const pointMax = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1];
+  // OCCLSHOW=1: the map itself instead of the view (near = white, nothing = black), with the frame faint under it.
+  const occlShowP = prog(SH.VS300, 'uniform sampler2D uOccl;\nuniform sampler2D uFrame;\nin vec2 vUv;\nout vec4 o;\nvoid main() { float d = texture(uOccl, vUv).r; vec3 f = texture(uFrame, vUv).rgb; o = vec4(d < 1.0 ? vec3(1.0 - min(d * 60.0 / 10.0, 1.0)) * vec3(1.0, 0.6, 0.6) : f * 0.35, 1.0); }');
   const bind = (u, t) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); };
   const target = (f, w, h) => { gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, w, h); };
   const clear = (f, v) => { gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.clearColor(v, v, v, v); gl.clear(gl.COLOR_BUFFER_BIT); };
@@ -128,6 +139,14 @@ async function run(opts) {
     Q.f('uHasMask', opts.mask ? 1 : 0); bind(0, frameTex); Q.i('uFrame', 0); bind(1, maskTex); Q.i('uMask', 1);
     bind(3, statT[curStat]); Q.i('uStats', 3); Q.f('uGrade', grade && statsReady && opts.grade ? 1 : 0); bind(4, envT[curEnv]); Q.i('uEnv', 4);
     bind(6, wallT); Q.i('uWalls', 6); bind(7, skyT[curSky]); Q.i('uSky', 7);
+    bind(14, occlT); Q.i('uOccl', 14); Q.f('uOcclOn', occlReady ? 1 : 0);
+  }
+  function occlusion(px, py, ph) {
+    if (!(splatN > 0) || !opts.occl) { occlReady = false; return; }
+    target(occlF, OW, OH); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true);
+    occlP.use(); occlReady = false; rig(occlP, false); bind(14, null); pose(occlP, px, py, ph); occlP.f('uPointMax', pointMax);
+    gl.bindVertexArray(svao); for (let i = 0; i < 4; i++) { occlP.i('uCam', i); gl.drawArraysInstanced(gl.POINTS, 0, 1, splatN); }
+    gl.bindVertexArray(vao); gl.disable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null); occlReady = true;
   }
   const pose = (Q, x, y, h) => Q.v4('uPose', x, y, Math.cos(h), Math.sin(h));
   function walls() { target(wallF, WALL_N, 1); wallP.use(); bind(11, obsT[curObs]); wallP.i('uObs', 11); tri(); }
@@ -140,6 +159,7 @@ async function run(opts) {
     gl.bindTexture(gl.TEXTURE_2D, frameTex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img);
     const row = track[Math.min(fi, track.length - 1)]; const px = row[2], py = row[3], hd = row[4], ph = hd * D2R, pt = fi / fps;
+    occlusion(px, py, ph);
     const ns = 1 - curStat; target(statF[ns], 4, 2); statP.use(); rig(statP, false);
     bind(5, statT[curStat]); statP.i('uStatPrev', 5); statP.f('uStatRate', first ? 1 : 0.12); tri(); curStat = ns; statsReady = true;
     if (first) reset(px, py);
@@ -202,6 +222,7 @@ async function run(opts) {
         gl.disable(gl.DEPTH_TEST);
         const pw = Math.floor(W * 0.26), phh = Math.floor(pw * 9 / 16), pad = Math.floor(W * 0.012);
         gl.viewport(pad, pad, pw, phh); rawP.use(); bind(0, frameTex); rawP.i('uFrame', 0); tri();
+        if (opts.occlShow) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); occlShowP.use(); bind(14, occlT); occlShowP.i('uOccl', 14); bind(0, frameTex); occlShowP.i('uFrame', 0); tri(); }
         gl.finish(); shots[s + '_' + orbit] = cv.toDataURL('image/png');
       }
     }

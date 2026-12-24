@@ -28,3 +28,5 @@ Run everything: `tools/reality/run.sh /tmp/kite-reality` (about 5 minutes).
 - From a work folder holding `gl/` (a copy or link of this folder) and `<clip>/frames/f0001.jpg…`, `<clip>/track.csv` (from `Track.kt`) and `<clip>/mask.png` (640×360 car mask): `node gl/run.js out <clip> <seconds,…> [orbits,…] [warm-up s]`. With `WORLD=1` it also loads `<clip>/world.bin` (from `kworld.py`) as the measured world, and with `SPLATS=1` `<clip>/splats.bin`, drawn as the app draws its splats.
 
 Keep `gl/page.js` in step with `RealityThread` when a pass changes.
+
+Harness switches (`gl/run.js`): `OCCL=0` renders without the occlusion map (D100), `OCCLSHOW=1` draws the map itself (near = bright) over the faint camera frame.
