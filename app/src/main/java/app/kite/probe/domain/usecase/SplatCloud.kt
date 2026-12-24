@@ -4,6 +4,7 @@ import java.nio.ByteBuffer
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -11,130 +12,113 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * The splats being built round the car (D95, docs/WORLD-GEN-OPTIONS.md route A): small round
- * discs, each with a place, a facing, a size and the colour the cameras saw there. They come
- * from the depth views ([SplatBuilder]); the reality view draws them as one soft photo surface.
- * Splats the builder has left behind go out to the video's [SplatStore] ([retire]), so this
- * working set stays small however long the drive.
+ * What stands round the car, fused from every depth view into one surface (D97, REALITY-PLAN
+ * V4.2), and given out as splats: small round discs, each with a place, a facing and the colour
+ * the cameras saw there. The reality view draws them as one soft photo surface ([SplatStore],
+ * [SplatNear]).
  *
- * Discs that land in the same small cell (a voxel whose size follows the disc's own size, so
- * near detail stays fine and far detail does not pile up) are merged: place, facing and colour
- * become the weighted mean, nearer views counting more. So seeing a place again makes it
- * steadier, not heavier. A splat only one moment of the drive saw is not believed: the depth
- * model guesses each picture on its own, and a guess no other moment agrees with is what made
- * the world look smeared and layered (V4.1). It is not drawn ([pack]'s sureness) and not
- * stored ([retire]). Where a finer voxel already holds the spot, a coarser disc adds
- * nothing: the finest view of a place wins. Where our own car stood nothing stands above the road ([drove],
- * [sweep]). Only what stands above the road is kept as splats: the road itself is the ground
- * memory's ([WorldGrid]), which the reality view already draws as one flat photo.
+ * Why fused: the depth model guesses each picture on its own, about 6 % of the distance off,
+ * and two pictures of the same moment disagree as much as two moments do (measured on the
+ * owner's clips). Splats made per picture stood as many loose layers. Here every depth sample
+ * votes along its ray in a grid of [VOXEL] cells (a truncated signed distance, as in
+ * KinectFusion): "the surface is here" at its depth, "empty" in front of it, up to [CARVE_M].
+ * The votes are averaged, so the noise of many views cancels out, and a wrong guess that other
+ * views look straight through is voted away. The surface is where the average goes from empty
+ * to behind ([pack], [retire]): one splat a cell, and only where it was seen enough ([W_MIN])
+ * and by at least [SEEN_MIN] moments of the drive (D96).
+ *
+ * The grid is sparse: blocks of 4 × 4 × 4 cells, made only where a surface is seen (the "empty"
+ * votes only go to blocks that exist), from a pool made once ([maxBlocks]). Blocks the car has
+ * left behind go out to the video's [SplatStore] as splats ([retire]). Where our own car drove
+ * nothing stands above the road ([drove]). Only what stands above the road is given out: the
+ * road itself is the ground memory's ([WorldGrid]).
  *
  * Track frame, metres (x east-ish, y along the start heading, z up from the road). Plain arrays
- * made once ([capacity] splats); nothing is allocated per splat.
+ * made once; nothing is allocated per sample. Not thread-safe: the builder and the reality view
+ * share it under its lock.
  */
-class SplatCloud(val capacity: Int = MAX_SPLATS) {
-    private val px = FloatArray(capacity); private val py = FloatArray(capacity); private val pz = FloatArray(capacity)
-    private val nx = FloatArray(capacity); private val ny = FloatArray(capacity); private val nz = FloatArray(capacity)
-    private val cr = FloatArray(capacity); private val cg = FloatArray(capacity); private val cb = FloatArray(capacity)
-    private val rad = FloatArray(capacity)
-    private val wt = FloatArray(capacity)
-    private val key = LongArray(capacity)
-    // Which moment saw it last, and how many moments saw it.
-    private val lastSeen = IntArray(capacity)
-    private val seenBy = IntArray(capacity)
+class SplatCloud(val maxBlocks: Int = MAX_BLOCKS) {
+    private val nv = maxBlocks * BLOCK_CELLS
+    private val sdf = ShortArray(nv)        // mean signed distance, −1 (behind) .. 1 (empty), × 32767
+    private val wt = FloatArray(nv)         // votes' weight
+    private val cw = FloatArray(nv)         // colour votes' weight
+    private val cr = ByteArray(nv); private val cg = ByteArray(nv); private val cb = ByteArray(nv) // mean colour
+    private val last = ByteArray(nv)        // moment that saw it last (low byte)
+    private val seen = ByteArray(nv)        // moments that saw it
 
-    /** The moment of the drive the discs now added come from: set before each moment's views. */
-    var moment = 0
-
-    // Open addressing: voxel key -> splat index + 1 (0 = empty).
-    private val slots = Integer.highestOneBit(capacity * 2 - 1) shl 1
+    private val blockKey = LongArray(maxBlocks)
+    private val used = BooleanArray(maxBlocks)
+    private val going = BooleanArray(maxBlocks)
+    private val free = IntArray(maxBlocks)
+    private var freeTop = maxBlocks
+    private val slots = Integer.highestOneBit(maxBlocks * 2 - 1) shl 1
     private val hKey = LongArray(slots)
     private val hVal = IntArray(slots)
+    private var cacheKey = NO_KEY
+    private var cacheBlock = -1
 
     private val driven = LongSet(1 shl 16)
-    private var newDriven = false
 
-    /** Splats held. */
-    var count = 0; private set
-    /** Changes whenever a splat is added or changed. */
+    /** Blocks in use. */
+    var blocks = 0; private set
+    /** Nearly out of blocks: time to let the far ones go. */
+    val full: Boolean get() = blocks >= maxBlocks * FULL_SHARE
+    /** The moment of the drive the samples now added come from: set before each moment's views. */
+    var moment = 0
+    /** Changes whenever a view was added or blocks went. */
     var version = 0L; private set
-    /** Lowest index changed since the last [pack] (or [count] when none). */
-    var dirtyFrom = 0; private set
-    /** Splats dropped by [sweep]. */
-    var swept = 0L; private set
-    /** Discs left out because a finer voxel held their spot. */
-    var coarser = 0L; private set
-    /** Splats let go at [retire] because only one moment saw them. */
+    /** Depth samples added, and votes that found no free block. */
+    var samples = 0L; private set
+    var refused = 0L; private set
+    /** Surface cells let go at [retire] because fewer than [SEEN_MIN] moments saw them. */
     var unconfirmed = 0L; private set
 
-    /** Index of the splat in voxel [k], or -1. */
-    private fun find(k: Long): Int {
-        var h = mix(k) and (slots - 1)
-        while (true) {
-            val v = hVal[h]
-            if (v == 0) return -1
-            if (hKey[h] == k) return v - 1
-            h = (h + 1) and (slots - 1)
-        }
-    }
-    /** Points refused because the cloud was full. */
-    var refused = 0L; private set
+    init { for (i in 0 until maxBlocks) free[i] = maxBlocks - 1 - i }
 
     /**
-     * Adds one observed disc: centre, unit facing, radius (m), colour 0..255 and weight. Merges
-     * it into the splat already in its voxel, if any.
+     * One depth sample: a camera at ([cx], [cy], [cz]) saw along the unit ray ([dx], [dy], [dz])
+     * something [range] metres away, in colour [r], [g], [b] (0..255).
      */
-    fun add(x: Float, y: Float, z: Float, fx: Float, fy: Float, fz: Float, radius0: Float, r: Int, g: Int, b: Int, w: Float) {
-        if (z > UP_MIN && driven.contains(cell(x, y))) return
-        val level = levelOf(radius0)
-        val size = BASE_VOXEL * (1 shl level)
-        // A splat stands for its whole voxel (the views' discs in it merge into it), so it covers
-        // the voxel: else the merged splats would leave gaps between them.
-        val radius = max(radius0, size * VOXEL_COVER)
-        for (l in 0 until level) {
-            val s = BASE_VOXEL * (1 shl l)
-            if (find(voxelKey(floor(x / s).toInt(), floor(y / s).toInt(), floor(z / s).toInt(), l)) >= 0) { coarser++; return }
-        }
-        val k = voxelKey(floor(x / size).toInt(), floor(y / size).toInt(), floor(z / size).toInt(), level)
-        var h = mix(k) and (slots - 1)
+    fun addRay(cx: Float, cy: Float, cz: Float, dx: Float, dy: Float, dz: Float, range: Float, r: Int, g: Int, b: Int) {
+        samples++
+        val tr = max(TRUNC_SHARE * range, TRUNC_MIN)
+        val w0 = 6.25f / ((0.5f + range) * (0.5f + range)) // 1 at 2 m
+        val m = moment.toByte()
+        var s = 0
         while (true) {
-            val v = hVal[h]
-            if (v == 0) break
-            if (hKey[h] == k) { merge(v - 1, x, y, z, fx, fy, fz, radius, r, g, b, w); return }
-            h = (h + 1) and (slots - 1)
+            // Five votes round the surface (−1, −½, 0, ½, 1 cell), then "empty" every two cells.
+            val off = if (s < 5) (s - 2) * VOXEL * 0.5f else (3 + 2 * (s - 5)) * VOXEL
+            val band = s < 5
+            s++
+            if (off > CARVE_M || off >= range - NEAR_CAMERA_M) break
+            val t = range - off
+            val px = cx + dx * t; val py = cy + dy * t; val pz = cz + dz * t
+            if (pz > UP_MIN && driven.contains(cell(px, py))) continue
+            val i = cellIndex(fl(px), fl(py), fl(pz), band)
+            if (i < 0) continue
+            val sd = (off / tr).coerceIn(-1f, 1f)
+            val near = abs(off) <= VOXEL * 1.01f
+            val w = if (near) w0 else w0 * 0.5f
+            val wn = wt[i] + w
+            sdf[i] = (((sdf[i] / 32767f) * wt[i] + sd * w) / wn * 32767f).roundToInt().coerceIn(-32767, 32767).toShort()
+            wt[i] = wn
+            if (abs(off) <= VOXEL * 0.51f) {
+                val cn = cw[i] + w0; val f = w0 / cn
+                cr[i] = mean(cr[i], r, f); cg[i] = mean(cg[i], g, f); cb[i] = mean(cb[i], b, f); cw[i] = cn
+            }
+            if (near && (seen[i].toInt() == 0 || last[i] != m)) {
+                last[i] = m
+                if (seen[i] < 127) seen[i]++
+            }
         }
-        if (count >= capacity) { refused++; return }
-        val i = count++
-        px[i] = x; py[i] = y; pz[i] = z
-        nx[i] = fx; ny[i] = fy; nz[i] = fz
-        cr[i] = r * w; cg[i] = g * w; cb[i] = b * w
-        rad[i] = radius; wt[i] = w; key[i] = k
-        lastSeen[i] = moment; seenBy[i] = 1
-        hKey[h] = k; hVal[h] = i + 1
-        dirtyFrom = min(dirtyFrom, i)
-        version++
     }
 
-    private fun merge(i: Int, x: Float, y: Float, z: Float, fx: Float, fy: Float, fz: Float, radius: Float, r: Int, g: Int, b: Int, w: Float) {
-        val tw = wt[i] + w
-        val a = w / tw
-        px[i] += (x - px[i]) * a; py[i] += (y - py[i]) * a; pz[i] += (z - pz[i]) * a
-        // Facings add up by weight; a facing seen from the other side counts the same way round.
-        val s = if (fx * nx[i] + fy * ny[i] + fz * nz[i] < 0f) -1f else 1f
-        var ax = nx[i] * wt[i] + s * fx * w; var ay = ny[i] * wt[i] + s * fy * w; var az = nz[i] * wt[i] + s * fz * w
-        val n = sqrt(ax * ax + ay * ay + az * az)
-        if (n > 1e-6f) { ax /= n; ay /= n; az /= n; nx[i] = ax; ny[i] = ay; nz[i] = az }
-        cr[i] += r * w; cg[i] += g * w; cb[i] += b * w
-        rad[i] += (radius - rad[i]) * a
-        wt[i] = tw
-        if (lastSeen[i] != moment) { lastSeen[i] = moment; seenBy[i]++ }
-        dirtyFrom = min(dirtyFrom, i)
-        version++
-    }
+    /** A view's samples are in: the reality view may pick them up. */
+    fun viewDone() { version++ }
 
     /**
      * Our car stood at ([carX], [carY]) heading [headingDeg]: under its body (less [DRIVE_MARGIN]
-     * all round) nothing stands. New splats there are refused; those already there go at the
-     * next [sweep].
+     * all round) nothing stands, so nothing there is voted or given out.
      */
     fun drove(carX: Float, carY: Float, headingDeg: Float) {
         val h = Math.toRadians(headingDeg.toDouble())
@@ -147,108 +131,150 @@ class SplatCloud(val capacity: Int = MAX_SPLATS) {
             val dx = (cx + 0.5f) * CELL - carX; val dy = (cy + 0.5f) * CELL - carY
             val x = dx * ch - dy * sh; val y = dx * sh + dy * ch
             if (abs(x) > hx || abs(y) > hy) continue
-            if (driven.add(cellKey(cx, cy))) newDriven = true
+            driven.add(cellKey(cx, cy))
         }
     }
 
     /**
-     * Drops the splats above the road where our car has driven since the last sweep: depth that
-     * slipped onto the car's own path. Only the last [SWEEP_BACK] splats are looked at (those
-     * were seen ahead of the car, the only place where a slip can lie on its path); a dropped
-     * splat keeps its place with radius 0. Returns how many went.
+     * Writes the surface held now to [out] as splats ([BYTES] each, in [out]'s byte order, from
+     * its position), at most [max] of them; returns how many.
      */
-    fun sweep(): Int {
-        if (!newDriven) return 0
-        newDriven = false
+    fun pack(out: ByteBuffer, max: Int): Int {
         var n = 0
-        for (i in max(0, count - SWEEP_BACK) until count) {
-            if (rad[i] == 0f || pz[i] <= UP_MIN || !driven.contains(cell(px[i], py[i]))) continue
-            rad[i] = 0f
-            dirtyFrom = min(dirtyFrom, i)
-            n++
+        for (b in 0 until maxBlocks) {
+            if (!used[b]) continue
+            n += emit(b, out, max - n, false)
+            if (n >= max) break
         }
-        if (n > 0) { swept += n; version++ }
         return n
     }
 
-    /** True when splat [i] was dropped ([sweep]). */
-    fun dropped(i: Int): Boolean = rad[i] == 0f
-
     /**
-     * Writes splats [from] until [count] to [out] ([BYTES] each, in [out]'s byte order, from its
-     * current position): x, y, z, radius as floats (a dropped splat has radius 0), the facing as
-     * three signed bytes and one spare, the colour as RGBA bytes (A = how sure: [SURE_STEP] for
-     * each moment that saw it, up to 255; the reality view leaves out those under [SEEN_MIN]).
-     * Then nothing is dirty.
-     */
-    fun pack(out: ByteBuffer, from: Int = 0) {
-        for (i in from until count) packOne(i, out)
-        dirtyFrom = count
-    }
-
-    private fun packOne(i: Int, out: ByteBuffer) {
-        out.putFloat(px[i]); out.putFloat(py[i]); out.putFloat(pz[i])
-        out.putFloat(rad[i])
-        out.put(snorm(nx[i])); out.put(snorm(ny[i])); out.put(snorm(nz[i])); out.put(0)
-        val w = wt[i]
-        out.put((cr[i] / w).roundToInt().coerceIn(0, 255).toByte())
-        out.put((cg[i] / w).roundToInt().coerceIn(0, 255).toByte())
-        out.put((cb[i] / w).roundToInt().coerceIn(0, 255).toByte())
-        out.put(min(255, seenBy[i] * SURE_STEP).toByte())
-    }
-
-    /** Splat [i]'s centre into [out] (x, y, z). */
-    fun centre(i: Int, out: FloatArray) { out[0] = px[i]; out[1] = py[i]; out[2] = pz[i] }
-    fun radius(i: Int): Float = rad[i]
-    fun weight(i: Int): Float = wt[i]
-    /** How many moments saw splat [i]. */
-    fun seen(i: Int): Int = seenBy[i]
-    fun facingZ(i: Int): Float = nz[i]
-    fun colour(i: Int): Int = ((cr[i] / wt[i]).roundToInt().coerceIn(0, 255) shl 16) or
-        ((cg[i] / wt[i]).roundToInt().coerceIn(0, 255) shl 8) or (cb[i] / wt[i]).roundToInt().coerceIn(0, 255)
-
-    /**
-     * Moves the splats farther than [farM] metres from ([x], [y]) out of the working set into
-     * [out] (packed as [pack] does, from its position) and returns how many went there. Dropped
-     * ones, and those fewer than [SEEN_MIN] moments saw, are let go. Those that stay keep their
-     * order; everything is dirty.
+     * Moves the blocks farther than [farM] metres from ([x], [y]) out: their surface into [out]
+     * (packed as [pack] does, from its position) while it has room for a whole block, and
+     * returns how many splats went there. Call again while [hasFar] says some are left.
      */
     fun retire(x: Float, y: Float, farM: Float, out: ByteBuffer): Int {
-        val f2 = farM * farM
-        var j = 0; var gone = 0
-        for (i in 0 until count) {
-            val dx = px[i] - x; val dy = py[i] - y
-            if (dx * dx + dy * dy > f2 || rad[i] == 0f) {
-                if (rad[i] > 0f) {
-                    if (seenBy[i] >= SEEN_MIN) { packOne(i, out); gone++ } else unconfirmed++
-                }
-                continue
-            }
-            if (j != i) {
-                px[j] = px[i]; py[j] = py[i]; pz[j] = pz[i]; nx[j] = nx[i]; ny[j] = ny[i]; nz[j] = nz[i]
-                cr[j] = cr[i]; cg[j] = cg[i]; cb[j] = cb[i]; rad[j] = rad[i]; wt[j] = wt[i]; key[j] = key[i]
-                lastSeen[j] = lastSeen[i]; seenBy[j] = seenBy[i]
-            }
-            j++
+        var n = 0
+        var any = false
+        java.util.Arrays.fill(going, false)
+        for (b in 0 until maxBlocks) {
+            if (!used[b] || !far(b, x, y, farM)) continue
+            if (out.remaining() < BLOCK_CELLS * BYTES) break
+            n += emit(b, out, BLOCK_CELLS, true)
+            going[b] = true; any = true
         }
-        count = j
-        java.util.Arrays.fill(hVal, 0)
-        for (i in 0 until count) {
-            var h = mix(key[i]) and (slots - 1)
-            while (hVal[h] != 0) h = (h + 1) and (slots - 1)
-            hKey[h] = key[i]; hVal[h] = i + 1
+        if (any) {
+            for (b in 0 until maxBlocks) if (going[b]) { used[b] = false; free[freeTop++] = b; blocks-- }
+            rehash()
+            version++
         }
-        dirtyFrom = 0
-        version++
-        return gone
+        return n
     }
 
-    /** Splats farther than [farM] from ([x], [y]), for [retire]'s buffer size. */
-    fun farCount(x: Float, y: Float, farM: Float): Int {
-        val f2 = farM * farM
+    /** True while blocks farther than [farM] from ([x], [y]) are left. */
+    fun hasFar(x: Float, y: Float, farM: Float): Boolean {
+        for (b in 0 until maxBlocks) if (used[b] && far(b, x, y, farM)) return true
+        return false
+    }
+
+    private fun far(b: Int, x: Float, y: Float, farM: Float): Boolean {
+        val k = blockKey[b]
+        val bx = unpack(k, 42); val by = unpack(k, 21)
+        return hypot((bx * BLOCK + BLOCK / 2f) * VOXEL - x, (by * BLOCK + BLOCK / 2f) * VOXEL - y) > farM
+    }
+
+    /** The surface cells of block [b] as splats into [out], at most [max]; returns how many. */
+    private fun emit(b: Int, out: ByteBuffer, max: Int, retiring: Boolean): Int {
+        if (max <= 0) return 0
+        val k = blockKey[b]
+        val bx = unpack(k, 42) * BLOCK; val by = unpack(k, 21) * BLOCK; val bz = unpack(k, 0) * BLOCK
         var n = 0
-        for (i in 0 until count) { val dx = px[i] - x; val dy = py[i] - y; if (rad[i] > 0f && dx * dx + dy * dy > f2) n++ }
+        for (l in 0 until BLOCK_CELLS) {
+            val i = b * BLOCK_CELLS + l
+            if (wt[i] < W_MIN) continue
+            val ix = bx + (l and 3); val iy = by + ((l shr 2) and 3); val iz = bz + (l shr 4)
+            val t = sdf[i] / 32767f
+            // Where it changes from empty to behind towards a neighbour, the surface lies
+            // between them, at the zero of the mean distance.
+            var sx = 0f; var sy = 0f; var sz = 0f; var nc = 0
+            var gx = 0f; var gy = 0f; var gz = 0f
+            for (a in 0 until 3) {
+                val ax = if (a == 0) 1 else 0; val ay = if (a == 1) 1 else 0; val az = if (a == 2) 1 else 0
+                val jm = cellIndex(ix - ax, iy - ay, iz - az, false)
+                val tm = if (jm >= 0 && wt[jm] > 0f) sdf[jm] / 32767f else Float.NaN
+                val j = cellIndex(ix + ax, iy + ay, iz + az, false)
+                val tn = if (j >= 0 && wt[j] > 0f) sdf[j] / 32767f else Float.NaN
+                // The facing: how the distance grows, over both neighbours where seen.
+                val g = when {
+                    !tn.isNaN() && !tm.isNaN() -> (tn - tm) * 0.5f
+                    !tn.isNaN() -> tn - t
+                    !tm.isNaN() -> t - tm
+                    else -> 0f
+                }
+                when (a) { 0 -> gx = g; 1 -> gy = g; else -> gz = g }
+                if (tn.isNaN() || wt[j] < W_MIN) continue
+                if ((t < 0f) == (tn < 0f) || abs(t - tn) >= 1.5f) continue
+                val f = t / (t - tn)
+                when (a) { 0 -> sx += f; 1 -> sy += f; else -> sz += f }
+                nc++
+            }
+            if (nc == 0) continue
+            if (seen[i] < SEEN_MIN) { if (retiring) unconfirmed++; continue }
+            val x = (ix + 0.5f + sx / nc) * VOXEL; val y = (iy + 0.5f + sy / nc) * VOXEL; val z = (iz + 0.5f + sz / nc) * VOXEL
+            if (z < SplatBuilder.GROUND_TOL || z > SplatBuilder.MAX_HEIGHT) continue
+            if (z > UP_MIN && driven.contains(cell(x, y))) continue
+            if (cw[i] <= 0f) continue
+            val gl = sqrt(gx * gx + gy * gy + gz * gz)
+            // Facing the empty side, where the cameras were.
+            if (gl > 1e-6f) { gx /= gl; gy /= gl; gz /= gl } else { gx = 0f; gy = 0f; gz = 1f }
+            out.putFloat(x); out.putFloat(y); out.putFloat(z); out.putFloat(VOXEL * RADIUS_SHARE)
+            out.put(snorm(gx)); out.put(snorm(gy)); out.put(snorm(gz)); out.put(0)
+            out.put(cr[i]); out.put(cg[i]); out.put(cb[i])
+            out.put((wt[i] / W_MIN * SURE_MIN).roundToInt().coerceIn(SURE_MIN, 255).toByte())
+            n++
+            if (n >= max) break
+        }
         return n
+    }
+
+    /** The cell's index, or −1 when its block does not exist (made when [make] and a block is free). */
+    private fun cellIndex(ix: Int, iy: Int, iz: Int, make: Boolean): Int {
+        val key = key(ix shr 2, iy shr 2, iz shr 2)
+        var b = if (key == cacheKey) cacheBlock else find(key)
+        if (b < 0) {
+            if (!make) return -1
+            if (freeTop == 0) { refused++; return -1 }
+            b = free[--freeTop]
+            used[b] = true; blockKey[b] = key; blocks++
+            val o = b * BLOCK_CELLS
+            for (l in o until o + BLOCK_CELLS) { sdf[l] = 0; wt[l] = 0f; cw[l] = 0f; seen[l] = 0 }
+            insert(key, b)
+        }
+        cacheKey = key; cacheBlock = b
+        return b * BLOCK_CELLS + ((iz and 3) shl 4) + ((iy and 3) shl 2) + (ix and 3)
+    }
+
+    private fun find(k: Long): Int {
+        var h = mix(k) and (slots - 1)
+        while (true) {
+            val v = hVal[h]
+            if (v == 0) return -1
+            if (hKey[h] == k) return v - 1
+            h = (h + 1) and (slots - 1)
+        }
+    }
+
+    private fun insert(k: Long, b: Int) {
+        var h = mix(k) and (slots - 1)
+        while (hVal[h] != 0) h = (h + 1) and (slots - 1)
+        hKey[h] = k; hVal[h] = b + 1
+    }
+
+    private fun rehash() {
+        java.util.Arrays.fill(hVal, 0)
+        for (b in 0 until maxBlocks) if (used[b]) insert(blockKey[b], b)
+        cacheKey = NO_KEY; cacheBlock = -1
     }
 
     private fun cell(x: Float, y: Float): Long = cellKey(floor(x / CELL).toInt(), floor(y / CELL).toInt())
@@ -256,62 +282,75 @@ class SplatCloud(val capacity: Int = MAX_SPLATS) {
     /** A small open-addressing set of longs (the driven cells); grows by doubling. */
     private class LongSet(initial: Int) {
         private var keys = LongArray(initial)
-        private var used = BooleanArray(initial)
+        private var usedK = BooleanArray(initial)
         private var n = 0
 
         fun contains(k: Long): Boolean {
             var h = mix(k) and (keys.size - 1)
-            while (used[h]) { if (keys[h] == k) return true; h = (h + 1) and (keys.size - 1) }
+            while (usedK[h]) { if (keys[h] == k) return true; h = (h + 1) and (keys.size - 1) }
             return false
         }
 
         fun add(k: Long): Boolean {
             if (n * 2 >= keys.size) grow()
             var h = mix(k) and (keys.size - 1)
-            while (used[h]) { if (keys[h] == k) return false; h = (h + 1) and (keys.size - 1) }
-            used[h] = true; keys[h] = k; n++
+            while (usedK[h]) { if (keys[h] == k) return false; h = (h + 1) and (keys.size - 1) }
+            usedK[h] = true; keys[h] = k; n++
             return true
         }
 
         private fun grow() {
-            val ok = keys; val ou = used
-            keys = LongArray(ok.size * 2); used = BooleanArray(ok.size * 2); n = 0
+            val ok = keys; val ou = usedK
+            keys = LongArray(ok.size * 2); usedK = BooleanArray(ok.size * 2); n = 0
             for (i in ok.indices) if (ou[i]) add(ok[i])
         }
     }
 
     companion object {
-        /** The working set: about 15 MB of arrays (76 bytes a splat with its hash slots), some 50 m of drive. */
-        const val MAX_SPLATS = 200_000
-        /** GPU bytes a splat. */
+        /** GPU bytes a splat: f32 x, y, z, radius; i8 facing x, y, z, 0; u8 R, G, B, how sure. */
         const val BYTES = 24
-        /** Smallest voxel side, metres; level n is 2ⁿ times this. */
-        const val BASE_VOXEL = 0.04f
-        const val LEVELS = 4
-        /** A splat's radius is at least this share of its voxel's side (a little over half the diagonal). */
-        const val VOXEL_COVER = 0.75f
+        /** Grid cell side, metres: about the depth's error at 2–3 m, and a splat's size. */
+        const val VOXEL = 0.08f
+        /** Cells a block side, and a block. */
+        const val BLOCK = 4
+        const val BLOCK_CELLS = BLOCK * BLOCK * BLOCK
+        /**
+         * The working set: about 19 MB (15 bytes a cell), more than the 16 000 blocks a lane
+         * between two hedges needs within 10 m of the car (measured on the owner's clip).
+         */
+        const val MAX_BLOCKS = 20_000
+        const val FULL_SHARE = 0.9f
+        /** A vote's reach round the surface: this share of the distance (the depth's error), at least [TRUNC_MIN] m. */
+        const val TRUNC_SHARE = 0.05f
+        const val TRUNC_MIN = 0.15f
+        /** "Empty" votes go this far in front of what was seen, metres… */
+        const val CARVE_M = 2f
+        /** …but not this near the camera. */
+        const val NEAR_CAMERA_M = 0.3f
+        /** A surface cell needs votes worth this many views from 2 m (nearer views count more). */
+        const val W_MIN = 2f
+        /** …and this many moments of the drive that saw it (D96). */
+        const val SEEN_MIN = 2
+        /** The "how sure" byte of a surface splat: this at [W_MIN], up to 255. */
+        const val SURE_MIN = 128
+        /** A splat's radius, share of the cell: neighbours overlap without gaps. */
+        const val RADIUS_SHARE = 1f
         /** Above this height a point is a thing standing, not the road (as the road fit's tolerance). */
         const val UP_MIN = 0.25f
         /** Driven cells, metres a side. */
         const val CELL = 0.1f
         const val DRIVE_MARGIN = 0.15f
-        /** A splat is believed once this many moments of the drive saw it. */
-        const val SEEN_MIN = 2
-        /** Sureness byte added for each moment that saw a splat: four moments make it whole. */
-        const val SURE_STEP = 64
-        /** Splats [sweep] looks back over: about the last 10 m of a drive. */
-        const val SWEEP_BACK = 60_000
 
-        /** Voxel level for a disc of [radius] m: a voxel about the disc's own width. */
-        fun levelOf(radius: Float): Int {
-            var l = 0
-            var s = BASE_VOXEL
-            while (l < LEVELS - 1 && s < radius * 1.5f) { s *= 2f; l++ }
-            return l
-        }
+        private const val NO_KEY = Long.MIN_VALUE
+        private const val MASK = 0x1FFFFFL
 
-        fun voxelKey(ix: Int, iy: Int, iz: Int, level: Int): Long =
-            ((ix.toLong() and 0xFFFFFL) shl 42) or ((iy.toLong() and 0xFFFFFL) shl 22) or ((iz.toLong() and 0xFFFFL) shl 6) or level.toLong()
+        private fun fl(v: Float): Int { val f = v / VOXEL; val i = f.toInt(); return if (f < i) i - 1 else i }
+
+        private fun key(bx: Int, by: Int, bz: Int): Long =
+            ((bx.toLong() and MASK) shl 42) or ((by.toLong() and MASK) shl 21) or (bz.toLong() and MASK)
+
+        /** One block coordinate back out of a key (21 bits, signed). */
+        private fun unpack(k: Long, shift: Int): Int { val v = ((k ushr shift) and MASK).toInt(); return if (v >= 0x100000) v - 0x200000 else v }
 
         fun cellKey(cx: Int, cy: Int): Long = (cx.toLong() shl 32) or (cy.toLong() and 0xFFFFFFFFL)
 
@@ -319,6 +358,12 @@ class SplatCloud(val capacity: Int = MAX_SPLATS) {
             var h = k * -0x61c8864680b583ebL
             h = h xor (h ushr 29)
             return (h xor (h ushr 32)).toInt()
+        }
+
+        /** A byte colour moved share [f] of the way to [c]. */
+        private fun mean(old: Byte, c: Int, f: Float): Byte {
+            val o = old.toInt() and 0xFF
+            return (o + (c - o) * f).roundToInt().coerceIn(0, 255).toByte()
         }
 
         private fun snorm(v: Float): Byte = (max(-1f, min(1f, v)) * 127f).roundToInt().toByte()

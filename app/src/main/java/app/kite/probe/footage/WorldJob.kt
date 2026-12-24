@@ -93,13 +93,15 @@ object WorldJob {
         val grid = WorldGrid()
         val builder = WorldBuilder(grid)
         val splatter = SplatBuilder(splats)
-        val out = ByteBuffer.allocate(splats.capacity * SplatCloud.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+        val out = ByteBuffer.allocate(RETIRE_BUFFER * SplatCloud.BYTES).order(ByteOrder.LITTLE_ENDIAN)
         var rx = Float.NaN; var ry = 0f
         fun retire(x: Float, y: Float, farM: Float) = synchronized(splats) {
-            out.clear()
-            val n = splats.retire(x, y, farM, out)
-            out.flip()
-            store.append(out, n)
+            do {
+                out.clear()
+                val n = splats.retire(x, y, farM, out)
+                out.flip()
+                if (n > 0) store.append(out, n)
+            } while (splats.hasFar(x, y, farM))
         }
         val keys = KeyPicker(KEY_MIN_M)
         val pose = FloatArray(6)
@@ -130,7 +132,7 @@ object WorldJob {
             val end = order.endOf(span)
             if (at < 0f || at < start - CONTIGUOUS_S || at > start + CONTIGUOUS_S) {
                 // Another part of the video: what was being built goes to the store first.
-                retire(0f, 0f, 0f)
+                retire(0f, 0f, -1f)
                 dec.seekTo(start)
                 keys.reset()
                 rx = Float.NaN
@@ -156,9 +158,8 @@ object WorldJob {
                             synchronized(splats) { splatter.addView(v, disp, fit, rgba, pose[0], pose[1], pose[2]) }
                         }
                     }
-                    synchronized(splats) { splats.sweep() }
-                    // Splats the car has left behind go to the store; a full working set too.
-                    val full = splats.count > splats.capacity * 0.9f
+                    // What the car has left behind goes to the store; a full working set too.
+                    val full = splats.full
                     if (rx.isNaN() || kotlin.math.hypot(pose[0] - rx, pose[1] - ry) > RETIRE_EVERY_M || full) {
                         retire(pose[0], pose[1], if (full) RETIRE_FULL_M else RETIRE_SPLATS_M)
                         rx = pose[0]; ry = pose[1]
@@ -181,7 +182,7 @@ object WorldJob {
             onProgress((order.builtCount.toFloat() / order.spans).coerceIn(0f, 0.99f))
         }
         grid.finish()
-        retire(0f, 0f, 0f)
+        retire(0f, 0f, -1f)
         store.finish()
         onProgress(1f)
         val ms = (System.nanoTime() - started) / 1_000_000
@@ -189,15 +190,17 @@ object WorldJob {
         AppLog.i(
             "world",
             "World built in ${ms / 1000} s ($jumps jumps): $moments moments, ${grid.points} points, ${grid.tiles().size} tiles; " +
-                "${store.splats} splats in ${store.chunks} chunks (${splats.swept} on our path dropped, ${splats.coarser} coarser views left out, ${splats.unconfirmed} seen by one moment only let go, ${splats.refused} refused); " +
+                "${store.splats} splats in ${store.chunks} chunks (fused from ${splats.samples} depth samples; ${splats.unconfirmed} surface cells seen by one moment only let go, ${splats.refused} votes found no free block); " +
                 "model ${if (runs > 0) modelMs / runs else 0} ms a view; road fit per view (of $moments): $used",
         )
         return KWorld.World(grid, null)
     }
 
-    /** Every this many metres the splats farther than [RETIRE_SPLATS_M] from the car go to the store. */
-    private const val RETIRE_EVERY_M = 8f
-    private const val RETIRE_SPLATS_M = 15f
+    /** Every this many metres what is farther than [RETIRE_SPLATS_M] from the car goes to the store as splats. */
+    private const val RETIRE_EVERY_M = 4f
+    private const val RETIRE_SPLATS_M = 10f
+    /** Splats a store chunk holds at most. */
+    private const val RETIRE_BUFFER = 32_768
     /** When the working set is nearly full, all but this near go. */
     private const val RETIRE_FULL_M = 6f
 

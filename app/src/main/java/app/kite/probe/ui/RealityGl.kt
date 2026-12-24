@@ -1139,9 +1139,9 @@ private class RealityThread(
         /** The depth pass lies this far behind each splat: metres, and a share of its distance. */
         const val SPLAT_PUSH_M = 0.08f
         const val SPLAT_PUSH_SHARE = 0.02f
-        /** Splats surer than this byte are drawn: [SplatCloud.SEEN_MIN] moments of [SplatCloud.SURE_STEP]. */
+        /** Splats at least this sure (byte) are drawn: [SplatCloud.SURE_MIN]. */
         const val SPLAT_SURE_MIN = 128
-        init { check(SPLAT_SURE_MIN == SplatCloud.SEEN_MIN * SplatCloud.SURE_STEP) }
+        init { check(SPLAT_SURE_MIN == SplatCloud.SURE_MIN) }
 
         /** Splats on the GPU at most: the stored chunks nearest the car and the live set. */
         const val SPLAT_GPU = 400_000

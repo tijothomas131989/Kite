@@ -5,7 +5,8 @@
 # then nx*ny height bytes (0 = nothing, else h / max_h * 254 + 1), nx*ny*3 side RGB bytes of those
 # things and nx*ny*4 road RGBA bytes,
 # rows from y0 upwards. The same numbers as the Kotlin code (see the constants below).
-# Also <clip>/splats.bin (D95, SplatBuilder + SplatCloud): what stands, as discs, 24 bytes each in
+# Also <clip>/splats.bin (D95, D97: SplatBuilder + SplatCloud): every depth sample fused into one
+# surface (truncated signed distance, free space carved), given out as splats, 24 bytes each in
 # SplatCloud.pack's layout (little-endian f32 x, y, z, radius; i8 facing x, y, z, 0; u8 R, G, B, sure).
 import json, os, struct, sys, time
 import numpy as np
@@ -16,9 +17,10 @@ import depth, rig
 CELL, GROUND_TOL, UP_MIN, SOLID_HITS, SOLID_RATIO, MIN_H = 0.1, 0.12, 0.25, 12, 0.6, 0.3
 TOP_Q, TOP_STEP, SURE_W, MAX_RANGE, MAX_BELOW, STRIDE, MAX_H = 0.85, 0.05, 1.0, 12.0, 0.3, 2, 5.0
 KEY_M, KEY_DEG = 1.0, 10.0
-S_RANGE, S_GROUND, S_EDGE, S_FILL, S_STRETCH, S_MAX_R, S_VOXEL, S_LEVELS = [float(v) for v in os.environ.get('KSPLAT', '8,0.15,0.08,1.6,3,0.35,0.04,4').split(',')]
-S_LEVELS = int(S_LEVELS); S_MAX_Z = 3.5; S_SEEN = int(os.environ.get('KSEEN', '2')); S_SKY_UP, S_SKY_LUMA = 0.2, 170
-S_NOISE = float(os.environ.get('KNOISE', '0.03'))  # SplatBuilder.DEPTH_NOISE: a disc is at least this share of its distance
+S_RANGE, S_GROUND, S_EDGE, S_MAX_Z, S_SKY_UP, S_SKY_LUMA = 8.0, 0.15, 0.08, 3.5, 0.2, 170  # SplatBuilder
+# SplatCloud's fusion; KVOXEL, KSEEN, KWMIN to try others.
+F_VOXEL = float(os.environ.get('KVOXEL', '0.08')); S_SEEN = int(os.environ.get('KSEEN', '2')); F_WMIN = float(os.environ.get('KWMIN', '2'))
+F_TRS, F_TRMIN, F_CARVE, F_NEAR, F_BLOCK, F_SURE = 0.05, 0.15, 2.0, 0.3, 4, 128
 # Trying splat settings: SPLATS_ONLY=1 skips the grid (fast with the depth cache), ONLY_KEYS=3,4 keeps those key moments.
 SPLATS_ONLY = bool(os.environ.get('SPLATS_ONLY')); ONLY_KEYS = {int(k) for k in os.environ.get('ONLY_KEYS', '').split(',') if k}
 EDGE_JUMP, DRIVE_MARGIN = 0.08, 0.15
@@ -43,7 +45,6 @@ def main(clip):
         for i, j in zip(I[inside].astype(int), J[inside].astype(int)): acc((i, j))['driven'] = True
     last = None; keys = 0; t0 = time.time(); fits = 0; runs = 0
     splats = []  # per view: x, y, z, nx, ny, nz, radius, r, g, b, w (track frame)
-    foot = STRIDE / (vw / 2 / np.tan(np.radians(depth.HFOV / 2)))
     for fi in range(min(len(frames), len(tr))):
         x, y, hd = tr[fi, 2], tr[fi, 3], tr[fi, 4]
         if last is not None:
@@ -100,18 +101,13 @@ def main(clip):
                 m &= ~((R[ys, xs][C][..., 2] > S_SKY_UP) & (luma > S_SKY_LUMA))
                 for nb in (L_, R_, U_, D_): m &= np.abs(rng[nb] - rc) <= lim
                 if m.any():
-                    nrm = np.cross(P[R_] - P[L_], P[D_] - P[U_])[m]
-                    ln = np.linalg.norm(nrm, axis=1); good = ln > 1e-9
-                    nrm = nrm[good] / ln[good, None]
-                    ray = R[ys, xs][C][m][good]
-                    cv = (nrm * ray).sum(1); flip = cv > 0; nrm[flip] *= -1; cv = np.where(flip, -cv, cv)
-                    rr = rc[m][good]
-                    rad = np.minimum(np.maximum(rr * foot * 0.5 * S_FILL / np.maximum(np.abs(cv), 1 / S_STRETCH), rr * S_NOISE), S_MAX_R)
-                    Pc = P[C][m][good]; col = img[ys, xs][C][m][good]
+                    # SplatBuilder.addView → SplatCloud.addRay: the camera and the ray in the track frame.
+                    ray = R[ys, xs][C][m]; rr = rc[m]; col = img[ys, xs][C][m]
+                    cp = c['pos']
                     splats.append(np.column_stack([
-                        x + Pc[:, 0] * ch + Pc[:, 1] * sh, y - Pc[:, 0] * sh + Pc[:, 1] * ch, Pc[:, 2],
-                        nrm[:, 0] * ch + nrm[:, 1] * sh, -nrm[:, 0] * sh + nrm[:, 1] * ch, nrm[:, 2],
-                        rad, col, 1 / (0.5 + rr) ** 2, np.full(len(rr), keys)]))
+                        np.full(len(rr), x + cp[0] * ch + cp[1] * sh), np.full(len(rr), y - cp[0] * sh + cp[1] * ch), np.full(len(rr), cp[2]),
+                        ray[:, 0] * ch + ray[:, 1] * sh, -ray[:, 0] * sh + ray[:, 1] * ch, ray[:, 2],
+                        rr, col, np.full(len(rr), keys)]))
         if not pts: continue
         Q = np.concatenate(pts)
         if SPLATS_ONLY: continue
@@ -127,7 +123,7 @@ def main(clip):
                 a['n'] += 1
         print(f'{clip} {fi / 25:.1f} s: key {keys}, {len(Q)} points, {len(cells)} cells', flush=True)
     if SPLATS_ONLY:
-        write_splats(clip, np.concatenate(splats) if splats else np.zeros((0, 12)), {k for k, a in cells.items() if a['driven']}); return
+        write_splats(clip, np.concatenate(splats) if splats else np.zeros((0, 11)), {k for k, a in cells.items() if a['driven']}); return
     kx = np.array([k[0] for k in cells]); ky = np.array([k[1] for k in cells])
     x0, y0 = kx.min(), ky.min(); nx, ny = kx.max() - x0 + 1, ky.max() - y0 + 1
     H = np.zeros((ny, nx), np.uint8); S = np.zeros((ny, nx, 3), np.uint8); G = np.zeros((ny, nx, 4), np.uint8)
@@ -142,54 +138,95 @@ def main(clip):
     with open(f'{clip}/world.bin', 'wb') as f:
         f.write(struct.pack('<I', len(head))); f.write(head); f.write(H.tobytes()); f.write(S.tobytes()); f.write(G.tobytes())
     print(f'{clip}: {keys} key moments, road fit in {fits} of {runs} views, {int((H > 0).sum())} cells hold things, {time.time() - t0:.0f} s')
-    write_splats(clip, np.concatenate(splats) if splats else np.zeros((0, 12)), {k for k, a in cells.items() if a['driven']})
+    write_splats(clip, np.concatenate(splats) if splats else np.zeros((0, 11)), {k for k, a in cells.items() if a['driven']})
 
 
 def write_splats(clip, S, driven):
-    """SplatCloud.add's voxel merge (weighted means) and drove's drop, then pack's layout."""
-    if len(S):
-        level = np.zeros(len(S), int); size = np.full(len(S), S_VOXEL)
-        for _ in range(S_LEVELS - 1):
-            up = size < S[:, 6] * 1.5; level += up; size = np.where(up, size * 2, size)
-        S = S.copy(); S[:, 6] = np.maximum(S[:, 6], size * 0.75)  # SplatCloud.VOXEL_COVER
-        key = np.column_stack([np.floor(S[:, 0] / size), np.floor(S[:, 1] / size), np.floor(S[:, 2] / size), level]).astype(np.int64)
-        # SplatCloud.add: where a finer level already holds the spot, a coarser disc adds nothing.
-        # (The app goes in the order seen; here the finer observations are all taken first.)
-        fine = set()
-        keep = np.ones(len(S), bool)
-        for lv in range(S_LEVELS):
-            at = level == lv
-            if lv > 0 and fine:
-                for l2 in range(lv):
-                    s2 = S_VOXEL * 2 ** l2
-                    k2 = np.column_stack([np.floor(S[at, 0] / s2), np.floor(S[at, 1] / s2), np.floor(S[at, 2] / s2)]).astype(np.int64)
-                    hit = np.array([(l2, *t) in fine for t in map(tuple, k2)], bool)
-                    idx = np.where(at)[0]; keep[idx[hit]] = False
-            fine |= {(lv, *t) for t in map(tuple, key[at & keep][:, :3])}
-        S, key = S[keep], key[keep]
-        _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel()
-        n = inv.max() + 1; w = S[:, 10]
-        sw = np.bincount(inv, w, n)
-        mean = lambda col: np.bincount(inv, S[:, col] * w, n) / sw
-        M = np.column_stack([mean(c) for c in range(10)] + [sw])
-        # SplatCloud: how many moments saw each splat; one alone is not believed (SEEN_MIN, KSEEN).
-        pair = np.unique(np.column_stack([inv, S[:, 11]]).astype(np.int64), axis=0)
-        seen = np.bincount(pair[:, 0], minlength=n)
-        print(f'{clip}: seen by 1/2/3/4+ moments: {[(seen == k).sum() for k in (1, 2, 3)] + [(seen >= 4).sum()]}')
-        M = M[seen >= S_SEEN]; sv = seen[seen >= S_SEEN]
-        nl = np.linalg.norm(M[:, 3:6], axis=1, keepdims=True); M[:, 3:6] /= np.maximum(nl, 1e-6)
-        cx = np.floor(M[:, 0] / CELL).astype(int); cy = np.floor(M[:, 1] / CELL).astype(int)
-        gone = np.array([M[i, 2] > UP_MIN and (cx[i], cy[i]) in driven for i in range(len(M))], bool)
-        M = M[~gone]; sv = sv[~gone]
-    else:
-        M = np.zeros((0, 11)); gone = np.zeros(0, bool); sv = np.zeros(0, int)
-    rec = np.zeros(len(M), dtype=[('p', '<f4', 4), ('n', 'i1', 4), ('c', 'u1', 4)])
-    rec['p'] = M[:, [0, 1, 2, 6]]
-    rec['n'][:, :3] = np.round(np.clip(M[:, 3:6], -1, 1) * 127)
-    rec['c'][:, :3] = np.clip(np.round(M[:, 7:10]), 0, 255)
-    rec['c'][:, 3] = np.minimum(255, sv * 64)  # SplatCloud.SURE_STEP for each moment that saw it
+    """SplatCloud: addRay's votes moment by moment (blocks made by surface votes only, empty votes
+    only into blocks that exist, nothing above the road where we drove), then pack's surface."""
+    VX = F_VOXEL
+    if not len(S):
+        np.zeros(0, dtype=[('p', '<f4', 4), ('n', 'i1', 4), ('c', 'u1', 4)]).tofile(f'{clip}/splats.bin'); return
+    lo = np.array([S[:, 0].min() - 10, S[:, 1].min() - 10, -0.4]); hi = np.array([S[:, 0].max() + 10, S[:, 1].max() + 10, 3.6])
+    lo = np.floor(lo / (VX * F_BLOCK)) * VX * F_BLOCK
+    dims = (np.ceil((hi - lo) / (VX * F_BLOCK)) * F_BLOCK).astype(int); N = int(np.prod(dims))
+    bd = dims // F_BLOCK
+    W = np.zeros(N, np.float32); SD = np.zeros(N, np.float32); CL = np.zeros((N, 3), np.float32); CW = np.zeros(N, np.float32)
+    seen = np.zeros(N, np.int16); last = np.full(N, -1, np.int32); alloc = np.zeros(int(np.prod(bd)), bool)
+    # Driven cells (SplatCloud.drove) on a 2D grid over the same bounds.
+    dlo = np.floor(lo[:2] / CELL).astype(int); dn = np.ceil((hi[:2] - lo[:2]) / CELL).astype(int) + 2
+    D = np.zeros(dn, bool)
+    for (i, j) in driven:
+        a, b = i - dlo[0], j - dlo[1]
+        if 0 <= a < dn[0] and 0 <= b < dn[1]: D[a, b] = True
+    offs = [(k - 2) * VX * 0.5 for k in range(5)] + [o * VX for o in range(3, 10 ** 6, 2) if o * VX <= F_CARVE]
+    for mo in np.unique(S[:, 10]):
+        V = S[S[:, 10] == mo]
+        cam, ray, r, col = V[:, 0:3], V[:, 3:6], V[:, 6], V[:, 7:10]
+        tr = np.maximum(F_TRS * r, F_TRMIN); w0 = 6.25 / (0.5 + r) ** 2
+        for band in (True, False):
+            for o in offs:
+                if (abs(o) <= VX * 1.01) != band: continue
+                keep = o < r - F_NEAR
+                if not keep.any(): continue
+                p = cam[keep] + ray[keep] * (r[keep] - o)[:, None]
+                q = np.floor((p - lo) / VX).astype(np.int64)
+                ok = np.all((q >= 0) & (q < dims), 1)
+                dq = np.floor(p[:, :2] / CELL).astype(int) - dlo
+                okd = np.all((dq >= 0) & (dq < dn), 1)
+                hit = np.zeros(len(p), bool); hit[okd] = D[dq[okd, 0], dq[okd, 1]]
+                ok &= ~((p[:, 2] > UP_MIN) & hit)
+                q = q[ok]; kk = np.where(keep)[0][ok]
+                bi = ((q[:, 0] // F_BLOCK) * bd[1] + q[:, 1] // F_BLOCK) * bd[2] + q[:, 2] // F_BLOCK
+                if band: alloc[bi] = True
+                else:
+                    inb = alloc[bi]; q, kk = q[inb], kk[inb]
+                idx = (q[:, 0] * dims[1] + q[:, 1]) * dims[2] + q[:, 2]
+                ww = w0[kk] * (1.0 if band else 0.5)
+                np.add.at(W, idx, ww); np.add.at(SD, idx, ww * np.clip(o / tr[kk], -1, 1))
+                if abs(o) <= VX * 0.51:
+                    np.add.at(CW, idx, w0[kk]); np.add.at(CL, idx, col[kk] * w0[kk][:, None])
+                if band:
+                    u = np.unique(idx); new = last[u] != mo; seen[u[new]] += 1; last[u[new]] = mo
+    if os.environ.get('KPEAK'):  # blocks within SplatCloud's 10 m working set, at its fullest
+        B = np.argwhere(alloc.reshape(bd))[:, :2] * VX * F_BLOCK + lo[:2] + VX * F_BLOCK / 2
+        cams = np.unique(np.round(S[:, :2], 1), axis=0)[::5]
+        print('peak blocks within 10 m:', max(int((np.hypot(B[:, 0] - cx, B[:, 1] - cy) < 10).sum()) for cx, cy in cams))
+    T = np.where(W > 0, SD / np.maximum(W, 1e-9), np.nan).reshape(dims); Wg = W.reshape(dims)
+    # SplatCloud.emit: a cell seen enough where the mean distance changes sign to its +x/+y/+z
+    # neighbour; the point between them, averaged; the facing from central differences.
+    acc = np.zeros(dims.tolist() + [3]); cnt = np.zeros(dims, np.int32)
+    for ax in range(3):
+        a = [slice(None)] * 3; b = [slice(None)] * 3; a[ax] = slice(0, -1); b[ax] = slice(1, None)
+        ta, tb, wa, wb = T[tuple(a)], T[tuple(b)], Wg[tuple(a)], Wg[tuple(b)]
+        with np.errstate(invalid='ignore'):
+            m = (wa >= F_WMIN) & (wb >= F_WMIN) & ((ta < 0) != (tb < 0)) & (np.abs(ta - tb) < 1.5)
+        f = np.where(m, ta / np.where(m, ta - tb, 1), 0)
+        acc[tuple(a) + (ax,)] += f; cnt[tuple(a)] += m
+    Tz = np.nan_to_num(T, nan=0.0); has = ~np.isnan(T)
+    g = np.zeros(dims.tolist() + [3])
+    for ax in range(3):
+        fwd = np.roll(Tz, -1, ax); bwd = np.roll(Tz, 1, ax); hf = np.roll(has, -1, ax); hb = np.roll(has, 1, ax)
+        g[..., ax] = np.where(hf & hb, (fwd - bwd) * 0.5, np.where(hf, fwd - Tz, np.where(hb, Tz - bwd, 0)))
+    sel = (cnt > 0) & (Wg >= F_WMIN)
+    I = np.argwhere(sel); flat = (I[:, 0] * dims[1] + I[:, 1]) * dims[2] + I[:, 2]
+    surf = len(I); conf = seen[flat] >= S_SEEN
+    I, flat = I[conf], flat[conf]
+    P = (I + 0.5 + acc[sel][conf] / cnt[sel][conf][:, None]) * VX + lo
+    dq = np.floor(P[:, :2] / CELL).astype(int) - dlo; okd = np.all((dq >= 0) & (dq < dn), 1)
+    hit = np.zeros(len(P), bool); hit[okd] = D[dq[okd, 0], dq[okd, 1]]
+    k = (P[:, 2] >= S_GROUND) & (P[:, 2] <= S_MAX_Z) & ~((P[:, 2] > UP_MIN) & hit) & (CW[flat] > 0)
+    P, flat, I = P[k], flat[k], I[k]
+    gg = g[I[:, 0], I[:, 1], I[:, 2]]; gl = np.linalg.norm(gg, axis=1, keepdims=True)
+    gg = np.where(gl > 1e-6, gg / np.maximum(gl, 1e-6), [0, 0, 1])
+    rec = np.zeros(len(P), dtype=[('p', '<f4', 4), ('n', 'i1', 4), ('c', 'u1', 4)])
+    rec['p'][:, :3] = P; rec['p'][:, 3] = VX
+    rec['n'][:, :3] = np.round(np.clip(gg, -1, 1) * 127)
+    rec['c'][:, :3] = np.clip(np.round(CL[flat] / CW[flat][:, None]), 0, 255)
+    rec['c'][:, 3] = np.clip(np.round(W[flat] / F_WMIN * F_SURE), F_SURE, 255)
     rec.tofile(f'{clip}/splats.bin')
-    print(f'{clip}: {len(S)} discs seen, {len(M)} splats kept, {int(gone.sum())} on our path dropped')
+    print(f'{clip}: {len(S)} depth samples fused, {int(alloc.sum())} blocks, {surf} surface cells, '
+          f'{surf - int(conf.sum())} seen by one moment only, {len(P)} splats')
 
 if __name__ == '__main__':
     main(sys.argv[1])

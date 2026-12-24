@@ -13,106 +13,117 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
 
-/** Depth splats (D95): the cloud's merging and dropping, and the builder on an exact scene. */
+/** Depth splats (D95, D97): the fused surface, its store, and the builder on an exact scene. */
 class SplatTest {
-    @Test fun discsInOneVoxelMergeOthersStay() {
-        val c = SplatCloud(1000)
-        c.add(1.01f, 2.01f, 0f, 0f, 0f, 1f, 0.02f, 200, 0, 0, 1f)
-        c.add(1.02f, 2.02f, 0f, 0f, 0f, 1f, 0.02f, 0, 0, 200, 1f)
-        assertEquals("same 4 cm voxel: one splat", 1, c.count)
-        assertEquals(0x640064, c.colour(0)) // the mean of red and blue
-        c.add(1.50f, 2.01f, 0f, 0f, 0f, 1f, 0.02f, 9, 9, 9, 1f)
-        assertEquals(2, c.count)
-        // A big far disc where a fine one already is adds nothing: the finest view wins.
-        c.add(1.01f, 2.01f, 0f, 0f, 0f, 1f, 0.3f, 9, 9, 9, 1f)
-        assertEquals(2, c.count)
-        // Elsewhere it goes in a coarser voxel of its own.
-        c.add(5.01f, 2.01f, 0f, 0f, 0f, 1f, 0.3f, 9, 9, 9, 1f)
-        assertEquals(3, c.count)
+    private val rng = java.util.Random(7)
+
+    /** A wall across the road at y = [wallY], seen from cameras at x = 0..3 m, 1 m high, every [moments] moment. */
+    private fun seeWall(c: SplatCloud, wallY: Float, moments: Int, noise: Float = 0f, colour: Int = 200) {
+        for (m in 0 until moments) {
+            c.moment = m
+            val camY = m * 0.5f
+            for (ix in -20..20) for (iz in 0..20) {
+                val tx = ix * 0.1f; val tz = 0.3f + iz * 0.05f
+                var dx = tx - 1f; var dy = wallY - camY; var dz = tz - 1f
+                val len = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+                dx /= len; dy /= len; dz /= len
+                val range = len * (1f + noise * rng.nextGaussian().toFloat())
+                c.addRay(1f, camY, 1f, dx, dy, dz, range, colour, 50, 50)
+            }
+            c.viewDone()
+        }
     }
 
-    @Test fun nearerViewsCountMore() {
-        val c = SplatCloud(10)
-        c.add(0.01f, 0.01f, 0f, 0f, 0f, 1f, 0.02f, 255, 255, 255, 1f)
-        c.add(0.02f, 0.02f, 0f, 0f, 0f, 1f, 0.02f, 0, 0, 0, 0.01f)
-        assertTrue((c.colour(0) shr 16) > 240)
+    private fun splats(c: SplatCloud): List<FloatArray> {
+        val b = ByteBuffer.allocate(200_000 * SplatCloud.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+        val n = c.pack(b, 200_000)
+        return (0 until n).map { k ->
+            val o = k * SplatCloud.BYTES
+            floatArrayOf(b.getFloat(o), b.getFloat(o + 4), b.getFloat(o + 8), b.getFloat(o + 12), b.get(o + 17).toFloat() / 127f, (b.get(o + 20).toInt() and 0xFF).toFloat(), (b.get(o + 23).toInt() and 0xFF).toFloat())
+        }
     }
 
-    @Test fun whereOurCarStoodNothingStands() {
-        val c = SplatCloud(100)
-        c.add(0.05f, 1.05f, 0.8f, 0f, -1f, 0f, 0.02f, 9, 9, 9, 1f)  // a depth slip on the car's path, seen ahead
-        c.add(3.05f, 0.05f, 0.8f, -1f, 0f, 0f, 0.02f, 9, 9, 9, 1f)  // a real thing beside it
-        c.add(0.05f, 0.55f, 0.1f, 0f, 0f, 1f, 0.02f, 9, 9, 9, 1f)   // low, on the road: stays
-        val b = ByteBuffer.allocate(c.count * SplatCloud.BYTES).order(ByteOrder.LITTLE_ENDIAN)
-        c.pack(b)
-        assertEquals(c.count, c.dirtyFrom)
-        c.drove(0f, 0f, 0f)
-        assertEquals(1, c.sweep())
-        assertEquals("nothing new to sweep", 0, c.sweep())
-        assertTrue(c.dropped(0))
-        assertTrue(!c.dropped(1) && !c.dropped(2))
-        assertEquals("only the dropped splat is packed again", 0, c.dirtyFrom)
-        c.add(0.05f, 1.25f, 0.8f, 0f, -1f, 0f, 0.02f, 9, 9, 9, 1f)
-        assertEquals("nothing new stands there either", 3, c.count)
-        b.clear(); c.pack(b)
-        assertEquals("dropped splat has radius 0", 0f, b.getFloat(12), 0f)
-        assertEquals("at least 3/4 of its 4 cm voxel", 0.03f, b.getFloat(SplatCloud.BYTES + 12), 1e-6f)
+    @Test fun noisyViewsOfAWallFuseIntoOneSurfaceWhereItIs() {
+        val c = SplatCloud(4000)
+        seeWall(c, 5f, 8, noise = 0.05f)
+        val s = splats(c)
+        assertTrue("wall splats ${s.size}", s.size > 100)
+        val ys = s.map { it[1] }.sorted()
+        val median = ys[ys.size / 2]
+        assertEquals("on the wall", 5f, median, 0.05f)
+        // One layer: nearly all within two cells of the wall, though each view was 5 % (25 cm) off.
+        assertTrue("spread", ys.count { abs(it - 5f) < 2 * SplatCloud.VOXEL } > 0.9 * ys.size)
+        // Facing the cameras (−y), though the edges of the patch and 25 cm of noise tilt some.
+        val ny = s.map { it[4] }.sorted()
+        assertTrue("facing the cameras: median ${ny[ny.size / 2]}", ny[ny.size / 2] < -0.6f && ny.count { it < -0.5f } > 0.6 * ny.size)
+        assertTrue("its colour", s.all { it[5] > 150f })
+        assertTrue("sure enough to draw", s.all { it[6] >= SplatCloud.SURE_MIN })
     }
 
-    @Test fun aFinerSplatHoldsItsSpot() {
-        val c = SplatCloud(10)
-        c.add(1.01f, 1.01f, 1.01f, 0f, -1f, 0f, 0.02f, 9, 9, 9, 1f)
-        c.add(1.02f, 1.02f, 1.02f, 0f, -1f, 0f, 0.3f, 200, 9, 9, 0.1f)  // the same spot seen from far
-        assertEquals(1, c.count)
-        assertEquals(1L, c.coarser)
-        assertEquals(9, c.colour(0) shr 16)
-        // A splat covers its voxel: 4 cm voxel, at least 3 cm radius.
-        assertEquals(0.03f, c.radius(0), 1e-6f)
+    @Test fun aWrongGuessTheOthersLookThroughIsVotedAway() {
+        val c = SplatCloud(4000)
+        // Two moments put a ghost 1.2 m in front of the wall (a 25 % depth error), on one patch of it…
+        for (m in 0 until 2) {
+            c.moment = 100 + m
+            for (ix in -3..3) for (iz in 0..4) {
+                val tx = ix * 0.1f; val tz = 0.6f + iz * 0.05f
+                var dx = tx - 1f; var dy = 5f; var dz = tz - 1f
+                val len = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz); dx /= len; dy /= len; dz /= len
+                c.addRay(1f, 0f, 1f, dx, dy, dz, len * 0.76f, 9, 9, 9)
+            }
+        }
+        // …eight moments see the wall itself, through where the ghost was.
+        seeWall(c, 5f, 8)
+        val s = splats(c)
+        assertEquals("nothing stands in the air in front of the wall", 0, s.count { it[1] < 4.5f })
+        assertTrue(s.isNotEmpty())
+    }
+
+    @Test fun oneMomentAloneIsNotBelieved() {
+        val c = SplatCloud(4000)
+        seeWall(c, 3f, 1)
+        assertEquals(0, splats(c).size)
+        seeWall(c, 3f, 2)
+        assertTrue(splats(c).isNotEmpty())
+    }
+
+    @Test fun whereOurCarDroveNothingStands() {
+        val c = SplatCloud(4000)
+        c.drove(1f, 5f, 0f)  // the car stood across the wall's middle
+        seeWall(c, 5f, 4)
+        val s = splats(c)
+        assertTrue(s.isNotEmpty())
+        assertEquals(0, s.count { abs(it[0] - 1f) < 0.5f && it[2] > SplatCloud.UP_MIN })
     }
 
     @Test fun retiredSplatsGoToTheStoreAndComeBack() {
-        val c = SplatCloud(100)
-        for (m in 0 until 2) { c.moment = m; for (i in 0 until 10) c.add(i * 10f + 0.01f, 0.01f, 0.5f, 0f, -1f, 0f, 0.05f, i * 20, 100, 50, 0.5f) }
-        c.moment = 2
-        c.add(55.01f, 5.01f, 0.5f, 0f, -1f, 0f, 0.05f, 0, 0, 0, 0.5f)  // one moment only: let go
+        val c = SplatCloud(4000)
+        seeWall(c, 5f, 4)
+        val live = splats(c).size
+        val clean = splats(c).map { it[4] }.sorted()
+        assertTrue("a clean wall faces the cameras: ${clean[clean.size / 2]}", clean[clean.size / 2] < -0.9f)
         val f = java.io.File.createTempFile("kite", ".ksplat")
         try {
             val store = SplatStore.create(f)
-            val b = ByteBuffer.allocate(c.farCount(0f, 0f, 25f) * SplatCloud.BYTES).order(ByteOrder.LITTLE_ENDIAN)
-            assertEquals(7, c.retire(0f, 0f, 25f, b))
-            assertEquals(3, c.count)
-            assertEquals(1L, c.unconfirmed)
-            c.add(10.02f, 0.02f, 0.5f, 0f, -1f, 0f, 0.05f, 0, 0, 0, 0.5f)
-            assertEquals("the kept splats are still found", 3, c.count)
-            b.flip(); store.append(b, 7)
+            val b = ByteBuffer.allocate(32_768 * SplatCloud.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+            val n = c.retire(1f, -50f, 20f, b)
+            assertEquals("all of it is far from (1, −50)", live, n)
+            assertTrue(!c.hasFar(1f, -50f, 20f))
+            assertEquals(0, c.blocks)
+            assertEquals(0, splats(c).size)
+            b.flip(); store.append(b, n)
             store.finish(); store.close()
             val back = SplatStore.open(f)
-            assertEquals(1, back.chunks); assertEquals(7L, back.splats)
-            assertEquals(60f, back.centreX(0), 0.02f)
-            val out = ByteBuffer.allocate(7 * SplatCloud.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+            assertEquals(1, back.chunks); assertEquals(n.toLong(), back.splats)
+            val out = ByteBuffer.allocate(n * SplatCloud.BYTES).order(ByteOrder.LITTLE_ENDIAN)
             back.load(0, out)
-            assertEquals(30.01f, out.getFloat(0), 0.006f)
-            assertEquals(0.5f, out.getFloat(8), 0.006f)
-            assertEquals("3/4 of its 8 cm voxel", 0.06f, out.getFloat(12), 0.006f)
-            assertEquals(-127, out.get(17).toInt())
-            assertEquals(60, out.get(20).toInt() and 0xFF)
-            assertEquals("two moments saw it", 128, out.get(23).toInt() and 0xFF)
+            val ys = (0 until n).map { out.getFloat(it * SplatCloud.BYTES + 4) }
+            assertEquals(5f, ys.sorted()[n / 2], 0.05f)
             back.close()
+            // Room again: the blocks are free.
+            seeWall(c, 5f, 4)
+            assertEquals(live, splats(c).size)
         } finally { f.delete() }
-    }
-
-    @Test fun aSplatCountsTheMomentsThatSawIt() {
-        val c = SplatCloud(10)
-        c.moment = 1
-        c.add(1.01f, 1.01f, 1.01f, 0f, -1f, 0f, 0.02f, 9, 9, 9, 1f)
-        c.add(1.02f, 1.02f, 1.02f, 0f, -1f, 0f, 0.02f, 9, 9, 9, 1f)  // another view of the same moment
-        assertEquals(1, c.seen(0))
-        c.moment = 2
-        c.add(1.02f, 1.02f, 1.02f, 0f, -1f, 0f, 0.02f, 9, 9, 9, 1f)
-        assertEquals(2, c.seen(0))
-        val b = ByteBuffer.allocate(SplatCloud.BYTES).order(ByteOrder.LITTLE_ENDIAN)
-        c.pack(b)
-        assertEquals(128, b.get(23).toInt() and 0xFF)
     }
 
     @Test fun anUnfinishedStoreIsRefused() {
@@ -136,13 +147,14 @@ class SplatTest {
                 b.flip(); store.append(b, n)
             }
             chunk(100f, 5); chunk(10f, 5); chunk(30f, 5)
-            val live = SplatCloud(4)
-            live.add(0.01f, 0.01f, 0.5f, 0f, -1f, 0f, 0.05f, 1, 2, 3, 1f)
-            val out = ByteBuffer.allocate(20 * SplatCloud.BYTES).order(ByteOrder.LITTLE_ENDIAN)
-            val (n, _) = SplatNear.gather(store, live, 0f, 0f, 40f, 10, out, IntArray(1))
-            assertEquals("live 1 + the chunk at 10 m; the one at 30 m does not fit, 100 m is too far", 6, n)
-            assertEquals(0.01f, out.getFloat(0), 1e-6f)
-            assertEquals(10f, out.getFloat(SplatCloud.BYTES), 0.01f)
+            val live = SplatCloud(4000)
+            seeWall(live, 3f, 2)
+            val nLive = splats(live).size
+            val out = ByteBuffer.allocate((nLive + 20) * SplatCloud.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+            val (n, _) = SplatNear.gather(store, live, 0f, 0f, 40f, nLive + 7, out, IntArray(1))
+            assertEquals("the live set + the chunk at 10 m; the one at 30 m does not fit, 100 m is too far", nLive + 5, n)
+            assertEquals(3f, out.getFloat(4), 0.2f)
+            assertEquals(10f, out.getFloat(nLive * SplatCloud.BYTES), 0.01f)
             store.close()
         } finally { f.delete() }
     }
@@ -180,17 +192,16 @@ class SplatTest {
 
     @Test fun theBoxStandsWhereItIsFacingTheCameraAndTheRoadIsLeftOut() {
         val (disp, rgba) = scene()
-        val cloud = SplatCloud()
-        val n = SplatBuilder(cloud).addView(view, disp, fit(disp), rgba, 0f, 0f, 0f)
-        assertTrue("discs $n", n > 50)
-        val p = FloatArray(3)
-        for (i in 0 until cloud.count) {
-            cloud.centre(i, p)
-            assertTrue("thing at (${p[0]}, ${p[1]}, ${p[2]}) is on the box front", abs(p[0]) < 0.6f && abs(p[1] - (view.cam.py + 4f)) < 0.2f && p[2] in SplatBuilder.GROUND_TOL..1.05f)
-            assertTrue("upright", cloud.facingZ(i) in -0.2f..0.2f)
-            assertTrue("box is red", (cloud.colour(i) shr 16) > 150)
+        val cloud = SplatCloud(4000)
+        val builder = SplatBuilder(cloud)
+        for (m in 0 until 3) { cloud.moment = m; assertTrue(builder.addView(view, disp, fit(disp), rgba, 0f, 0f, 0f) > 50) }
+        val s = splats(cloud)
+        for (p in s) {
+            assertTrue("thing at (${p[0]}, ${p[1]}, ${p[2]}) is on the box front", abs(p[0]) < 0.6f && abs(p[1] - (view.cam.py + 4f)) < 0.2f && p[2] in SplatBuilder.GROUND_TOL..1.1f)
+            assertTrue("box is red", p[5] > 150f)
         }
-        assertTrue("box splats ${cloud.count}", cloud.count >= 4)
+        assertTrue("box splats ${s.size}", s.size >= 20)
+        assertTrue("facing the camera", s.count { it[4] < -0.7f } > 0.7 * s.size)
     }
 
     @Test fun pixelsOnADepthEdgeAreLeftOut() {
@@ -200,11 +211,13 @@ class SplatTest {
         val step = wall { if (it <= 181) 4f else 8f }
         // The model blends the two sides of an edge: a "flying" column at 6 m between them.
         val flying = wall { if (it < 181) 4f else if (it == 181) 6f else 8f }
-        val a = SplatCloud(); val f = SplatCloud()
-        SplatBuilder(a).addView(view, step, fit, rgba, 0f, 0f, 0f)
-        SplatBuilder(f).addView(view, flying, fit, rgba, 0f, 0f, 0f)
-        val p = FloatArray(3)
-        fun between(c: SplatCloud) = (0 until c.count).count { c.centre(it, p); val ahead = p[1] - view.cam.py; ahead > 4.6f && ahead < 7.4f && p[2] > 0.3f }
+        val a = SplatCloud(4000); val f = SplatCloud(4000)
+        for (m in 0 until 3) {
+            a.moment = m; f.moment = m
+            SplatBuilder(a).addView(view, step, fit, rgba, 0f, 0f, 0f)
+            SplatBuilder(f).addView(view, flying, fit, rgba, 0f, 0f, 0f)
+        }
+        fun between(c: SplatCloud) = splats(c).count { p -> val ahead = p[1] - view.cam.py; ahead > 4.6f && ahead < 7.4f && p[2] > 0.3f }
         assertEquals("nothing hangs between the sides", 0, between(f))
         assertEquals(0, between(a))
     }

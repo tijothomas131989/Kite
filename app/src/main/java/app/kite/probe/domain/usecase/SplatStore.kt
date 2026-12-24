@@ -206,9 +206,7 @@ object SplatNear {
         // The live set and the store's chunk count are read together: the builder moves
         // splats from one to the other under the same lock.
         if (live != null) synchronized(live) {
-            require(capacity >= live.capacity) { "room for $capacity splats, the live set holds up to ${live.capacity}" }
-            live.pack(out, 0)
-            n = live.count
+            n = live.pack(out, capacity)
             chunks = store?.chunks ?: 0
         } else chunks = store?.chunks ?: 0
         if (store == null || chunks == 0) return n to ord
