@@ -10,6 +10,7 @@ def sub(t):
     def f(m):
         e=m.group(1)
         if e in local: return local[e]
+        if e in sh: return sh[e]
         if e.startswith('WorldWindow.'): return repr(float(ww[e.split('.')[1]]))
         mm=re.fullmatch(r'QuadRig\.(\w+)(?: ([-+]) ([\d.]+)f)?',e)
         v=float(consts[mm.group(1)])
@@ -18,12 +19,12 @@ def sub(t):
     return re.sub(r'\$\{([^}]+)\}',f,t)
 sh={}
 for name,body in re.findall(r'(?:const )?val (\w+) = """(.*?)"""',src,re.S):
-    sh[name]=sub(body)
+    sh[name]=sub(body)  # a shader may take an earlier one (\${VIEW_DEPTH})
 H="#version 300 es\nprecision highp float;\nprecision highp int;\n"
-progs={k.lower():sh['COMMON']+sh[k] for k in ['DRONE_FS','MEM_FS','STAT_FS','ENV_FS','OCC_FS','OBS_FS','WALLS_FS','SKY_RAW_FS','SKY_FS']}; progs['raw']=sh['RAW_FS']
+progs={k.lower()+'.frag':sh['COMMON']+sh[k] for k in ['DRONE_FS','MEM_FS','STAT_FS','ENV_FS','OCC_FS','OBS_FS','WALLS_FS','SKY_RAW_FS','SKY_FS']}; progs['raw.frag']=sh['RAW_FS']; progs['splat.vert']=sh['SPLAT_VS']; progs['splat.frag']=sh['SPLAT_FS']; progs['compose.frag']=sh['COMPOSE_FS']
 ok=True
 for n,b in progs.items():
-    open(os.path.join(tempfile.gettempdir(),f'kite-{n}.frag'),'w').write(H+b)
-    r=subprocess.run(['glslangValidator',os.path.join(tempfile.gettempdir(),f'kite-{n}.frag')],capture_output=True,text=True)
+    open(os.path.join(tempfile.gettempdir(),f'kite-{n}'),'w').write(H+b)
+    r=subprocess.run(['glslangValidator',os.path.join(tempfile.gettempdir(),f'kite-{n}')],capture_output=True,text=True)
     print(n,'OK' if r.returncode==0 else r.stdout[-1500:]); ok&=r.returncode==0
 sys.exit(0 if ok else 1)

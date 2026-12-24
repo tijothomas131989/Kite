@@ -5,6 +5,8 @@
 # then nx*ny height bytes (0 = nothing, else h / max_h * 254 + 1), nx*ny*3 side RGB bytes of those
 # things and nx*ny*4 road RGBA bytes,
 # rows from y0 upwards. The same numbers as the Kotlin code (see the constants below).
+# Also <clip>/splats.bin (D95, SplatBuilder + SplatCloud): what stands, as discs, 24 bytes each in
+# SplatCloud.pack's layout (little-endian f32 x, y, z, radius; i8 facing x, y, z, 0; u8 R, G, B, sure).
 import json, os, struct, sys, time
 import numpy as np
 from PIL import Image
@@ -14,6 +16,11 @@ import depth, rig
 CELL, GROUND_TOL, UP_MIN, SOLID_HITS, SOLID_RATIO, MIN_H = 0.1, 0.12, 0.25, 12, 0.6, 0.3
 TOP_Q, TOP_STEP, SURE_W, MAX_RANGE, MAX_BELOW, STRIDE, MAX_H = 0.85, 0.05, 1.0, 12.0, 0.3, 2, 5.0
 KEY_M, KEY_DEG = 1.0, 10.0
+S_RANGE, S_GROUND, S_EDGE, S_FILL, S_STRETCH, S_MAX_R, S_VOXEL, S_LEVELS = [float(v) for v in os.environ.get('KSPLAT', '8,0.15,0.08,1.6,3,0.35,0.04,4').split(',')]
+S_LEVELS = int(S_LEVELS); S_MAX_Z = 3.5; S_SKY_UP, S_SKY_LUMA = 0.2, 170
+S_NOISE = float(os.environ.get('KNOISE', '0.03'))  # SplatBuilder.DEPTH_NOISE: a disc is at least this share of its distance
+# Trying splat settings: SPLATS_ONLY=1 skips the grid (fast with the depth cache), ONLY_KEYS=3,4 keeps those key moments.
+SPLATS_ONLY = bool(os.environ.get('SPLATS_ONLY')); ONLY_KEYS = {int(k) for k in os.environ.get('ONLY_KEYS', '').split(',') if k}
 EDGE_JUMP, DRIVE_MARGIN = 0.08, 0.15
 BODY = (0.82, 1.83, 1.55)
 
@@ -35,12 +42,15 @@ def main(clip):
         inside = (np.abs(dx * np.cos(hd) - dy * np.sin(hd)) <= hx) & (np.abs(dx * np.sin(hd) + dy * np.cos(hd)) <= hy)
         for i, j in zip(I[inside].astype(int), J[inside].astype(int)): acc((i, j))['driven'] = True
     last = None; keys = 0; t0 = time.time(); fits = 0; runs = 0
+    splats = []  # per view: x, y, z, nx, ny, nz, radius, r, g, b, w (track frame)
+    foot = STRIDE / (vw / 2 / np.tan(np.radians(depth.HFOV / 2)))
     for fi in range(min(len(frames), len(tr))):
         x, y, hd = tr[fi, 2], tr[fi, 3], tr[fi, 4]
         if last is not None:
             dh = abs(hd - last[2]) % 360; dh = 360 - dh if dh > 180 else dh
             if np.hypot(x - last[0], y - last[1]) < KEY_M and dh < KEY_DEG: continue
         last = (x, y, hd); keys += 1
+        if ONLY_KEYS and keys not in ONLY_KEYS: continue
         frame = np.asarray(Image.open(f'{clip}/frames/{frames[fi]}').convert('RGB'), np.float32)
         h = np.radians(hd); ch, sh = np.cos(h), np.sin(h)
         pts = []
@@ -50,7 +60,11 @@ def main(clip):
                 px, py_, th, ok = rig.project(c, np.array(c['pos']) + R * 10)
                 ok &= ~rig.blocked(c['pos'], np.array(c['pos']) + R * 10)
                 img = rig.sample(frame, px, py_)
-                disp = depth.depth_of(np.where(ok[..., None], img, 128)); runs += 1
+                cache = f'{clip}/depthcache/{fi:04d}_{name}_{dy}.npy'  # the model's output, kept to try settings quickly
+                if os.path.exists(cache): disp = np.load(cache)
+                else:
+                    disp = depth.depth_of(np.where(ok[..., None], img, 128)); os.makedirs(os.path.dirname(cache), exist_ok=True); np.save(cache, disp)
+                runs += 1
                 cosax = R @ ax
                 t = np.where(R[..., 2] < -0.05, c['pos'][2] / np.maximum(-R[..., 2], 1e-6), np.inf)
                 G = np.array(c['pos']) + R * t[..., None]
@@ -76,8 +90,31 @@ def main(clip):
                 on_car = (np.abs(P[..., 0]) < BODY[0] + 0.1) & (np.abs(P[..., 1]) < BODY[1] + 0.1) & (P[..., 2] < BODY[2] + 0.1)
                 okp &= ~on_car & (P[..., 2] > -MAX_BELOW)
                 pts.append(np.concatenate([P[okp], img[ys, xs][okp], rng[okp][:, None]], 1))
+                # SplatBuilder.addView: neighbours on the sample grid, depth edges left out, only what stands.
+                v = ok[ys, xs] & (iz > 1 / 40.0) & (rng < S_RANGE) & ~on_car & (P[..., 2] > -MAX_BELOW)
+                C = (slice(1, -1), slice(1, -1)); L_, R_, U_, D_ = (slice(1, -1), slice(None, -2)), (slice(1, -1), slice(2, None)), (slice(None, -2), slice(1, -1)), (slice(2, None), slice(1, -1))
+                rc = rng[C]; lim = rc * S_EDGE
+                m = v[C] & v[L_] & v[R_] & v[U_] & v[D_] & (P[C][..., 2] >= S_GROUND) & (P[C][..., 2] <= S_MAX_Z)
+                # SplatBuilder: sky seen through leaves (looking up, bright) gets the leaves' depth: left out.
+                cc = img[ys, xs][C]; luma = cc @ np.array([0.299, 0.587, 0.114])
+                m &= ~((R[ys, xs][C][..., 2] > S_SKY_UP) & (luma > S_SKY_LUMA))
+                for nb in (L_, R_, U_, D_): m &= np.abs(rng[nb] - rc) <= lim
+                if m.any():
+                    nrm = np.cross(P[R_] - P[L_], P[D_] - P[U_])[m]
+                    ln = np.linalg.norm(nrm, axis=1); good = ln > 1e-9
+                    nrm = nrm[good] / ln[good, None]
+                    ray = R[ys, xs][C][m][good]
+                    cv = (nrm * ray).sum(1); flip = cv > 0; nrm[flip] *= -1; cv = np.where(flip, -cv, cv)
+                    rr = rc[m][good]
+                    rad = np.minimum(np.maximum(rr * foot * 0.5 * S_FILL / np.maximum(np.abs(cv), 1 / S_STRETCH), rr * S_NOISE), S_MAX_R)
+                    Pc = P[C][m][good]; col = img[ys, xs][C][m][good]
+                    splats.append(np.column_stack([
+                        x + Pc[:, 0] * ch + Pc[:, 1] * sh, y - Pc[:, 0] * sh + Pc[:, 1] * ch, Pc[:, 2],
+                        nrm[:, 0] * ch + nrm[:, 1] * sh, -nrm[:, 0] * sh + nrm[:, 1] * ch, nrm[:, 2],
+                        rad, col, 1 / (0.5 + rr) ** 2]))
         if not pts: continue
         Q = np.concatenate(pts)
+        if SPLATS_ONLY: continue
         wx = x + Q[:, 0] * ch + Q[:, 1] * sh; wy = y - Q[:, 0] * sh + Q[:, 1] * ch
         cx = np.floor(wx / CELL).astype(int); cy = np.floor(wy / CELL).astype(int)
         w = 1 / (0.5 + Q[:, 6]) ** 2
@@ -89,6 +126,8 @@ def main(clip):
                 a['top'] = z if a['n'] == 0 else a['top'] + TOP_STEP * (TOP_Q - (1 if z < a['top'] else 0))
                 a['n'] += 1
         print(f'{clip} {fi / 25:.1f} s: key {keys}, {len(Q)} points, {len(cells)} cells', flush=True)
+    if SPLATS_ONLY:
+        write_splats(clip, np.concatenate(splats) if splats else np.zeros((0, 11)), {k for k, a in cells.items() if a['driven']}); return
     kx = np.array([k[0] for k in cells]); ky = np.array([k[1] for k in cells])
     x0, y0 = kx.min(), ky.min(); nx, ny = kx.max() - x0 + 1, ky.max() - y0 + 1
     H = np.zeros((ny, nx), np.uint8); S = np.zeros((ny, nx, 3), np.uint8); G = np.zeros((ny, nx, 4), np.uint8)
@@ -103,6 +142,49 @@ def main(clip):
     with open(f'{clip}/world.bin', 'wb') as f:
         f.write(struct.pack('<I', len(head))); f.write(head); f.write(H.tobytes()); f.write(S.tobytes()); f.write(G.tobytes())
     print(f'{clip}: {keys} key moments, road fit in {fits} of {runs} views, {int((H > 0).sum())} cells hold things, {time.time() - t0:.0f} s')
+    write_splats(clip, np.concatenate(splats) if splats else np.zeros((0, 11)), {k for k, a in cells.items() if a['driven']})
+
+
+def write_splats(clip, S, driven):
+    """SplatCloud.add's voxel merge (weighted means) and drove's drop, then pack's layout."""
+    if len(S):
+        level = np.zeros(len(S), int); size = np.full(len(S), S_VOXEL)
+        for _ in range(S_LEVELS - 1):
+            up = size < S[:, 6] * 1.5; level += up; size = np.where(up, size * 2, size)
+        S = S.copy(); S[:, 6] = np.maximum(S[:, 6], size * 0.75)  # SplatCloud.VOXEL_COVER
+        key = np.column_stack([np.floor(S[:, 0] / size), np.floor(S[:, 1] / size), np.floor(S[:, 2] / size), level]).astype(np.int64)
+        # SplatCloud.add: where a finer level already holds the spot, a coarser disc adds nothing.
+        # (The app goes in the order seen; here the finer observations are all taken first.)
+        fine = set()
+        keep = np.ones(len(S), bool)
+        for lv in range(S_LEVELS):
+            at = level == lv
+            if lv > 0 and fine:
+                for l2 in range(lv):
+                    s2 = S_VOXEL * 2 ** l2
+                    k2 = np.column_stack([np.floor(S[at, 0] / s2), np.floor(S[at, 1] / s2), np.floor(S[at, 2] / s2)]).astype(np.int64)
+                    hit = np.array([(l2, *t) in fine for t in map(tuple, k2)], bool)
+                    idx = np.where(at)[0]; keep[idx[hit]] = False
+            fine |= {(lv, *t) for t in map(tuple, key[at & keep][:, :3])}
+        S, key = S[keep], key[keep]
+        _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel()
+        n = inv.max() + 1; w = S[:, 10]
+        sw = np.bincount(inv, w, n)
+        mean = lambda col: np.bincount(inv, S[:, col] * w, n) / sw
+        M = np.column_stack([mean(c) for c in range(10)] + [sw])
+        nl = np.linalg.norm(M[:, 3:6], axis=1, keepdims=True); M[:, 3:6] /= np.maximum(nl, 1e-6)
+        cx = np.floor(M[:, 0] / CELL).astype(int); cy = np.floor(M[:, 1] / CELL).astype(int)
+        gone = np.array([M[i, 2] > UP_MIN and (cx[i], cy[i]) in driven for i in range(len(M))], bool)
+        M = M[~gone]
+    else:
+        M = np.zeros((0, 11)); gone = np.zeros(0, bool)
+    rec = np.zeros(len(M), dtype=[('p', '<f4', 4), ('n', 'i1', 4), ('c', 'u1', 4)])
+    rec['p'] = M[:, [0, 1, 2, 6]]
+    rec['n'][:, :3] = np.round(np.clip(M[:, 3:6], -1, 1) * 127)
+    rec['c'][:, :3] = np.clip(np.round(M[:, 7:10]), 0, 255)
+    rec['c'][:, 3] = np.round(np.minimum(1, M[:, 10] / SURE_W) * 254 + 1)
+    rec.tofile(f'{clip}/splats.bin')
+    print(f'{clip}: {len(S)} discs seen, {len(M)} splats kept, {int(gone.sum())} on our path dropped')
 
 if __name__ == '__main__':
     main(sys.argv[1])

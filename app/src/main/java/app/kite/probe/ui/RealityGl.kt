@@ -20,6 +20,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.kite.probe.domain.usecase.KWorld
 import app.kite.probe.domain.usecase.QuadRig
+import app.kite.probe.domain.usecase.SplatCloud
+import app.kite.probe.domain.usecase.SplatNear
+import app.kite.probe.domain.usecase.SplatStore
 import app.kite.probe.domain.usecase.WorldWindow
 import app.kite.probe.log.AppLog
 import java.nio.ByteBuffer
@@ -90,6 +93,8 @@ internal class RealityVideoView(
         set(v) { field = v; thread?.requestRender() }
     @Volatile private var mask: ByteArray? = null
     @Volatile private var world: KWorld.World? = null
+    @Volatile private var splats: SplatCloud? = null
+    @Volatile private var splatStore: SplatStore? = null
 
     private var thread: RealityThread? = null
     private var player: MediaPlayer? = null
@@ -127,6 +132,12 @@ internal class RealityVideoView(
         thread?.world = w
     }
 
+    /** The splats of this video (D95): its store, and while its world is built those being built. Drawn as they come. */
+    fun setSplats(store: SplatStore?, live: SplatCloud?) {
+        splatStore = store; splats = live
+        thread?.splatStore = store; thread?.splats = live
+    }
+
     fun isPlaying(): Boolean = runCatching { player?.isPlaying }.getOrNull() ?: false
     fun position(): Int = runCatching { player?.currentPosition }.getOrNull() ?: lastPos
     fun play() { runCatching { player?.start() } }
@@ -143,7 +154,7 @@ internal class RealityVideoView(
         val w = scaled(width); val h = scaled(height)
         st.setDefaultBufferSize(w, h)
         thread = RealityThread(st, w, h, this, pose) { surface -> main.post { startPlayer(surface) } }
-            .also { it.mask = mask; it.world = world; it.start() }
+            .also { it.mask = mask; it.world = world; it.splats = splats; it.splatStore = splatStore; it.start() }
     }
 
     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
@@ -216,6 +227,31 @@ private class RealityThread(
     /** The measured world (D93) and what of it is uploaded: its things (height, side colour) and road colours, on the memory grid's square at 10 cm. */
     @Volatile var world: KWorld.World? = null
     private var worldUp: KWorld.World? = null
+    /** This video's splats (D95): the stored chunks, and those still being built; null before. */
+    @Volatile var splatStore: SplatStore? = null
+    @Volatile var splats: SplatCloud? = null
+    private var splatVao = 0; private var splatVbo = 0; private var splatGlMade = false
+    private var splatCount = 0
+    // The near splats are picked off this thread (they come from a file): one pick at a time,
+    // into one buffer that this thread takes over when it is ready.
+    private val splatWorker = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "kite-splat-pick") }
+    private val picking = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var picked: ByteBuffer? = null
+    @Volatile private var pickedCount = 0
+    private var pickBuf: ByteBuffer? = null
+    private var pickOrder = IntArray(64)
+    private var pickX = Float.NaN; private var pickY = Float.NaN; private var pickAt = 0L
+    private var pickStore: SplatStore? = null; private var pickCloud: SplatCloud? = null
+    private var pickVersion = -1L
+    private var pickFailed = false
+    // The drawn scene and the splats' sums, at the drawing size, sharing one depth buffer (D95).
+    private var sceneTex = 0; private var accTex = 0; private var depthRb = 0
+    private var sceneFbo = 0; private var accFbo = 0
+    private var sceneW = 0; private var sceneH = 0
+    /** Gain of one splat's weight: 1 with half-float sums, less in 8 bits so a few layers fit. */
+    private var accGain = 1f
+    /** The drone camera of this frame: eye, forward, right (x, y), up, half sizes. */
+    private val cam = FloatArray(13)
     private var worldHTex = 0; private var worldGTex = 0
     private var worldGX = Float.NaN; private var worldGY = Float.NaN
     private val worldH = ByteArray(WORLD_G * WORLD_G * 4)
@@ -259,6 +295,8 @@ private class RealityThread(
     private var vbo = 0; private var vao = 0
     private lateinit var copyProg: Prog
     private lateinit var droneProg: Prog
+    private lateinit var splatProg: Prog
+    private lateinit var composeProg: Prog
     private lateinit var memProg: Prog
     private lateinit var rawProg: Prog
     private lateinit var statProg: Prog
@@ -356,6 +394,7 @@ private class RealityThread(
         } catch (t: Throwable) {
             RealityGl.fail("${t.javaClass.simpleName}: ${t.message}")
         } finally {
+            splatWorker.shutdownNow()
             runCatching { videoSurface?.release() }
             runCatching { videoST?.release() }
             if (display != EGL14.EGL_NO_DISPLAY) {
@@ -416,9 +455,34 @@ private class RealityThread(
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 8, 0)
 
+        // Splats (D95): a quad's 4 corners, then per splat its place and radius, facing and colour.
+        splatVao = gen { GLES30.glGenVertexArrays(1, it, 0) }
+        GLES30.glBindVertexArray(splatVao)
+        val quadVbo = gen { GLES30.glGenBuffers(1, it, 0) }
+        val quad = floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, quadVbo)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, quad.size * 4, ByteBuffer.allocateDirect(quad.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(quad).also { it.position(0) }, GLES30.GL_STATIC_DRAW)
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 8, 0)
+        splatVbo = gen { GLES30.glGenBuffers(1, it, 0) }
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, splatVbo)
+        val b = SplatCloud.BYTES
+        GLES30.glEnableVertexAttribArray(1)
+        GLES30.glVertexAttribPointer(1, 4, GLES30.GL_FLOAT, false, b, 0)
+        GLES30.glVertexAttribDivisor(1, 1)
+        GLES30.glEnableVertexAttribArray(2)
+        GLES30.glVertexAttribPointer(2, 4, GLES30.GL_BYTE, true, b, 16)
+        GLES30.glVertexAttribDivisor(2, 1)
+        GLES30.glEnableVertexAttribArray(3)
+        GLES30.glVertexAttribPointer(3, 4, GLES30.GL_UNSIGNED_BYTE, true, b, 20)
+        GLES30.glVertexAttribDivisor(3, 1)
+        GLES30.glBindVertexArray(vao)
+
         copyProg = Prog(VS100, COPY_FS, es3 = false)
         rawProg = Prog(VS300, RAW_FS)
         droneProg = Prog(VS300, COMMON + DRONE_FS)
+        splatProg = Prog(SPLAT_VS, SPLAT_FS)
+        composeProg = Prog(VS300, COMPOSE_FS)
         memProg = Prog(VS300, COMMON + MEM_FS)
         statProg = Prog(VS300, COMMON + STAT_FS)
         envProg = Prog(VS300, COMMON + ENV_FS)
@@ -487,7 +551,24 @@ private class RealityThread(
             raw(0, 0, w, h)
             return
         }
-        drone(w, h, px, py, ph)
+        if (pose.set) uploadSplats(px, py)
+        if (splatCount > 0 && pose.set) {
+            // With splats: the drone pass into our own framebuffer with its depth, the splats on
+            // it, then both to the screen.
+            sceneTargets(w, h)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, sceneFbo)
+            GLES30.glViewport(0, 0, w, h)
+            GLES30.glClearDepthf(1f)
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+            GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+            GLES30.glDepthFunc(GLES30.GL_ALWAYS)
+            GLES30.glDepthMask(true)
+            drone(w, h, px, py, ph, sceneFbo)
+            drawSplats(w, h, px, py, ph)
+            GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        } else {
+            drone(w, h, px, py, ph, 0)
+        }
         // The cameras as recorded, small, bottom left.
         val pw = (w * 0.26f).toInt(); val phh = pw * 9 / 16
         val pad = (w * 0.012f).toInt()
@@ -668,7 +749,8 @@ private class RealityThread(
         p.vec4("uPose", px, py, cos(hr).toFloat(), sin(hr).toFloat())
     }
 
-    private fun drone(w: Int, h: Int, px: Float, py: Float, ph: Float) {
+    /** The drone camera's picture into framebuffer [target] (0 = the screen). */
+    private fun drone(w: Int, h: Int, px: Float, py: Float, ph: Float, target: Int) {
         val k = view.zoom
         val a = Math.toRadians(view.orbitDeg.toDouble())
         val sa = sin(a).toFloat(); val ca = cos(a).toFloat()
@@ -682,6 +764,8 @@ private class RealityThread(
         val halfX = tan(Math.toRadians(34.0)).toFloat()
         val halfY = halfX * h / w.coerceAtLeast(1)
 
+        cam[0] = ex; cam[1] = ey; cam[2] = ez; cam[3] = fx; cam[4] = fy; cam[5] = fz
+        cam[6] = rx; cam[7] = ry; cam[8] = ux; cam[9] = uy; cam[10] = uz; cam[11] = halfX; cam[12] = halfY
         droneProg.use()
         rig(droneProg)
         droneProg.vec3("uEye", ex, ey, ez)
@@ -695,10 +779,142 @@ private class RealityThread(
         droneProg.vec4("uMemRect", mem.x0, mem.y0, mem.size, if (worldReady) 1f else 0f)
         bind2d(2, mem.tex[mem.cur]); droneProg.int("uMemory", 2)
         bind2d(13, worldGTex); droneProg.int("uWorldG", 13)
-        bind2d(12, worldHTex); droneProg.int("uWorldH", 12)
         droneProg.float("uWorldOn", if (worldUp != null) 1f else 0f)
+        droneProg.float("uSplatsOn", if (target != 0) 1f else 0f)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, target)
+        GLES30.glViewport(0, 0, w, h)
+        tri()
+    }
+
+    /**
+     * The splats near the car to the GPU (D95). A pick ([SplatNear]) starts off this thread when
+     * the car has moved [SPLAT_REPICK_M] since the last one, or the store or the live set has
+     * grown (at most every [SPLAT_REPICK_MS]), or another video's splats came; its result goes
+     * up here, whole, when it is ready.
+     */
+    private fun uploadSplats(px: Float, py: Float) {
+        val store = splatStore; val cloud = splats
+        if (store == null && cloud == null) { splatCount = 0; pickStore = null; pickCloud = null; return }
+        picked?.let { buf ->
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, splatVbo)
+            if (!splatGlMade) {
+                GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, SPLAT_GPU * SplatCloud.BYTES, null, GLES30.GL_DYNAMIC_DRAW)
+                splatGlMade = true
+            }
+            val n = pickedCount
+            buf.position(0)
+            if (n > 0) GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, n * SplatCloud.BYTES, buf)
+            splatCount = n
+            picked = null
+        }
+        if (picking.get() || picked != null) return
+        val now = System.nanoTime()
+        val version = (store?.version ?: 0L) * 1_000_003L + (cloud?.version ?: 0L)
+        val other = store !== pickStore || cloud !== pickCloud
+        val moved = pickX.isNaN() || kotlin.math.hypot(px - pickX, py - pickY) > SPLAT_REPICK_M
+        val grown = version != pickVersion && now - pickAt > SPLAT_REPICK_MS * 1_000_000L
+        if (!other && !moved && !grown) return
+        pickStore = store; pickCloud = cloud; pickVersion = version; pickX = px; pickY = py; pickAt = now
+        val buf = pickBuf ?: ByteBuffer.allocateDirect(SPLAT_GPU * SplatCloud.BYTES).order(ByteOrder.nativeOrder()).also { pickBuf = it }
+        picking.set(true)
+        splatWorker.execute {
+            try {
+                val (n, ord) = SplatNear.gather(store, cloud, px, py, SPLAT_NEAR_M, SPLAT_GPU, buf, pickOrder)
+                pickOrder = ord
+                pickedCount = n
+                picked = buf
+            } catch (e: Exception) {
+                if (!pickFailed) AppLog.i("reality", "Splats not read: ${e.javaClass.simpleName}: ${e.message}")
+                pickFailed = true
+            } finally {
+                picking.set(false)
+                requestRender()
+            }
+        }
+    }
+
+    /**
+     * The scene's framebuffers at the drawing size, made again when it changes: the picture
+     * (RGBA8), the splats' sums (half floats where the GPU can draw into them, else 8 bits with a
+     * smaller gain), and one depth buffer for both.
+     */
+    private fun sceneTargets(w: Int, h: Int) {
+        if (w == sceneW && h == sceneH && sceneFbo != 0) return
+        if (sceneFbo != 0) {
+            GLES30.glDeleteFramebuffers(2, intArrayOf(sceneFbo, accFbo), 0)
+            GLES30.glDeleteTextures(2, intArrayOf(sceneTex, accTex), 0)
+            GLES30.glDeleteRenderbuffers(1, intArrayOf(depthRb), 0)
+        }
+        sceneTex = colorTex(w, h, GLES30.GL_NEAREST)
+        val half = GLES30.glGetString(GLES30.GL_EXTENSIONS)?.let { "GL_EXT_color_buffer_half_float" in it || "GL_EXT_color_buffer_float" in it } == true
+        accTex = gen { GLES30.glGenTextures(1, it, 0) }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, accTex)
+        texParams(GLES30.GL_NEAREST)
+        if (half) GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA16F, w, h, 0, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, null)
+        else GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, w, h, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+        accGain = if (half) 1f else 0.25f
+        depthRb = gen { GLES30.glGenRenderbuffers(1, it, 0) }
+        GLES30.glBindRenderbuffer(GLES30.GL_RENDERBUFFER, depthRb)
+        GLES30.glRenderbufferStorage(GLES30.GL_RENDERBUFFER, GLES30.GL_DEPTH_COMPONENT16, w, h)
+        sceneFbo = fbo(sceneTex)
+        accFbo = fbo(accTex)
+        for (f in intArrayOf(sceneFbo, accFbo)) {
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, f)
+            GLES30.glFramebufferRenderbuffer(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_RENDERBUFFER, depthRb)
+            val st = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+            check(st == GLES30.GL_FRAMEBUFFER_COMPLETE) { "scene framebuffer incomplete: 0x${Integer.toHexString(st)}" }
+        }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        sceneW = w; sceneH = h
+        AppLog.i("reality", "Splat buffers ${w}x$h, sums in ${if (half) "half floats" else "8 bits"}")
+    }
+
+    /**
+     * The splats near the car as soft discs (surface splatting, D95), in three passes:
+     * 1. their depth, pushed a little away from the eye, over the drone pass's ground and car;
+     * 2. each splat's colour and weight (a Gaussian over the disc) added up wherever it lies
+     *    within that push of the nearest surface, so overlapping views blend instead of fighting;
+     * 3. on the screen: the sums divided out over the drone picture, fading in with the weight,
+     *    so the splats' edges go soft into the scene.
+     */
+    private fun drawSplats(w: Int, h: Int, px: Float, py: Float, ph: Float) {
+        splatProg.use()
+        setPose(splatProg, px, py, ph)
+        splatProg.vec3("uEye", cam[0], cam[1], cam[2])
+        splatProg.vec3("uFw", cam[3], cam[4], cam[5])
+        splatProg.vec3("uRt", cam[6], cam[7], 0f)
+        splatProg.vec3("uUp", cam[8], cam[9], cam[10])
+        splatProg.vec2("uHalf", cam[11], cam[12])
+        splatProg.float("uRange", SPLAT_RANGE)
+        splatProg.float("uGain", accGain)
+        GLES30.glBindVertexArray(splatVao)
+        // 1. Depth.
+        GLES30.glDepthFunc(GLES30.GL_LESS)
+        GLES30.glColorMask(false, false, false, false)
+        splatProg.float("uPush", 1f); splatProg.float("uAccum", 0f)
+        GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLE_STRIP, 0, 4, splatCount)
+        GLES30.glColorMask(true, true, true, true)
+        // 2. Sums.
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, accFbo)
+        GLES30.glClearColor(0f, 0f, 0f, 0f)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+        GLES30.glDepthFunc(GLES30.GL_LEQUAL)
+        GLES30.glDepthMask(false)
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
+        splatProg.float("uPush", 0f); splatProg.float("uAccum", 1f)
+        GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLE_STRIP, 0, 4, splatCount)
+        GLES30.glDisable(GLES30.GL_BLEND)
+        GLES30.glDepthMask(true)
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        GLES30.glBindVertexArray(vao)
+        // 3. To the screen.
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glViewport(0, 0, w, h)
+        composeProg.use()
+        bind2d(0, sceneTex); composeProg.int("uScene", 0)
+        bind2d(1, accTex); composeProg.int("uAcc", 1)
+        composeProg.float("uGain", accGain)
         tri()
     }
 
@@ -893,6 +1109,24 @@ private class RealityThread(
         const val FRAME_H = 720
         /** Frame cost (ms) above which fewer pixels are drawn, and below which more again. */
         const val SLOW_MS = 40f
+        /** Splat projection's near and far planes, metres (the drone pass writes the same depth). */
+        const val SPLAT_NEAR = 0.1f
+        const val SPLAT_FAR = 200f
+        /** Splats farther than this from the car are not drawn, metres. */
+        const val SPLAT_RANGE = 45f
+        /** Splats closer than this to the line from the eye to our car are not drawn, metres. */
+        const val SPLAT_SIGHT_M = 1.8f
+        /** The depth pass lies this far behind each splat: metres, and a share of its distance. */
+        const val SPLAT_PUSH_M = 0.08f
+        const val SPLAT_PUSH_SHARE = 0.02f
+        /** Splats on the GPU at most: the stored chunks nearest the car and the live set. */
+        const val SPLAT_GPU = 400_000
+        /** Stored chunks this near the car are drawn, metres. */
+        const val SPLAT_NEAR_M = 40f
+        /** The near splats are picked again when the car has moved this far, metres… */
+        const val SPLAT_REPICK_M = 5f
+        /** …or new ones were built, at most this often, ms. */
+        const val SPLAT_REPICK_MS = 1000L
         const val FAST_MS = 20f
         const val MIN_QUALITY = 0.4f
         const val MASK_W = 640
@@ -1442,6 +1676,93 @@ void main() {
 }
 """
         // Drone pass: a ray from the drone camera to the ground, a wall or the sky, painted from the cameras and memory.
+        // Window depth of a point [z] metres along the view, as a perspective projection with near
+        // SPLAT_NEAR and far SPLAT_FAR gives it: the drone pass and the splats meet in one depth buffer.
+        const val VIEW_DEPTH = """
+float viewDepth(float z) {
+    float n = ${SPLAT_NEAR};
+    float f = ${SPLAT_FAR};
+    return clamp(0.5 + 0.5 * ((f + n) / (f - n) - 2.0 * f * n / ((f - n) * max(z, n))), 0.0, 1.0);
+}
+"""
+
+        // Depth splats (D95): one disc per splat, lying in its surface, in the cameras' own colour. Opaque, depth-tested, drawn after the drone pass. A splat is
+        // a quad (4 corners) per instance; a splat with radius 0 (dropped) or past uRange is cut.
+        const val SPLAT_VS = """
+layout(location = 0) in vec2 aCorner;
+layout(location = 1) in vec4 aPosR;
+layout(location = 2) in vec4 aNrm;
+layout(location = 3) in vec4 aCol;
+uniform vec4 uPose;
+uniform vec3 uEye;
+uniform vec3 uFw;
+uniform vec3 uRt;
+uniform vec3 uUp;
+uniform vec2 uHalf;
+uniform float uRange;
+uniform float uPush;
+out vec2 vUv;
+out vec4 vCol;
+void main() {
+    vec2 dw = aPosR.xy - uPose.xy;
+    // Track frame into the car frame (the inverse of QuadRig.toWorld).
+    vec3 c = vec3(dw.x * uPose.z - dw.y * uPose.w, dw.x * uPose.w + dw.y * uPose.z, aPosR.z);
+    vec3 n = vec3(aNrm.x * uPose.z - aNrm.y * uPose.w, aNrm.x * uPose.w + aNrm.y * uPose.z, aNrm.z);
+    float r = aPosR.w;
+    // Cut: dropped splats, those past the range, and those on the line of sight from the eye to
+    // our car (as a game camera does), so nothing stands between the view and the car.
+    vec3 car = vec3(0.0, 0.0, 0.8);
+    vec3 sl = car - uEye;
+    float u = clamp(dot(c - uEye, sl) / dot(sl, sl), 0.0, 1.0);
+    bool sight = length(c - (uEye + u * sl)) < ${SPLAT_SIGHT_M} && u < 0.95;
+    if (r <= 0.0 || length(c.xy) > uRange || sight) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    n = normalize(n);
+    vec3 a = normalize(cross(n, abs(n.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)));
+    vec3 b = cross(n, a);
+    vec3 p = c + (aCorner.x * a + aCorner.y * b) * r;
+    vec3 q = p - uEye;
+    // The depth pass lies a little behind the surface, so the sums take in every view of it.
+    q += normalize(q) * uPush * (${SPLAT_PUSH_M} + ${SPLAT_PUSH_SHARE} * length(q));
+    float z = dot(q, uFw);
+    float n0 = ${SPLAT_NEAR};
+    float f0 = ${SPLAT_FAR};
+    gl_Position = vec4(dot(q, uRt) / uHalf.x, dot(q, uUp) / uHalf.y, (f0 + n0) / (f0 - n0) * z - 2.0 * f0 * n0 / (f0 - n0), z);
+    vUv = aCorner;
+    vCol = aCol;
+}
+"""
+        const val SPLAT_FS = """
+in vec2 vUv;
+in vec4 vCol;
+uniform float uAccum;
+uniform float uGain;
+out vec4 o;
+void main() {
+    float r2 = dot(vUv, vUv);
+    if (r2 > 1.0) discard;
+    if (uAccum < 0.5) { o = vec4(0.0); return; }
+    // A Gaussian over the disc (5 % at its rim), more for a surer splat.
+    float w = exp(-3.0 * r2) * (0.35 + 0.65 * vCol.a) * uGain;
+    o = vec4(vCol.rgb * w, w);
+}
+"""
+
+        // The splats' sums over the drone picture: their mean colour, fading in with their weight.
+        const val COMPOSE_FS = """
+uniform sampler2D uScene;
+uniform sampler2D uAcc;
+uniform float uGain;
+in vec2 vUv;
+out vec4 o;
+void main() {
+    vec3 s = texture(uScene, vUv).rgb;
+    vec4 a = texture(uAcc, vUv);
+    float cover = smoothstep(0.0, 0.5 * uGain, a.a);
+    vec3 c = a.a > 1e-5 ? a.rgb / a.a : s;
+    o = vec4(mix(s, c, cover), 1.0);
+}
+"""
+
         val DRONE_FS = """
 uniform vec3 uEye;
 uniform vec3 uFw;
@@ -1449,85 +1770,9 @@ uniform vec3 uRt;
 uniform vec3 uUp;
 uniform vec2 uHalf;
 uniform vec3 uCarColor;
-uniform sampler2D uWorldH;
+uniform float uSplatsOn;
 const vec3 SUN = vec3(0.42, -0.30, 0.86);
-
-// Height (m) of the world's thing in cell c of the things grid, 0 where nothing stands.
-float cellH(ivec2 c) {
-    if (c.x < 0 || c.y < 0 || c.x >= ${WORLD_G} || c.y >= ${WORLD_G}) return 0.0;
-    float r = texelFetch(uWorldH, c, 0).r;
-    return r > 0.0 ? (r * 255.0 - 1.0) / 254.0 * ${WorldWindow.MAX_H} : 0.0;
-}
-// The surface's own direction at cell c, world frame, not its cell face's: the height map's
-// slope there for a top, the way out of the thing (its 3 × 3 neighbourhood) for a side. So a
-// wall at a slant is lit as one smooth wall, not as a staircase of faces.
-vec3 surfaceNormal(ivec2 c, bool top, vec3 faceN) {
-    float res = uMemRect.z / ${WORLD_G}.0;
-    if (top) {
-        float dx = cellH(c + ivec2(1, 0)) - cellH(c - ivec2(1, 0));
-        float dy = cellH(c + ivec2(0, 1)) - cellH(c - ivec2(0, 1));
-        return normalize(vec3(-dx, -dy, 2.0 * res * 3.0));
-    }
-    vec2 g = vec2(0.0);
-    for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) {
-        if (cellH(c + ivec2(a, b)) > 0.0) g -= vec2(float(a), float(b));
-    }
-    vec2 n = length(g) > 0.5 ? normalize(g) : faceN.xy;
-    // Keep it on the side the ray came in from.
-    if (dot(n, faceN.xy) < 0.2) n = normalize(n + faceN.xy);
-    return vec3(n, 0.0);
-}
-
-// The first thing of the measured world (D93) that the ray o + t d meets before tEnd: its t (or
-// -1), the face's car-frame normal and the thing's own colour. The world's things are columns on
-// the memory grid's square, 10 cm a side (uWorldH: r = height, gba = side colour); the ray walks that grid
-// cell by cell (Amanatides–Woo), only over the part of it lower than the tallest thing can be,
-// and stops at the first column it enters below that column's top, on its side or on its top.
-float thingHit(vec3 o, vec3 d, float tEnd, out vec3 nrm, out vec3 side) {
-    nrm = vec3(0.0, 0.0, 1.0);
-    side = vec3(0.0);
-    if (uWorldOn < 0.5) return -1.0;
-    float hMax = ${WorldWindow.MAX_H};
-    float t0 = 0.0;
-    if (o.z > hMax) {
-        if (d.z > -1e-4) return -1.0;
-        t0 = (hMax - o.z) / d.z;
-    }
-    if (t0 >= tEnd) return -1.0;
-    float res = uMemRect.z / ${WORLD_G}.0;
-    int n = ${WORLD_G};
-    vec2 dw = vec2(d.x * uPose.z + d.y * uPose.w, -d.x * uPose.w + d.y * uPose.z) / res;
-    vec2 p = (toWorld((o + t0 * d).xy) - uMemRect.xy) / res;
-    ivec2 c = ivec2(floor(p));
-    ivec2 stp = ivec2(dw.x >= 0.0 ? 1 : -1, dw.y >= 0.0 ? 1 : -1);
-    vec2 tDelta = vec2(abs(dw.x) > 1e-6 ? 1.0 / abs(dw.x) : 1e9, abs(dw.y) > 1e-6 ? 1.0 / abs(dw.y) : 1e9);
-    vec2 tMax = vec2(abs(dw.x) > 1e-6 ? t0 + (float(c.x) + step(0.0, dw.x) - p.x) / dw.x : 1e9,
-                     abs(dw.y) > 1e-6 ? t0 + (float(c.y) + step(0.0, dw.y) - p.y) / dw.y : 1e9);
-    float tIn = t0;
-    int axis = -1;
-    for (int k = 0; k < 256; k++) {
-        float tOut = min(min(tMax.x, tMax.y), tEnd);
-        if (c.x >= 0 && c.y >= 0 && c.x < n && c.y < n) {
-            vec4 v = texelFetch(uWorldH, c, 0);
-            if (v.r > 0.0) {
-                float h = (v.r * 255.0 - 1.0) / 254.0 * hMax;
-                side = v.gba;
-                bool inSide = o.z + d.z * tIn <= h;
-                if (inSide || (d.z < 0.0 && o.z + d.z * tOut <= h)) {
-                    // The face the ray came in through (world frame), then the surface's own direction, into the car frame.
-                    vec2 wf = axis == 0 ? vec2(-float(stp.x), 0.0) : (axis == 1 ? vec2(0.0, -float(stp.y)) : -normalize(dw));
-                    vec3 wn = surfaceNormal(c, !inSide, vec3(wf, 0.0));
-                    nrm = vec3(wn.x * uPose.z - wn.y * uPose.w, wn.x * uPose.w + wn.y * uPose.z, wn.z);
-                    return inSide ? tIn : (h - o.z) / d.z;
-                }
-            }
-        }
-        if (tOut >= tEnd) break;
-        if (tMax.x < tMax.y) { tIn = tMax.x; tMax.x += tDelta.x; c.x += stp.x; axis = 0; }
-        else { tIn = tMax.y; tMax.y += tDelta.y; c.y += stp.y; axis = 1; }
-    }
-    return -1.0;
-}
+${VIEW_DEPTH}
 
 // Ray against a box: distance (or -1) and the face normal.
 float box(vec3 o, vec3 d, vec3 lo, vec3 hi, out vec3 nrm) {
@@ -1573,18 +1818,11 @@ void main() {
         wa = mix(ka, 1.0, hard);
         tp = tw;
     }
-    vec3 tn;
-    vec3 tside;
-    float tt = thingHit(e, d, min(tg, 80.0), tn, tside);
-    if (tt > 0.0 && (tw < 0.0 || tt < tw || wa < 0.5)) {
-        // A thing the world measured: in the cameras' colour where one sees that spot now, else
-        // in its own measured colour, lit by the sun.
-        vec3 p = e + tt * d;
-        vec4 c = live(p, tn, vis);
-        float now = smoothstep(0.0, 0.45, vis);
-        col = mix(tside * (0.62 + 0.38 * max(dot(tn, SUN), 0.0)), c.rgb, now);
-        tp = tt;
-    } else if (wa > 0.995) {
+    // How far the surface drawn here is, for the splats drawn after (D95): the ground and our car
+    // hide what is behind them; the walls are a guess, so with splats they hide nothing.
+    float td = 1e9;
+    if (wa > 0.995) {
+        if (uSplatsOn < 0.5) td = tw;
         col = wcol;
     } else if (tg < 1e8) {
         // The ground: the cameras now and the memory, each by the detail it has here, so the
@@ -1598,7 +1836,7 @@ void main() {
         vec2 q = max(abs(p.xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}), 0.0);
         col *= mix(0.45, 1.0, smoothstep(0.0, 0.7, length(q)));
         col = mix(col, wcol, wa);
-        if (wa < 0.5) tp = tg;
+        if (wa < 0.5) { tp = tg; td = tg; }
     } else {
         col = mix(skyOf(d), wcol, wa);
     }
@@ -1632,8 +1870,10 @@ void main() {
         else col = mix(paint, env, 0.10 + 0.45 * fres);
         // Edges a touch darker, so the shape reads.
         col *= 0.88 + 0.12 * abs(dot(nrm, vec3(0.0, 0.0, 1.0)));
+        td = tcar;
     }
     o = vec4(col, 1.0);
+    gl_FragDepth = td > 1e8 ? 1.0 : viewDepth(td * dot(d, uFw));
 }
 """
     }

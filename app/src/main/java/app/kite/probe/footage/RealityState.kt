@@ -29,6 +29,9 @@ object RealityState {
 
     /** The measured world of this video (D93), once built or loaded; null before. */
     var world: KWorld.World? by mutableStateOf(null)
+    /** What stands in this video's world, as splats (D95): the stored ones, and while the world is built those being built. */
+    var splatStore: app.kite.probe.domain.usecase.SplatStore? by mutableStateOf(null)
+    var splats: app.kite.probe.domain.usecase.SplatCloud? by mutableStateOf(null)
     /** Building the world: 0..1, or -1 when not building. */
     var worldProgress by mutableFloatStateOf(-1f)
     /** Why there is no world, when building it failed. */
@@ -59,6 +62,9 @@ object RealityState {
 
     private fun clearWorld() {
         world = null
+        splats = null
+        splatStore?.let { runCatching { it.close() } }
+        splatStore = null
         worldProgress = -1f
         worldError = null
     }

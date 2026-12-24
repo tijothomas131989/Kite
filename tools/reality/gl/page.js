@@ -4,7 +4,7 @@ async function run(opts) {
   const track = (await (await fetch(opts.track || '/real/track.csv')).text()).trim().split('\n').slice(1).map(l => l.split(',').map(Number));
   const W = opts.w, H = opts.h;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; document.body.appendChild(cv);
-  const gl = cv.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
+  const gl = cv.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false, depth: true });
   const H300 = "#version 300 es\nprecision highp float;\nprecision highp int;\n";
   function prog(vs, fs) {
     const mk = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
@@ -25,6 +25,27 @@ async function run(opts) {
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
   const tri = () => gl.drawArrays(gl.TRIANGLES, 0, 3);
+  // Splats (D95), as RealityThread.uploadSplats / drawSplats: <clip>/splats.bin from kworld.py, in SplatCloud.pack's layout.
+  let splatN = 0; const splatP = prog(SH.SPLAT_VS, SH.SPLAT_FS), compP = prog(SH.VS300, SH.COMPOSE_FS); const svao = gl.createVertexArray();
+  // RealityThread.sceneTargets: the picture, the splats' sums (half floats) and one depth buffer.
+  const half = !!gl.getExtension('EXT_color_buffer_float'); const gain = half ? 1 : 0.25;
+  const sceneT = tex(W, H, gl.NEAREST); const accT = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, accT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  if (half) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, W, H, 0, gl.RGBA, gl.HALF_FLOAT, null); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  const drb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, drb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, W, H);
+  const sceneF = fbo(sceneT), accF = fbo(accT);
+  for (const f of [sceneF, accF]) { gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, drb); }
+  if (opts.splats) {
+    const sb = await (await fetch(opts.splats)).arrayBuffer(); splatN = sb.byteLength / 24;
+    gl.bindVertexArray(svao);
+    const q = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, q); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    const v = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, v); gl.bufferData(gl.ARRAY_BUFFER, sb, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 24, 0); gl.vertexAttribDivisor(1, 1);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.BYTE, true, 24, 16); gl.vertexAttribDivisor(2, 1);
+    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, 24, 20); gl.vertexAttribDivisor(3, 1);
+    gl.bindVertexArray(vao); console.log('splats', splatN);
+  }
   const bind = (u, t) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); };
   const target = (f, w, h) => { gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, w, h); };
   const clear = (f, v) => { gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.clearColor(v, v, v, v); gl.clear(gl.COLOR_BUFFER_BIT); };
@@ -157,7 +178,8 @@ async function run(opts) {
     const want = (opts.shots || [t1]).filter(s => Math.round(s * fps) === fi);
     for (const s of want) {
       for (const orbit of (opts.orbits || [opts.orbit])) {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.clearColor(0.05, 0.06, 0.08, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, splatN > 0 ? sceneF : null); gl.viewport(0, 0, W, H); gl.clearColor(0.05, 0.06, 0.08, 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(true);
         const A = opts.A, B = opts.B, k = opts.zoom, a = orbit * Math.PI / 180, sa = Math.sin(a), ca = Math.cos(a);
         const ex = -sa * A * k, ey = -ca * B * k, ez = 1.6 + 6.4 * k, tx = sa * 2.8, ty = ca * 2.8;
         let fx = tx - ex, fy = ty - ey, fz = -ez; const fl = Math.hypot(fx, fy, fz); fx /= fl; fy /= fl; fz /= fl;
@@ -166,7 +188,18 @@ async function run(opts) {
         drone.use(); rig(drone); drone.v3('uEye', ex, ey, ez); drone.v3('uFw', fx, fy, fz); drone.v3('uRt', rx, ry, 0); drone.v3('uUp', ux, uy, uz);
         drone.v2('uHalf', hx, hx * H / W); drone.v3('uCarColor', 0.16, 0.23, 0.36); pose(drone, px, py, ph);
         drone.v4('uMemRect', mem.x0, mem.y0, mem.size, 1); bind(2, mem.tex[mem.cur]); drone.i('uMemory', 2); bind(13, worldGT); drone.i('uWorldG', 13); drone.f('uWorldOn', world ? 1 : 0);
-        bind(12, worldHT); drone.i('uWorldH', 12); tri();
+        drone.f('uSplatsOn', splatN > 0 ? 1 : 0); tri();
+        if (splatN > 0) {  // RealityThread.drawSplats: depth, sums, compose
+          splatP.use(); pose(splatP, px, py, ph);
+          splatP.v3('uEye', ex, ey, ez); splatP.v3('uFw', fx, fy, fz); splatP.v3('uRt', rx, ry, 0); splatP.v3('uUp', ux, uy, uz); splatP.v2('uHalf', hx, hx * H / W); splatP.f('uRange', opts.range || 45); splatP.f('uGain', gain);
+          gl.bindVertexArray(svao);
+          gl.depthFunc(gl.LESS); gl.colorMask(false, false, false, false); splatP.f('uPush', 1); splatP.f('uAccum', 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, splatN); gl.colorMask(true, true, true, true);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, accF); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); splatP.f('uPush', 0); splatP.f('uAccum', 1);
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, splatN); gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(vao);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); compP.use(); bind(0, sceneT); compP.i('uScene', 0); bind(1, accT); compP.i('uAcc', 1); compP.f('uGain', gain); tri();
+        }
+        gl.disable(gl.DEPTH_TEST);
         const pw = Math.floor(W * 0.26), phh = Math.floor(pw * 9 / 16), pad = Math.floor(W * 0.012);
         gl.viewport(pad, pad, pw, phh); rawP.use(); bind(0, frameTex); rawP.i('uFrame', 0); tri();
         gl.finish(); shots[s + '_' + orbit] = cv.toDataURL('image/png');

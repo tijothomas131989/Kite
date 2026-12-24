@@ -71,6 +71,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.kite.probe.domain.usecase.FootageMotion
 import app.kite.probe.domain.usecase.FootageTrack
 import app.kite.probe.domain.usecase.StillPixels
+import app.kite.probe.domain.usecase.SplatCloud
 import app.kite.probe.domain.usecase.WorldGrid
 import app.kite.probe.footage.FootageReader
 import app.kite.probe.footage.RealityState
@@ -224,16 +225,40 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
         }
     }
     // Then its measured world (D93): loaded when built before, else built in the background while
-    // the view already plays with version 2. Kept in the cache; a damaged file is built again.
+    // the view plays. Its splats (D95) are shared with the view as they come, so what stands
+    // appears while the video plays. Kept in the cache; a damaged file is built again.
     LaunchedEffect(uri, RealityState.done) {
         if (!RealityState.done || RealityState.world != null || RealityState.worldError != null) return@LaunchedEffect
         val length = RealityState.info?.durationSec ?: 0f
         try {
             val world = withContext(Dispatchers.Default) {
-                WorldStore.load(context, uri, length) ?: run {
+                val saved = WorldStore.load(context, uri, length)
+                val savedSplats = saved?.let { WorldStore.openSplats(context, uri, length) }
+                if (saved != null && savedSplats != null) {
+                    RealityState.splatStore = savedSplats
+                    saved
+                } else {
+                    savedSplats?.close()
                     RealityState.worldProgress = 0f
-                    WorldJob.build(context, uri, RealityState.track) { p -> RealityState.worldProgress = p }
-                        .also { w -> runCatching { WorldStore.save(context, uri, length, w) }.onFailure { AppLog.i("world", "World not saved: ${it.message}") } }
+                    val splats = SplatCloud()
+                    val store = WorldStore.newSplats(context, uri, length)
+                    RealityState.splatStore = store
+                    RealityState.splats = splats
+                    try {
+                        WorldJob.build(context, uri, RealityState.track, splats, store) { p -> RealityState.worldProgress = p }
+                            .also { w ->
+                                RealityState.splats = null
+                                runCatching { WorldStore.keepSplats(context, uri, length); WorldStore.save(context, uri, length, w) }
+                                    .onFailure { AppLog.i("world", "World not saved: ${it.message}") }
+                            }
+                    } catch (e: Throwable) {
+                        // Stopped or failed half way: what was built goes, so the next open builds it whole.
+                        RealityState.splats = null
+                        RealityState.splatStore = null
+                        runCatching { store.close() }
+                        WorldStore.dropSplats(context, uri, length)
+                        throw e
+                    }
                 }
             }
             RealityState.world = world
@@ -250,6 +275,9 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
     LaunchedEffect(carMask, playback.gl) { playback.gl?.setMask(carMask) }
     val world = RealityState.world
     LaunchedEffect(world, playback.gl) { playback.gl?.setWorld(world) }
+    val splats = RealityState.splats
+    val splatStore = RealityState.splatStore
+    LaunchedEffect(splatStore, splats, playback.gl) { playback.gl?.setSplats(splatStore, splats) }
 
     // Debug screenshots (D86, D88): play the 6 s before the moment, so the memory world fills in, then pause.
     val shotAt = ScreenshotHook.realityAt
@@ -432,7 +460,8 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
         }
         RealityState.world?.let { w ->
             val tiles = w.grid.tiles().size
-            Text("3D world ready: ${"%.0f".format(tiles * (WorldGrid.TILE * WorldGrid.CELL) * (WorldGrid.TILE * WorldGrid.CELL))} m² measured.", fontSize = 13.sp, color = pal.muted.c())
+            val things = RealityState.splatStore?.splats ?: 0L
+            Text("3D world ready: ${"%.0f".format(tiles * (WorldGrid.TILE * WorldGrid.CELL) * (WorldGrid.TILE * WorldGrid.CELL))} m² of road, ${"%,d".format(things)} splats of what stands.", fontSize = 13.sp, color = pal.muted.c())
         }
         RealityState.worldError?.let { Text("3D world not built: $it", fontSize = 13.sp, color = pal.muted.c()) }
 
@@ -511,6 +540,7 @@ private fun RealityPane(
                     it.carColor = carArgb()
                     it.setMask(RealityState.carMask)
                     it.setWorld(RealityState.world)
+                    it.setSplats(RealityState.splatStore, RealityState.splats)
                     playback.gl = it
                 }
             },

@@ -14,7 +14,7 @@ GPU shader that does the same maths.
 | `drone.py` | Drone camera: every screen pixel is a ray hitting a bowl (ground near the car, a wall further out), painted from the best camera. |
 | `world.py` | Memory world: lays the ground seen so far into a mosaic, using the footage motion track, then renders the drone video. |
 | `depth.py` | Depth Anything V2 Small (ONNX) on flat views of each fisheye, and the road-line fit that makes its depth metric (D93, V3.0). Model path in `KITE_DEPTH_ONNX`. |
-| `kworld.py` | The app's world builder (`WorldBuilder`, `WorldGrid`, `KeyPicker`) in Python: builds a clip's measured world into `<clip>/world.bin` for the shader harness (D93, V3.4). |
+| `kworld.py` | The app's world builder (`WorldBuilder`, `WorldGrid`, `KeyPicker`, `SplatBuilder`, `SplatCloud`) in Python: builds a clip's measured world into `<clip>/world.bin` and its splats into `<clip>/splats.bin` for the shader harness (D93, D95). Depth pictures are cached in `<clip>/depthcache/`; `SPLATS_ONLY=1` then rebuilds only the splats in about a minute, `ONLY_KEYS=40` keeps one key moment, `KSPLAT` and `KNOISE` try other splat settings. |
 | `Track.kt` | Runs the app's own `FootageMotion` over the clip and writes `track.csv`. |
 
 Run everything: `tools/reality/run.sh /tmp/kite-reality` (about 5 minutes).
@@ -25,6 +25,6 @@ Run everything: `tools/reality/run.sh /tmp/kite-reality` (about 5 minutes).
 
 - `python3 tools/reality/gl/glcheck.py`: compile every shader with glslangValidator.
 - `python3 tools/reality/gl/prep.py`: export them to `gl/shaders.json` (not committed).
-- From a work folder holding `gl/` (a copy or link of this folder) and `<clip>/frames/f0001.jpg…`, `<clip>/track.csv` (from `Track.kt`) and `<clip>/mask.png` (640×360 car mask): `node gl/run.js out <clip> <seconds,…> [orbits,…] [warm-up s]`. With `WORLD=1` it also loads `<clip>/world.bin` (from `kworld.py`) as the measured world.
+- From a work folder holding `gl/` (a copy or link of this folder) and `<clip>/frames/f0001.jpg…`, `<clip>/track.csv` (from `Track.kt`) and `<clip>/mask.png` (640×360 car mask): `node gl/run.js out <clip> <seconds,…> [orbits,…] [warm-up s]`. With `WORLD=1` it also loads `<clip>/world.bin` (from `kworld.py`) as the measured world, and with `SPLATS=1` `<clip>/splats.bin`, drawn as the app draws its splats.
 
 Keep `gl/page.js` in step with `RealityThread` when a pass changes.
