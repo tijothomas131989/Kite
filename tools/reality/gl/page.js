@@ -190,7 +190,7 @@ async function run(opts) {
         drone.v4('uMemRect', mem.x0, mem.y0, mem.size, 1); bind(2, mem.tex[mem.cur]); drone.i('uMemory', 2); bind(13, worldGT); drone.i('uWorldG', 13); drone.f('uWorldOn', world ? 1 : 0);
         drone.f('uSplatsOn', splatN > 0 ? 1 : 0); tri();
         if (splatN > 0) {  // RealityThread.drawSplats: depth, sums, compose
-          splatP.use(); pose(splatP, px, py, ph);
+          splatP.use(); rig(splatP); pose(splatP, px, py, ph);
           splatP.v3('uEye', ex, ey, ez); splatP.v3('uFw', fx, fy, fz); splatP.v3('uRt', rx, ry, 0); splatP.v3('uUp', ux, uy, uz); splatP.v2('uHalf', hx, hx * H / W); splatP.f('uRange', opts.range || 45); splatP.f('uGain', gain);
           gl.bindVertexArray(svao);
           gl.depthFunc(gl.LESS); gl.colorMask(false, false, false, false); splatP.f('uPush', 1); splatP.f('uAccum', 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, splatN); gl.colorMask(true, true, true, true);

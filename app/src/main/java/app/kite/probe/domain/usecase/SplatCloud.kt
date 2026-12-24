@@ -103,7 +103,10 @@ class SplatCloud(val maxBlocks: Int = MAX_BLOCKS) {
             sdf[i] = (((sdf[i] / 32767f) * wt[i] + sd * w) / wn * 32767f).roundToInt().coerceIn(-32767, 32767).toShort()
             wt[i] = wn
             if (abs(off) <= VOXEL * 0.51f) {
-                val cn = cw[i] + w0; val f = w0 / cn
+                // The colour: the nearest views count far more (as the reality view's cameras
+                // do), so the sharpest look at a spot is kept, not a blur of all of them.
+                val wc = w0 * w0 * w0
+                val cn = cw[i] + wc; val f = wc / cn
                 cr[i] = mean(cr[i], r, f); cg[i] = mean(cg[i], g, f); cb[i] = mean(cb[i], b, f); cw[i] = cn
             }
             if (near && (seen[i].toInt() == 0 || last[i] != m)) {

@@ -899,6 +899,7 @@ private class RealityThread(
      */
     private fun drawSplats(w: Int, h: Int, px: Float, py: Float, ph: Float) {
         splatProg.use()
+        rig(splatProg)
         setPose(splatProg, px, py, ph)
         splatProg.vec3("uEye", cam[0], cam[1], cam[2])
         splatProg.vec3("uFw", cam[3], cam[4], cam[5])
@@ -1145,6 +1146,11 @@ private class RealityThread(
 
         /** Splats on the GPU at most: the stored chunks nearest the car and the live set. */
         const val SPLAT_GPU = 400_000
+        /** Splats this near the car (m) take the cameras' pixels; farther ones are too small in the picture. */
+        const val SPLAT_LIVE_M = 14f
+        /** A camera's detail at a splat ([DETAIL] = 1) from which its pixels start to show, and fully show. */
+        const val SPLAT_LIVE_Q0 = 0.05f
+        const val SPLAT_LIVE_Q1 = 0.3f
         /** Stored chunks this near the car are drawn, metres. */
         const val SPLAT_NEAR_M = 40f
         /** The near splats are picked again when the car has moved this far, metres… */
@@ -1213,37 +1219,21 @@ out vec4 o;
 void main() { o = vec4(texture(uFrame, vUv).rgb, 1.0); }
 """
         // Lens model, our car's body, the camera blend, the walls and the sky; the same sums as QuadRig.
-        val COMMON = """
+        // The four cameras (D87): where each sees a car-frame point, and its picture graded to one
+        // brightness and white balance. In every pass that paints from the cameras, the splats' too.
+        val CAMS = """
 uniform sampler2D uFrame;
 uniform sampler2D uMask;
-uniform sampler2D uMemory;
 uniform sampler2D uStats;
-uniform sampler2D uEnv;
-uniform sampler2D uWalls;
-uniform sampler2D uSky;
 uniform float uHasMask;
 uniform vec4 uCamA[4];
 uniform vec4 uCamB[4];
 uniform vec3 uCamD[4];
 uniform vec3 uCamR[4];
 uniform vec3 uCamU[4];
-uniform vec4 uPose;
-uniform vec4 uMemRect;
 uniform float uGrade;
-// The measured world (D93): road colours on the memory grid's square (a = how sure), on when uWorldOn is 1.
-uniform sampler2D uWorldG;
-uniform float uWorldOn;
-in vec2 vUv;
-out vec4 o;
-const vec3 EYE0 = vec3(0.0, 0.0, ${QuadRig.EYE_Z});
-const float EL0 = -0.30;
-const float EL1 = 1.5708;
-const float TAU = 6.2831853;
-const vec3 LUM = vec3(0.299, 0.587, 0.114);
 const vec3 BODY_LO = vec3(-${QuadRig.BODY_X}, -${QuadRig.BODY_Y}, ${QuadRig.BODY_Z0});
 const vec3 BODY_HI = vec3(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}, ${QuadRig.BODY_Z1});
-// The farthest wall that can be stored (m).
-const float FAR = ${QuadRig.OBS_FAR};
 // Pixels per metre (in the 1280×720 frame) that count as full detail.
 const float DETAIL = 60.0;
 
@@ -1299,6 +1289,29 @@ bool see(int i, vec3 p, out vec2 uv, out float edge, out float len, out float th
     return true;
 }
 vec3 pick(sampler2D f, vec2 uv) { return texture(f, vec2(uv.x, 1.0 - uv.y)).rgb; }
+"""
+
+        val COMMON = """
+${CAMS}
+uniform sampler2D uMemory;
+uniform sampler2D uEnv;
+uniform sampler2D uWalls;
+uniform sampler2D uSky;
+uniform vec4 uPose;
+uniform vec4 uMemRect;
+// The measured world (D93): road colours on the memory grid's square (a = how sure), on when uWorldOn is 1.
+uniform sampler2D uWorldG;
+uniform float uWorldOn;
+in vec2 vUv;
+out vec4 o;
+const vec3 EYE0 = vec3(0.0, 0.0, ${QuadRig.EYE_Z});
+const float EL0 = -0.30;
+const float EL1 = 1.5708;
+const float TAU = 6.2831853;
+const vec3 LUM = vec3(0.299, 0.587, 0.114);
+// The farthest wall that can be stored (m).
+const float FAR = ${QuadRig.OBS_FAR};
+
 
 // The cameras' colour at the car-frame point p on a surface facing n. Each camera counts by
 // the detail it has there (pixels per metre): the sharpest view wins, similar views blend, so
@@ -1710,9 +1723,15 @@ float viewDepth(float z) {
 }
 """
 
-        // Depth splats (D95): one disc per splat, lying in its surface, in the cameras' own colour. Opaque, depth-tested, drawn after the drone pass. A splat is
-        // a quad (4 corners) per instance; a splat with radius 0 (dropped) or past uRange is cut.
-        const val SPLAT_VS = """
+        // Depth splats (D95, D97): one disc per splat, lying in the fused surface. A splat is a quad
+        // (4 corners) per instance; a splat with radius 0 (dropped) or past uRange is cut.
+        // Its colour is the cameras' own (V4.3): where a camera sees the splat now, each pixel of the
+        // disc is that camera's pixel there, so the surface shows the video's detail, not the 8 cm
+        // cell's mean; elsewhere the colour stored when it was built, graded as that camera's
+        // picture now, so the two meet without a seam. The camera is chosen once a splat (its
+        // centre), the clearest that faces it: the fragment shader projects into that one only.
+        val SPLAT_VS = """
+${CAMS}
 layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec4 aPosR;
 layout(location = 2) in vec4 aNrm;
@@ -1725,8 +1744,12 @@ uniform vec3 uUp;
 uniform vec2 uHalf;
 uniform float uRange;
 uniform float uPush;
+uniform float uAccum;
 out vec2 vUv;
 out vec4 vCol;
+out vec3 vP;
+out float vQ;
+flat out int vCam;
 void main() {
     vec2 dw = aPosR.xy - uPose.xy;
     // Track frame into the car frame (the inverse of QuadRig.toWorld).
@@ -1754,12 +1777,37 @@ void main() {
     float f0 = ${SPLAT_FAR};
     gl_Position = vec4(dot(q, uRt) / uHalf.x, dot(q, uUp) / uHalf.y, (f0 + n0) / (f0 - n0) * z - 2.0 * f0 * n0 / (f0 - n0), z);
     vUv = aCorner;
+    vP = p;
+    vCam = -1;
+    vQ = 0.0;
     vCol = aCol;
+    if (uAccum < 0.5) return;
+    // The camera that sees the splat clearest now (detail as live() counts it).
+    int face = 0;
+    float best = -2.0;
+    for (int i = 0; i < 4; i++) {
+        vec3 to = c - uCamB[i].yzw;
+        float ax = dot(normalize(to), uCamD[i]);
+        if (ax > best) { best = ax; face = i; }
+        if (length(c.xy) > ${SPLAT_LIVE_M}) continue;
+        vec2 uv; float edge; float len; float th;
+        if (!see(i, c, uv, edge, len, th)) continue;
+        // As live() counts it: either face (the fused facing is rough in leaves).
+        float f = abs(dot(n, to)) / max(len, 1e-4);
+        float qi = edge * uCamB[i].x / len * sqrt(max(f, 0.03)) / DETAIL;
+        if (qi > vQ) { vQ = qi; vCam = i; }
+    }
+    // The stored colour (raw, from when it was built) graded as the camera facing it is now.
+    vCol.rgb = grade(vCam >= 0 ? vCam : face, aCol.rgb);
 }
 """
-        const val SPLAT_FS = """
+        val SPLAT_FS = """
+${CAMS}
 in vec2 vUv;
 in vec4 vCol;
+in vec3 vP;
+in float vQ;
+flat in int vCam;
 uniform float uAccum;
 uniform float uGain;
 out vec4 o;
@@ -1767,9 +1815,17 @@ void main() {
     float r2 = dot(vUv, vUv);
     if (r2 > 1.0) discard;
     if (uAccum < 0.5) { o = vec4(0.0); return; }
-    // A Gaussian over the disc (5 % at its rim), more for a surer splat.
-    float w = exp(-3.0 * r2) * (0.35 + 0.65 * vCol.a) * uGain;
-    o = vec4(vCol.rgb * w, w);
+    vec3 col = vCol.rgb;
+    if (vCam >= 0) {
+        vec2 uv; float edge; float len; float th;
+        // This pixel of the disc as the chosen camera sees it: the video's own detail.
+        if (see(vCam, vP, uv, edge, len, th))
+            col = mix(col, grade(vCam, pick(uFrame, uv)), edge * smoothstep(${SPLAT_LIVE_Q0}, ${SPLAT_LIVE_Q1}, vQ));
+    }
+    // A flat Gaussian over the disc (22 % at its rim), more for a surer splat: neighbours blend,
+    // yet a surface covers fully, so its edge is crisp instead of ghosting (V4.3).
+    float w = exp(-1.5 * r2) * (0.35 + 0.65 * vCol.a) * uGain;
+    o = vec4(col * w, w);
 }
 """
 
@@ -1783,7 +1839,7 @@ out vec4 o;
 void main() {
     vec3 s = texture(uScene, vUv).rgb;
     vec4 a = texture(uAcc, vUv);
-    float cover = smoothstep(0.0, 0.5 * uGain, a.a);
+    float cover = smoothstep(0.0, 0.25 * uGain, a.a);
     vec3 c = a.a > 1e-5 ? a.rgb / a.a : s;
     o = vec4(mix(s, c, cover), 1.0);
 }

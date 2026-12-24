@@ -185,7 +185,8 @@ def write_splats(clip, S, driven):
                 ww = w0[kk] * (1.0 if band else 0.5)
                 np.add.at(W, idx, ww); np.add.at(SD, idx, ww * np.clip(o / tr[kk], -1, 1))
                 if abs(o) <= VX * 0.51:
-                    np.add.at(CW, idx, w0[kk]); np.add.at(CL, idx, col[kk] * w0[kk][:, None])
+                    wc = w0[kk] ** 3  # SplatCloud: the nearest views' colour counts far more
+                    np.add.at(CW, idx, wc); np.add.at(CL, idx, col[kk] * wc[:, None])
                 if band:
                     u = np.unique(idx); new = last[u] != mo; seen[u[new]] += 1; last[u[new]] = mo
     if os.environ.get('KPEAK'):  # blocks within SplatCloud's 10 m working set, at its fullest

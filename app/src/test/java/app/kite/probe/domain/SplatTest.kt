@@ -79,6 +79,25 @@ class SplatTest {
         assertTrue(s.isNotEmpty())
     }
 
+    @Test fun theNearestViewGivesTheColour() {
+        val c = SplatCloud(4000)
+        // A wall at y = 6 seen red from 1.5 m by two moments, blue from 5.5 m by four.
+        fun look(camY: Float, red: Int, moment: Int) {
+            c.moment = moment
+            for (ix in -10..10) for (iz in 0..10) {
+                var dx = ix * 0.05f; var dy = 6f - camY; var dz = 0.5f + iz * 0.05f - 1f
+                val len = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz); dx /= len; dy /= len; dz /= len
+                c.addRay(0f, camY, 1f, dx, dy, dz, len, red, 0, 255 - red)
+            }
+        }
+        look(4.5f, 250, 0); look(4.5f, 250, 1)
+        for (m in 2..5) look(0.5f, 0, m)
+        val s = splats(c)
+        assertTrue(s.isNotEmpty())
+        val red = s.map { it[5] }.sorted()
+        assertTrue("the near views' red: median ${red[red.size / 2]}", red[red.size / 2] > 200f)
+    }
+
     @Test fun oneMomentAloneIsNotBelieved() {
         val c = SplatCloud(4000)
         seeWall(c, 3f, 1)
