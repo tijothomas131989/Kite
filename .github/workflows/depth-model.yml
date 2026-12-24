@@ -38,12 +38,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          NOTES="Model files built into Kite. depth-v2s-364x266.tflite: Depth Anything V2 Small (Apache-2.0, github.com/DepthAnything/Depth-Anything-V2), converted from huggingface.co/onnx-community/depth-anything-v2-small by tools/depth/build_model.py; depth-model.json lists the sources and checks."
+          NOTES="Model files built into Kite. depth-v2s-<W>x<H>.tflite (8-bit weights, CPU) and depth-v2s-<W>x<H>-f16.tflite (16-bit, GPU): Depth Anything V2 Small (Apache-2.0, github.com/DepthAnything/Depth-Anything-V2), converted from huggingface.co/onnx-community/depth-anything-v2-small by tools/depth/build_model.py; depth-model.json lists the sources and checks."
           gh release view models >/dev/null 2>&1 || gh release create models --title "Kite models" --notes "$NOTES" --prerelease --latest=false --target "$GITHUB_SHA"
           for f in dist/depth/*; do
             for i in 1 2 3 4; do gh release upload models "$f" --clobber && break; sleep $((i * 15)); done
           done
-          echo "sha256 for app/depth-model.sha256:"; cat dist/depth/depth-model.json | python3 -c "import json,sys; print(json.load(sys.stdin)['sha256'])"
+          python3 -c "import json; m=json.load(open('dist/depth/depth-model.json')); print('sha256 for app/depth-model.sha256:', m['sha256']); print('sha256 for app/depth-model-gpu.sha256:', m['gpu_sha256'])"
       - uses: actions/upload-artifact@v4
         with:
           name: depth-model

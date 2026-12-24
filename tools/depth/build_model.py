@@ -3,12 +3,15 @@
 
 Depth Anything V2 Small (Apache-2.0; only Small, the larger sizes are non-commercial), the
 ONNX export by onnx-community at a fixed revision, checked by sha256. Converted to LiteRT
-(.tflite) with a fixed input of one flat camera view, 364 x 266 RGB, NHWC float32, already
-normalised with the ImageNet mean and spread. Weights are stored as 8-bit (dynamic range),
-so the file is about 26 MB. The result is compared with the original ONNX model on fixed
-inputs and the build fails if they differ.
+(.tflite) with a fixed input of one flat camera view, 280 x 210 RGB, NHWC float32, already
+normalised with the ImageNet mean and spread (D104: 364 x 266 was about 1.9 times slower and
+the car unit could not keep up; 280 x 210 keeps the road fit, 252 x 182 lost a third of it).
+Two files: weights as 8-bit (dynamic range, about 26 MB) for the CPU, and as 16-bit floats
+(about 49 MB) for the GPU, whose runtime does not take 8-bit weights with float maths. Both
+are compared with the original ONNX model on fixed inputs and the build fails if one differs.
 
-Writes OUT/depth-v2s-364x266.tflite and OUT/depth-model.json (sizes, sha256, sources).
+Writes OUT/depth-v2s-280x210.tflite, OUT/depth-v2s-280x210-f16.tflite and
+OUT/depth-model.json (sizes, sha256, sources).
 CI only (workflow depth-model.yml); nothing here runs in the app.
 """
 import argparse, hashlib, json, os, subprocess, sys, urllib.request
@@ -19,10 +22,11 @@ ONNX_FILE = "onnx/model.onnx"
 ONNX_SHA256 = "afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c"
 UPSTREAM = "depth-anything/Depth-Anything-V2-Small"
 UPSTREAM_REVISION = "03876f8651c73a60fe4c2c48294e09fcb6838fcf"
-W, H = 364, 266
+W, H = 280, 210
 MEAN = [0.485, 0.456, 0.406]
 STD = [0.229, 0.224, 0.225]
 NAME = f"depth-v2s-{W}x{H}.tflite"
+NAME_GPU = f"depth-v2s-{W}x{H}-f16.tflite"
 # Synthetic inputs, 8-bit weights: about 0.995 (on camera views it is 0.9998). A broken conversion gives near 0.
 MIN_CORR = 0.99
 
@@ -71,20 +75,50 @@ def main():
     # (no "select TensorFlow ops" library). -odrqt: 8-bit weights, float maths.
     run(sys.executable, "-m", "onnx2tf", "-i", os.path.abspath(fixed), "-o", tf_out, "-odrqt", "-n", "-rtpo", "Erf",
         cwd=os.path.abspath(a.work))
-    built = os.path.join(tf_out, "fixed_dynamic_range_quant.tflite")
     dst = os.path.join(a.out, NAME)
-    os.replace(built, dst)
+    os.replace(os.path.join(tf_out, "fixed_dynamic_range_quant.tflite"), dst)
+    dst_gpu = os.path.join(a.out, NAME_GPU)
+    os.replace(os.path.join(tf_out, "fixed_float16.tflite"), dst_gpu)
 
-    # The converted model must give the same depth as the original on fixed inputs.
+    # The converted models must give the same depth as the original on fixed inputs.
     import onnxruntime as ort
-    from ai_edge_litert.interpreter import Interpreter
     sess = ort.InferenceSession(src, providers=["CPUExecutionProvider"])
-    it = Interpreter(model_path=dst, num_threads=2)
+    corr = check(dst, sess, np)
+    corr_gpu = check(dst_gpu, sess, np)
+    print("Match with the ONNX model (correlation), 8-bit:", [round(c, 5) for c in corr], "16-bit:", [round(c, 5) for c in corr_gpu], flush=True)
+    if min(corr) < MIN_CORR or min(corr_gpu) < MIN_CORR:
+        sys.exit(f"converted model differs from the original (min correlation {min(corr + corr_gpu):.5f} < {MIN_CORR})")
+
+    meta = {
+        "format": 2,
+        "file": NAME,
+        "bytes": os.path.getsize(dst),
+        "sha256": sha256(dst),
+        "gpu_file": NAME_GPU,
+        "gpu_bytes": os.path.getsize(dst_gpu),
+        "gpu_sha256": sha256(dst_gpu),
+        "input": {"width": W, "height": H, "layout": "NHWC", "type": "float32", "mean": MEAN, "std": STD},
+        "output": {"width": W, "height": H, "meaning": "relative inverse depth (bigger is nearer), unknown scale and offset"},
+        "model": "Depth Anything V2 Small",
+        "licence": "Apache-2.0",
+        "source": {"repo": REPO, "revision": REVISION, "file": ONNX_FILE, "sha256": ONNX_SHA256,
+                   "upstream": UPSTREAM, "upstream_revision": UPSTREAM_REVISION},
+        "check_correlation": [round(c, 6) for c in corr],
+        "gpu_check_correlation": [round(c, 6) for c in corr_gpu],
+    }
+    with open(os.path.join(a.out, "depth-model.json"), "w") as f:
+        json.dump(meta, f, indent=1)
+    print(json.dumps(meta, indent=1))
+
+
+def check(path, sess, np):
+    from ai_edge_litert.interpreter import Interpreter
+    it = Interpreter(model_path=path, num_threads=2)
     it.allocate_tensors()
     i = it.get_input_details()[0]
     o = it.get_output_details()[0]
     if list(i["shape"]) != [1, H, W, 3] or list(o["shape"]) != [1, H, W]:
-        sys.exit(f"unexpected shapes {i['shape']} -> {o['shape']}")
+        sys.exit(f"{path}: unexpected shapes {i['shape']} -> {o['shape']}")
     corr = []
     for k in range(4):
         # Smooth fields with an edge, so the model sees picture-like input.
@@ -96,27 +130,7 @@ def main():
         y = it.get_tensor(o["index"]).ravel()
         r = sess.run(None, {"pixel_values": x.transpose(0, 3, 1, 2)})[0].ravel()
         corr.append(float(np.corrcoef(y, r)[0, 1]))
-    print("Match with the ONNX model (correlation):", [round(c, 5) for c in corr], flush=True)
-    if min(corr) < MIN_CORR:
-        sys.exit(f"converted model differs from the original (min correlation {min(corr):.5f} < {MIN_CORR})")
-
-    meta = {
-        "format": 1,
-        "file": NAME,
-        "bytes": os.path.getsize(dst),
-        "sha256": sha256(dst),
-        "input": {"width": W, "height": H, "layout": "NHWC", "type": "float32", "mean": MEAN, "std": STD},
-        "output": {"width": W, "height": H, "meaning": "relative inverse depth (bigger is nearer), unknown scale and offset"},
-        "model": "Depth Anything V2 Small",
-        "licence": "Apache-2.0",
-        "source": {"repo": REPO, "revision": REVISION, "file": ONNX_FILE, "sha256": ONNX_SHA256,
-                   "upstream": UPSTREAM, "upstream_revision": UPSTREAM_REVISION},
-        "check_correlation": [round(c, 6) for c in corr],
-    }
-    with open(os.path.join(a.out, "depth-model.json"), "w") as f:
-        json.dump(meta, f, indent=1)
-    print(json.dumps(meta, indent=1))
-
+    return corr
 
 if __name__ == "__main__":
     main()
