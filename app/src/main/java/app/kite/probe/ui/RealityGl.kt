@@ -1452,6 +1452,32 @@ uniform vec3 uCarColor;
 uniform sampler2D uWorldH;
 const vec3 SUN = vec3(0.42, -0.30, 0.86);
 
+// Height (m) of the world's thing in cell c of the things grid, 0 where nothing stands.
+float cellH(ivec2 c) {
+    if (c.x < 0 || c.y < 0 || c.x >= ${WORLD_G} || c.y >= ${WORLD_G}) return 0.0;
+    float r = texelFetch(uWorldH, c, 0).r;
+    return r > 0.0 ? (r * 255.0 - 1.0) / 254.0 * ${WorldWindow.MAX_H} : 0.0;
+}
+// The surface's own direction at cell c, world frame, not its cell face's: the height map's
+// slope there for a top, the way out of the thing (its 3 × 3 neighbourhood) for a side. So a
+// wall at a slant is lit as one smooth wall, not as a staircase of faces.
+vec3 surfaceNormal(ivec2 c, bool top, vec3 faceN) {
+    float res = uMemRect.z / ${WORLD_G}.0;
+    if (top) {
+        float dx = cellH(c + ivec2(1, 0)) - cellH(c - ivec2(1, 0));
+        float dy = cellH(c + ivec2(0, 1)) - cellH(c - ivec2(0, 1));
+        return normalize(vec3(-dx, -dy, 2.0 * res * 3.0));
+    }
+    vec2 g = vec2(0.0);
+    for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) {
+        if (cellH(c + ivec2(a, b)) > 0.0) g -= vec2(float(a), float(b));
+    }
+    vec2 n = length(g) > 0.5 ? normalize(g) : faceN.xy;
+    // Keep it on the side the ray came in from.
+    if (dot(n, faceN.xy) < 0.2) n = normalize(n + faceN.xy);
+    return vec3(n, 0.0);
+}
+
 // The first thing of the measured world (D93) that the ray o + t d meets before tEnd: its t (or
 // -1), the face's car-frame normal and the thing's own colour. The world's things are columns on
 // the memory grid's square, 10 cm a side (uWorldH: r = height, gba = side colour); the ray walks that grid
@@ -1486,13 +1512,14 @@ float thingHit(vec3 o, vec3 d, float tEnd, out vec3 nrm, out vec3 side) {
             if (v.r > 0.0) {
                 float h = (v.r * 255.0 - 1.0) / 254.0 * hMax;
                 side = v.gba;
-                if (o.z + d.z * tIn <= h) {
-                    // In through a side: the face's normal, world frame, into the car frame.
-                    vec2 wn = axis == 0 ? vec2(-float(stp.x), 0.0) : (axis == 1 ? vec2(0.0, -float(stp.y)) : -normalize(dw));
-                    nrm = vec3(wn.x * uPose.z - wn.y * uPose.w, wn.x * uPose.w + wn.y * uPose.z, 0.0);
-                    return tIn;
+                bool inSide = o.z + d.z * tIn <= h;
+                if (inSide || (d.z < 0.0 && o.z + d.z * tOut <= h)) {
+                    // The face the ray came in through (world frame), then the surface's own direction, into the car frame.
+                    vec2 wf = axis == 0 ? vec2(-float(stp.x), 0.0) : (axis == 1 ? vec2(0.0, -float(stp.y)) : -normalize(dw));
+                    vec3 wn = surfaceNormal(c, !inSide, vec3(wf, 0.0));
+                    nrm = vec3(wn.x * uPose.z - wn.y * uPose.w, wn.x * uPose.w + wn.y * uPose.z, wn.z);
+                    return inSide ? tIn : (h - o.z) / d.z;
                 }
-                if (d.z < 0.0 && o.z + d.z * tOut <= h) return (h - o.z) / d.z;
             }
         }
         if (tOut >= tEnd) break;
