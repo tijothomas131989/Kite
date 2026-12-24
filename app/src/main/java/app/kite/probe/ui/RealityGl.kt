@@ -61,9 +61,13 @@ object RealityGl {
 
     fun supported(context: Context): Boolean = !failed && WorldGl.supported(context)
 
+    /** Why the GPU view stopped, for the page (D102: a silent fall back looked like "no 3D world"). */
+    var failWhy by mutableStateOf<String?>(null)
+        private set
+
     internal fun fail(why: String) {
         AppLog.i("reality", "GPU reality view off, showing the plain video: $why")
-        Handler(Looper.getMainLooper()).post { failed = true }
+        Handler(Looper.getMainLooper()).post { failWhy = why; failed = true }
     }
 }
 
@@ -256,7 +260,7 @@ private class RealityThread(
     @Volatile private var splatShare = 1f
     /** The splats drawn this frame: the nearest [splatShare] of those picked. */
     private val splatDrawn get() = (splatCount * splatShare).toInt()
-    private var occlTex = 0; private var occlFbo = 0; private var occlReady = false
+    private var occlTex = 0; private var occlFbo = 0; private var occlReady = false; private var occlOk = false
     private var pointMax = 1f
     // The near splats are picked off this thread (they come from a file): one pick at a time,
     // into one buffer that this thread takes over when it is ready.
@@ -527,9 +531,11 @@ private class RealityThread(
         droneProg = Prog(VS300, COMMON + DRONE_FS)
         splatProg = Prog(SPLAT_VS, SPLAT_FS)
         composeProg = Prog(VS300, COMPOSE_FS)
-        occlProg = Prog(OCCL_VS, OCCL_FS)
-        // The occlusion map: a depth texture alone (sampled as distances, nearest texel).
+        // The occlusion map (D100): a depth texture alone (sampled as distances, nearest texel).
+        // Optional: a GPU that cannot make it still gets the whole view, without the hiding.
         occlTex = gen { GLES30.glGenTextures(1, it, 0) }
+        occlOk = runCatching { occlProg = Prog(OCCL_VS, OCCL_FS) }
+            .onFailure { AppLog.i("reality", "Occlusion map off: ${it.message}") }.isSuccess
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, occlTex)
         GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT24, OCCL_W, OCCL_H, 0, GLES30.GL_DEPTH_COMPONENT, GLES30.GL_UNSIGNED_INT, null)
         texParams(GLES30.GL_NEAREST)
@@ -539,8 +545,13 @@ private class RealityThread(
         GLES30.glDrawBuffers(1, intArrayOf(GLES30.GL_NONE), 0)
         GLES30.glReadBuffer(GLES30.GL_NONE)
         val st = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
-        check(st == GLES30.GL_FRAMEBUFFER_COMPLETE) { "occlusion framebuffer incomplete: 0x${Integer.toHexString(st)}" }
+        if (occlOk && st != GLES30.GL_FRAMEBUFFER_COMPLETE) {
+            AppLog.i("reality", "Occlusion map off: framebuffer incomplete 0x${Integer.toHexString(st)}")
+            occlOk = false
+        }
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        // A failed step above must not stop the rest of the setup.
+        while (GLES30.glGetError() != GLES30.GL_NO_ERROR) Unit
         val ps = FloatArray(2)
         GLES30.glGetFloatv(GLES30.GL_ALIASED_POINT_SIZE_RANGE, ps, 0)
         pointMax = ps[1].coerceAtLeast(1f)
@@ -991,7 +1002,7 @@ private class RealityThread(
      * by a nearer splat: a pole does not paint the wall behind it, a hedge not the road.
      */
     private fun occlusion(px: Float, py: Float, ph: Float) {
-        if (splatCount <= 0) { occlReady = false; return }
+        if (splatCount <= 0 || !occlOk) { occlReady = false; return }
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, occlFbo)
         GLES30.glViewport(0, 0, OCCL_W, OCCL_H)
         GLES30.glClearDepthf(1f)

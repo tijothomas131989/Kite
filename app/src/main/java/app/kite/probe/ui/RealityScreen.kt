@@ -483,6 +483,14 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
             Text("3D world ready: ${"%.0f".format(tiles * (WorldGrid.TILE * WorldGrid.CELL) * (WorldGrid.TILE * WorldGrid.CELL))} m² of road, ${"%,d".format(things)} splats of what stands (builder ${WorldStore.BUILDER}).", fontSize = 13.sp, color = pal.muted.c())
         }
         RealityState.worldError?.let { Text("3D world not built: $it", fontSize = 13.sp, color = pal.muted.c()) }
+        if (!gpu) {
+            val why = RealityGl.failWhy
+            Text(
+                if (why != null) "3D view off on this device, showing the plain video. Reason: $why"
+                else "3D view needs OpenGL ES 3; this device shows the plain video.",
+                fontSize = 13.sp, color = pal.muted.c(),
+            )
+        }
 
         // Now.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
