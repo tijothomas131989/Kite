@@ -1,3 +1,8 @@
+import java.io.File
+import java.io.IOException
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -72,25 +77,25 @@ abstract class FetchModel : DefaultTask() {
     @get:Input abstract val fileName: Property<String>
     @get:OutputDirectory abstract val outDir: DirectoryProperty
 
-    private fun hash(f: java.io.File): String {
-        val md = java.security.MessageDigest.getInstance("SHA-256")
+    private fun hash(f: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
         f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; md.update(b, 0, n) } }
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
     @TaskAction fun fetch() {
         val want = sha256.get()
-        val cache = java.io.File(System.getProperty("user.home"), ".gradle/caches/kite-models/$want")
+        val cache = File(System.getProperty("user.home"), ".gradle/caches/kite-models/$want")
         if (!cache.isFile || hash(cache) != want) {
             cache.parentFile.mkdirs()
-            val tmp = java.io.File(cache.path + ".part")
+            val tmp = File(cache.path + ".part")
             var last: Exception? = null
             for (attempt in 1..4) {
                 try {
-                    java.net.URI(url.get()).toURL().openStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+                    URI(url.get()).toURL().openStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
                     last = null
                     break
-                } catch (e: java.io.IOException) {
+                } catch (e: IOException) {
                     last = e
                     Thread.sleep(attempt * 5000L)
                 }
