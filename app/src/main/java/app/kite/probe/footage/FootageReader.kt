@@ -16,9 +16,10 @@ import kotlinx.coroutines.ensureActive
 import java.nio.ByteBuffer
 
 /**
- * Reads a 360° video frame by frame (D86): Android's own decoder, no library. Each frame's
- * brightness is shrunk to 640×360 grey and handed to [FootageMotion]; the movement goes
- * into a [FootageTrack]. Nothing leaves the device; the video is only read.
+ * Reads a 360° video frame by frame (D86): Android's own decoder, no library. Each frame is
+ * drawn into a GPU texture and read back as 640×360 grey ([GlFrames], D93), handed to
+ * [FootageMotion]; the movement goes into a [FootageTrack]. Nothing leaves the device; the
+ * video is only read.
  *
  * Buffers are made once per video, not per frame (rule 7).
  */
@@ -44,6 +45,17 @@ object FootageReader {
      * Cancel the coroutine to stop. Throws when the video cannot be decoded.
      */
     suspend fun read(context: Context, uri: Uri, track: FootageTrack, still: StillPixels? = null, onProgress: (Float) -> Unit) {
+        // First choice: frames through the GPU, the same pixels the player shows (D93). The raw
+        // brightness plane is kept only for devices where that cannot start, and the log says so.
+        val gl = runCatching { GlFrames() }.onFailure { AppLog.i("footage", "GPU frame reading unavailable (${it.message}); reading the decoder's brightness plane") }.getOrNull()
+        try {
+            decode(context, uri, track, still, gl, onProgress)
+        } finally {
+            gl?.release()
+        }
+    }
+
+    private suspend fun decode(context: Context, uri: Uri, track: FootageTrack, still: StillPixels?, gl: GlFrames?, onProgress: (Float) -> Unit) {
         val ex = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -53,18 +65,19 @@ object FootageReader {
             val format = ex.getTrackFormat(t)
             val mime = format.getString(MediaFormat.KEY_MIME) ?: error("unknown video type")
             val duration = durationSec(format)
-            format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
+            if (gl == null) format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
             val c = MediaCodec.createDecoderByType(mime)
             codec = c
-            c.configure(format, null, null, 0)
+            c.configure(format, gl?.surface, null, 0)
             c.start()
-            AppLog.i("footage", "Reading $mime ${format.getInteger(MediaFormat.KEY_WIDTH)}x${format.getInteger(MediaFormat.KEY_HEIGHT)}, ${"%.1f".format(duration)} s with ${c.name}")
+            AppLog.i("footage", "Reading $mime ${format.getInteger(MediaFormat.KEY_WIDTH)}x${format.getInteger(MediaFormat.KEY_HEIGHT)}, ${"%.1f".format(duration)} s with ${c.name}, ${if (gl != null) "frames via GPU" else "raw brightness plane"}; ${describe(format)}")
             val motion = FootageMotion()
             val gray = ByteArray(FootageMotion.W * FootageMotion.H)
             val shrink = Shrinker()
             val info = MediaCodec.BufferInfo()
             var inputDone = false
             var frames = 0
+            var missed = 0
             var lastProgress = -1f
             val started = System.nanoTime()
             while (true) {
@@ -86,23 +99,32 @@ object FootageReader {
                 val o = c.dequeueOutputBuffer(info, TIMEOUT_US)
                 if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     shrink.format = c.outputFormat
+                    AppLog.i("footage", "Decoder output: ${describe(c.outputFormat)}")
                     continue
                 }
                 if (o < 0) continue
                 val eos = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
-                if (info.size > 0) {
-                    val ok = runCatching { c.getOutputImage(o) }.getOrNull()?.use { shrink.fromImage(it, gray) }
+                val ok = if (info.size <= 0) {
+                    c.releaseOutputBuffer(o, false)
+                    false
+                } else if (gl != null) {
+                    // Drawn into the GPU's video texture; wait for it, then shrink it there.
+                    c.releaseOutputBuffer(o, true)
+                    gl.await(FRAME_WAIT_MS).also { if (it) gl.gray(gray) else missed++ }
+                } else {
+                    val r = runCatching { c.getOutputImage(o) }.getOrNull()?.use { shrink.fromImage(it, gray) }
                         ?: shrink.fromBuffer(c.getOutputBuffer(o), info, gray)
-                    if (ok) {
-                        val sec = info.presentationTimeUs / 1e6
-                        if (motion.push(gray, sec)) {
-                            track.add(motion, sec.toFloat())
-                            if (still != null && (kotlin.math.abs(motion.speedMps) > 0.5f || kotlin.math.abs(motion.yawDps) > 4f)) still.add(gray)
-                        }
-                        frames++
-                    }
+                    c.releaseOutputBuffer(o, false)
+                    r
                 }
-                c.releaseOutputBuffer(o, false)
+                if (ok) {
+                    val sec = info.presentationTimeUs / 1e6
+                    if (motion.push(gray, sec)) {
+                        track.add(motion, sec.toFloat())
+                        if (still != null && (kotlin.math.abs(motion.speedMps) > 0.5f || kotlin.math.abs(motion.yawDps) > 4f)) still.add(gray)
+                    }
+                    frames++
+                }
                 if (duration > 0f) {
                     val p = (info.presentationTimeUs / 1e6f / duration).coerceIn(0f, 1f)
                     if (p - lastProgress >= 0.01f) { lastProgress = p; onProgress(p) }
@@ -111,12 +133,20 @@ object FootageReader {
             }
             onProgress(1f)
             val ms = (System.nanoTime() - started) / 1_000_000
-            AppLog.i("footage", "Read $frames frames in $ms ms; ${track.size} movement rows, ${"%.0f".format(track.distanceM())} m")
+            val (fwd, rev) = track.topSpeedsKmh()
+            AppLog.i("footage", "Read $frames frames in $ms ms (missed $missed); ${track.size} movement rows, ${"%.0f".format(track.distanceM())} m, top ${"%.0f".format(fwd)} km/h forward, ${"%.0f".format(rev)} km/h reverse")
         } finally {
             runCatching { codec?.stop() }
             runCatching { codec?.release() }
             ex.release()
         }
+    }
+
+    /** The format facts that decide how frames must be read: colour format, profile, bit depth, HDR transfer. */
+    private fun describe(f: MediaFormat): String {
+        fun int(k: String) = if (f.containsKey(k)) runCatching { f.getInteger(k).toString() }.getOrDefault("?") else "-"
+        return "colour format ${int(MediaFormat.KEY_COLOR_FORMAT)}, profile ${int(MediaFormat.KEY_PROFILE)}, " +
+            "transfer ${int(MediaFormat.KEY_COLOR_TRANSFER)}, standard ${int(MediaFormat.KEY_COLOR_STANDARD)}, range ${int(MediaFormat.KEY_COLOR_RANGE)}"
     }
 
     private fun videoTrack(ex: MediaExtractor): Int? =
@@ -126,6 +156,8 @@ object FootageReader {
         if (f.containsKey(MediaFormat.KEY_DURATION)) f.getLong(MediaFormat.KEY_DURATION) / 1e6f else 0f
 
     private const val TIMEOUT_US = 10_000L
+    /** How long to wait for a decoded frame to reach the GPU texture. */
+    private const val FRAME_WAIT_MS = 500L
 
     /** Shrinks a decoded frame's brightness to 640×360 by averaging blocks of pixels. */
     private class Shrinker {
