@@ -160,7 +160,8 @@ class GlFrames {
     /**
      * The last frame seen through flat view [v]: [DepthViews.W] × [DepthViews.H] RGBA into [out]
      * (direct, native order, W × H × 4 bytes), top row first. Pixels outside the fisheye picture or
-     * behind our own car are mid grey, as the depth model was checked with (REALITY-PLAN V3.0).
+     * behind our own car are mid grey, as the depth model was checked with (REALITY-PLAN V3.0),
+     * with alpha 0 so the world builder leaves them out; seen pixels have alpha 255.
      */
     fun view(v: DepthView, out: ByteBuffer) {
         val c = v.cam
@@ -273,7 +274,7 @@ void main() {
         q.y < ${QuadRig.QUARTER_H} - 2.0 && rad < ${QuadRig.MAX_RADIUS} && !blocked(uCp, ray * 10.0);
     vec2 f = q + uOff;
     vec2 uv = (uTex * vec4(f.x / ${QuadRig.FRAME_W}, 1.0 - f.y / ${QuadRig.FRAME_H}, 0.0, 1.0)).xy;
-    gl_FragColor = ok ? vec4(texture2D(uVideo, uv).rgb, 1.0) : vec4(0.5, 0.5, 0.5, 1.0);
+    gl_FragColor = ok ? vec4(texture2D(uVideo, uv).rgb, 1.0) : vec4(0.5, 0.5, 0.5, 0.0);
 }
 """
 

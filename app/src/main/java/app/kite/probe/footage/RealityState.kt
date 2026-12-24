@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.kite.probe.domain.usecase.FootageTrack
+import app.kite.probe.domain.usecase.KWorld
 
 /**
  * The video open in the reality view (D86) and the movement read from it so far. Kept while
@@ -26,6 +27,13 @@ object RealityState {
     /** Our own car in the 640×360 picture (255 = car body), once the video is read (D88). */
     var carMask: ByteArray? by mutableStateOf(null)
 
+    /** The measured world of this video (D93), once built or loaded; null before. */
+    var world: KWorld.World? by mutableStateOf(null)
+    /** Building the world: 0..1, or -1 when not building. */
+    var worldProgress by mutableFloatStateOf(-1f)
+    /** Why there is no world, when building it failed. */
+    var worldError: String? by mutableStateOf(null)
+
     fun open(uri: Uri, name: String) {
         if (uri == this.uri) return
         this.uri = uri
@@ -36,14 +44,22 @@ object RealityState {
         error = null
         info = null
         carMask = null
+        clearWorld()
     }
 
     /** Read again from the start (after an error, or a reading that was stopped half way). */
     fun restart() {
         carMask = null
+        clearWorld()
         track = FootageTrack()
         progress = 0f
         done = false
         error = null
+    }
+
+    private fun clearWorld() {
+        world = null
+        worldProgress = -1f
+        worldError = null
     }
 }

@@ -71,8 +71,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.kite.probe.domain.usecase.FootageMotion
 import app.kite.probe.domain.usecase.FootageTrack
 import app.kite.probe.domain.usecase.StillPixels
+import app.kite.probe.domain.usecase.WorldGrid
 import app.kite.probe.footage.FootageReader
 import app.kite.probe.footage.RealityState
+import app.kite.probe.footage.WorldJob
+import app.kite.probe.footage.WorldStore
 import app.kite.probe.log.AppLog
 import app.kite.probe.trip.Drive
 import kotlinx.coroutines.Dispatchers
@@ -216,6 +219,29 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
             AppLog.i("footage", "Reading failed: ${e.javaClass.simpleName}: ${e.message}")
             RealityState.error = "Kite could not read this video (${e.message ?: e.javaClass.simpleName})."
         }
+    }
+    // Then its measured world (D93): loaded when built before, else built in the background while
+    // the view already plays with version 2. Kept in the cache; a damaged file is built again.
+    LaunchedEffect(uri, RealityState.done) {
+        if (!RealityState.done || RealityState.world != null || RealityState.worldError != null) return@LaunchedEffect
+        val length = RealityState.info?.durationSec ?: 0f
+        try {
+            val world = withContext(Dispatchers.Default) {
+                WorldStore.load(context, uri, length) ?: run {
+                    RealityState.worldProgress = 0f
+                    WorldJob.build(context, uri, RealityState.track) { p -> RealityState.worldProgress = p }
+                        .also { w -> runCatching { WorldStore.save(context, uri, length, w) }.onFailure { AppLog.i("world", "World not saved: ${it.message}") } }
+                }
+            }
+            RealityState.world = world
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            RealityState.worldProgress = -1f
+            throw e
+        } catch (e: Exception) {
+            AppLog.i("world", "World not built: ${e.javaClass.simpleName}: ${e.message}")
+            RealityState.worldError = e.message ?: e.javaClass.simpleName
+        }
+        RealityState.worldProgress = -1f
     }
     val carMask = RealityState.carMask
     LaunchedEffect(carMask, playback.gl) { playback.gl?.setMask(carMask) }
@@ -373,6 +399,19 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
                 LinearProgressIndicator(progress = { RealityState.progress }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
             }
         }
+        // The measured 3D world (D93): built once per video, in the background.
+        val wp = RealityState.worldProgress
+        if (wp >= 0f) {
+            Column {
+                Text("Building the 3D world… ${(wp * 100).roundToInt()} %", fontSize = 14.sp)
+                LinearProgressIndicator(progress = { wp }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+            }
+        }
+        RealityState.world?.let { w ->
+            val tiles = w.grid.tiles().size
+            Text("3D world ready: ${"%.0f".format(tiles * (WorldGrid.TILE * WorldGrid.CELL) * (WorldGrid.TILE * WorldGrid.CELL))} m² measured.", fontSize = 13.sp, color = pal.muted.c())
+        }
+        RealityState.worldError?.let { Text("3D world not built: $it", fontSize = 13.sp, color = pal.muted.c()) }
 
         // Now.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

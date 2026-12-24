@@ -2,6 +2,7 @@ package app.kite.probe.footage
 
 import app.kite.probe.domain.usecase.DepthViews
 import app.kite.probe.domain.usecase.QuadRig
+import app.kite.probe.domain.usecase.RoadTables
 import app.kite.probe.domain.usecase.RoadScale
 import app.kite.probe.log.AppLog
 import java.nio.ByteBuffer
@@ -18,11 +19,11 @@ import java.nio.ByteOrder
 class DepthProbe(private val model: DepthModel) {
     private val rgba = ByteBuffer.allocateDirect(DepthModel.N * 4).order(ByteOrder.nativeOrder())
     private val disp = FloatArray(DepthModel.N)
-    private val cap = (DepthViews.W / STRIDE + 1) * (DepthViews.H / STRIDE + 1)
-    private val idx = Array(DepthViews.ALL.size) { IntArray(cap) }
-    private val invZ = Array(DepthViews.ALL.size) { FloatArray(cap) }
-    private val count = IntArray(DepthViews.ALL.size) { DepthViews.ALL[it].roadPixels(STRIDE, idx[it], invZ[it]) }
-    private val fit = RoadScale(cap)
+    private val road = RoadTables()
+    private val idx = road.idx
+    private val invZ = road.invZ
+    private val count = road.count
+    private val fit = RoadScale(road.capacity)
     private val line = StringBuilder(512)
 
     var moments = 0; private set
@@ -68,9 +69,6 @@ class DepthProbe(private val model: DepthModel) {
     }
 
     companion object {
-        /** Every 4th pixel each way is enough to fit the road line (about 4 000 pixels a view). */
-        const val STRIDE = 4
-
         /** Video moments to probe, as shares of the video's length. */
         val AT = floatArrayOf(0.2f, 0.4f, 0.6f, 0.8f)
     }
