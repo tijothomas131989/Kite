@@ -252,6 +252,10 @@ private class RealityThread(
     @Volatile var splats: SplatCloud? = null
     private var splatVao = 0; private var splatVbo = 0; private var splatGlMade = false
     private var splatCount = 0
+    /** Share of the picked splats drawn (the nearest first): lowered on a GPU too slow for all of them. */
+    @Volatile private var splatShare = 1f
+    /** The splats drawn this frame: the nearest [splatShare] of those picked. */
+    private val splatDrawn get() = (splatCount * splatShare).toInt()
     private var occlTex = 0; private var occlFbo = 0; private var occlReady = false
     private var pointMax = 1f
     // The near splats are picked off this thread (they come from a file): one pick at a time,
@@ -380,6 +384,8 @@ private class RealityThread(
             var quality = minOf(0.7f, RealityGl.maxQuality)
             var applied = -1f
             var cost = 0f
+            var loggedShare = 1f
+            var lastPerfLog = System.nanoTime()
             while (true) {
                 var w = 0; var h = 0
                 var sized = false
@@ -391,9 +397,24 @@ private class RealityThread(
                     resized = false
                     w = width; h = height
                 }
-                // Slow GPU: draw fewer pixels (down to 40 %), and come back up when there is room.
+                // Slow GPU: draw fewer pixels (down to 40 %), then fewer splats, the farthest first
+                // (down to 20 %: their work is per splat, not per pixel); come back up when there is
+                // room, splats first.
+                val share = splatShare
                 if (cost > SLOW_MS && quality > MIN_QUALITY) quality = (quality * 0.85f).coerceAtLeast(MIN_QUALITY)
+                else if (cost > SLOW_MS && share > MIN_SPLAT_SHARE && splatCount > 0) splatShare = (share * 0.8f).coerceAtLeast(MIN_SPLAT_SHARE)
+                else if (cost in 0.1f..FAST_MS && share < 1f) splatShare = (share * 1.1f).coerceAtMost(1f)
                 else if (cost in 0.1f..FAST_MS && quality < RealityGl.maxQuality) quality = (quality * 1.05f).coerceAtMost(RealityGl.maxQuality)
+                if (kotlin.math.abs(splatShare - loggedShare) > 0.1f) {
+                    AppLog.i("reality", "Splats drawn: ${(splatShare * 100).toInt()} % of $splatCount (frame ${cost.toInt()} ms)")
+                    loggedShare = splatShare
+                }
+                // Now and then, for the field report: how the GPU keeps up.
+                val now = System.nanoTime()
+                if (now - lastPerfLog > PERF_LOG_NS && cost > 0f) {
+                    AppLog.i("reality", "Frame ${cost.toInt()} ms at ${(quality * 100).toInt()} % pixels; splats ${splatDrawn} of $splatCount drawn, occlusion map ${if (occlReady) "on" else "off"}")
+                    lastPerfLog = now
+                }
                 val qw = (w * quality).toInt().coerceAtLeast(16); val qh = (h * quality).toInt().coerceAtLeast(16)
                 if (sized || kotlin.math.abs(quality - applied) > 0.04f) {
                     output.setDefaultBufferSize(qw, qh)
@@ -937,7 +958,7 @@ private class RealityThread(
         GLES30.glDepthFunc(GLES30.GL_LESS)
         GLES30.glColorMask(false, false, false, false)
         splatProg.float("uPush", 1f); splatProg.float("uAccum", 0f)
-        GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLE_STRIP, 0, 4, splatCount)
+        GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLE_STRIP, 0, 4, splatDrawn)
         GLES30.glColorMask(true, true, true, true)
         // 2. Sums.
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, accFbo)
@@ -948,7 +969,7 @@ private class RealityThread(
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
         splatProg.float("uPush", 0f); splatProg.float("uAccum", 1f)
-        GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLE_STRIP, 0, 4, splatCount)
+        GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLE_STRIP, 0, 4, splatDrawn)
         GLES30.glDisable(GLES30.GL_BLEND)
         GLES30.glDepthMask(true)
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
@@ -987,7 +1008,7 @@ private class RealityThread(
         GLES30.glBindVertexArray(splatVao)
         for (i in 0 until 4) {
             occlProg.int("uCam", i)
-            GLES30.glDrawArraysInstanced(GLES30.GL_POINTS, 0, 1, splatCount)
+            GLES30.glDrawArraysInstanced(GLES30.GL_POINTS, 0, 1, splatDrawn)
         }
         GLES30.glBindVertexArray(vao)
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
@@ -1235,6 +1256,10 @@ private class RealityThread(
         const val SPLAT_REPICK_MS = 1000L
         const val FAST_MS = 20f
         const val MIN_QUALITY = 0.4f
+        /** The least share of the picked splats drawn on a slow GPU. */
+        const val MIN_SPLAT_SHARE = 0.2f
+        /** How often the frame time goes to the log (ns): 20 s. */
+        const val PERF_LOG_NS = 20_000_000_000L
         const val MASK_W = 640
         const val MASK_H = 360
         /** Memory mosaic: 1024 texels of 5 cm = 51 m square around the car. */

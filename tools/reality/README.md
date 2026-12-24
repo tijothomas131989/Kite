@@ -30,3 +30,5 @@ Run everything: `tools/reality/run.sh /tmp/kite-reality` (about 5 minutes).
 Keep `gl/page.js` in step with `RealityThread` when a pass changes.
 
 Harness switches (`gl/run.js`): `OCCL=0` renders without the occlusion map (D100), `OCCLSHOW=1` draws the map itself (near = bright) over the faint camera frame.
+
+`colour_eval.py <clip> <splats.bin> [step]` (D101): how true the splats' stored colours are, against the camera pixels where a camera sees them clearly; `FLOOR=1` also prints the floor (a camera now against a step later).
