@@ -245,6 +245,8 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
     }
     val carMask = RealityState.carMask
     LaunchedEffect(carMask, playback.gl) { playback.gl?.setMask(carMask) }
+    val world = RealityState.world
+    LaunchedEffect(world, playback.gl) { playback.gl?.setWorld(world) }
 
     // Debug screenshots (D86, D88): play the 6 s before the moment, so the memory world fills in, then pause.
     val shotAt = ScreenshotHook.realityAt
@@ -487,6 +489,7 @@ private fun RealityPane(
                 RealityVideoView(ctx, uri, pose, onPrepared, onError).also {
                     it.carColor = carArgb()
                     it.setMask(RealityState.carMask)
+                    it.setWorld(RealityState.world)
                     playback.gl = it
                 }
             },

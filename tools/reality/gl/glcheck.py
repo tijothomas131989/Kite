@@ -4,7 +4,7 @@ ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..","..")
 src=open(os.path.join(ROOT,'app/src/main/java/app/kite/probe/ui/RealityGl.kt')).read()
 rig=open(os.path.join(ROOT,'app/src/main/java/app/kite/probe/domain/usecase/QuadRig.kt')).read()
 consts=dict(re.findall(r'const val (\w+) = ([\d.]+)f',rig))
-local=dict(re.findall(r'const val (\w+) = (\d+)\n',src))
+local=dict(re.findall(r'const val (\w+) = (\d+)\n',src)); local.update((k,repr(float(v))) for k,v in re.findall(r'const val (\w+) = ([\d.]+)f\n',src))
 def sub(t):
     def f(m):
         e=m.group(1)

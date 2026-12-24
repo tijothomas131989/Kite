@@ -18,7 +18,9 @@ import android.view.TextureView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.kite.probe.domain.usecase.KWorld
 import app.kite.probe.domain.usecase.QuadRig
+import app.kite.probe.domain.usecase.WorldWindow
 import app.kite.probe.log.AppLog
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -87,6 +89,7 @@ internal class RealityVideoView(
     @Volatile var carColor = 0xFF2A3A5C.toInt()
         set(v) { field = v; thread?.requestRender() }
     @Volatile private var mask: ByteArray? = null
+    @Volatile private var world: KWorld.World? = null
 
     private var thread: RealityThread? = null
     private var player: MediaPlayer? = null
@@ -118,6 +121,12 @@ internal class RealityVideoView(
         thread?.mask = m
     }
 
+    /** The measured world of this video (D93), once built: its things and road fill the view. */
+    fun setWorld(w: KWorld.World?) {
+        world = w
+        thread?.world = w
+    }
+
     fun isPlaying(): Boolean = runCatching { player?.isPlaying }.getOrNull() ?: false
     fun position(): Int = runCatching { player?.currentPosition }.getOrNull() ?: lastPos
     fun play() { runCatching { player?.start() } }
@@ -134,7 +143,7 @@ internal class RealityVideoView(
         val w = scaled(width); val h = scaled(height)
         st.setDefaultBufferSize(w, h)
         thread = RealityThread(st, w, h, this, pose) { surface -> main.post { startPlayer(surface) } }
-            .also { it.mask = mask; it.start() }
+            .also { it.mask = mask; it.world = world; it.start() }
     }
 
     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
@@ -204,6 +213,15 @@ private class RealityThread(
     private val frames = AtomicInteger(0)
     @Volatile var mask: ByteArray? = null
     private var maskUploaded: ByteArray? = null
+    /** The measured world (D93) and what of it is uploaded: heights on the occupancy grid, road colours on the memory grid. */
+    @Volatile var world: KWorld.World? = null
+    private var worldUp: KWorld.World? = null
+    private var worldHTex = 0; private var worldGTex = 0
+    private var worldHX = Float.NaN; private var worldHY = Float.NaN
+    private var worldGX = Float.NaN; private var worldGY = Float.NaN
+    private val worldH = ByteArray(OCC * OCC)
+    private val worldG = ByteArray(WORLD_G * WORLD_G * 4)
+    private val worldBuf = ByteBuffer.allocateDirect(WORLD_G * WORLD_G * 4).order(ByteOrder.nativeOrder())
 
     private var videoST: SurfaceTexture? = null
     private var videoSurface: Surface? = null
@@ -378,6 +396,15 @@ private class RealityThread(
         GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
         GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_R8, 1, 1, 0, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, ByteBuffer.allocateDirect(1))
 
+        worldHTex = gen { GLES30.glGenTextures(1, it, 0) }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, worldHTex)
+        texParams(GLES30.GL_NEAREST)
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_R8, OCC, OCC, 0, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, null)
+        worldGTex = gen { GLES30.glGenTextures(1, it, 0) }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, worldGTex)
+        texParams(GLES30.GL_LINEAR)
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, WORLD_G, WORLD_G, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+
         // One triangle that covers the screen.
         vao = gen { GLES30.glGenVertexArrays(1, it, 0) }
         GLES30.glBindVertexArray(vao)
@@ -438,6 +465,7 @@ private class RealityThread(
                 worldReady = true
                 lastPoseTime = pt
                 mem.follow(px, py); occ.follow(px, py)
+                uploadWorld()
                 evidence(px, py, ph, pt)
                 obstacles(px, py, ph, jump)
                 walls()
@@ -464,6 +492,32 @@ private class RealityThread(
         val pw = (w * 0.26f).toInt(); val phh = pw * 9 / 16
         val pad = (w * 0.012f).toInt()
         raw(pad, pad, pw, phh)
+    }
+
+    /**
+     * The measured world round the car into two textures (D93, V3.4), when the world arrives or a
+     * grid moved: heights on the occupancy grid's square (20 cm), road colours on the memory
+     * grid's square (10 cm). Grids move every ten metres or so, so this is rare.
+     */
+    private fun uploadWorld() {
+        val w = world ?: run { worldUp = null; return }
+        val fresh = w !== worldUp
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
+        if (fresh || occ.x0 != worldHX || occ.y0 != worldHY) {
+            WorldWindow.heights(w.grid, occ.x0, occ.y0, OCC, OCC_RES, worldH)
+            worldBuf.clear(); worldBuf.put(worldH, 0, OCC * OCC); worldBuf.position(0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, worldHTex)
+            GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, OCC, OCC, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, worldBuf)
+            worldHX = occ.x0; worldHY = occ.y0
+        }
+        if (fresh || mem.x0 != worldGX || mem.y0 != worldGY) {
+            WorldWindow.ground(w.grid, mem.x0, mem.y0, WORLD_G, mem.size / WORLD_G, worldG)
+            worldBuf.clear(); worldBuf.put(worldG); worldBuf.position(0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, worldGTex)
+            GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, WORLD_G, WORLD_G, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, worldBuf)
+            worldGX = mem.x0; worldGY = mem.y0
+        }
+        worldUp = w
     }
 
     /** True when the video jumped (a seek), so the memories start again. */
@@ -529,6 +583,8 @@ private class RealityThread(
         setPose(obsProg, px, py, ph)
         bind2d(10, occ.tex[occ.cur]); obsProg.int("uOcc", 10)
         obsProg.vec4("uOccRect", occ.x0, occ.y0, occ.size, OCC.toFloat())
+        bind2d(12, worldHTex); obsProg.int("uWorldH", 12)
+        obsProg.float("uWorldOn", if (worldUp != null) 1f else 0f)
         bind2d(5, obsTex[curObs]); obsProg.int("uObsPrev", 5)
         obsProg.float("uObsReset", if (reset) 1f else 0f)
         tri()
@@ -641,6 +697,8 @@ private class RealityThread(
         setPose(droneProg, px, py, ph)
         droneProg.vec4("uMemRect", mem.x0, mem.y0, mem.size, if (worldReady) 1f else 0f)
         bind2d(2, mem.tex[mem.cur]); droneProg.int("uMemory", 2)
+        bind2d(13, worldGTex); droneProg.int("uWorldG", 13)
+        droneProg.float("uWorldOn", if (worldUp != null) 1f else 0f)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glViewport(0, 0, w, h)
         tri()
@@ -843,6 +901,10 @@ private class RealityThread(
         const val MASK_H = 360
         /** Memory mosaic: 1024 texels of 5 cm = 51 m square around the car. */
         const val MEM = 1024
+        /** The measured world's road colours: texels a side on the memory grid's square (10 cm). */
+        const val WORLD_G = 512
+        /** How sharp the world's road colour counts, against a camera's own view (0..1). */
+        const val WORLD_G_Q = 0.45f
         const val RES = 0.05f
         /** The square updated each frame: 256 texels = 12.8 m. */
         const val SCRATCH = 256
@@ -912,6 +974,9 @@ uniform vec3 uCamU[4];
 uniform vec4 uPose;
 uniform vec4 uMemRect;
 uniform float uGrade;
+// The measured world (D93): road colours on the memory grid's square (a = how sure), on when uWorldOn is 1.
+uniform sampler2D uWorldG;
+uniform float uWorldOn;
 in vec2 vUv;
 out vec4 o;
 const vec3 EYE0 = vec3(0.0, 0.0, ${QuadRig.EYE_Z});
@@ -1013,7 +1078,15 @@ vec4 memory(vec2 carXY) {
     if (uMemRect.w < 0.5) return vec4(0.0);
     vec2 t = (toWorld(carXY) - uMemRect.xy) / uMemRect.z;
     if (any(lessThan(t, vec2(0.0))) || any(greaterThan(t, vec2(1.0)))) return vec4(0.0);
-    return texture(uMemory, t);
+    vec4 m = texture(uMemory, t);
+    // Where this drive has not shown the road sharply yet (under the car at the start, or a spot
+    // seen only later), the measured world gives its colour, as a fair view (never the sharpest).
+    if (uWorldOn > 0.5) {
+        vec4 g = texture(uWorldG, t);
+        float q = g.a * ${WORLD_G_Q};
+        if (q > m.a) m = vec4(mix(m.rgb, g.rgb, m.a > 0.0 ? 0.6 : 1.0), q);
+    }
+    return m;
 }
 
 // The walls round the car (D92), per direction: how far the free ground goes (m, 16 bits in r
@@ -1222,11 +1295,14 @@ uniform sampler2D uOcc;
 uniform vec4 uOccRect;
 uniform sampler2D uObsPrev;
 uniform float uObsReset;
+uniform sampler2D uWorldH;
 float occAt(vec2 car) {
     vec2 t = (toWorld(car) - uOccRect.xy) / uOccRect.z;
     if (any(lessThan(t, vec2(0.0))) || any(greaterThan(t, vec2(1.0)))) return 0.0;
     vec4 v = texture(uOcc, t);
-    return max(v.r, v.g);
+    // A thing the measured world (D93) has here counts as surely found.
+    float m = uWorldOn > 0.5 && texture(uWorldH, t).r > 0.0 ? 1.0 : 0.0;
+    return max(max(v.r, v.g), m);
 }
 void main() {
     float az = gl_FragCoord.x / ${OBS_N}.0 * TAU;
