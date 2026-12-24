@@ -67,7 +67,7 @@ def main(out):
     else:
         n = os.path.getsize(f'{out}/splats.bin') // 24 if os.path.exists(f'{out}/splats.bin') else 0
         print(f'splats written by the device: {n}')
-        if n < 10000: bad.append(f'the device built only {n} splats')
+        if n < 8000: bad.append(f'the device built only {n} splats')  # 4 views a moment (D105)
         near = [int(m.group(1)) for m in re.finditer(r'(\d+) splats to draw within', wl)]
         if not near or min(near) < 1000: bad.append(f'too few splats to draw near the car: {near}')
     if bad:

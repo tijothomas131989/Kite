@@ -15,13 +15,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import depth, rig
 
 CELL, GROUND_TOL, UP_MIN, SOLID_HITS, SOLID_RATIO, MIN_H = 0.1, 0.12, 0.25, 12, 0.6, 0.3
-TOP_Q, TOP_STEP, SURE_W, MAX_RANGE, MAX_BELOW, STRIDE, MAX_H = 0.85, 0.05, 1.0, 12.0, 0.3, 2, 5.0
+TOP_Q, TOP_STEP, SURE_W, MAX_RANGE, MAX_BELOW, STRIDE, MAX_H = 0.85, 0.05, 1.0, 12.0, 0.3, int(os.environ.get('KSTRIDE', '1')), 5.0
 KEY_M, KEY_DEG = 1.0, 10.0
 S_RANGE, S_GROUND, S_EDGE, S_MAX_Z, S_SKY_UP, S_SKY_LUMA = 8.0, 0.15, 0.08, 3.5, 0.2, 170  # SplatBuilder
 # SplatCloud's fusion; KVOXEL, KSEEN, KWMIN to try others.
 F_VOXEL = float(os.environ.get('KVOXEL', '0.08')); S_SEEN = int(os.environ.get('KSEEN', '2')); F_WMIN = float(os.environ.get('KWMIN', '2'))
 F_TRS, F_TRMIN, F_CARVE, F_NEAR, F_BLOCK, F_SURE = 0.05, 0.15, 2.0, 0.3, 4, 128
 # Trying splat settings: SPLATS_ONLY=1 skips the grid (fast with the depth cache), ONLY_KEYS=3,4 keeps those key moments.
+YAWS = tuple(int(v) for v in os.environ.get('KYAWS', '-50,0,50').split(','))  # KYAWS=0: the 4 straight views only
 SPLATS_ONLY = bool(os.environ.get('SPLATS_ONLY')); ONLY_KEYS = {int(k) for k in os.environ.get('ONLY_KEYS', '').split(',') if k}
 EDGE_JUMP, DRIVE_MARGIN = 0.08, 0.15
 BODY = (0.82, 1.83, 1.55)
@@ -56,12 +57,12 @@ def main(clip):
         h = np.radians(hd); ch, sh = np.cos(h), np.sin(h)
         pts = []
         for name, c in rig.CAMS.items():
-            for dy in (-50, 0, 50):
+            for dy in YAWS:
                 R, ax = depth.view_rays(c, dy, depth.PITCH[name])
                 px, py_, th, ok = rig.project(c, np.array(c['pos']) + R * 10)
                 ok &= ~rig.blocked(c['pos'], np.array(c['pos']) + R * 10)
                 img = rig.sample(frame, px, py_)
-                cache = f'{clip}/depthcache/{fi:04d}_{name}_{dy}.npy'  # the model's output, kept to try settings quickly
+                cache = f'{clip}/depthcache{depth.VW}/{fi:04d}_{name}_{dy}.npy'  # the model's output, kept to try settings quickly
                 if os.path.exists(cache): disp = np.load(cache)
                 else:
                     disp = depth.depth_of(np.where(ok[..., None], img, 128)); os.makedirs(os.path.dirname(cache), exist_ok=True); np.save(cache, disp)

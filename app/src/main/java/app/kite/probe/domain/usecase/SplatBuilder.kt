@@ -87,7 +87,13 @@ class SplatBuilder(val cloud: SplatCloud) {
     }
 
     companion object {
-        const val STRIDE = 2
+        /**
+         * Every pixel of a view feeds the surface (D105): with 280 × 210 views every 2nd pixel
+         * gave a third of the splats (clip B: 37,604 against 93,305 for 12 views; 14,577 against
+         * 36,170 for the 4 a slow device uses), as fewer cells got votes from two moments. The
+         * fusing costs far less than the depth model per view.
+         */
+        const val STRIDE = 1
         /**
          * Metres: points farther from the camera are left out. Far away the model's depth is
          * least sure and each sample covers a big disc; the car passes most things closer.
