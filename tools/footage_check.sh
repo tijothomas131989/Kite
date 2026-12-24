@@ -16,7 +16,10 @@ timeout 60 adb shell am start -S -W -n "$ACT" > /dev/null || echo "am start did 
 sleep 5
 adb shell am force-stop $PKG
 timeout 120 adb push "$CLIP" /data/local/tmp/footage.mp4 > /dev/null || exit 1
-timeout 60 adb shell run-as $PKG sh -c 'mkdir -p files/shot && cp /data/local/tmp/footage.mp4 files/shot/footage.mp4' || exit 1
+# One word per argument: adb shell joins them, so a quoted "sh -c '…'" would split on the device.
+timeout 30 adb shell run-as $PKG mkdir -p files/shot || exit 1
+timeout 60 adb shell run-as $PKG cp /data/local/tmp/footage.mp4 files/shot/footage.mp4 || exit 1
+timeout 30 adb shell run-as $PKG ls -l files/shot
 timeout 20 adb logcat -c || true
 timeout 60 adb shell am start -W -n "$ACT" --es motion_check shot/footage.mp4 > /dev/null || echo "am start did not return"
 for i in $(seq 1 200); do
