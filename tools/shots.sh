@@ -134,9 +134,10 @@ reality_at() { # name, seconds, extras...
   timeout 30 adb exec-out screencap -p > "$OUT/$name.png" || echo "screencap did not return"
   echo "shot $name"
 }
-# Reality view shots on the tablet only: the car and TV emulators' software GPU died on them (D91).
-case "$KIND" in
-  tablet)
+# Reality view shots: off unless REALITY_SHOTS=1. Every CI emulator (phone, tablet, car, TV) died
+# on the reality view's GPU work in its software GPU; real tablets run it (D91).
+case "${REALITY_SHOTS:-0}:$KIND" in
+  1:tablet)
     CLIP=dev-assets/footage/360-quad-19s.mp4
     if [ -f "$CLIP" ]; then
       adb shell am start -S -W -n "$ACT" --ez shot_seed true --es shot_screen DASHBOARD > /dev/null
