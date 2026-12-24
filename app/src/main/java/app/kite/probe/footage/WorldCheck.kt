@@ -64,7 +64,6 @@ object WorldCheck {
                 val pc = (p * 10).toInt()
                 if (pc != shown) { shown = pc; say("built ${pc * 10} %") }
             }
-            say("Depth model: ${DepthModel.lastBackend}")
             say("World built in ${(System.nanoTime() - t1) / 1_000_000} ms: ${store.splats} splats in ${store.chunks} chunks, ${w.grid.tiles().size} road tiles")
             // What the GPU view would draw, at a few places along the drive.
             val buf = ByteBuffer.allocateDirect(SPLAT_GPU * SplatCloud.BYTES).order(ByteOrder.nativeOrder())

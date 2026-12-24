@@ -75,7 +75,6 @@ import app.kite.probe.domain.usecase.FootageTrack
 import app.kite.probe.domain.usecase.StillPixels
 import app.kite.probe.domain.usecase.SplatCloud
 import app.kite.probe.domain.usecase.WorldGrid
-import app.kite.probe.footage.DepthModel
 import app.kite.probe.footage.FootageReader
 import app.kite.probe.footage.RealityState
 import app.kite.probe.footage.WorldJob
@@ -477,7 +476,15 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
             Column {
                 Text("Building the 3D world where you watch… ${(wp * 100).roundToInt()} % of the video", fontSize = 14.sp)
                 val ms = WorldJob.msPerView
-                if (ms > 0f) Text("This device: depth ${"%.1f".format(ms / 1000f)} s a view, ${WorldJob.viewsPerMoment} of ${DepthViews.ALL.size} views a moment. Model on the ${DepthModel.lastBackend}", fontSize = 12.sp, color = pal.muted.c())
+                if (ms > 0f) Text("This device: depth ${"%.1f".format(ms / 1000f)} s a view, ${WorldJob.viewsPerMoment} of ${DepthViews.ALL.size} views a moment", fontSize = 12.sp, color = pal.muted.c())
+                // D106: this device is too slow to build the world as fast as the video plays; say
+                // how long the whole of it takes, and that it is kept for every replay.
+                val eta = WorldJob.etaSec
+                if (eta > 0) Text(
+                    "Whole 3D world in about ${if (eta < 90) "$eta s" else "${(eta + 30) / 60} min"} at this pace. Pause to let it build " +
+                        "with every view; it is saved, so the next time this video plays the whole world is there.",
+                    fontSize = 12.sp, color = pal.muted.c(),
+                )
                 LinearProgressIndicator(progress = { wp }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
             }
         }

@@ -150,9 +150,8 @@ object WorldJob {
                 if (track.at(at, pose) && keys.take(pose[0], pose[1], pose[2])) {
                     moments++
                     synchronized(splats) { splats.moment = moments }
-                    // Behind the viewer: only the views that fit before the next moment (D103).
-                    val behind = watch.playing() && at - watch.sec() < BEHIND_S
-                    val want = budget.count(behind, pose[3], keys.minM)
+                    // While playing: only the views that fit before the car reaches the next moment (D103, D106).
+                    val want = budget.count(watch.playing(), at - watch.sec(), pose[3], keys.minM)
                     var done = 0
                     for (vi in budget.order) {
                         if (done >= want) break
@@ -184,16 +183,14 @@ object WorldJob {
                 if (at >= end - 1e-3f) break
             }
             if (ended) order.markFrom(span) else order.markBuilt(span)
-            // Keep up with the viewer: a jump lands as far ahead as a span takes to build, and
-            // moments are spaced wider while the build falls behind (narrower when well ahead).
+            // Keep up with the viewer: a jump lands as far ahead as a span takes to build.
             val took = (System.nanoTime() - spanStarted) / 1e9f
             lead = (took * order.spanS * 1.3f).coerceIn(0.5f, MAX_LEAD_S)
-            val ahead = at - watch.sec()
-            keys.minM = when {
-                watch.playing() && ahead < 1f -> (keys.minM * 1.25f).coerceAtMost(KEY_MAX_M)
-                ahead > 8f || !watch.playing() -> (keys.minM / 1.25f).coerceAtLeast(KEY_MIN_M)
-                else -> keys.minM
-            }
+            // Moments stay KEY_MIN_M apart (D106): wider, the surfaces stop fusing (clip B with 12
+            // views: 93,305 splats at 1 m, 43,718 at 2 m), so a slow device builds slower, not thinner.
+            // How long the rest will take, from how fast spans were built lately.
+            spanMs = if (spanMs <= 0f) took * 1000f else spanMs * 0.8f + took * 1000f * 0.2f
+            etaSec = ((order.spans - order.builtCount) * spanMs / 1000f).toInt()
             onProgress((order.builtCount.toFloat() / order.spans).coerceIn(0f, 0.99f))
         }
         grid.finish()
@@ -214,9 +211,9 @@ object WorldJob {
     /** For the page (D103): the device's time for one view, ms, and the views the last moment got. */
     @Volatile var msPerView = 0f; private set
     @Volatile var viewsPerMoment = 0; private set
-
-    /** The build counts as behind the viewer when less than this ahead of the picture, seconds. */
-    private const val BEHIND_S = 1f
+    /** Seconds the rest of the world will take at the recent pace; -1 until known. */
+    @Volatile var etaSec = -1; private set
+    private var spanMs = 0f
 
     /** Every this many metres what is farther than [RETIRE_SPLATS_M] from the car goes to the store as splats. */
     private const val RETIRE_EVERY_M = 4f
@@ -229,9 +226,8 @@ object WorldJob {
     /** Tiles farther than this from the car are packed. */
     private const val RETIRE_M = 30f
 
-    /** Key moments at least this far apart, metres; wider (up to [KEY_MAX_M]) while the build falls behind. */
+    /** Key moments at least this far apart, metres (D106: fixed; wider ones do not fuse). */
     private const val KEY_MIN_M = 1f
-    private const val KEY_MAX_M = 3f
     /** A jump lands at most this far ahead of the viewer, seconds. */
     private const val MAX_LEAD_S = 8f
     /** The decoder's last frame this near a span's start goes straight on into it, seconds. */
@@ -255,7 +251,7 @@ object WorldStore {
      * builder is never shown: it is dropped and built again (D102: the tablet kept showing the
      * splats an older APK had built for the same video).
      */
-    const val BUILDER = 8
+    const val BUILDER = 9
     private const val PREFIX = "b$BUILDER-"
 
     private fun dir(context: Context) = File(context.cacheDir, "worlds")

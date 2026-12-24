@@ -56,18 +56,24 @@ class ViewBudget(private val all: Int = DepthViews.ALL.size) {
     }
 
     /**
-     * Views for the next moment: all of them unless [behind]; then as many as fit in the
-     * time the car takes to drive [keyM] metres at [speedKmh] (at least [MIN_VIEWS]).
+     * Views for the next moment: all of them when paused or well ahead of the viewer
+     * ([aheadS] over [AMPLE_S]); else as many as fit in the time the car takes to drive [keyM]
+     * metres at [speedKmh] (at least [MIN_VIEWS]), so the build moves on as fast as the video.
+     * D106: "behind the viewer" alone was wrong: the builder works up to 40 s ahead, so it took
+     * all 12 views there and the viewer passed it before it was done (owner's test: "12 of 12").
      */
-    fun count(behind: Boolean, speedKmh: Float, keyM: Float): Int {
-        if (!behind || msPerView <= 0f) return order.size
+    fun count(playing: Boolean, aheadS: Float, speedKmh: Float, keyM: Float): Int {
+        if (!playing || aheadS > AMPLE_S || msPerView <= 0f) return order.size
         val mps = maxOf(kotlin.math.abs(speedKmh) / 3.6f, MIN_MPS)
         val fit = (keyM / mps * 1000f / msPerView).toInt()
         return fit.coerceIn(MIN_VIEWS, order.size)
     }
 
     companion object {
-        const val MIN_VIEWS = 2
+        /** Fewer views fuse too little to show (D106: 2 side views gave 4,347 splats on clip B, 4 views 36,170). */
+        const val MIN_VIEWS = 4
+        /** Seconds ahead of the viewer from which the build can afford every view. */
+        const val AMPLE_S = 10f
         /** Below this speed (m/s) the car is treated as creeping, not standing. */
         const val MIN_MPS = 1f
         // DepthViews.ALL: camera (front, rear, left, right) × yaw (−50, 0, +50).

@@ -29,6 +29,3 @@
 -keep class app.kite.probe.data.world.WorldNative {
     native <methods>;
 }
-
-# LiteRT GPU runtime (D104): its native side reaches these classes by name.
--keep class org.tensorflow.lite.gpu.** { *; }

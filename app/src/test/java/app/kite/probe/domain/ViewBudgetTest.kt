@@ -7,22 +7,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ViewBudgetTest {
-    @Test fun aheadOrPausedEveryViewIsUsed() {
+    @Test fun pausedOrWellAheadEveryViewIsUsed() {
         val b = ViewBudget()
         b.record(1200f)
-        assertEquals(DepthViews.ALL.size, b.count(behind = false, speedKmh = 20f, keyM = 1f))
+        assertEquals(DepthViews.ALL.size, b.count(playing = false, aheadS = 0f, speedKmh = 20f, keyM = 1f))
+        assertEquals(DepthViews.ALL.size, b.count(playing = true, aheadS = 15f, speedKmh = 20f, keyM = 1f))
     }
 
-    @Test fun behindOnlyWhatFitsBeforeTheNextMoment() {
+    @Test fun playingOnlyWhatFitsBeforeTheNextMoment() {
         val b = ViewBudget()
         b.record(1000f)
-        // 3 m at 10.8 km/h (3 m/s) is one second: one view fits, but never fewer than two.
-        assertEquals(ViewBudget.MIN_VIEWS, b.count(behind = true, speedKmh = 10.8f, keyM = 3f))
-        // Creeping at 1 m/s past 3 m: three views.
-        assertEquals(3, b.count(behind = true, speedKmh = 3.6f, keyM = 3f))
+        // 3 m at 10.8 km/h (3 m/s) is one second: one view fits, but never fewer than four (D106).
+        assertEquals(ViewBudget.MIN_VIEWS, b.count(playing = true, aheadS = 0f, speedKmh = 10.8f, keyM = 3f))
+        // A little ahead (the builder works ahead of the viewer) is no reason to do them all (D106).
+        assertEquals(ViewBudget.MIN_VIEWS, b.count(playing = true, aheadS = 5f, speedKmh = 10.8f, keyM = 3f))
+        // Creeping at 1 m/s, 6 s to the next moment: six views.
+        assertEquals(6, b.count(playing = true, aheadS = 0f, speedKmh = 3.6f, keyM = 6f))
         // A fast device keeps them all.
         val fast = ViewBudget(); fast.record(50f)
-        assertEquals(DepthViews.ALL.size, fast.count(behind = true, speedKmh = 18f, keyM = 3f))
+        assertEquals(DepthViews.ALL.size, fast.count(playing = true, aheadS = 0f, speedKmh = 18f, keyM = 3f))
     }
 
     @Test fun theSideCamerasStraightOutComeFirst() {

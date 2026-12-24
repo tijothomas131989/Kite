@@ -112,27 +112,17 @@ abstract class FetchModel : DefaultTask() {
 }
 
 val depthModel = tasks.register<FetchModel>("depthModel") {
-    description = "Puts the pinned depth model (LiteRT, 8-bit weights, for the CPU) into the app's assets"
+    description = "Puts the pinned depth model (LiteRT, 8-bit weights) into the app's assets"
     fileName.set("depth-v2s-280x210.tflite")
     url.set(fileName.map { "https://github.com/tijothomas131989/Kite/releases/download/models/$it" })
     sha256.set(rootProject.file("app/depth-model.sha256").readText().trim())
     outDir.set(layout.buildDirectory.dir("generated/depthModel"))
 }
 
-// The same model with 16-bit weights, for LiteRT's GPU runtime (D104).
-val depthModelGpu = tasks.register<FetchModel>("depthModelGpu") {
-    description = "Puts the pinned depth model (LiteRT, 16-bit, for the GPU) into the app's assets"
-    fileName.set("depth-v2s-280x210-f16.tflite")
-    url.set(fileName.map { "https://github.com/tijothomas131989/Kite/releases/download/models/$it" })
-    sha256.set(rootProject.file("app/depth-model-gpu.sha256").readText().trim())
-    outDir.set(layout.buildDirectory.dir("generated/depthModelGpu"))
-}
-
 androidComponents {
     onVariants { variant ->
         variant.sources.jniLibs?.addGeneratedSourceDirectory(rustAndroid, CargoNdk::outDir)
         variant.sources.assets?.addGeneratedSourceDirectory(depthModel, FetchModel::outDir)
-        variant.sources.assets?.addGeneratedSourceDirectory(depthModelGpu, FetchModel::outDir)
     }
 }
 
@@ -250,9 +240,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     // LiteRT (Google's on-device model runtime, Apache-2.0) runs the depth model (D93).
     implementation(libs.litert)
-    // Its GPU runtime (D104, Apache-2.0), tried first for the depth model; the CPU stays as fall back.
-    implementation(libs.litert.gpu)
-    implementation(libs.litert.gpu.api)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
