@@ -36,13 +36,20 @@ object QuadRig {
     const val BODY_Z0 = 0.15f
     const val BODY_Z1 = 1.55f
 
+    /** The drone flies on an ellipse round the car (m), scaled by the zoom. */
+    const val ORBIT_A = 4.5f
+    const val ORBIT_B = 10f
+
     /**
-     * The bowl the cameras are painted on (m): flat ground inside the ellipse A × B, then a dome
-     * (half an ellipsoid A × B × C) that rises like a wall and closes over the top as the sky.
+     * What the cameras are painted on (D92): flat ground, and upright walls where the ground
+     * ends. A wall stands where depth from motion found something standing up; where nothing
+     * was found, on a rounded box [WALL_W] to each side and [WALL_L] ahead and behind, so the
+     * road lies flat and keeps its width far ahead (m).
      */
-    const val WALL_A = 4.5f
-    const val WALL_B = 10f
-    const val DOME_C = 16f
+    const val WALL_W = 4.5f
+    const val WALL_L = 22f
+    /** Farthest wall distance that can be stored (m). */
+    const val OBS_FAR = 32f
     /** Directions are measured from here (car frame) for the sky and wall memory. */
     const val EYE_Z = 1.0f
 

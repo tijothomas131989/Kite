@@ -1,0 +1,27 @@
+# Checks the reality shaders (RealityGl.kt) with glslangValidator; prep.py exports them for the WebGL harness.
+import os,re,subprocess,sys,tempfile
+ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..","..")
+src=open(os.path.join(ROOT,'app/src/main/java/app/kite/probe/ui/RealityGl.kt')).read()
+rig=open(os.path.join(ROOT,'app/src/main/java/app/kite/probe/domain/usecase/QuadRig.kt')).read()
+consts=dict(re.findall(r'const val (\w+) = ([\d.]+)f',rig))
+local=dict(re.findall(r'const val (\w+) = (\d+)\n',src))
+def sub(t):
+    def f(m):
+        e=m.group(1)
+        if e in local: return local[e]
+        mm=re.fullmatch(r'QuadRig\.(\w+)(?: ([-+]) ([\d.]+)f)?',e)
+        v=float(consts[mm.group(1)])
+        if mm.group(2): v=v+float(mm.group(3)) if mm.group(2)=='+' else v-float(mm.group(3))
+        return repr(float(v))
+    return re.sub(r'\$\{([^}]+)\}',f,t)
+sh={}
+for name,body in re.findall(r'(?:const )?val (\w+) = """(.*?)"""',src,re.S):
+    sh[name]=sub(body)
+H="#version 300 es\nprecision highp float;\nprecision highp int;\n"
+progs={k.lower():sh['COMMON']+sh[k] for k in ['DRONE_FS','MEM_FS','STAT_FS','ENV_FS','OCC_FS','OBS_FS','WALLS_FS','SKY_RAW_FS','SKY_FS']}; progs['raw']=sh['RAW_FS']
+ok=True
+for n,b in progs.items():
+    open(os.path.join(tempfile.gettempdir(),f'kite-{n}.frag'),'w').write(H+b)
+    r=subprocess.run(['glslangValidator',os.path.join(tempfile.gettempdir(),f'kite-{n}.frag')],capture_output=True,text=True)
+    print(n,'OK' if r.returncode==0 else r.stdout[-1500:]); ok&=r.returncode==0
+sys.exit(0 if ok else 1)

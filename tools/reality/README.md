@@ -16,3 +16,13 @@ GPU shader that does the same maths.
 | `Track.kt` | Runs the app's own `FootageMotion` over the clip and writes `track.csv`. |
 
 Run everything: `tools/reality/run.sh /tmp/kite-reality` (about 5 minutes).
+
+## Shader harness (D90, D92)
+
+`gl/` runs the app's own reality shaders (taken from `RealityGl.kt`) in headless Chromium WebGL2 on clip frames, mirroring `RealityThread`'s passes.
+
+- `python3 tools/reality/gl/glcheck.py`: compile every shader with glslangValidator.
+- `python3 tools/reality/gl/prep.py`: export them to `gl/shaders.json` (not committed).
+- From a work folder holding `gl/` (a copy or link of this folder) and `<clip>/frames/f0001.jpg…`, `<clip>/track.csv` (from `Track.kt`) and `<clip>/mask.png` (640×360 car mask): `node gl/run.js out <clip> <seconds,…> [orbits,…] [warm-up s]`.
+
+Keep `gl/page.js` in step with `RealityThread` when a pass changes.
