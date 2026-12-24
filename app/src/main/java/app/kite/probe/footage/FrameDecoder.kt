@@ -57,10 +57,22 @@ internal class FrameDecoder(context: Context, uri: Uri, private val gl: GlFrames
     }
 
     /**
-     * Decodes up to the next frame and returns its time in seconds, or -1 at the end of the video.
-     * With the GPU the frame is in [gl]; without, its brightness is in [gray] (640×360).
+     * Goes to [sec]: decoding starts again at the key frame before it, so the frames from there
+     * up to [sec] come first; [next] with `notBefore` skips them without drawing them.
      */
-    suspend fun next(gray: ByteArray?): Double {
+    fun seekTo(sec: Float) {
+        codec.flush()
+        ex.seekTo((sec * 1e6).toLong().coerceAtLeast(0L), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        inputDone = false
+        ended = false
+    }
+
+    /**
+     * Decodes up to the next frame and returns its time in seconds, or -1 at the end of the video.
+     * With the GPU the frame is in [gl]; without, its brightness is in [gray] (640×360). Frames
+     * before [notBefore] seconds are passed over (not drawn).
+     */
+    suspend fun next(gray: ByteArray?, notBefore: Double = -1.0): Double {
         while (!ended) {
             currentCoroutineContext().ensureActive()
             if (!inputDone) {
@@ -86,7 +98,7 @@ internal class FrameDecoder(context: Context, uri: Uri, private val gl: GlFrames
             if (o < 0) continue
             if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) ended = true
             val sec = info.presentationTimeUs / 1e6
-            val ok = if (info.size <= 0) {
+            val ok = if (info.size <= 0 || (sec < notBefore && !ended)) {
                 codec.releaseOutputBuffer(o, false)
                 false
             } else if (gl != null) {

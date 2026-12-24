@@ -2,6 +2,7 @@ package app.kite.probe.footage
 
 import android.content.Context
 import android.net.Uri
+import app.kite.probe.domain.usecase.BuildOrder
 import app.kite.probe.domain.usecase.DepthViews
 import app.kite.probe.domain.usecase.FootageTrack
 import app.kite.probe.domain.usecase.KWorld
@@ -18,10 +19,13 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 /**
- * Builds one video's measured world (D93, REALITY-PLAN V3.3), in the background after its
- * movement is read. A second pass over the frames: at each key moment ([KeyPicker]) the chosen
+ * Builds one video's measured world (D93, REALITY-PLAN V3.3), in the background while its
+ * movement is read, where the video is watched first ([BuildOrder], V4.1). A second pass over the frames: at each key moment ([KeyPicker]) the chosen
  * flat views go through the depth model, get their metric scale from the road ([RoadScale]) and
  * their points go into the [WorldGrid] (the road and where things stand) and, for what stands,
  * into the [SplatCloud] (D95), at the car's pose from the [FootageTrack]. Splats the car has
@@ -35,23 +39,53 @@ object WorldJob {
     /** Every view: three a camera. Fewer views build faster and see less to the sides. */
     val ALL_VIEWS = IntArray(DepthViews.ALL.size) { it }
 
-    /** Builds the world; [onProgress] gets 0..1. Throws when the video or the model cannot be read. */
-    suspend fun build(context: Context, uri: Uri, track: FootageTrack, splats: SplatCloud, store: SplatStore, views: IntArray = ALL_VIEWS, onProgress: (Float) -> Unit): KWorld.World =
-        GlFrames.onOwnThread { buildOnThread(context, uri, track, splats, store, views, onProgress) }
+    /**
+     * Where the viewer is, read by the builder: the video's time, whether it plays, whether the
+     * movement is read to the end, and whether the reading stopped on an error (then only the
+     * part read is built). Set by the screen.
+     */
+    class Watch(
+        val sec: () -> Float,
+        val playing: () -> Boolean,
+        val readDone: () -> Boolean,
+        val readFailed: () -> Boolean = { false },
+    )
 
-    private suspend fun buildOnThread(context: Context, uri: Uri, track: FootageTrack, splats: SplatCloud, store: SplatStore, views: IntArray, onProgress: (Float) -> Unit): KWorld.World {
+    /**
+     * Builds the world, where [watch] is first (REALITY-PLAN V4.1), while the movement is still
+     * being read; [onProgress] gets the share built, 0..1. Throws when the video or the model
+     * cannot be read.
+     */
+    suspend fun build(context: Context, uri: Uri, track: FootageTrack, splats: SplatCloud, store: SplatStore, watch: Watch, views: IntArray = ALL_VIEWS, onProgress: (Float) -> Unit): KWorld.World =
+        GlFrames.onOwnThread {
+            // Behind the reading and the video: those must stay smooth.
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            buildOnThread(context, uri, track, splats, store, watch, views, onProgress)
+        }
+
+    private suspend fun buildOnThread(context: Context, uri: Uri, track: FootageTrack, splats: SplatCloud, store: SplatStore, watch: Watch, views: IntArray, onProgress: (Float) -> Unit): KWorld.World {
         val gl = GlFrames()
         try {
             DepthModel.open(context).use { model ->
-                FrameDecoder(context, uri, gl).use { dec -> return pass(dec, gl, model, track, splats, store, views, onProgress) }
+                // Some devices run only so many video decoders at once (the reading has one, the
+                // player another): then this one waits for the reading to end.
+                val dec = try {
+                    FrameDecoder(context, uri, gl)
+                } catch (e: Exception) {
+                    if (watch.readDone() || watch.readFailed()) throw e
+                    AppLog.i("world", "Second decoder not started (${e.message}); the world waits for the reading")
+                    while (!watch.readDone() && !watch.readFailed()) delay(500)
+                    FrameDecoder(context, uri, gl)
+                }
+                dec.use { return pass(it, gl, model, track, splats, store, watch, views, onProgress) }
             }
         } finally {
             gl.release()
         }
     }
 
-    private suspend fun pass(dec: FrameDecoder, gl: GlFrames, model: DepthModel, track: FootageTrack, splats: SplatCloud, store: SplatStore, views: IntArray, onProgress: (Float) -> Unit): KWorld.World {
-        AppLog.i("world", "Building the world of ${dec.description}; ${views.size} views a moment")
+    private suspend fun pass(dec: FrameDecoder, gl: GlFrames, model: DepthModel, track: FootageTrack, splats: SplatCloud, store: SplatStore, watch: Watch, views: IntArray, onProgress: (Float) -> Unit): KWorld.World {
+        AppLog.i("world", "Building the world of ${dec.description}; ${views.size} views a moment, where the video is watched first")
         val rgba = ByteBuffer.allocateDirect(DepthModel.N * 4).order(ByteOrder.nativeOrder())
         val disp = FloatArray(DepthModel.N)
         val road = RoadTables()
@@ -67,39 +101,84 @@ object WorldJob {
             out.flip()
             store.append(out, n)
         }
-        val keys = KeyPicker()
+        val keys = KeyPicker(KEY_MIN_M)
         val pose = FloatArray(6)
         val fittedPerView = IntArray(DepthViews.ALL.size)
-        var moments = 0; var runs = 0; var modelMs = 0L
+        var moments = 0; var runs = 0; var modelMs = 0L; var jumps = 0
         val started = System.nanoTime()
         val duration = dec.durationSec.coerceAtLeast(0.1f)
-        while (true) {
-            val sec = dec.next(null)
-            if (sec < 0) break
-            if (!track.at(sec.toFloat(), pose)) continue
-            grid.drove(pose[0], pose[1], pose[2])
-            synchronized(splats) { splats.drove(pose[0], pose[1], pose[2]) }
-            if (!keys.take(pose[0], pose[1], pose[2])) continue
-            moments++
-            for (vi in views) {
-                val v = DepthViews.ALL[vi]
-                gl.view(v, rgba)
-                model.run(rgba, disp)
-                runs++; modelMs += model.lastMs
-                if (fit.fit(disp, road.idx[vi], road.invZ[vi], road.count[vi])) {
-                    fittedPerView[vi]++
-                    builder.addView(v, disp, fit, rgba, pose[0], pose[1], pose[2])
-                    synchronized(splats) { splatter.addView(v, disp, fit, rgba, pose[0], pose[1], pose[2]) }
+        val order = BuildOrder(duration)
+        var at = -1f          // the decoder's last frame
+        var drovenTo = 0f     // our car's path is marked to here
+        var lead = 0f
+        while (!order.done) {
+            currentCoroutineContext().ensureActive()
+            val readTo = if (watch.readDone()) duration else track.readToSec()
+            // The reading stopped: past what it read there is no movement, so nothing to build.
+            if (watch.readFailed() && !watch.readDone()) order.markFrom(order.spanOf(readTo) + 1)
+            // Where our car drove nothing stands: its whole path as far as read, before any
+            // splat is made there.
+            while (drovenTo <= readTo && track.at(drovenTo, pose)) {
+                grid.drove(pose[0], pose[1], pose[2])
+                synchronized(splats) { splats.drove(pose[0], pose[1], pose[2]) }
+                drovenTo += DROVE_STEP_S
+            }
+            val w = watch.sec()
+            val span = order.next(at, w, if (watch.playing()) lead else 0f, readTo)
+            if (span < 0) { delay(WAIT_MS); continue }
+            val start = order.startOf(span)
+            val end = order.endOf(span)
+            if (at < 0f || at < start - CONTIGUOUS_S || at > start + CONTIGUOUS_S) {
+                // Another part of the video: what was being built goes to the store first.
+                retire(0f, 0f, 0f)
+                dec.seekTo(start)
+                keys.reset()
+                rx = Float.NaN
+                jumps++
+            }
+            val spanStarted = System.nanoTime()
+            var ended = false
+            while (true) {
+                val sec = dec.next(null, start.toDouble())
+                if (sec < 0) { ended = true; break }
+                at = sec.toFloat()
+                if (track.at(at, pose) && keys.take(pose[0], pose[1], pose[2])) {
+                    moments++
+                    synchronized(splats) { splats.moment = moments }
+                    for (vi in views) {
+                        val v = DepthViews.ALL[vi]
+                        gl.view(v, rgba)
+                        model.run(rgba, disp)
+                        runs++; modelMs += model.lastMs
+                        if (fit.fit(disp, road.idx[vi], road.invZ[vi], road.count[vi])) {
+                            fittedPerView[vi]++
+                            builder.addView(v, disp, fit, rgba, pose[0], pose[1], pose[2])
+                            synchronized(splats) { splatter.addView(v, disp, fit, rgba, pose[0], pose[1], pose[2]) }
+                        }
+                    }
+                    synchronized(splats) { splats.sweep() }
+                    // Splats the car has left behind go to the store; a full working set too.
+                    val full = splats.count > splats.capacity * 0.9f
+                    if (rx.isNaN() || kotlin.math.hypot(pose[0] - rx, pose[1] - ry) > RETIRE_EVERY_M || full) {
+                        retire(pose[0], pose[1], if (full) RETIRE_FULL_M else RETIRE_SPLATS_M)
+                        rx = pose[0]; ry = pose[1]
+                    }
+                    grid.retireFar(pose[0], pose[1], RETIRE_M)
                 }
+                if (at >= end - 1e-3f) break
             }
-            synchronized(splats) { splats.sweep() }
-            // Splats the car has left behind go to the store; a full working set too.
-            if (rx.isNaN() || kotlin.math.hypot(pose[0] - rx, pose[1] - ry) > RETIRE_EVERY_M || splats.count > splats.capacity * 0.9f) {
-                retire(pose[0], pose[1], if (splats.count > splats.capacity * 0.9f) RETIRE_FULL_M else RETIRE_SPLATS_M)
-                rx = pose[0]; ry = pose[1]
+            if (ended) order.markFrom(span) else order.markBuilt(span)
+            // Keep up with the viewer: a jump lands as far ahead as a span takes to build, and
+            // moments are spaced wider while the build falls behind (narrower when well ahead).
+            val took = (System.nanoTime() - spanStarted) / 1e9f
+            lead = (took * order.spanS * 1.3f).coerceIn(0.5f, MAX_LEAD_S)
+            val ahead = at - watch.sec()
+            keys.minM = when {
+                watch.playing() && ahead < 1f -> (keys.minM * 1.25f).coerceAtMost(KEY_MAX_M)
+                ahead > 8f || !watch.playing() -> (keys.minM / 1.25f).coerceAtLeast(KEY_MIN_M)
+                else -> keys.minM
             }
-            grid.retireFar(pose[0], pose[1], RETIRE_M)
-            onProgress((sec / duration).toFloat().coerceIn(0f, 0.99f))
+            onProgress((order.builtCount.toFloat() / order.spans).coerceIn(0f, 0.99f))
         }
         grid.finish()
         retire(0f, 0f, 0f)
@@ -109,8 +188,8 @@ object WorldJob {
         val used = views.joinToString(" ") { "${DepthViews.ALL[it].cam.name[0].uppercaseChar()}${DepthViews.ALL[it].yawDeg.toInt()}:${fittedPerView[it]}" }
         AppLog.i(
             "world",
-            "World built in ${ms / 1000} s: $moments moments, ${grid.points} points, ${grid.tiles().size} tiles; " +
-                "${store.splats} splats in ${store.chunks} chunks (${splats.swept} on our path dropped, ${splats.coarser} coarser views left out, ${splats.refused} refused); " +
+            "World built in ${ms / 1000} s ($jumps jumps): $moments moments, ${grid.points} points, ${grid.tiles().size} tiles; " +
+                "${store.splats} splats in ${store.chunks} chunks (${splats.swept} on our path dropped, ${splats.coarser} coarser views left out, ${splats.unconfirmed} seen by one moment only let go, ${splats.refused} refused); " +
                 "model ${if (runs > 0) modelMs / runs else 0} ms a view; road fit per view (of $moments): $used",
         )
         return KWorld.World(grid, null)
@@ -124,6 +203,18 @@ object WorldJob {
 
     /** Tiles farther than this from the car are packed. */
     private const val RETIRE_M = 30f
+
+    /** Key moments at least this far apart, metres; wider (up to [KEY_MAX_M]) while the build falls behind. */
+    private const val KEY_MIN_M = 1f
+    private const val KEY_MAX_M = 3f
+    /** A jump lands at most this far ahead of the viewer, seconds. */
+    private const val MAX_LEAD_S = 8f
+    /** The decoder's last frame this near a span's start goes straight on into it, seconds. */
+    private const val CONTIGUOUS_S = 0.2f
+    /** Our car's path is marked at this step, seconds. */
+    private const val DROVE_STEP_S = 0.1f
+    /** Nothing to build yet (not read): look again after this, ms. */
+    private const val WAIT_MS = 300L
 }
 
 /**

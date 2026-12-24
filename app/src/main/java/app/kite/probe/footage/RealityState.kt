@@ -34,6 +34,10 @@ object RealityState {
     var splats: app.kite.probe.domain.usecase.SplatCloud? by mutableStateOf(null)
     /** Building the world: 0..1, or -1 when not building. */
     var worldProgress by mutableFloatStateOf(-1f)
+    /** Where the video is watched, and whether it plays: the world is built there first (V4.1). */
+    @Volatile var watchSec = 0f
+    @Volatile var watchPlaying = false
+
     /** Why there is no world, when building it failed. */
     var worldError: String? by mutableStateOf(null)
 

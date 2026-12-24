@@ -98,6 +98,11 @@ internal class RealityVideoView(
 
     private var thread: RealityThread? = null
     private var player: MediaPlayer? = null
+    // The player is made again whenever the picture moves (page ⇄ full screen). Until it is
+    // prepared, calls on it are errors (-38, and it stops for good), so what was asked is kept
+    // here and done once it is ready: where to be, and whether to play.
+    private var prepared = false
+    private var wantPlay = false
     private var lastPos = 0
     private val main = Handler(Looper.getMainLooper())
 
@@ -138,14 +143,21 @@ internal class RealityVideoView(
         thread?.splatStore = store; thread?.splats = live
     }
 
-    fun isPlaying(): Boolean = runCatching { player?.isPlaying }.getOrNull() ?: false
-    fun position(): Int = runCatching { player?.currentPosition }.getOrNull() ?: lastPos
-    fun play() { runCatching { player?.start() } }
-    fun pause() { runCatching { player?.pause() } }
+    fun isPlaying(): Boolean = if (prepared) runCatching { player?.isPlaying }.getOrNull() ?: false else wantPlay
+    fun position(): Int = if (prepared) runCatching { player?.currentPosition }.getOrNull()?.also { lastPos = it } ?: lastPos else lastPos
+    fun play() {
+        wantPlay = true
+        if (prepared) runCatching { player?.start() }
+    }
+    fun pause() {
+        wantPlay = false
+        if (prepared && isPlaying()) runCatching { player?.pause() }
+    }
 
     fun seekTo(ms: Int, exact: Boolean = false) {
         lastPos = ms
         val mp = player ?: return
+        if (!prepared) return
         runCatching { if (exact) mp.seekTo(ms.toLong(), MediaPlayer.SEEK_CLOSEST) else mp.seekTo(ms) }
             .onFailure { runCatching { mp.seekTo(ms) } }
     }
@@ -165,6 +177,8 @@ internal class RealityVideoView(
 
     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
         lastPos = position()
+        wantPlay = isPlaying()
+        prepared = false
         runCatching { player?.release() }
         player = null
         thread?.finish()
@@ -183,12 +197,16 @@ internal class RealityVideoView(
             mp.setDataSource(context, uri)
             mp.isLooping = false
             mp.setOnPreparedListener {
+                if (player !== it) return@setOnPreparedListener
+                prepared = true
                 onPrepared(it.duration)
                 runCatching { it.seekTo(lastPos.coerceAtLeast(1).toLong(), MediaPlayer.SEEK_CLOSEST) }
+                if (wantPlay) runCatching { it.start() }
             }
             mp.setOnErrorListener { _, what, extra ->
                 AppLog.i("reality", "Video player error $what/$extra")
-                onError("This device cannot play this video ($what).")
+                // -38 is a call at the wrong moment, not a video this device cannot play.
+                if (what != INVALID_CALL) onError("This device cannot play this video ($what).")
                 true
             }
             mp.prepareAsync()
@@ -204,6 +222,8 @@ internal class RealityVideoView(
         /** Draw at a lower resolution; the view scales it up. Kind to budget GPUs. */
         const val RENDER_SCALE = 0.6f
         const val DEFAULT_ZOOM = 0.76f
+        /** MediaPlayer's "called at the wrong moment" (INVALID_OPERATION). */
+        private const val INVALID_CALL = -38
     }
 }
 
@@ -1119,6 +1139,10 @@ private class RealityThread(
         /** The depth pass lies this far behind each splat: metres, and a share of its distance. */
         const val SPLAT_PUSH_M = 0.08f
         const val SPLAT_PUSH_SHARE = 0.02f
+        /** Splats surer than this byte are drawn: [SplatCloud.SEEN_MIN] moments of [SplatCloud.SURE_STEP]. */
+        const val SPLAT_SURE_MIN = 128
+        init { check(SPLAT_SURE_MIN == SplatCloud.SEEN_MIN * SplatCloud.SURE_STEP) }
+
         /** Splats on the GPU at most: the stored chunks nearest the car and the live set. */
         const val SPLAT_GPU = 400_000
         /** Stored chunks this near the car are drawn, metres. */
@@ -1709,13 +1733,15 @@ void main() {
     vec3 c = vec3(dw.x * uPose.z - dw.y * uPose.w, dw.x * uPose.w + dw.y * uPose.z, aPosR.z);
     vec3 n = vec3(aNrm.x * uPose.z - aNrm.y * uPose.w, aNrm.x * uPose.w + aNrm.y * uPose.z, aNrm.z);
     float r = aPosR.w;
-    // Cut: dropped splats, those past the range, and those on the line of sight from the eye to
-    // our car (as a game camera does), so nothing stands between the view and the car.
+    // Cut: dropped splats, those only one moment saw (not believed yet), those past the range,
+    // and those on the line of sight from the eye to our car (as a game camera does), so
+    // nothing stands between the view and the car.
     vec3 car = vec3(0.0, 0.0, 0.8);
     vec3 sl = car - uEye;
     float u = clamp(dot(c - uEye, sl) / dot(sl, sl), 0.0, 1.0);
     bool sight = length(c - (uEye + u * sl)) < ${SPLAT_SIGHT_M} && u < 0.95;
-    if (r <= 0.0 || length(c.xy) > uRange || sight) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    bool unsure = aCol.a * 255.0 < ${SPLAT_SURE_MIN}.0 - 0.5;
+    if (r <= 0.0 || unsure || length(c.xy) > uRange || sight) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     n = normalize(n);
     vec3 a = normalize(cross(n, abs(n.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)));
     vec3 b = cross(n, a);
@@ -1797,10 +1823,10 @@ void main() {
     vec3 col = vec3(0.0);
     float tp = 1e9;
     float vis;
-    // A wall: something standing up, or the edge of the free ground. Painted where the cameras
-    // see it now or saw it before. Higher up, where no camera reaches, a thing standing there
-    // goes over to the sky; the edge of the road is not a thing, so the view goes on past it to
-    // the ground behind.
+    // A wall: something standing up, or the edge of the free ground. Painted only where the
+    // cameras see it now or saw it before; where none did, the view goes on past it (to the
+    // ground behind, or the sky). It was filled with the sky's colour there, which stood as tall
+    // grey slabs and white poles round the car (V4.1).
     float wa = 0.0;
     vec3 wcol = vec3(0.0);
     if (tw > 0.0) {
@@ -1811,11 +1837,8 @@ void main() {
         float now = smoothstep(0.0, 0.45, vis);
         vec3 known = mix(en.rgb, c.rgb, cover > 0.0 ? now : 1.0);
         float ka = max(now, cover);
-        // With the measured world on, it stands for the things; the walls are then only the
-        // edge of the free ground, which the view goes on past.
-        float hard = uWorldOn > 0.5 ? 0.0 : solid(p.xy);
-        wcol = mix(known, mix(skyOf(normalize(p - EYE0)), known, ka), hard);
-        wa = mix(ka, 1.0, hard);
+        wcol = known;
+        wa = ka;
         tp = tw;
     }
     // How far the surface drawn here is, for the splats drawn after (D95): the ground and our car

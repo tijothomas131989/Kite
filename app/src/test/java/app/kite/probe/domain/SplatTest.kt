@@ -72,13 +72,16 @@ class SplatTest {
 
     @Test fun retiredSplatsGoToTheStoreAndComeBack() {
         val c = SplatCloud(100)
-        for (i in 0 until 10) c.add(i * 10f + 0.01f, 0.01f, 0.5f, 0f, -1f, 0f, 0.05f, i * 20, 100, 50, 0.5f)
+        for (m in 0 until 2) { c.moment = m; for (i in 0 until 10) c.add(i * 10f + 0.01f, 0.01f, 0.5f, 0f, -1f, 0f, 0.05f, i * 20, 100, 50, 0.5f) }
+        c.moment = 2
+        c.add(55.01f, 5.01f, 0.5f, 0f, -1f, 0f, 0.05f, 0, 0, 0, 0.5f)  // one moment only: let go
         val f = java.io.File.createTempFile("kite", ".ksplat")
         try {
             val store = SplatStore.create(f)
             val b = ByteBuffer.allocate(c.farCount(0f, 0f, 25f) * SplatCloud.BYTES).order(ByteOrder.LITTLE_ENDIAN)
             assertEquals(7, c.retire(0f, 0f, 25f, b))
             assertEquals(3, c.count)
+            assertEquals(1L, c.unconfirmed)
             c.add(10.02f, 0.02f, 0.5f, 0f, -1f, 0f, 0.05f, 0, 0, 0, 0.5f)
             assertEquals("the kept splats are still found", 3, c.count)
             b.flip(); store.append(b, 7)
@@ -93,8 +96,23 @@ class SplatTest {
             assertEquals("3/4 of its 8 cm voxel", 0.06f, out.getFloat(12), 0.006f)
             assertEquals(-127, out.get(17).toInt())
             assertEquals(60, out.get(20).toInt() and 0xFF)
+            assertEquals("two moments saw it", 128, out.get(23).toInt() and 0xFF)
             back.close()
         } finally { f.delete() }
+    }
+
+    @Test fun aSplatCountsTheMomentsThatSawIt() {
+        val c = SplatCloud(10)
+        c.moment = 1
+        c.add(1.01f, 1.01f, 1.01f, 0f, -1f, 0f, 0.02f, 9, 9, 9, 1f)
+        c.add(1.02f, 1.02f, 1.02f, 0f, -1f, 0f, 0.02f, 9, 9, 9, 1f)  // another view of the same moment
+        assertEquals(1, c.seen(0))
+        c.moment = 2
+        c.add(1.02f, 1.02f, 1.02f, 0f, -1f, 0f, 0.02f, 9, 9, 9, 1f)
+        assertEquals(2, c.seen(0))
+        val b = ByteBuffer.allocate(SplatCloud.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+        c.pack(b)
+        assertEquals(128, b.get(23).toInt() and 0xFF)
     }
 
     @Test fun anUnfinishedStoreIsRefused() {

@@ -17,7 +17,7 @@ CELL, GROUND_TOL, UP_MIN, SOLID_HITS, SOLID_RATIO, MIN_H = 0.1, 0.12, 0.25, 12, 
 TOP_Q, TOP_STEP, SURE_W, MAX_RANGE, MAX_BELOW, STRIDE, MAX_H = 0.85, 0.05, 1.0, 12.0, 0.3, 2, 5.0
 KEY_M, KEY_DEG = 1.0, 10.0
 S_RANGE, S_GROUND, S_EDGE, S_FILL, S_STRETCH, S_MAX_R, S_VOXEL, S_LEVELS = [float(v) for v in os.environ.get('KSPLAT', '8,0.15,0.08,1.6,3,0.35,0.04,4').split(',')]
-S_LEVELS = int(S_LEVELS); S_MAX_Z = 3.5; S_SKY_UP, S_SKY_LUMA = 0.2, 170
+S_LEVELS = int(S_LEVELS); S_MAX_Z = 3.5; S_SEEN = int(os.environ.get('KSEEN', '2')); S_SKY_UP, S_SKY_LUMA = 0.2, 170
 S_NOISE = float(os.environ.get('KNOISE', '0.03'))  # SplatBuilder.DEPTH_NOISE: a disc is at least this share of its distance
 # Trying splat settings: SPLATS_ONLY=1 skips the grid (fast with the depth cache), ONLY_KEYS=3,4 keeps those key moments.
 SPLATS_ONLY = bool(os.environ.get('SPLATS_ONLY')); ONLY_KEYS = {int(k) for k in os.environ.get('ONLY_KEYS', '').split(',') if k}
@@ -111,7 +111,7 @@ def main(clip):
                     splats.append(np.column_stack([
                         x + Pc[:, 0] * ch + Pc[:, 1] * sh, y - Pc[:, 0] * sh + Pc[:, 1] * ch, Pc[:, 2],
                         nrm[:, 0] * ch + nrm[:, 1] * sh, -nrm[:, 0] * sh + nrm[:, 1] * ch, nrm[:, 2],
-                        rad, col, 1 / (0.5 + rr) ** 2]))
+                        rad, col, 1 / (0.5 + rr) ** 2, np.full(len(rr), keys)]))
         if not pts: continue
         Q = np.concatenate(pts)
         if SPLATS_ONLY: continue
@@ -127,7 +127,7 @@ def main(clip):
                 a['n'] += 1
         print(f'{clip} {fi / 25:.1f} s: key {keys}, {len(Q)} points, {len(cells)} cells', flush=True)
     if SPLATS_ONLY:
-        write_splats(clip, np.concatenate(splats) if splats else np.zeros((0, 11)), {k for k, a in cells.items() if a['driven']}); return
+        write_splats(clip, np.concatenate(splats) if splats else np.zeros((0, 12)), {k for k, a in cells.items() if a['driven']}); return
     kx = np.array([k[0] for k in cells]); ky = np.array([k[1] for k in cells])
     x0, y0 = kx.min(), ky.min(); nx, ny = kx.max() - x0 + 1, ky.max() - y0 + 1
     H = np.zeros((ny, nx), np.uint8); S = np.zeros((ny, nx, 3), np.uint8); G = np.zeros((ny, nx, 4), np.uint8)
@@ -142,7 +142,7 @@ def main(clip):
     with open(f'{clip}/world.bin', 'wb') as f:
         f.write(struct.pack('<I', len(head))); f.write(head); f.write(H.tobytes()); f.write(S.tobytes()); f.write(G.tobytes())
     print(f'{clip}: {keys} key moments, road fit in {fits} of {runs} views, {int((H > 0).sum())} cells hold things, {time.time() - t0:.0f} s')
-    write_splats(clip, np.concatenate(splats) if splats else np.zeros((0, 11)), {k for k, a in cells.items() if a['driven']})
+    write_splats(clip, np.concatenate(splats) if splats else np.zeros((0, 12)), {k for k, a in cells.items() if a['driven']})
 
 
 def write_splats(clip, S, driven):
@@ -172,17 +172,22 @@ def write_splats(clip, S, driven):
         sw = np.bincount(inv, w, n)
         mean = lambda col: np.bincount(inv, S[:, col] * w, n) / sw
         M = np.column_stack([mean(c) for c in range(10)] + [sw])
+        # SplatCloud: how many moments saw each splat; one alone is not believed (SEEN_MIN, KSEEN).
+        pair = np.unique(np.column_stack([inv, S[:, 11]]).astype(np.int64), axis=0)
+        seen = np.bincount(pair[:, 0], minlength=n)
+        print(f'{clip}: seen by 1/2/3/4+ moments: {[(seen == k).sum() for k in (1, 2, 3)] + [(seen >= 4).sum()]}')
+        M = M[seen >= S_SEEN]; sv = seen[seen >= S_SEEN]
         nl = np.linalg.norm(M[:, 3:6], axis=1, keepdims=True); M[:, 3:6] /= np.maximum(nl, 1e-6)
         cx = np.floor(M[:, 0] / CELL).astype(int); cy = np.floor(M[:, 1] / CELL).astype(int)
         gone = np.array([M[i, 2] > UP_MIN and (cx[i], cy[i]) in driven for i in range(len(M))], bool)
-        M = M[~gone]
+        M = M[~gone]; sv = sv[~gone]
     else:
-        M = np.zeros((0, 11)); gone = np.zeros(0, bool)
+        M = np.zeros((0, 11)); gone = np.zeros(0, bool); sv = np.zeros(0, int)
     rec = np.zeros(len(M), dtype=[('p', '<f4', 4), ('n', 'i1', 4), ('c', 'u1', 4)])
     rec['p'] = M[:, [0, 1, 2, 6]]
     rec['n'][:, :3] = np.round(np.clip(M[:, 3:6], -1, 1) * 127)
     rec['c'][:, :3] = np.clip(np.round(M[:, 7:10]), 0, 255)
-    rec['c'][:, 3] = np.round(np.minimum(1, M[:, 10] / SURE_W) * 254 + 1)
+    rec['c'][:, 3] = np.minimum(255, sv * 64)  # SplatCloud.SURE_STEP for each moment that saw it
     rec.tofile(f'{clip}/splats.bin')
     print(f'{clip}: {len(S)} discs seen, {len(M)} splats kept, {int(gone.sum())} on our path dropped')
 

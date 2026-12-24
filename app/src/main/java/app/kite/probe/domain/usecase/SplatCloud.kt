@@ -20,7 +20,10 @@ import kotlin.math.sqrt
  * Discs that land in the same small cell (a voxel whose size follows the disc's own size, so
  * near detail stays fine and far detail does not pile up) are merged: place, facing and colour
  * become the weighted mean, nearer views counting more. So seeing a place again makes it
- * steadier, not heavier. Where a finer voxel already holds the spot, a coarser disc adds
+ * steadier, not heavier. A splat only one moment of the drive saw is not believed: the depth
+ * model guesses each picture on its own, and a guess no other moment agrees with is what made
+ * the world look smeared and layered (V4.1). It is not drawn ([pack]'s sureness) and not
+ * stored ([retire]). Where a finer voxel already holds the spot, a coarser disc adds
  * nothing: the finest view of a place wins. Where our own car stood nothing stands above the road ([drove],
  * [sweep]). Only what stands above the road is kept as splats: the road itself is the ground
  * memory's ([WorldGrid]), which the reality view already draws as one flat photo.
@@ -35,6 +38,12 @@ class SplatCloud(val capacity: Int = MAX_SPLATS) {
     private val rad = FloatArray(capacity)
     private val wt = FloatArray(capacity)
     private val key = LongArray(capacity)
+    // Which moment saw it last, and how many moments saw it.
+    private val lastSeen = IntArray(capacity)
+    private val seenBy = IntArray(capacity)
+
+    /** The moment of the drive the discs now added come from: set before each moment's views. */
+    var moment = 0
 
     // Open addressing: voxel key -> splat index + 1 (0 = empty).
     private val slots = Integer.highestOneBit(capacity * 2 - 1) shl 1
@@ -54,6 +63,8 @@ class SplatCloud(val capacity: Int = MAX_SPLATS) {
     var swept = 0L; private set
     /** Discs left out because a finer voxel held their spot. */
     var coarser = 0L; private set
+    /** Splats let go at [retire] because only one moment saw them. */
+    var unconfirmed = 0L; private set
 
     /** Index of the splat in voxel [k], or -1. */
     private fun find(k: Long): Int {
@@ -97,6 +108,7 @@ class SplatCloud(val capacity: Int = MAX_SPLATS) {
         nx[i] = fx; ny[i] = fy; nz[i] = fz
         cr[i] = r * w; cg[i] = g * w; cb[i] = b * w
         rad[i] = radius; wt[i] = w; key[i] = k
+        lastSeen[i] = moment; seenBy[i] = 1
         hKey[h] = k; hVal[h] = i + 1
         dirtyFrom = min(dirtyFrom, i)
         version++
@@ -114,6 +126,7 @@ class SplatCloud(val capacity: Int = MAX_SPLATS) {
         cr[i] += r * w; cg[i] += g * w; cb[i] += b * w
         rad[i] += (radius - rad[i]) * a
         wt[i] = tw
+        if (lastSeen[i] != moment) { lastSeen[i] = moment; seenBy[i]++ }
         dirtyFrom = min(dirtyFrom, i)
         version++
     }
@@ -164,7 +177,8 @@ class SplatCloud(val capacity: Int = MAX_SPLATS) {
     /**
      * Writes splats [from] until [count] to [out] ([BYTES] each, in [out]'s byte order, from its
      * current position): x, y, z, radius as floats (a dropped splat has radius 0), the facing as
-     * three signed bytes and one spare, the colour as RGBA bytes (A = how sure, from the weight).
+     * three signed bytes and one spare, the colour as RGBA bytes (A = how sure: [SURE_STEP] for
+     * each moment that saw it, up to 255; the reality view leaves out those under [SEEN_MIN]).
      * Then nothing is dirty.
      */
     fun pack(out: ByteBuffer, from: Int = 0) {
@@ -180,21 +194,24 @@ class SplatCloud(val capacity: Int = MAX_SPLATS) {
         out.put((cr[i] / w).roundToInt().coerceIn(0, 255).toByte())
         out.put((cg[i] / w).roundToInt().coerceIn(0, 255).toByte())
         out.put((cb[i] / w).roundToInt().coerceIn(0, 255).toByte())
-        out.put((min(1f, w / SURE_WEIGHT) * 254f + 1f).roundToInt().toByte())
+        out.put(min(255, seenBy[i] * SURE_STEP).toByte())
     }
 
     /** Splat [i]'s centre into [out] (x, y, z). */
     fun centre(i: Int, out: FloatArray) { out[0] = px[i]; out[1] = py[i]; out[2] = pz[i] }
     fun radius(i: Int): Float = rad[i]
     fun weight(i: Int): Float = wt[i]
+    /** How many moments saw splat [i]. */
+    fun seen(i: Int): Int = seenBy[i]
     fun facingZ(i: Int): Float = nz[i]
     fun colour(i: Int): Int = ((cr[i] / wt[i]).roundToInt().coerceIn(0, 255) shl 16) or
         ((cg[i] / wt[i]).roundToInt().coerceIn(0, 255) shl 8) or (cb[i] / wt[i]).roundToInt().coerceIn(0, 255)
 
     /**
      * Moves the splats farther than [farM] metres from ([x], [y]) out of the working set into
-     * [out] (packed as [pack] does, from its position; dropped ones are left out) and returns
-     * how many went. Those that stay keep their order; everything is dirty.
+     * [out] (packed as [pack] does, from its position) and returns how many went there. Dropped
+     * ones, and those fewer than [SEEN_MIN] moments saw, are let go. Those that stay keep their
+     * order; everything is dirty.
      */
     fun retire(x: Float, y: Float, farM: Float, out: ByteBuffer): Int {
         val f2 = farM * farM
@@ -202,12 +219,15 @@ class SplatCloud(val capacity: Int = MAX_SPLATS) {
         for (i in 0 until count) {
             val dx = px[i] - x; val dy = py[i] - y
             if (dx * dx + dy * dy > f2 || rad[i] == 0f) {
-                if (rad[i] > 0f) { packOne(i, out); gone++ }
+                if (rad[i] > 0f) {
+                    if (seenBy[i] >= SEEN_MIN) { packOne(i, out); gone++ } else unconfirmed++
+                }
                 continue
             }
             if (j != i) {
                 px[j] = px[i]; py[j] = py[i]; pz[j] = pz[i]; nx[j] = nx[i]; ny[j] = ny[i]; nz[j] = nz[i]
                 cr[j] = cr[i]; cg[j] = cg[i]; cb[j] = cb[i]; rad[j] = rad[i]; wt[j] = wt[i]; key[j] = key[i]
+                lastSeen[j] = lastSeen[i]; seenBy[j] = seenBy[i]
             }
             j++
         }
@@ -275,8 +295,10 @@ class SplatCloud(val capacity: Int = MAX_SPLATS) {
         /** Driven cells, metres a side. */
         const val CELL = 0.1f
         const val DRIVE_MARGIN = 0.15f
-        /** Weight at which a splat counts as sure (one plain view from about half a metre). */
-        const val SURE_WEIGHT = 1f
+        /** A splat is believed once this many moments of the drive saw it. */
+        const val SEEN_MIN = 2
+        /** Sureness byte added for each moment that saw a splat: four moments make it whole. */
+        const val SURE_STEP = 64
         /** Splats [sweep] looks back over: about the last 10 m of a drive. */
         const val SWEEP_BACK = 60_000
 

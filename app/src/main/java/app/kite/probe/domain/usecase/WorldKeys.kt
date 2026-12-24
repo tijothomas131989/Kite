@@ -19,8 +19,11 @@ class RoadTables(val stride: Int = 4) {
  * moved [minM] metres or turned [minDeg] degrees since the last one. Standing still adds
  * nothing new to the world's shape, so it adds no moments.
  */
-class KeyPicker(private val minM: Float = 1.0f, private val minDeg: Float = 10f) {
+class KeyPicker(var minM: Float = 1.0f, private val minDeg: Float = 10f) {
     private var has = false
+
+    /** After a jump in the video: the next moment is a key. */
+    fun reset() { has = false }
     private var lx = 0f; private var ly = 0f; private var lh = 0f
 
     fun take(x: Float, y: Float, headingDeg: Float): Boolean {

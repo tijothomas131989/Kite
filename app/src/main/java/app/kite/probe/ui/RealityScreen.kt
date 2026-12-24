@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -227,9 +229,17 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
     // Then its measured world (D93): loaded when built before, else built in the background while
     // the view plays. Its splats (D95) are shared with the view as they come, so what stands
     // appears while the video plays. Kept in the cache; a damaged file is built again.
-    LaunchedEffect(uri, RealityState.done) {
-        if (!RealityState.done || RealityState.world != null || RealityState.worldError != null) return@LaunchedEffect
+    // It starts as soon as the reading has begun, where the video is watched (V4.1).
+    LaunchedEffect(uri, track) {
+        snapshotFlow { RealityState.done || RealityState.progress > 0f }.first { it }
+        if (RealityState.world != null || RealityState.worldError != null) return@LaunchedEffect
         val length = RealityState.info?.durationSec ?: 0f
+        val watch = WorldJob.Watch(
+            sec = { RealityState.watchSec },
+            playing = { RealityState.watchPlaying },
+            readDone = { RealityState.done },
+            readFailed = { RealityState.error != null },
+        )
         try {
             val world = withContext(Dispatchers.Default) {
                 val saved = WorldStore.load(context, uri, length)
@@ -245,16 +255,16 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
                     RealityState.splatStore = store
                     RealityState.splats = splats
                     try {
-                        WorldJob.build(context, uri, RealityState.track, splats, store) { p -> RealityState.worldProgress = p }
+                        WorldJob.build(context, uri, track, splats, store, watch) { p -> RealityState.worldProgress = p }
                             .also { w ->
-                                RealityState.splats = null
+                                if (RealityState.splats === splats) RealityState.splats = null
                                 runCatching { WorldStore.keepSplats(context, uri, length); WorldStore.save(context, uri, length, w) }
                                     .onFailure { AppLog.i("world", "World not saved: ${it.message}") }
                             }
                     } catch (e: Throwable) {
                         // Stopped or failed half way: what was built goes, so the next open builds it whole.
-                        RealityState.splats = null
-                        RealityState.splatStore = null
+                        if (RealityState.splats === splats) RealityState.splats = null
+                        if (RealityState.splatStore === store) RealityState.splatStore = null
                         runCatching { store.close() }
                         WorldStore.dropSplats(context, uri, length)
                         throw e
@@ -311,16 +321,21 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
             val pos = playback.position() ?: positionMs
             val sec = pos / 1000f
             val known = RealityState.done || track.covers(sec)
+            RealityState.watchSec = sec
+            RealityState.watchPlaying = playback.isPlaying()
             if (!known) {
                 if (playback.isPlaying()) { playback.pause(); held = true; AppLog.i("reality", "Waiting at ${FootageTrack.clock(sec)} for the reading (read to ${FootageTrack.clock(track.readToSec())})") }
-                pose.set = false
+                // The car stays where it was last known (the video waits right there), so the
+                // view keeps its world instead of going dark.
                 if (now - lastUi > 150_000_000L) {
                     lastUi = now
-                    readout.describe = "Reading the drive… ${FootageTrack.clock(track.readToSec())} of ${FootageTrack.clock(sec)} read; plays on by itself"
+                    val read = track.readToSec()
+                    readout.describe = if (read <= 0f) "Reading the drive… starting" else "Reading the drive… read to ${FootageTrack.clock(read)}; plays on by itself"
                     readout.row = -1
                 }
             } else if (held && (RealityState.done || track.covers(sec + RESUME_AHEAD_S))) {
                 held = false
+                lastUi = 0L
                 playback.play()
             }
             if (known && track.at(sec, out)) {
@@ -348,7 +363,7 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
     val pane = remember(uri, gpu) {
         movableContentOf { m: Modifier ->
             if (gpu) {
-                RealityPane(uri, pose, drone, m, playback, readout, onPrepared = { durationMs = it }, onError = { videoError = it })
+                RealityPane(uri, pose, drone, m, playback, onPrepared = { durationMs = it }, onError = { videoError = it })
             } else {
                 VideoPane(uri, m, playback, onPrepared = { durationMs = it }, onError = { videoError = it })
             }
@@ -369,6 +384,7 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
         HideSystemBars()
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             pane(Modifier.fillMaxSize())
+            if (drone) ViewLabel(readout, Modifier.align(Alignment.TopStart))
             CornerButton(expand = false, onClick = { setFull(false) }, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -408,6 +424,7 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
             val w = minOf(maxWidth, (screenH - 230.dp).coerceAtLeast(200.dp) * (16f / 9f))
             Box(Modifier.width(w).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) {
                 pane(Modifier.fillMaxSize())
+                if (drone) ViewLabel(readout, Modifier.align(Alignment.TopStart))
                 CornerButton(expand = true, onClick = { setFull(true) }, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
             }
         }
@@ -454,7 +471,7 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
         val wp = RealityState.worldProgress
         if (wp >= 0f) {
             Column {
-                Text("Building the 3D world… ${(wp * 100).roundToInt()} %", fontSize = 14.sp)
+                Text("Building the 3D world where you watch… ${(wp * 100).roundToInt()} % of the video", fontSize = 14.sp)
                 LinearProgressIndicator(progress = { wp }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
             }
         }
@@ -529,7 +546,6 @@ private fun RealityPane(
     drone: Boolean,
     modifier: Modifier,
     playback: Playback,
-    readout: Readout,
     onPrepared: (Int) -> Unit,
     onError: (String) -> Unit,
 ) {
@@ -548,10 +564,18 @@ private fun RealityPane(
             modifier = Modifier.fillMaxSize(),
             onRelease = { v -> if (playback.gl === v) playback.gl = null },
         )
-        if (drone) {
-            Text(readout.describe, style = mapText(14.sp), modifier = Modifier.align(Alignment.TopStart).padding(10.dp))
-        }
     }
+}
+
+/**
+ * What the car does now, over the picture; with the world's state while it is built. Drawn
+ * outside the moving picture ([movableContentOf]), where it reliably follows the readout.
+ */
+@Composable
+private fun ViewLabel(readout: Readout, modifier: Modifier) {
+    val built = RealityState.worldProgress
+    val text = if (built in 0f..0.999f) "${readout.describe} · 3D world ${(built * 100).roundToInt()} % built" else readout.describe
+    Text(text, style = mapText(14.sp), modifier = modifier.padding(start = 10.dp, top = 10.dp, end = 64.dp))
 }
 
 /** Four corner marks: open full screen ([expand]) or close it. Drawn, so no icon library is needed. */
