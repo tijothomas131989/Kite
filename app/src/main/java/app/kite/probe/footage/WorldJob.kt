@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import app.kite.probe.domain.usecase.BuildOrder
 import app.kite.probe.domain.usecase.DepthViews
+import app.kite.probe.domain.usecase.ViewBudget
 import app.kite.probe.domain.usecase.FootageTrack
 import app.kite.probe.domain.usecase.KWorld
 import app.kite.probe.domain.usecase.KeyPicker
@@ -104,6 +105,8 @@ object WorldJob {
             } while (splats.hasFar(x, y, farM))
         }
         val keys = KeyPicker(KEY_MIN_M)
+        val budget = ViewBudget()
+        var viewsUsed = 0L
         val pose = FloatArray(6)
         val fittedPerView = IntArray(DepthViews.ALL.size)
         var moments = 0; var runs = 0; var modelMs = 0L; var jumps = 0
@@ -147,8 +150,16 @@ object WorldJob {
                 if (track.at(at, pose) && keys.take(pose[0], pose[1], pose[2])) {
                     moments++
                     synchronized(splats) { splats.moment = moments }
-                    for (vi in views) {
+                    // Behind the viewer: only the views that fit before the next moment (D103).
+                    val behind = watch.playing() && at - watch.sec() < BEHIND_S
+                    val want = budget.count(behind, pose[3], keys.minM)
+                    var done = 0
+                    for (vi in budget.order) {
+                        if (done >= want) break
+                        if (vi !in views) continue
+                        done++
                         val v = DepthViews.ALL[vi]
+                        val v0 = System.nanoTime()
                         gl.view(v, rgba)
                         model.run(rgba, disp)
                         runs++; modelMs += model.lastMs
@@ -157,7 +168,11 @@ object WorldJob {
                             builder.addView(v, disp, fit, rgba, pose[0], pose[1], pose[2])
                             synchronized(splats) { splatter.addView(v, disp, fit, rgba, pose[0], pose[1], pose[2]) }
                         }
+                        budget.record((System.nanoTime() - v0) / 1e6f)
                     }
+                    viewsUsed += done
+                    msPerView = budget.msPerView
+                    viewsPerMoment = done
                     // What the car has left behind goes to the store; a full working set too.
                     val full = splats.full
                     if (rx.isNaN() || kotlin.math.hypot(pose[0] - rx, pose[1] - ry) > RETIRE_EVERY_M || full) {
@@ -191,10 +206,17 @@ object WorldJob {
             "world",
             "World built in ${ms / 1000} s ($jumps jumps): $moments moments, ${grid.points} points, ${grid.tiles().size} tiles; " +
                 "${store.splats} splats in ${store.chunks} chunks (fused from ${splats.samples} depth samples; ${splats.unconfirmed} surface cells seen by one moment only let go, ${splats.refused} votes found no free block); " +
-                "model ${if (runs > 0) modelMs / runs else 0} ms a view; road fit per view (of $moments): $used",
+                "model ${if (runs > 0) modelMs / runs else 0} ms a view, ${budget.msPerView.toInt()} ms with the cut-out, ${if (moments > 0) "%.1f".format(viewsUsed.toFloat() / moments) else "0"} views a moment; road fit per view (of $moments): $used",
         )
         return KWorld.World(grid, null)
     }
+
+    /** For the page (D103): the device's time for one view, ms, and the views the last moment got. */
+    @Volatile var msPerView = 0f; private set
+    @Volatile var viewsPerMoment = 0; private set
+
+    /** The build counts as behind the viewer when less than this ahead of the picture, seconds. */
+    private const val BEHIND_S = 1f
 
     /** Every this many metres what is farther than [RETIRE_SPLATS_M] from the car goes to the store as splats. */
     private const val RETIRE_EVERY_M = 4f

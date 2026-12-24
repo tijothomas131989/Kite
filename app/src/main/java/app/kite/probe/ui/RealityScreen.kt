@@ -79,6 +79,7 @@ import app.kite.probe.footage.FootageReader
 import app.kite.probe.footage.RealityState
 import app.kite.probe.footage.WorldJob
 import app.kite.probe.footage.WorldStore
+import app.kite.probe.domain.usecase.DepthViews
 import app.kite.probe.log.AppLog
 import app.kite.probe.trip.Drive
 import kotlinx.coroutines.Dispatchers
@@ -474,6 +475,8 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
         if (wp >= 0f) {
             Column {
                 Text("Building the 3D world where you watch… ${(wp * 100).roundToInt()} % of the video", fontSize = 14.sp)
+                val ms = WorldJob.msPerView
+                if (ms > 0f) Text("This device: depth ${"%.1f".format(ms / 1000f)} s a view, ${WorldJob.viewsPerMoment} of ${DepthViews.ALL.size} views a moment", fontSize = 12.sp, color = pal.muted.c())
                 LinearProgressIndicator(progress = { wp }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
             }
         }

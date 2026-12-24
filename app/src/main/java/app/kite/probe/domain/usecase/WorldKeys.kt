@@ -34,3 +34,43 @@ class KeyPicker(var minM: Float = 1.0f, private val minDeg: Float = 10f) {
         return true
     }
 }
+
+/**
+ * How many flat views a moment gets (D103): the depth model takes about a second a view on a
+ * budget tablet, twelve views a moment, so the world fell ever further behind the video (owner's
+ * test: "14 % built" for the whole of a three-minute video). While the build is behind the
+ * viewer, a moment gets only as many views as fit in the time the car takes to reach the next
+ * moment, the most useful first: each side camera straight out (the hedges and cars beside us),
+ * then front and rear straight, then the turned views. Ahead of the viewer, or paused, all of
+ * them. Pure logic; [record] is fed each run's time.
+ */
+class ViewBudget(private val all: Int = DepthViews.ALL.size) {
+    /** View indices, most useful first. */
+    val order: IntArray = PRIORITY.filter { it < all }.toIntArray()
+
+    /** Smoothed time of one view (model and cut-out), ms; 0 until measured. */
+    var msPerView = 0f; private set
+
+    fun record(ms: Float) {
+        msPerView = if (msPerView <= 0f) ms else msPerView * 0.8f + ms * 0.2f
+    }
+
+    /**
+     * Views for the next moment: all of them unless [behind]; then as many as fit in the
+     * time the car takes to drive [keyM] metres at [speedKmh] (at least [MIN_VIEWS]).
+     */
+    fun count(behind: Boolean, speedKmh: Float, keyM: Float): Int {
+        if (!behind || msPerView <= 0f) return order.size
+        val mps = maxOf(kotlin.math.abs(speedKmh) / 3.6f, MIN_MPS)
+        val fit = (keyM / mps * 1000f / msPerView).toInt()
+        return fit.coerceIn(MIN_VIEWS, order.size)
+    }
+
+    companion object {
+        const val MIN_VIEWS = 2
+        /** Below this speed (m/s) the car is treated as creeping, not standing. */
+        const val MIN_MPS = 1f
+        // DepthViews.ALL: camera (front, rear, left, right) × yaw (−50, 0, +50).
+        private val PRIORITY = intArrayOf(10, 7, 1, 4, 9, 11, 6, 8, 0, 2, 3, 5)
+    }
+}
