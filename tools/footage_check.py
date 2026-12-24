@@ -57,6 +57,19 @@ def main(out):
         if np.mean(rev) > -0.5: bad.append(f'0:00-0:05 should be reversing, mean {np.mean(rev):.1f} km/h')
         if max(abs(v) for v in stand) > 1.5: bad.append(f'0:06-0:09 should be standing, up to {max(abs(v) for v in stand):.1f} km/h')
         if np.mean(fwd) < 3: bad.append(f'0:12-0:19 should be forward, mean {np.mean(fwd):.1f} km/h')
+    # The world check (D102): the device built splats and the view would have some to draw.
+    import os
+    wl = open(f'{out}/worldcheck.log').read() if os.path.exists(f'{out}/worldcheck.log') else ''
+    for line in wl.splitlines():
+        if 'worldcheck' in line or 'world ' in line[:60]: print('  ' + line.split(': ', 1)[-1] if ': ' in line else line)
+    if 'World check done' not in wl:
+        bad.append('the world check did not finish' + (': ' + re.search(r'World check failed: (.*)', wl).group(1) if 'World check failed' in wl else ''))
+    else:
+        n = os.path.getsize(f'{out}/splats.bin') // 24 if os.path.exists(f'{out}/splats.bin') else 0
+        print(f'splats written by the device: {n}')
+        if n < 10000: bad.append(f'the device built only {n} splats')
+        near = [int(m.group(1)) for m in re.finditer(r'(\d+) splats to draw within', wl)]
+        if not near or min(near) < 1000: bad.append(f'too few splats to draw near the car: {near}')
     if bad:
         print('FOOTAGE CHECK FAILED:\n  ' + '\n  '.join(bad))
         sys.exit(1)

@@ -227,6 +227,15 @@ object WorldJob {
  * rename), so a cut write never leaves a broken world.
  */
 object WorldStore {
+    /**
+     * The builder's own version: raise it whenever what [WorldJob] makes changes (fusion,
+     * colours, filters), even if the file layout stays the same. A world built by another
+     * builder is never shown: it is dropped and built again (D102: the tablet kept showing the
+     * splats an older APK had built for the same video).
+     */
+    const val BUILDER = 6
+    private const val PREFIX = "b$BUILDER-"
+
     private fun dir(context: Context) = File(context.cacheDir, "worlds")
 
     fun file(context: Context, uri: Uri, durationSec: Float): File {
@@ -234,7 +243,16 @@ object WorldStore {
         md.update(uri.toString().toByteArray())
         md.update("%.2f".format(java.util.Locale.ROOT, durationSec).toByteArray())
         val id = md.digest().take(12).joinToString("") { "%02x".format(it) }
-        return File(dir(context), "$id.kworld")
+        return File(dir(context), "$PREFIX$id.kworld")
+    }
+
+    /** Worlds and splats of other builders go (they would be shown as if new). Returns how many. */
+    fun dropOld(context: Context): Int {
+        val old = dir(context).listFiles()?.filter { !it.name.startsWith(PREFIX) }.orEmpty()
+        var n = 0
+        for (f in old) if (f.delete()) n++
+        if (n > 0) AppLog.i("world", "Dropped $n saved world files of older builders; this is builder $BUILDER")
+        return n
     }
 
     /** The video's splats (D95), next to its world: `<id>.ksplat`, written as `<id>.ksplat.part` until finished. */

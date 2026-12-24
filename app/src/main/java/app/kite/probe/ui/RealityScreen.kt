@@ -242,7 +242,9 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
         )
         try {
             val world = withContext(Dispatchers.Default) {
+                WorldStore.dropOld(context)
                 val saved = WorldStore.load(context, uri, length)
+                AppLog.i("world", if (saved != null) "Saved world found (builder ${WorldStore.BUILDER})" else "No saved world of builder ${WorldStore.BUILDER}: building it")
                 val savedSplats = saved?.let { WorldStore.openSplats(context, uri, length) }
                 if (saved != null && savedSplats != null) {
                     RealityState.splatStore = savedSplats
@@ -478,7 +480,7 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
         RealityState.world?.let { w ->
             val tiles = w.grid.tiles().size
             val things = RealityState.splatStore?.splats ?: 0L
-            Text("3D world ready: ${"%.0f".format(tiles * (WorldGrid.TILE * WorldGrid.CELL) * (WorldGrid.TILE * WorldGrid.CELL))} m² of road, ${"%,d".format(things)} splats of what stands.", fontSize = 13.sp, color = pal.muted.c())
+            Text("3D world ready: ${"%.0f".format(tiles * (WorldGrid.TILE * WorldGrid.CELL) * (WorldGrid.TILE * WorldGrid.CELL))} m² of road, ${"%,d".format(things)} splats of what stands (builder ${WorldStore.BUILDER}).", fontSize = 13.sp, color = pal.muted.c())
         }
         RealityState.worldError?.let { Text("3D world not built: $it", fontSize = 13.sp, color = pal.muted.c()) }
 

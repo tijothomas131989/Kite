@@ -62,6 +62,8 @@ object ScreenshotHook {
         }
         // Footage check (D95): the device's own video path on a file in files/, logged under "motioncheck".
         intent.getStringExtra("motion_check")?.let { name -> app.kite.probe.footage.MotionCheck.start(context, java.io.File(context.filesDir, name)) }
+        // World check (D102): the whole world path (movement, depth model, splats, store, pick), logged under "worldcheck".
+        intent.getStringExtra("world_check")?.let { name -> app.kite.probe.footage.WorldCheck.start(context, java.io.File(context.filesDir, name)) }
         if (intent.hasExtra("shot_reality_at")) realityAt = intent.getFloatExtra("shot_reality_at", 0f)
         if (intent.hasExtra("shot_reality_scale")) RealityGl.maxQuality = intent.getFloatExtra("shot_reality_scale", 1f).coerceIn(0.2f, 1f)
         realityFull = if (intent.hasExtra("shot_reality_full")) intent.getBooleanExtra("shot_reality_full", false) else null
