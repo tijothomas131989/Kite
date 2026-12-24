@@ -33,14 +33,17 @@ for f in gray_050.pgm gray_300.pgm; do
 done
 # World check (D102): the whole world path as the reality view runs it; its splats come back
 # for a render on the computer.
+timeout 20 adb logcat -G 16M || true
 timeout 20 adb logcat -c || true
-timeout 60 adb shell am start -W -n "$ACT" --es world_check shot/footage.mp4 > /dev/null || echo "am start did not return"
-for i in $(seq 1 400); do
-  timeout 15 adb logcat -d -s Kite/worldcheck:I | grep -qE "World check (done|failed)" && break
+timeout 60 adb shell am start -S -W -n "$ACT" --es world_check shot/footage.mp4 > /dev/null || echo "am start did not return"
+for i in $(seq 1 330); do
+  timeout 15 adb exec-out run-as $PKG cat files/shot/worldcheck.txt 2>/dev/null | grep -qE "World check (done|failed)" && break
   sleep 5
 done
 timeout 30 adb logcat -d -s Kite/worldcheck:I Kite/world:I Kite/footage:I > "$OUT/worldcheck.log"
 cat "$OUT/worldcheck.log"
+timeout 30 adb exec-out run-as $PKG cat files/shot/worldcheck.txt >> "$OUT/worldcheck.log" || echo "no worldcheck.txt"
+echo "--- worldcheck.txt"; timeout 30 adb exec-out run-as $PKG cat files/shot/worldcheck.txt || true
 for f in splats.bin track.csv; do
   timeout 120 adb exec-out run-as $PKG cat "files/shot/$f" > "$OUT/$f" || echo "no $f"
 done
