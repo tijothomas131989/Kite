@@ -38,7 +38,10 @@ object FootageReader {
      * where the car moves also go into [still], which finds our own car body (D88).
      * Cancel the coroutine to stop. Throws when the video cannot be decoded.
      */
-    suspend fun read(context: Context, uri: Uri, track: FootageTrack, still: StillPixels? = null, onProgress: (Float) -> Unit) {
+    suspend fun read(context: Context, uri: Uri, track: FootageTrack, still: StillPixels? = null, onProgress: (Float) -> Unit) =
+        GlFrames.onOwnThread { readOnThread(context, uri, track, still, onProgress) }
+
+    private suspend fun readOnThread(context: Context, uri: Uri, track: FootageTrack, still: StillPixels?, onProgress: (Float) -> Unit) {
         // First choice: frames through the GPU, the same pixels the player shows (D93). The raw
         // brightness plane is kept only for devices where that cannot start, and the log says so.
         val gl = runCatching { GlFrames() }.onFailure { AppLog.i("footage", "GPU frame reading unavailable (${it.message}); reading the decoder's brightness plane") }.getOrNull()

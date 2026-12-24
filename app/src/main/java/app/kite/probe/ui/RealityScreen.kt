@@ -155,6 +155,9 @@ private fun Message(title: String, text: String) {
     }
 }
 
+/** Seconds the reading must be ahead of a held video before it plays on. */
+private const val RESUME_AHEAD_S = 2f
+
 /** What the screen shows of the movement now; changed a few times a second. */
 private class Readout {
     var describe by mutableStateOf("Standing still")
@@ -266,15 +269,33 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
     }
 
     // Follow the video: its position picks the movement row, which places the car for the 3D view.
+    // A moment the reading has not reached yet has no known movement: the video waits there
+    // (paused, saying so) and goes on by itself once the reading is past it (D95). Never the
+    // last row read instead: that froze the car and showed "Reversing" from the start of the
+    // video while it drove forward.
     LaunchedEffect(uri, track) {
         val out = FloatArray(6)
         var lastUi = 0L
         var lastPos = 0L
+        var held = false
         while (true) {
             val now = withFrameNanos { it }
             val pos = playback.position() ?: positionMs
             val sec = pos / 1000f
-            if (track.at(sec, out)) {
+            val known = RealityState.done || track.covers(sec)
+            if (!known) {
+                if (playback.isPlaying()) { playback.pause(); held = true; AppLog.i("reality", "Waiting at ${FootageTrack.clock(sec)} for the reading (read to ${FootageTrack.clock(track.readToSec())})") }
+                pose.set = false
+                if (now - lastUi > 150_000_000L) {
+                    lastUi = now
+                    readout.describe = "Reading the drive… ${FootageTrack.clock(track.readToSec())} of ${FootageTrack.clock(sec)} read; plays on by itself"
+                    readout.row = -1
+                }
+            } else if (held && (RealityState.done || track.covers(sec + RESUME_AHEAD_S))) {
+                held = false
+                playback.play()
+            }
+            if (known && track.at(sec, out)) {
                 pose.x = out[0]; pose.y = out[1]; pose.heading = out[2]; pose.timeSec = sec
                 pose.set = true
                 if (now - lastUi > 150_000_000L) {

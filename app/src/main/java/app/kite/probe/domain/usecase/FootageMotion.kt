@@ -269,6 +269,16 @@ class FootageTrack {
     @Synchronized fun confidenceAt(i: Int) = conf[i]
 
     /** The last row at or before [sec] (0 when before the first), or -1 when empty. */
+    /**
+     * True when the movement at [sec] has been read. While a video is still being read, a time
+     * past the last row is not known: the view must wait for it, never show the last row's
+     * movement there (that showed "Reversing" for a forward drive, D95).
+     */
+    @Synchronized fun covers(sec: Float): Boolean = size > 0 && sec <= t[size - 1] + COVER_SLACK_S
+
+    /** Seconds of video read so far (time of the last row), or 0. */
+    @Synchronized fun readToSec(): Float = if (size > 0) t[size - 1] else 0f
+
     @Synchronized fun indexAt(sec: Float): Int {
         if (size == 0) return -1
         var lo = 0; var hi = size - 1
@@ -368,6 +378,9 @@ class FootageTrack {
     }
 
     companion object {
+        /** Seconds past the last row still counted as read (rows come a frame or two apart). */
+        const val COVER_SLACK_S = 0.25f
+
         /**
          * Puts a track pose ([x] to the start's right, [y] ahead of it, turned [h] degrees) on
          * a map, starting at ([sx], [sy]) and facing [sh] (degrees from north, clockwise).

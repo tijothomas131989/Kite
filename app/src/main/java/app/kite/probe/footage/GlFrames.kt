@@ -17,8 +17,11 @@ import app.kite.probe.domain.usecase.FootageMotion
 import app.kite.probe.domain.usecase.QuadRig
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.Executors
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.withContext
 
 /**
  * Decoded video frames read back through the GPU (D93), so every reader sees exactly the
@@ -229,6 +232,21 @@ class GlFrames {
     }
 
     companion object {
+        /**
+         * Runs [block] on a thread of its own, made for it and ended after. A [GlFrames] context
+         * is current only on the thread that made it, so everything that makes and uses one
+         * runs in here: a coroutine on a shared pool could go on on another thread after any
+         * suspension, and its GPU calls would then read nothing.
+         */
+        suspend fun <T> onOwnThread(block: suspend () -> T): T {
+            val d = Executors.newSingleThreadExecutor { r -> Thread(r, "kite-gl-frames") }.asCoroutineDispatcher()
+            try {
+                return withContext(d) { block() }
+            } finally {
+                d.close()
+            }
+        }
+
         const val PACKED_W = FootageMotion.W / 4
         private val V_UNIFORMS = arrayOf("uVideo", "uTex", "uD", "uR", "uU", "uFx", "uCd", "uCr", "uCu", "uCp", "uLens", "uOff")
 

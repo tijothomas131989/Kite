@@ -30,7 +30,10 @@ object WorldJob {
     val ALL_VIEWS = IntArray(DepthViews.ALL.size) { it }
 
     /** Builds the world; [onProgress] gets 0..1. Throws when the video or the model cannot be read. */
-    suspend fun build(context: Context, uri: Uri, track: FootageTrack, views: IntArray = ALL_VIEWS, onProgress: (Float) -> Unit): KWorld.World {
+    suspend fun build(context: Context, uri: Uri, track: FootageTrack, views: IntArray = ALL_VIEWS, onProgress: (Float) -> Unit): KWorld.World =
+        GlFrames.onOwnThread { buildOnThread(context, uri, track, views, onProgress) }
+
+    private suspend fun buildOnThread(context: Context, uri: Uri, track: FootageTrack, views: IntArray, onProgress: (Float) -> Unit): KWorld.World {
         val gl = GlFrames()
         try {
             DepthModel.open(context).use { model ->

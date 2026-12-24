@@ -192,4 +192,15 @@ class FootageMotionTest {
         assertEquals(1f, out[1], 0.001f)
         assertEquals(330f, out[2], 0.001f)
     }
+
+    @Test fun trackKnowsOnlyWhatWasRead() {
+        val t = app.kite.probe.domain.usecase.FootageTrack()
+        org.junit.Assert.assertFalse(t.covers(0f))
+        val m = app.kite.probe.domain.usecase.FootageMotion()
+        t.add(m, 0f); t.add(m, 1f)
+        org.junit.Assert.assertTrue(t.covers(0.5f))
+        org.junit.Assert.assertTrue("a frame or two past the last row", t.covers(1.2f))
+        org.junit.Assert.assertFalse("past the reading: not known", t.covers(5f))
+        org.junit.Assert.assertEquals(1f, t.readToSec(), 0f)
+    }
 }
