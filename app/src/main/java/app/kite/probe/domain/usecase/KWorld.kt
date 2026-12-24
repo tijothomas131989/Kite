@@ -18,7 +18,7 @@ import java.util.zip.InflaterInputStream
  * Layout (all numbers big-endian):
  * ```
  * "KWLD"  magic, 4 bytes
- * u16     format version (1)
+ * u16     format version (2; 1 had no driven cells and no depth-edge filter, so it is built again)
  * u16     flags (0)
  * f32     cell size, metres (0.1)
  * u16     cells a tile side (64)
@@ -26,7 +26,7 @@ import java.util.zip.InflaterInputStream
  * ...     body, deflated:
  *           u32 tile count, then per tile: i32 tx, i32 ty,
  *               cells × 4 bytes road RGBA (A = how sure, 0 = never seen),
- *               cells × u16 height (cm, 0 = nothing stands there),
+ *               cells × i16 height (cm, 0 = nothing stands there, -1 = our car drove there),
  *               cells × u16 side colour (RGB 5-6-5)
  *           u16 sky width, u16 sky height (0, 0 = no sky), width × height × 3 bytes RGB,
  *               rows top first, columns clockwise from the start heading
@@ -36,7 +36,7 @@ import java.util.zip.InflaterInputStream
  * with an [IOException] that says why; the reality view then builds the world again.
  */
 object KWorld {
-    const val VERSION = 1
+    const val VERSION = 2
     private val MAGIC = byteArrayOf('K'.code.toByte(), 'W'.code.toByte(), 'L'.code.toByte(), 'D'.code.toByte())
     private const val MAX_TILES = 1 shl 16
     private const val MAX_SKY = 4096

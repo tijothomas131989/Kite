@@ -71,6 +71,36 @@ async function run(opts) {
     const cr = Math.cos(ro), sr = Math.sin(ro); const r = [0, 1, 2].map(k => r0[k] * cr + u0[k] * sr), u = [0, 1, 2].map(k => u0[k] * cr - r0[k] * sr);
     camA.push(ox, oy, cx, cy); camB.push(f, px, py, pz); camD.push(...d); camR.push(...r); camU.push(...u);
   }
+  // The measured world (D93, V3.4), as RealityThread.uploadWorld / WorldWindow do: things (r = height,
+  // gba = side colour; cleaned) and road colours, 512² at 10 cm on the memory grid's square.
+  let world = null, wGX = NaN, wGY = NaN;
+  const WORLD_G = 512;
+  const worldHT = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, worldHT);
+  ['TEXTURE_MIN_FILTER', 'TEXTURE_MAG_FILTER'].forEach(k => gl.texParameteri(gl.TEXTURE_2D, gl[k], gl.NEAREST));
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, WORLD_G, WORLD_G, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  const worldGT = tex(WORLD_G, WORLD_G, gl.LINEAR);
+  if (opts.world) {
+    const buf = await (await fetch(opts.world)).arrayBuffer(); const hl = new DataView(buf).getUint32(0, true);
+    const h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
+    const n = h.nx * h.ny;
+    world = { ...h, H: new Uint8Array(buf, 4 + hl, n), S: new Uint8Array(buf, 4 + hl + n, n * 3), G: new Uint8Array(buf, 4 + hl + n * 4, n * 4) };
+  }
+  const wcell = (x, y) => { const i = Math.floor((x - world.x0) / world.cell + 1e-4), j = Math.floor((y - world.y0) / world.cell + 1e-4); return (i < 0 || j < 0 || i >= world.nx || j >= world.ny) ? -1 : j * world.nx + i; };
+  function uploadWorld() {
+    if (!world) return;
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    if (mem.x0 !== wGX || mem.y0 !== wGY) {
+      const N = WORLD_G, th = new Uint8Array(N * N * 4), hs = new Int16Array(N * N), r = mem.size / N;
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const c = wcell(mem.x0 + (i + 0.5) * r, mem.y0 + (j + 0.5) * r); if (c >= 0 && world.H[c] > 0) { hs[j * N + i] = world.H[c]; th.set(world.S.subarray(c * 3, c * 3 + 3), (j * N + i) * 4 + 1); } }
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { if (hs[j * N + i] <= 0) continue; const near = [];  // WorldWindow.things clean-up
+        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b; if (ii >= 0 && jj >= 0 && ii < N && jj < N && hs[jj * N + ii] > 0) near.push(hs[jj * N + ii]); }
+        const k = (j * N + i) * 4; if (near.length - 1 < 2) { th[k + 1] = th[k + 2] = th[k + 3] = 0; continue; } near.sort((x, y) => x - y); th[k] = near[near.length >> 1]; }
+      gl.bindTexture(gl.TEXTURE_2D, worldHT); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, th);
+      const out = new Uint8Array(WORLD_G * WORLD_G * 4);
+      for (let j = 0; j < WORLD_G; j++) for (let i = 0; i < WORLD_G; i++) { const c = wcell(mem.x0 + (i + 0.5) * r, mem.y0 + (j + 0.5) * r); if (c >= 0) out.set(world.G.subarray(c * 4, c * 4 + 4), (j * WORLD_G + i) * 4); }
+      gl.bindTexture(gl.TEXTURE_2D, worldGT); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WORLD_G, WORLD_G, gl.RGBA, gl.UNSIGNED_BYTE, out); wGX = mem.x0; wGY = mem.y0;
+    }
+  }
   let curStat = 0, statsReady = false, curEnv = 0, curObs = 0, curSky = 0, keyOk = false, key = [0, 0, 0, 0], memTick = 0;
   function rig(Q, grade = true) {
     gl.uniform4fv(Q.loc('uCamA'), camA); gl.uniform4fv(Q.loc('uCamB'), camB); gl.uniform3fv(Q.loc('uCamD'), camD); gl.uniform3fv(Q.loc('uCamR'), camR); gl.uniform3fv(Q.loc('uCamU'), camU);
@@ -92,7 +122,7 @@ async function run(opts) {
     const ns = 1 - curStat; target(statF[ns], 4, 2); statP.use(); rig(statP, false);
     bind(5, statT[curStat]); statP.i('uStatPrev', 5); statP.f('uStatRate', first ? 1 : 0.12); tri(); curStat = ns; statsReady = true;
     if (first) reset(px, py);
-    mem.follow(px, py); occ.follow(px, py);
+    mem.follow(px, py); occ.follow(px, py); uploadWorld();
     // evidence
     if (keyOk && opts.depth !== false) {
       const moved = Math.hypot(px - key[0], py - key[1]), turned = Math.abs(hd - key[2]), moving = moved >= 0.35 || turned >= 4;
@@ -102,7 +132,7 @@ async function run(opts) {
         bind(5, occ.tex[occ.cur]); occP.i('uOccPrev', 5); bind(8, keyTex); occP.i('uKey', 8); bind(9, keyStatT); occP.i('uKeyStats', 9); tri(); occ.cur = nt;
       }
     }
-    { const nt = 1 - curObs; target(obsF[nt], OBS_N, 1); obsP.use(); rig(obsP); pose(obsP, px, py, ph); bind(10, occ.tex[occ.cur]); obsP.i('uOcc', 10);
+    { const nt = 1 - curObs; target(obsF[nt], OBS_N, 1); obsP.use(); rig(obsP); pose(obsP, px, py, ph); bind(10, occ.tex[occ.cur]); obsP.i('uOcc', 10); bind(12, worldHT); obsP.i('uWorldH', 12); obsP.v4('uMemRect', mem.x0, mem.y0, mem.size, 1); obsP.f('uWorldOn', world ? 1 : 0);
       obsP.v4('uOccRect', occ.x0, occ.y0, occ.size, OCC); bind(5, obsT[curObs]); obsP.i('uObsPrev', 5); obsP.f('uObsReset', first ? 1 : 0); tri(); curObs = nt; }
     walls();
     // ground memory
@@ -135,7 +165,8 @@ async function run(opts) {
         const hx = Math.tan(34 * Math.PI / 180);
         drone.use(); rig(drone); drone.v3('uEye', ex, ey, ez); drone.v3('uFw', fx, fy, fz); drone.v3('uRt', rx, ry, 0); drone.v3('uUp', ux, uy, uz);
         drone.v2('uHalf', hx, hx * H / W); drone.v3('uCarColor', 0.16, 0.23, 0.36); pose(drone, px, py, ph);
-        drone.v4('uMemRect', mem.x0, mem.y0, mem.size, 1); bind(2, mem.tex[mem.cur]); drone.i('uMemory', 2); tri();
+        drone.v4('uMemRect', mem.x0, mem.y0, mem.size, 1); bind(2, mem.tex[mem.cur]); drone.i('uMemory', 2); bind(13, worldGT); drone.i('uWorldG', 13); drone.f('uWorldOn', world ? 1 : 0);
+        bind(12, worldHT); drone.i('uWorldH', 12); tri();
         const pw = Math.floor(W * 0.26), phh = Math.floor(pw * 9 / 16), pad = Math.floor(W * 0.012);
         gl.viewport(pad, pad, pw, phh); rawP.use(); bind(0, frameTex); rawP.i('uFrame', 0); tri();
         gl.finish(); shots[s + '_' + orbit] = cv.toDataURL('image/png');

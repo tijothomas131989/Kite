@@ -11,7 +11,9 @@ import kotlin.math.roundToInt
  *  - the road's colour, as seen from the nearest views (fills the ground under our car from
  *    earlier frames, and the parts no camera sees now);
  *  - the height of what stands on it (cars, walls, people, trees), from points above the road;
- *  - the colour of that thing's sides.
+ *  - the colour of that thing's sides;
+ *  - whether our own car has stood on it ([drove]): then nothing stands there, whatever the
+ *    depth said (a depth slip on the road, or a car that has since moved on).
  *
  * Points come in from the depth views ([addPoint]). The grid is cut in tiles of [TILE]² cells;
  * tiles near the car keep full sums ([Acc]), tiles left behind are packed ([Packed], 8 bytes a
@@ -25,13 +27,14 @@ class WorldGrid {
         val ur = FloatArray(N); val ug = FloatArray(N); val ub = FloatArray(N); val uw = FloatArray(N)
         val upHits = ShortArray(N)
         val top = FloatArray(N)
+        val driven = BooleanArray(N)
     }
 
     /** One finished tile: what the renderer and the file need. */
     class Packed(
         /** Road colour RGB and how sure (0..255), 4 bytes a cell. */
         val ground: ByteArray = ByteArray(N * 4),
-        /** Height of what stands on the cell, centimetres; 0 when nothing does. */
+        /** Height of what stands on the cell, centimetres; 0 when nothing does, [DRIVEN] where our car stood. */
         val heightCm: ShortArray = ShortArray(N),
         /** Side colour of that thing, RGB 5-6-5. */
         val side: ShortArray = ShortArray(N),
@@ -64,6 +67,28 @@ class WorldGrid {
             if (n < Short.MAX_VALUE) t.upHits[i] = (n + 1).toShort()
         } else return
         points++
+    }
+
+    /**
+     * Our car stood at ([carX], [carY]) heading [headingDeg]: the cells under its body (less a
+     * [DRIVE_MARGIN] all round, for the track's error) are free ground, proven.
+     */
+    fun drove(carX: Float, carY: Float, headingDeg: Float) {
+        val h = Math.toRadians(headingDeg.toDouble())
+        val ch = kotlin.math.cos(h).toFloat(); val sh = kotlin.math.sin(h).toFloat()
+        val hx = QuadRig.BODY_X - DRIVE_MARGIN; val hy = QuadRig.BODY_Y - DRIVE_MARGIN
+        val reach = kotlin.math.sqrt(hx * hx + hy * hy)
+        val i0 = floor((carX - reach) / CELL).toInt(); val i1 = floor((carX + reach) / CELL).toInt()
+        val j0 = floor((carY - reach) / CELL).toInt(); val j1 = floor((carY + reach) / CELL).toInt()
+        for (cy in j0..j1) for (cx in i0..i1) {
+            val dx = (cx + 0.5f) * CELL - carX; val dy = (cy + 0.5f) * CELL - carY
+            // Into the car frame (QuadRig.toWorld turned back).
+            val x = dx * ch - dy * sh; val y = dx * sh + dy * ch
+            if (kotlin.math.abs(x) > hx || kotlin.math.abs(y) > hy) continue
+            val key = key(Math.floorDiv(cx, TILE), Math.floorDiv(cy, TILE))
+            val t = acc[key] ?: open(key)
+            t.driven[Math.floorMod(cy, TILE) * TILE + Math.floorMod(cx, TILE)] = true
+        }
     }
 
     /** Packs every open tile farther than [radius] metres from (x, y); returns how many. */
@@ -107,7 +132,8 @@ class WorldGrid {
                 p.ground[i * 4 + 3] = (min(1f, w / SURE_WEIGHT) * 254f + 1f).roundToInt().toByte()
             }
             val solid = t.upHits[i] >= SOLID_HITS && t.uw[i] > SOLID_RATIO * w
-            if (solid) {
+            if (t.driven[i]) p.heightCm[i] = DRIVEN
+            else if (solid) {
                 p.heightCm[i] = (max(t.top[i], MIN_HEIGHT) * 100f).roundToInt().coerceIn(1, Short.MAX_VALUE.toInt()).toShort()
                 val uw = t.uw[i]
                 p.side[i] = rgb565((t.ur[i] / uw).roundToInt(), (t.ug[i] / uw).roundToInt(), (t.ub[i] / uw).roundToInt())
@@ -127,7 +153,8 @@ class WorldGrid {
                 t.gw[i] = w
             }
             val h = p.heightCm[i].toInt()
-            if (h > 0) {
+            if (h == DRIVEN.toInt()) t.driven[i] = true
+            else if (h > 0) {
                 val s = p.side[i].toInt() and 0xFFFF
                 val w = SURE_WEIGHT * REOPEN_WEIGHT
                 t.ur[i] = r565(s) * w; t.ug[i] = g565(s) * w; t.ub[i] = b565(s) * w; t.uw[i] = w
@@ -159,6 +186,10 @@ class WorldGrid {
         const val SURE_WEIGHT = 1f
         /** A packed tile met again counts as this share of a sure view. */
         const val REOPEN_WEIGHT = 0.5f
+        /** [Packed.heightCm] of a cell our car stood on. */
+        const val DRIVEN: Short = -1
+        /** Metres of the car's outline not counted as driven over, for the track's error. */
+        const val DRIVE_MARGIN = 0.15f
 
         fun key(tx: Int, ty: Int): Long = (tx.toLong() shl 32) or (ty.toLong() and 0xFFFFFFFFL)
         fun tx(key: Long): Int = (key shr 32).toInt()

@@ -55,6 +55,32 @@ class WorldGridTest {
         assertEquals(0, cell(g, 0.6f, 0.5f).let { (p, i) -> p.heightCm[i].toInt() })
     }
 
+    @Test fun whereOurCarStoodNothingStands() {
+        val g = WorldGrid()
+        // A depth slip makes "a thing" 1 m ahead of the car's centre, and a real one 3 m to its side.
+        repeat(60) { g.addPoint(0.05f, 1.05f, 0.8f, 200, 200, 200, 2f); g.addPoint(3.05f, 0.05f, 0.8f, 200, 200, 200, 2f) }
+        g.drove(0f, 0f, 0f)
+        g.finish()
+        assertEquals(WorldGrid.DRIVEN, cell(g, 0.05f, 1.05f).let { (p, i) -> p.heightCm[i] })
+        assertTrue(cell(g, 3.05f, 0.05f).let { (p, i) -> p.heightCm[i] > 0 })
+        // Turned 90°: the car's long side now lies along x.
+        val t = WorldGrid()
+        repeat(60) { t.addPoint(1.55f, 0.05f, 0.8f, 9, 9, 9, 2f); t.addPoint(0.05f, 1.55f, 0.8f, 9, 9, 9, 2f) }
+        t.drove(0f, 0f, 90f)
+        t.finish()
+        assertEquals(WorldGrid.DRIVEN, cell(t, 1.55f, 0.05f).let { (p, i) -> p.heightCm[i] })
+        assertTrue(cell(t, 0.05f, 1.55f).let { (p, i) -> p.heightCm[i] > 0 })
+    }
+
+    @Test fun drivenStaysFreeWhenATileIsReopened() {
+        val g = WorldGrid()
+        g.drove(0f, 0f, 0f)
+        g.retireFar(500f, 500f, 30f)
+        repeat(60) { g.addPoint(0.05f, 0.55f, 0.8f, 9, 9, 9, 2f) }
+        g.finish()
+        assertEquals(WorldGrid.DRIVEN, cell(g, 0.05f, 0.55f).let { (p, i) -> p.heightCm[i] })
+    }
+
     @Test fun tilesLeftBehindArePackedAndReopened() {
         val g = WorldGrid()
         g.addPoint(0.05f, 0.05f, 0f, 10, 20, 30, 1f)

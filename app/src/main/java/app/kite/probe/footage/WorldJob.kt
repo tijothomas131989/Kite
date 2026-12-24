@@ -58,7 +58,9 @@ object WorldJob {
         while (true) {
             val sec = dec.next(null)
             if (sec < 0) break
-            if (!track.at(sec.toFloat(), pose) || !keys.take(pose[0], pose[1], pose[2])) continue
+            if (!track.at(sec.toFloat(), pose)) continue
+            grid.drove(pose[0], pose[1], pose[2])
+            if (!keys.take(pose[0], pose[1], pose[2])) continue
             moments++
             for (vi in views) {
                 val v = DepthViews.ALL[vi]

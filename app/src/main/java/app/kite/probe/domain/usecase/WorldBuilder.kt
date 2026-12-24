@@ -9,7 +9,9 @@ import kotlin.math.abs
  * then in the track's frame at the car's pose, and goes into the [WorldGrid] with its colour.
  * Pixels the view could not see (alpha 0: outside the fisheye picture or behind our car), the
  * sky and anything farther than [MAX_RANGE] are left out: far pixels are blurred and their
- * depth is the least sure. Pure Kotlin; nothing is allocated per pixel.
+ * depth is the least sure. So are pixels on a depth edge ([EDGE_JUMP]): there the model blends
+ * the near thing and what is behind it, and such "flying pixels" would stand in the air between
+ * the two as streaks along the camera's rays. Pure Kotlin; nothing is allocated per pixel.
  */
 class WorldBuilder(val grid: WorldGrid) {
     private val ray = FloatArray(3)
@@ -32,7 +34,7 @@ class WorldBuilder(val grid: WorldGrid) {
                 val i = py * DepthViews.W + px
                 if ((rgba.get(i * 4 + 3).toInt() and 0xFF) >= 128) {
                     val z = scale.depth(disp[i])
-                    if (z > 0f) {
+                    if (z > 0f && !onEdge(disp, scale, px, py, z)) {
                         val cosAx = v.ray(px, py, ray)
                         val range = z / cosAx
                         if (range < MAX_RANGE) {
@@ -58,7 +60,21 @@ class WorldBuilder(val grid: WorldGrid) {
         return n
     }
 
+    /** True when depth [z] at (px, py) differs from a neighbour's by more than [EDGE_JUMP] of itself. */
+    private fun onEdge(disp: FloatArray, scale: RoadScale, px: Int, py: Int, z: Float): Boolean {
+        val row = py * DepthViews.W
+        return jump(disp, scale, row + maxOf(px - 1, 0), z) || jump(disp, scale, row + minOf(px + 1, DepthViews.W - 1), z) ||
+            jump(disp, scale, maxOf(py - 1, 0) * DepthViews.W + px, z) || jump(disp, scale, minOf(py + 1, DepthViews.H - 1) * DepthViews.W + px, z)
+    }
+
+    private fun jump(disp: FloatArray, scale: RoadScale, i: Int, z: Float): Boolean {
+        val zn = scale.depth(disp[i])
+        return zn <= 0f || abs(zn - z) > z * EDGE_JUMP
+    }
+
     companion object {
+        /** Share of its own depth by which a pixel may differ from a neighbour's and still count. */
+        const val EDGE_JUMP = 0.08f
         const val STRIDE = 2
         /** Metres: points farther from the camera are left out. */
         const val MAX_RANGE = 12f

@@ -213,13 +213,13 @@ private class RealityThread(
     private val frames = AtomicInteger(0)
     @Volatile var mask: ByteArray? = null
     private var maskUploaded: ByteArray? = null
-    /** The measured world (D93) and what of it is uploaded: heights on the occupancy grid, road colours on the memory grid. */
+    /** The measured world (D93) and what of it is uploaded: its things (height, side colour) and road colours, on the memory grid's square at 10 cm. */
     @Volatile var world: KWorld.World? = null
     private var worldUp: KWorld.World? = null
     private var worldHTex = 0; private var worldGTex = 0
-    private var worldHX = Float.NaN; private var worldHY = Float.NaN
     private var worldGX = Float.NaN; private var worldGY = Float.NaN
-    private val worldH = ByteArray(OCC * OCC)
+    private val worldH = ByteArray(WORLD_G * WORLD_G * 4)
+    private val worldHeights = ShortArray(WORLD_G * WORLD_G)
     private val worldG = ByteArray(WORLD_G * WORLD_G * 4)
     private val worldBuf = ByteBuffer.allocateDirect(WORLD_G * WORLD_G * 4).order(ByteOrder.nativeOrder())
 
@@ -399,7 +399,7 @@ private class RealityThread(
         worldHTex = gen { GLES30.glGenTextures(1, it, 0) }
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, worldHTex)
         texParams(GLES30.GL_NEAREST)
-        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_R8, OCC, OCC, 0, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, null)
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, WORLD_G, WORLD_G, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
         worldGTex = gen { GLES30.glGenTextures(1, it, 0) }
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, worldGTex)
         texParams(GLES30.GL_LINEAR)
@@ -495,28 +495,24 @@ private class RealityThread(
     }
 
     /**
-     * The measured world round the car into two textures (D93, V3.4), when the world arrives or a
-     * grid moved: heights on the occupancy grid's square (20 cm), road colours on the memory
-     * grid's square (10 cm). Grids move every ten metres or so, so this is rare.
+     * The measured world round the car into two textures (D93, V3.4), on the memory grid's
+     * square at the world's own 10 cm, when the world arrives or the grid moved (every ten
+     * metres or so, so this is rare): its things (height, side colour) and its road colours.
      */
     private fun uploadWorld() {
         val w = world ?: run { worldUp = null; return }
-        val fresh = w !== worldUp
+        if (w === worldUp && mem.x0 == worldGX && mem.y0 == worldGY) return
         GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
-        if (fresh || occ.x0 != worldHX || occ.y0 != worldHY) {
-            WorldWindow.heights(w.grid, occ.x0, occ.y0, OCC, OCC_RES, worldH)
-            worldBuf.clear(); worldBuf.put(worldH, 0, OCC * OCC); worldBuf.position(0)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, worldHTex)
-            GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, OCC, OCC, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, worldBuf)
-            worldHX = occ.x0; worldHY = occ.y0
-        }
-        if (fresh || mem.x0 != worldGX || mem.y0 != worldGY) {
-            WorldWindow.ground(w.grid, mem.x0, mem.y0, WORLD_G, mem.size / WORLD_G, worldG)
-            worldBuf.clear(); worldBuf.put(worldG); worldBuf.position(0)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, worldGTex)
-            GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, WORLD_G, WORLD_G, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, worldBuf)
-            worldGX = mem.x0; worldGY = mem.y0
-        }
+        val res = mem.size / WORLD_G
+        WorldWindow.things(w.grid, mem.x0, mem.y0, WORLD_G, res, worldH, worldHeights)
+        worldBuf.clear(); worldBuf.put(worldH); worldBuf.position(0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, worldHTex)
+        GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, WORLD_G, WORLD_G, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, worldBuf)
+        WorldWindow.ground(w.grid, mem.x0, mem.y0, WORLD_G, res, worldG)
+        worldBuf.clear(); worldBuf.put(worldG); worldBuf.position(0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, worldGTex)
+        GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, WORLD_G, WORLD_G, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, worldBuf)
+        worldGX = mem.x0; worldGY = mem.y0
         worldUp = w
     }
 
@@ -584,6 +580,7 @@ private class RealityThread(
         bind2d(10, occ.tex[occ.cur]); obsProg.int("uOcc", 10)
         obsProg.vec4("uOccRect", occ.x0, occ.y0, occ.size, OCC.toFloat())
         bind2d(12, worldHTex); obsProg.int("uWorldH", 12)
+        obsProg.vec4("uMemRect", mem.x0, mem.y0, mem.size, 1f)
         obsProg.float("uWorldOn", if (worldUp != null) 1f else 0f)
         bind2d(5, obsTex[curObs]); obsProg.int("uObsPrev", 5)
         obsProg.float("uObsReset", if (reset) 1f else 0f)
@@ -698,6 +695,7 @@ private class RealityThread(
         droneProg.vec4("uMemRect", mem.x0, mem.y0, mem.size, if (worldReady) 1f else 0f)
         bind2d(2, mem.tex[mem.cur]); droneProg.int("uMemory", 2)
         bind2d(13, worldGTex); droneProg.int("uWorldG", 13)
+        bind2d(12, worldHTex); droneProg.int("uWorldH", 12)
         droneProg.float("uWorldOn", if (worldUp != null) 1f else 0f)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glViewport(0, 0, w, h)
@@ -1300,8 +1298,9 @@ float occAt(vec2 car) {
     vec2 t = (toWorld(car) - uOccRect.xy) / uOccRect.z;
     if (any(lessThan(t, vec2(0.0))) || any(greaterThan(t, vec2(1.0)))) return 0.0;
     vec4 v = texture(uOcc, t);
-    // A thing the measured world (D93) has here counts as surely found.
-    float m = uWorldOn > 0.5 && texture(uWorldH, t).r > 0.0 ? 1.0 : 0.0;
+    // A thing the measured world (D93) has here counts as surely found (r: height, 0 = nothing).
+    vec2 tw = (toWorld(car) - uMemRect.xy) / uMemRect.z;
+    float m = uWorldOn > 0.5 && texture(uWorldH, tw).r > 0.0 ? 1.0 : 0.0;
     return max(max(v.r, v.g), m);
 }
 void main() {
@@ -1450,7 +1449,58 @@ uniform vec3 uRt;
 uniform vec3 uUp;
 uniform vec2 uHalf;
 uniform vec3 uCarColor;
+uniform sampler2D uWorldH;
 const vec3 SUN = vec3(0.42, -0.30, 0.86);
+
+// The first thing of the measured world (D93) that the ray o + t d meets before tEnd: its t (or
+// -1), the face's car-frame normal and the thing's own colour. The world's things are columns on
+// the memory grid's square, 10 cm a side (uWorldH: r = height, gba = side colour); the ray walks that grid
+// cell by cell (Amanatides–Woo), only over the part of it lower than the tallest thing can be,
+// and stops at the first column it enters below that column's top, on its side or on its top.
+float thingHit(vec3 o, vec3 d, float tEnd, out vec3 nrm, out vec3 side) {
+    nrm = vec3(0.0, 0.0, 1.0);
+    side = vec3(0.0);
+    if (uWorldOn < 0.5) return -1.0;
+    float hMax = ${WorldWindow.MAX_H};
+    float t0 = 0.0;
+    if (o.z > hMax) {
+        if (d.z > -1e-4) return -1.0;
+        t0 = (hMax - o.z) / d.z;
+    }
+    if (t0 >= tEnd) return -1.0;
+    float res = uMemRect.z / ${WORLD_G}.0;
+    int n = ${WORLD_G};
+    vec2 dw = vec2(d.x * uPose.z + d.y * uPose.w, -d.x * uPose.w + d.y * uPose.z) / res;
+    vec2 p = (toWorld((o + t0 * d).xy) - uMemRect.xy) / res;
+    ivec2 c = ivec2(floor(p));
+    ivec2 stp = ivec2(dw.x >= 0.0 ? 1 : -1, dw.y >= 0.0 ? 1 : -1);
+    vec2 tDelta = vec2(abs(dw.x) > 1e-6 ? 1.0 / abs(dw.x) : 1e9, abs(dw.y) > 1e-6 ? 1.0 / abs(dw.y) : 1e9);
+    vec2 tMax = vec2(abs(dw.x) > 1e-6 ? t0 + (float(c.x) + step(0.0, dw.x) - p.x) / dw.x : 1e9,
+                     abs(dw.y) > 1e-6 ? t0 + (float(c.y) + step(0.0, dw.y) - p.y) / dw.y : 1e9);
+    float tIn = t0;
+    int axis = -1;
+    for (int k = 0; k < 256; k++) {
+        float tOut = min(min(tMax.x, tMax.y), tEnd);
+        if (c.x >= 0 && c.y >= 0 && c.x < n && c.y < n) {
+            vec4 v = texelFetch(uWorldH, c, 0);
+            if (v.r > 0.0) {
+                float h = (v.r * 255.0 - 1.0) / 254.0 * hMax;
+                side = v.gba;
+                if (o.z + d.z * tIn <= h) {
+                    // In through a side: the face's normal, world frame, into the car frame.
+                    vec2 wn = axis == 0 ? vec2(-float(stp.x), 0.0) : (axis == 1 ? vec2(0.0, -float(stp.y)) : -normalize(dw));
+                    nrm = vec3(wn.x * uPose.z - wn.y * uPose.w, wn.x * uPose.w + wn.y * uPose.z, 0.0);
+                    return tIn;
+                }
+                if (d.z < 0.0 && o.z + d.z * tOut <= h) return (h - o.z) / d.z;
+            }
+        }
+        if (tOut >= tEnd) break;
+        if (tMax.x < tMax.y) { tIn = tMax.x; tMax.x += tDelta.x; c.x += stp.x; axis = 0; }
+        else { tIn = tMax.y; tMax.y += tDelta.y; c.y += stp.y; axis = 1; }
+    }
+    return -1.0;
+}
 
 // Ray against a box: distance (or -1) and the face normal.
 float box(vec3 o, vec3 d, vec3 lo, vec3 hi, out vec3 nrm) {
@@ -1489,12 +1539,25 @@ void main() {
         float now = smoothstep(0.0, 0.45, vis);
         vec3 known = mix(en.rgb, c.rgb, cover > 0.0 ? now : 1.0);
         float ka = max(now, cover);
-        float hard = solid(p.xy);
+        // With the measured world on, it stands for the things; the walls are then only the
+        // edge of the free ground, which the view goes on past.
+        float hard = uWorldOn > 0.5 ? 0.0 : solid(p.xy);
         wcol = mix(known, mix(skyOf(normalize(p - EYE0)), known, ka), hard);
         wa = mix(ka, 1.0, hard);
         tp = tw;
     }
-    if (wa > 0.995) {
+    vec3 tn;
+    vec3 tside;
+    float tt = thingHit(e, d, min(tg, 80.0), tn, tside);
+    if (tt > 0.0 && (tw < 0.0 || tt < tw || wa < 0.5)) {
+        // A thing the world measured: in the cameras' colour where one sees that spot now, else
+        // in its own measured colour, lit by the sun.
+        vec3 p = e + tt * d;
+        vec4 c = live(p, tn, vis);
+        float now = smoothstep(0.0, 0.45, vis);
+        col = mix(tside * (0.62 + 0.38 * max(dot(tn, SUN), 0.0)), c.rgb, now);
+        tp = tt;
+    } else if (wa > 0.995) {
         col = wcol;
     } else if (tg < 1e8) {
         // The ground: the cameras now and the memory, each by the detail it has here, so the

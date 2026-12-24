@@ -74,6 +74,22 @@ class WorldBuilderTest {
         assertEquals(0, WorldBuilder(WorldGrid()).addView(view, disp, fit, rgba, 0f, 0f, 0f))
     }
 
+    @Test fun pixelsOnADepthEdgeAreLeftOut() {
+        val (disp0, rgba) = scene()
+        val idx = IntArray(cap); val invZ = FloatArray(cap)
+        val fit = RoadScale(cap).also { assertTrue(it.fit(disp0, idx, invZ, view.roadPixels(4, idx, invZ))) }
+        fun wall(z: (Int) -> Float) = FloatArray(DepthViews.W * DepthViews.H) { s / z(it % DepthViews.W) + b }
+        val flat = wall { 4f }
+        val step = wall { if (it <= 181) 4f else 8f }
+        // The model blends the two sides of an edge: a "flying" column at 6 m between them.
+        val flying = wall { if (it < 181) 4f else if (it == 181) 6f else 8f }
+        val nFlat = WorldBuilder(WorldGrid()).addView(view, flat, fit, rgba, 0f, 0f, 0f)
+        val nStep = WorldBuilder(WorldGrid()).addView(view, step, fit, rgba, 0f, 0f, 0f)
+        val nFly = WorldBuilder(WorldGrid()).addView(view, flying, fit, rgba, 0f, 0f, 0f)
+        assertTrue("an edge drops its pixels: $nStep < $nFlat", nStep < nFlat)
+        assertEquals("nothing is left floating between the sides", nStep, nFly)
+    }
+
     @Test fun poseMovesThePoints() {
         val (disp, rgba) = scene()
         val idx = IntArray(cap); val invZ = FloatArray(cap)

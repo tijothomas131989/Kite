@@ -4,11 +4,13 @@ ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..","..")
 src=open(os.path.join(ROOT,'app/src/main/java/app/kite/probe/ui/RealityGl.kt')).read()
 rig=open(os.path.join(ROOT,'app/src/main/java/app/kite/probe/domain/usecase/QuadRig.kt')).read()
 consts=dict(re.findall(r'const val (\w+) = ([\d.]+)f',rig))
+ww=dict(re.findall(r'const val (\w+) = ([\d.]+)f',open(os.path.join(ROOT,'app/src/main/java/app/kite/probe/domain/usecase/WorldWindow.kt')).read()))
 local=dict(re.findall(r'const val (\w+) = (\d+)\n',src)); local.update((k,repr(float(v))) for k,v in re.findall(r'const val (\w+) = ([\d.]+)f\n',src))
 def sub(t):
     def f(m):
         e=m.group(1)
         if e in local: return local[e]
+        if e.startswith('WorldWindow.'): return repr(float(ww[e.split('.')[1]]))
         mm=re.fullmatch(r'QuadRig\.(\w+)(?: ([-+]) ([\d.]+)f)?',e)
         v=float(consts[mm.group(1)])
         if mm.group(2): v=v+float(mm.group(3)) if mm.group(2)=='+' else v-float(mm.group(3))
