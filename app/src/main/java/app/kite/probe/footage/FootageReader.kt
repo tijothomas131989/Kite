@@ -59,7 +59,7 @@ object FootageReader {
         var depthModel: DepthModel? = null
         var probe: DepthProbe? = null
         if (gl != null) runCatching {
-            val m = DepthModel.open(context).also { depthModel = it }
+            val m = DepthModel.open(context, preferCpu = true).also { depthModel = it }
             probe = DepthProbe(m)
         }.onFailure { AppLog.i("depth", "Depth model not available: ${it.javaClass.simpleName}: ${it.message}") }
         try {

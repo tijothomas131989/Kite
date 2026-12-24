@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import rig
 D = np.pi/180
 sess = ort.InferenceSession(os.environ.get('KITE_DEPTH_ONNX', 'model/dav2s_q.onnx'), providers=['CPUExecutionProvider'])
 INP = sess.get_inputs()[0].name
-VW, VH, HFOV = 364, 266, 80.0
+VW, VH, HFOV = 280, 210, 80.0  # D104 (was 364 x 266)
 MEAN = np.array([0.485, 0.456, 0.406]); STD = np.array([0.229, 0.224, 0.225])
 
 def view_rays(c, dyaw, dpitch):

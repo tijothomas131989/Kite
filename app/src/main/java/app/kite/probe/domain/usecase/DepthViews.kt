@@ -17,8 +17,10 @@ import kotlin.math.tan
  * allocation per pixel.
  */
 object DepthViews {
-    const val W = 364
-    const val H = 266
+    // D104: 280 × 210 (was 364 × 266, about 1.9 times slower on the car unit). Multiples of 14,
+    // the model's patch size.
+    const val W = 280
+    const val H = 210
     const val HFOV_DEG = 80f
     val YAWS = floatArrayOf(-50f, 0f, 50f)
 

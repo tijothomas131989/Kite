@@ -46,7 +46,7 @@ class WorldBuilderTest {
         val n = view.roadPixels(4, idx, invZ)
         val fit = RoadScale(cap)
         assertTrue(fit.fit(disp, idx, invZ, n))
-        assertEquals(s, fit.s, 1e-3f)
+        assertEquals(s, fit.s, 5e-3f)  // 0.25 %: fewer road pixels in 280 × 210 views (D104)
         val grid = WorldGrid()
         val points = WorldBuilder(grid).addView(view, disp, fit, rgba, 0f, 0f, 0f)
         assertTrue("points $points", points > 5000)
