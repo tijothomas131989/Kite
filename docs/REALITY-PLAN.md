@@ -56,6 +56,12 @@ video ──► Frame source ──► Motion (pose) ─────────
 | V3.4 | Renderer for the height field, live depth test, world fallback, sky. | Harness renders on the clips; CI green. |
 | V3.5 | Screen: progress, status, quality; field test on the tablet. | Owner's review. |
 
+### Progress
+
+- **V3.0 (24 Dec):** depth works on the owner's clips. The road line fits exactly where road is seen; parked cars stand clearly off it. Eleven key frames over 5 s fused into a 10 cm grid give the lane's real width, the walls on both sides and the parked cars as solid shapes, and the ground under our car fills from earlier frames (render sent to the owner). Prototype: `obs/fuse.py`, `obs/grid.py` (scratch, to move into `tools/reality`). Views with no road (a camera fully covered by a car) are left out for now; they will be fitted against the world already built (V3.3).
+- **V3.1 (24 Dec, build after 6af5881):** the decoder draws into a GPU texture and a shader makes the 640×360 grey frame (`footage/GlFrames.kt`), the same pixels the player shows; the raw brightness plane is only a logged fallback. The log names the decoder's colour format, profile and HDR transfer.
+- **V3.2 (24 Dec, started):** model file built in CI from pinned sources (`tools/depth/`, workflow "Depth model", Release "models", sha256 in `app/depth-model.sha256`; the same bytes built here and in CI). LiteRT 1.4.2 in the app (D94). Flat views drawn on the GPU (`GlFrames.view`), the model runner (`footage/DepthModel.kt`), the road fit (`domain/usecase/RoadScale.kt`) and the views (`DepthViews.kt`) with unit tests. While a video is read, four moments go through all twelve views and the log says how long the model takes on this device and where the road fit holds (`footage/DepthProbe.kt`). Nothing is drawn from it yet.
+
 ## 5. Rules kept
 
 - Offline: the model ships inside the app; nothing is downloaded at run time.

@@ -312,5 +312,7 @@ private val libraries = listOf(
     "Guava ListenableFuture (Google)" to "Apache 2.0",
     "Kotlin standard library and JetBrains annotations (JetBrains)" to "Apache 2.0",
     "kotlinx.serialization and kotlinx.coroutines (JetBrains)" to "Apache 2.0",
+    "LiteRT, on-device model runtime (Google)" to "Apache 2.0",
+    "Depth Anything V2 Small, depth model for the reality view (Depth Anything authors; github.com/DepthAnything/Depth-Anything-V2)" to "Apache 2.0",
     "App icon, gauges, fault-code texts and all other artwork and text" to "own work",
 )

@@ -58,6 +58,7 @@ object FootageReader {
     private suspend fun decode(context: Context, uri: Uri, track: FootageTrack, still: StillPixels?, gl: GlFrames?, onProgress: (Float) -> Unit) {
         val ex = MediaExtractor()
         var codec: MediaCodec? = null
+        var depthModel: DepthModel? = null
         try {
             ex.setDataSource(context, uri, null)
             val t = videoTrack(ex) ?: error("no video in this file")
@@ -71,6 +72,13 @@ object FootageReader {
             c.configure(format, gl?.surface, null, 0)
             c.start()
             AppLog.i("footage", "Reading $mime ${format.getInteger(MediaFormat.KEY_WIDTH)}x${format.getInteger(MediaFormat.KEY_HEIGHT)}, ${"%.1f".format(duration)} s with ${c.name}, ${if (gl != null) "frames via GPU" else "raw brightness plane"}; ${describe(format)}")
+            // A few moments also go through the depth model (D93, V3.2); its log decides the world builder's settings.
+            var probe: DepthProbe? = null
+            if (gl != null) runCatching {
+                val m = DepthModel.open(context).also { depthModel = it }
+                probe = DepthProbe(m)
+            }.onFailure { AppLog.i("depth", "Depth model not available: ${it.javaClass.simpleName}: ${it.message}") }
+            var nextProbe = 0
             val motion = FootageMotion()
             val gray = ByteArray(FootageMotion.W * FootageMotion.H)
             val shrink = Shrinker()
@@ -110,7 +118,19 @@ object FootageReader {
                 } else if (gl != null) {
                     // Drawn into the GPU's video texture; wait for it, then shrink it there.
                     c.releaseOutputBuffer(o, true)
-                    gl.await(FRAME_WAIT_MS).also { if (it) gl.gray(gray) else missed++ }
+                    gl.await(FRAME_WAIT_MS).also { got ->
+                        if (!got) { missed++; return@also }
+                        gl.gray(gray)
+                        val p = probe
+                        val sec = info.presentationTimeUs / 1e6
+                        if (p != null && duration > 0f && nextProbe < DepthProbe.AT.size && sec >= DepthProbe.AT[nextProbe] * duration) {
+                            nextProbe++
+                            runCatching { p.probe(gl, sec) }.onFailure {
+                                AppLog.i("depth", "Depth probe stopped: ${it.javaClass.simpleName}: ${it.message}")
+                                probe = null
+                            }
+                        }
+                    }
                 } else {
                     val r = runCatching { c.getOutputImage(o) }.getOrNull()?.use { shrink.fromImage(it, gray) }
                         ?: shrink.fromBuffer(c.getOutputBuffer(o), info, gray)
@@ -134,8 +154,10 @@ object FootageReader {
             onProgress(1f)
             val ms = (System.nanoTime() - started) / 1_000_000
             val (fwd, rev) = track.topSpeedsKmh()
+            probe?.let { AppLog.i("depth", "Depth probe: ${it.moments} moments, road scale in ${it.fitted} of ${it.viewsRun} views, model ${if (it.viewsRun > 0) it.modelMs / it.viewsRun else 0} ms a view") }
             AppLog.i("footage", "Read $frames frames in $ms ms (missed $missed); ${track.size} movement rows, ${"%.0f".format(track.distanceM())} m, top ${"%.0f".format(fwd)} km/h forward, ${"%.0f".format(rev)} km/h reverse")
         } finally {
+            runCatching { depthModel?.close() }
             runCatching { codec?.stop() }
             runCatching { codec?.release() }
             ex.release()
