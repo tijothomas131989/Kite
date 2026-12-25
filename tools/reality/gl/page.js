@@ -76,7 +76,7 @@ void main() {
   for (int i = 0; i < 4; i++) if (i != vCam && see(i, vP, uv, edge, len, th)) { o = vec4(grade(i, pick(uFrame, uv)), 1.0); return; }
   discard;
 }`;
-  const meshP = opts.mesh ? prog(SH.MESH_VS, SH.COMMON + (opts.meshDbg ? `in vec3 vP; flat in int vCam; void main() { vec3 k[4] = vec3[4](vec3(1,0.2,0.2), vec3(0.2,1,0.2), vec3(0.2,0.4,1), vec3(1,1,0.2)); o = vec4(k[vCam] * (0.6 + 0.4 * fract(vP.z)), 1.0); }` : SH.MESH_FS)) : null;
+  const meshP = opts.mesh ? prog(SH.MESH_VS, SH.COMMON + (opts.meshDbg ? `in vec3 vP; in float vSolid; flat in int vCam; uniform float uPass; void main() { if (uPass > 0.5) discard; vec3 k[4] = vec3[4](vec3(1,0.2,0.2), vec3(0.2,1,0.2), vec3(0.2,0.4,1), vec3(1,1,0.2)); o = vec4(k[vCam] * (0.6 + 0.4 * fract(vP.z)), 1.0); }` : SH.MESH_FS)) : null;
   const meshes = {};
   if (opts.mesh) for (const s of opts.shots) {
     const mb = await (await fetch(opts.mesh + s + '.bin')).arrayBuffer(); const m = { n: mb.byteLength / 16, vao: gl.createVertexArray() };
@@ -252,7 +252,7 @@ void main() {
           if (opts.meshOnly) { drone.use(); tri(); }
           gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
           meshP.use(); rig(meshP); pose(meshP, px, py, ph); meshP.v3('uEye', ex, ey, ez); meshP.v3('uFw', fx, fy, fz); meshP.v3('uRt', rx, ry, 0); meshP.v3('uUp', ux, uy, uz); meshP.v2('uHalf', hx, hx * H / W);
-          gl.bindVertexArray(meshes[s].vao); gl.drawArrays(gl.TRIANGLES, 0, meshes[s].n); gl.bindVertexArray(vao);
+          gl.bindVertexArray(meshes[s].vao); meshP.f('uPass', 0); gl.drawArrays(gl.TRIANGLES, 0, meshes[s].n); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); meshP.f('uPass', 1); gl.drawArrays(gl.TRIANGLES, 0, meshes[s].n); gl.disable(gl.BLEND); gl.depthMask(true); gl.bindVertexArray(vao);
         }
         gl.disable(gl.DEPTH_TEST);
         const pw = Math.floor(W * 0.26), phh = Math.floor(pw * 9 / 16), pad = Math.floor(W * 0.012);

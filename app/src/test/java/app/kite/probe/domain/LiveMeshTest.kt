@@ -73,7 +73,8 @@ class LiveMeshTest {
                 FloatArray(4) { verts.get(v * 4 + it) }
             }
             for (q in p) {
-                assertEquals("camera", view.camIndex.toFloat(), q[3], 0f)
+                assertEquals("camera", view.camIndex.toFloat(), kotlin.math.floor(q[3]), 0f)
+                assertTrue("solid share", q[3] - view.camIndex in 0f..0.5f)
                 assertTrue("not under the road: ${q[2]}", q[2] > -LiveMesh.MAX_BELOW)
             }
             // Heading 0: the track frame is the car frame moved to (10, -3).
@@ -85,6 +86,10 @@ class LiveMeshTest {
             assertTrue("triangle hangs from the box to the road: $zs", zs.max() - zs.min() < 0.6f)
         }
         assertTrue("box front triangles: $onBox", onBox > 200)
+        // The mesh fades out at its edges: some vertices are solid, the edge ones not.
+        val solid = (0 until g.vertices).map { verts.get(it * 4 + 3) - view.camIndex }
+        assertTrue("solid vertices", solid.count { it == 0.5f } > 50)
+        assertTrue("edge vertices", solid.count { it == 0f } > 20)
     }
 
     @Test fun theStoreGivesBackTheMomentsAndFindsTheOneToDraw() {

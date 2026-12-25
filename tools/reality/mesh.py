@@ -14,6 +14,7 @@ HOR = float(os.environ.get('MHOR', '0.03')); HORR = float(os.environ.get('MHORR'
 LOW = float(os.environ.get('MLOW', '0.3'))  # flat triangles higher than this (m) are not ground
 SKYUP = float(os.environ.get('MSKYUP', '0.0')); SKYL = float(os.environ.get('MSKYL', '165'))
 GTOL = float(os.environ.get('MGTOL', '0.15'))
+FADE = 3
 MAXR = float(os.environ.get('MMAXR', '20'))
 GRAZE = float(os.environ.get('MGRAZE', '0.15'))  # cut triangles whose face is this close to edge-on (cos)
 tr = np.loadtxt(f'{clip}/track.csv', delimiter=',', skiprows=1)
@@ -57,6 +58,7 @@ for fi in use:
           P = np.array(c['pos']) + R[np.ix_(ys, xs)] * np.where(np.isfinite(r), r, 0)[..., None]
           v &= ~((np.abs(P[..., 0]) < 0.9) & (np.abs(P[..., 1]) < 1.95) & (P[..., 2] < 1.6)) & (P[..., 2] > -0.5)
           W = np.stack([x + P[..., 0] * ch + P[..., 1] * sh, y - P[..., 0] * sh + P[..., 1] * ch, P[..., 2]], -1)
+          keep = []; cnt = np.zeros(v.shape, int)
           for (a, b2, c2) in (((0, 0), (0, 1), (1, 0)), ((0, 1), (1, 1), (1, 0))):
               A = (slice(a[0], len(ys) - 1 + a[0]), slice(a[1], len(xs) - 1 + a[1]))
               B = (slice(b2[0], len(ys) - 1 + b2[0]), slice(b2[1], len(xs) - 1 + b2[1]))
@@ -73,9 +75,18 @@ for fi in use:
               ground = m & (np.maximum(np.maximum(PA[..., 2], PB[..., 2]), PC[..., 2]) < GTOL)  # the road: left to the ground memory
               m &= ~ground
               ncut += cut.sum(); m &= ~cut
-              for S in (A, B, C):
-                  pass
+              for S in (A, B, C): cnt[S] += m
+              keep.append((A, B, C, m))
+          # Distance to the mesh's edge (an inner vertex has 6 triangles round it): the last FADE cells fade (D111).
+          dist = np.where(cnt == 6, FADE, 0)
+          for ps in range(1, FADE):
+              lo = np.full(dist.shape, 99); lo[1:] = np.minimum(lo[1:], dist[:-1]); lo[:-1] = np.minimum(lo[:-1], dist[1:])
+              lo[:, 1:] = np.minimum(lo[:, 1:], dist[:, :-1]); lo[:, :-1] = np.minimum(lo[:, :-1], dist[:, 1:])
+              dist = np.where((dist > ps) & (lo < ps), ps, dist)
+          wv = ci + 0.5 * dist / FADE
+          for (A, B, C, m) in keep:
               T = np.stack([W[A][m], W[B][m], W[C][m]], 1)  # (n,3,3)
-              tris.append(np.concatenate([T, np.full(T.shape[:2] + (1,), ci, float)], -1))
+              Wc = np.stack([wv[A][m], wv[B][m], wv[C][m]], 1)[..., None]
+              tris.append(np.concatenate([T, Wc], -1))
 V = np.concatenate(tris).astype(np.float32).reshape(-1, 4)
 V.tofile(out + '.bin'); print(f'key frames {use}: {len(V)//3} triangles, {ncut} cut at depth jumps')

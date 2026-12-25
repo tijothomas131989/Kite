@@ -1017,13 +1017,23 @@ private class RealityThread(
         meshProg.vec3("uUp", cam[8], cam[9], cam[10])
         meshProg.vec2("uHalf", cam[11], cam[12])
         GLES30.glBindVertexArray(meshVao)
+        meshProg.float("uPass", 0f)
         GLES30.glDrawElements(GLES30.GL_TRIANGLES, meshCount, GLES30.GL_UNSIGNED_INT, 0)
+        // The fading edges over the solid part (premultiplied), behind it hidden, not writing depth.
+        GLES30.glDepthFunc(GLES30.GL_LEQUAL)
+        GLES30.glDepthMask(false)
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        meshProg.float("uPass", 1f)
+        GLES30.glDrawElements(GLES30.GL_TRIANGLES, meshCount, GLES30.GL_UNSIGNED_INT, 0)
+        GLES30.glDisable(GLES30.GL_BLEND)
+        GLES30.glDepthMask(true)
         GLES30.glBindVertexArray(vao)
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glViewport(0, 0, w, h)
         GLES30.glEnable(GLES30.GL_BLEND)
-        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
         overProg.use()
         bind2d(0, sceneTex); overProg.int("uScene", 0)
         tri()
@@ -1382,6 +1392,15 @@ private class RealityThread(
         const val SPLAT_LIVE_Q1 = 0.3f
         /** Stored chunks this near the car are drawn, metres. */
         const val SPLAT_NEAR_M = 40f
+        /** Splat weight that still shows nothing in the picture: one splat alone stays hidden. */
+        const val SPLAT_LONE = 0.6f
+        /** Detail (liveOf's a) a wall's picture needs to be shown, fading in between. */
+        const val WALL_DETAIL0 = 0.08f
+        /** Weight (detail²) at which the ground is shown fully; below it fades into the haze. */
+        const val GROUND_KNOWN = 0.03f
+        /** Share of the ground memory's square over which it fades out at its sides. */
+        const val MEM_EDGE = 0.08f
+        const val WALL_DETAIL1 = 0.3f
         /** A live mesh moment is drawn while the car is within this of where it was built (m). */
         const val MESH_NEAR_M = 8f
         /** The near splats are picked again when the car has moved this far, metres… */
@@ -1615,6 +1634,9 @@ vec4 memory(vec2 carXY) {
         float q = g.a * ${WORLD_G_Q};
         if (q > m.a) m = vec4(mix(m.rgb, g.rgb, m.a > 0.0 ? 0.6 : 1.0), q);
     }
+    // Fading out towards the square's sides, so its edge is no straight line on the ground (D111).
+    vec2 e = min(t, 1.0 - t);
+    m.a *= smoothstep(0.0, ${MEM_EDGE}, min(e.x, e.y));
     return m;
 }
 
@@ -1682,7 +1704,12 @@ float reach(vec3 d) { return FAR * 1.05 / max(length(d.xy), 0.03); }
 vec3 skyOf(vec3 d) {
     vec4 z = texelFetch(uSky, ivec2(0, 1), 0);
     if (z.a < 0.5) return vec3(0.66, 0.73, 0.80) - vec3(0.20, 0.17, 0.12) * clamp(d.z, 0.0, 1.0);
-    vec3 h = texture(uSky, vec2(fract(atan(d.x, d.y) / TAU), 0.25)).rgb;
+    // The horizon's colour, blurred over ±27° (D111): sharp, it drew trees and walls caught in the
+    // sky as streaks fanning out over the whole sky.
+    float a0 = atan(d.x, d.y) / TAU;
+    vec3 h = vec3(0.0);
+    for (int k = -3; k <= 3; k++) h += texture(uSky, vec2(fract(a0 + float(k) * 0.025), 0.25)).rgb;
+    h /= 7.0;
     float el = asin(clamp(d.z, -1.0, 1.0));
     return mix(h, z.rgb, smoothstep(0.15, 1.45, el));
 }
@@ -2140,10 +2167,13 @@ uniform vec3 uUp;
 uniform vec2 uHalf;
 out vec2 vUv;
 out vec3 vP;
+out float vSolid;
 flat out int vCam;
 void main() {
     vec2 dw = aPos.xy - uPose.xy;
     vec3 c = vec3(dw.x * uPose.z - dw.y * uPose.w, dw.x * uPose.w + dw.y * uPose.z, aPos.z);
+    float cam = floor(aPos.w + 0.001);
+    vSolid = clamp((aPos.w - cam) * 2.0, 0.0, 1.0);
     vec3 car = vec3(0.0, 0.0, 0.8);
     vec3 sl = car - uEye;
     float u = clamp(dot(c - uEye, sl) / dot(sl, sl), 0.0, 1.0);
@@ -2155,23 +2185,29 @@ void main() {
     gl_Position = sight ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(dot(q, uRt) / uHalf.x, dot(q, uUp) / uHalf.y, (f0 + n0) / (f0 - n0) * z - 2.0 * f0 * n0 / (f0 - n0), z);
     vUv = vec2(0.0);
     vP = c;
-    vCam = int(aPos.w + 0.5);
+    vCam = int(cam);
 }
 """
         // Painted by the cameras as the ground is (D110): the one with the most detail on the spot
         // wins, one blocked by a nearer splat counts for little; else the camera that saw it.
         const val MESH_FS = """
 in vec3 vP;
+in float vSolid;
 flat in int vCam;
+// Pass 0: the solid inside, with depth. Pass 1: the edges fading out, blended over it (D111).
+uniform float uPass;
 void main() {
+    bool solid = vSolid > 0.98;
+    if (solid != (uPass < 0.5)) discard;
+    float a = solid ? 1.0 : vSolid;
     vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
     float vis;
     vec4 c = liveOf(vP, n, true, vis);
-    if (c.a > 0.0) { o = vec4(c.rgb, 1.0); return; }
+    if (c.a > 0.0) { o = vec4(c.rgb * a, a); return; }
     vec2 uv; float edge; float len; float th;
-    if (see(vCam, vP, uv, edge, len, th)) { o = vec4(grade(vCam, pick(uFrame, uv)), 1.0); return; }
+    if (see(vCam, vP, uv, edge, len, th)) { o = vec4(grade(vCam, pick(uFrame, uv)) * a, a); return; }
     for (int i = 0; i < 4; i++) {
-        if (i != vCam && see(i, vP, uv, edge, len, th)) { o = vec4(grade(i, pick(uFrame, uv)), 1.0); return; }
+        if (i != vCam && see(i, vP, uv, edge, len, th)) { o = vec4(grade(i, pick(uFrame, uv)) * a, a); return; }
     }
     discard;
 }
@@ -2183,7 +2219,7 @@ out vec4 o;
 void main() { o = texture(uScene, vUv); }
 """
 
-        const val COMPOSE_FS = """
+        val COMPOSE_FS = """
 uniform sampler2D uScene;
 uniform sampler2D uAcc;
 uniform float uGain;
@@ -2192,7 +2228,8 @@ out vec4 o;
 void main() {
     vec3 s = texture(uScene, vUv).rgb;
     vec4 a = texture(uAcc, vUv);
-    float cover = smoothstep(0.0, 0.25 * uGain, a.a);
+    // A lone splat (weight up to 1) shows as a disc: only where splats overlap is there a surface (D111).
+    float cover = smoothstep(${SPLAT_LONE} * uGain, (${SPLAT_LONE} + 1.0) * uGain, a.a);
     vec3 c = a.a > 1e-5 ? a.rgb / a.a : s;
     o = vec4(mix(s, c, cover), 1.0);
 }
@@ -2264,7 +2301,10 @@ void main() {
         vec4 m = memory(p.xy);
         float wl = c.a * c.a;
         float wm = m.a * m.a * 0.8;
-        col = wl + wm > 1e-6 ? (c.rgb * wl + m.rgb * wm) / (wl + wm) : vec3(0.24, 0.24, 0.25);
+        // Where neither knows the spot well (far off, seen only smeared into streaks), the horizon's
+        // colour that way, as haze, reached gradually so there is no edge (D111).
+        vec3 haze = skyOf(normalize(vec3(p.xy - e.xy, 0.0)));
+        col = mix(haze, (c.rgb * wl + m.rgb * wm) / max(wl + wm, 1e-6), smoothstep(0.0, ${GROUND_KNOWN}, wl + wm));
         vec2 q = max(abs(p.xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}), 0.0);
         col *= mix(0.45, 1.0, smoothstep(0.0, 0.7, length(q)));
         col = mix(col, wcol, wa);

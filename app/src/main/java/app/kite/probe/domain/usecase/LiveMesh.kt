@@ -59,7 +59,9 @@ object LiveMesh {
     val MAX_VERTS = RANGES
     /** Most indices a moment can have: two triangles a grid square. */
     val MAX_INDICES = VIEWS * (GW - 1) * (GH - 1) * 6
-    /** Floats a vertex: x, y, z (track frame), camera. */
+    /** Cells over which the mesh fades out at its edges. */
+    const val FADE = 3
+    /** Floats a vertex: x, y, z (track frame), camera + 0.5 × how solid (0..1). */
     const val VERT_FLOATS = 4
 
     private val ray = FloatArray(3)
@@ -126,7 +128,9 @@ class MeshGeometry {
     /** The view's points, car frame (for the edge-on test). */
     private val pts = FloatArray(LiveMesh.CELLS * 3)
     private var camX = 0f; private var camY = 0f; private var camZ = 0f
-    private val world = FloatArray(2)
+    /** Triangles drawn round each cell, and its distance (cells) to the mesh's edge. */
+    private val cnt = IntArray(LiveMesh.CELLS)
+    private val dist = IntArray(LiveMesh.CELLS)
 
     init {
         val r = FloatArray(3)
@@ -155,19 +159,37 @@ class MeshGeometry {
             val base = vi * LiveMesh.CELLS
             camX = c.px; camY = c.py; camZ = c.pz
             for (k in 0 until LiveMesh.CELLS) {
+                cnt[k] = 0
                 val cm = m.ranges[base + k].toInt() and 0xFFFF
                 if (cm == 0) { vmap[k] = -1; continue }
                 val range = cm / 100f
                 val q = (base + k) * 3
-                val x = c.px + rays[q] * range; val y = c.py + rays[q + 1] * range; val z = c.pz + rays[q + 2] * range
-                pts[k * 3] = x; pts[k * 3 + 1] = y; pts[k * 3 + 2] = z
-                verts.put(m.x + x * ch + y * sh).put(m.y - x * sh + y * ch).put(z).put(v.camIndex.toFloat())
+                pts[k * 3] = c.px + rays[q] * range; pts[k * 3 + 1] = c.py + rays[q + 1] * range; pts[k * 3 + 2] = c.pz + rays[q + 2] * range
                 vmap[k] = n++
             }
             for (j in 0 until LiveMesh.GH - 1) for (i in 0 until LiveMesh.GW - 1) {
                 val a = j * LiveMesh.GW + i; val b = a + 1; val cc = a + LiveMesh.GW; val d = cc + 1
                 tri(m, base, a, b, cc, indices)
                 tri(m, base, b, d, cc, indices)
+            }
+            // How far each vertex is from the mesh's edge (an inner one has all 6 triangles round
+            // it): the last [FADE] cells fade out, so the mesh ends softly, not in steps (D111).
+            for (k in 0 until LiveMesh.CELLS) dist[k] = if (cnt[k] == 6) LiveMesh.FADE else 0
+            for (pass in 1 until LiveMesh.FADE) {
+                for (k in 0 until LiveMesh.CELLS) {
+                    if (dist[k] <= pass) continue
+                    val i = k % LiveMesh.GW
+                    val near = (i > 0 && dist[k - 1] < pass) || (i < LiveMesh.GW - 1 && dist[k + 1] < pass) ||
+                        (k >= LiveMesh.GW && dist[k - LiveMesh.GW] < pass) || (k < LiveMesh.CELLS - LiveMesh.GW && dist[k + LiveMesh.GW] < pass)
+                    if (near) dist[k] = pass
+                }
+            }
+            for (k in 0 until LiveMesh.CELLS) {
+                if (vmap[k] < 0) continue
+                val x = pts[k * 3]; val y = pts[k * 3 + 1]
+                // The camera in the whole part, how solid the vertex is (0..1) halved in the fraction.
+                verts.put(m.x + x * ch + y * sh).put(m.y - x * sh + y * ch).put(pts[k * 3 + 2])
+                    .put(v.camIndex + 0.5f * dist[k] / LiveMesh.FADE)
             }
         }
         vertices = n
@@ -199,5 +221,6 @@ class MeshGeometry {
         val facing = abs(nx * mx + ny * my + nz * mz) / max(ml, 1e-6f)
         if (facing < LiveMesh.GRAZE && (abs(nz) < LiveMesh.FLAT || top > LiveMesh.LOW)) return
         out.put(va).put(vb).put(vc)
+        cnt[a]++; cnt[b]++; cnt[c]++
     }
 }
