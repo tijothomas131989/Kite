@@ -23,6 +23,10 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -87,20 +91,37 @@ object WorldJob {
                     while (!watch.readDone() && !watch.readFailed()) delay(500)
                     FrameDecoder(context, uri, gl)
                 }
-                dec.use { return pass(it, gl, model, track, splats, store, mesh, watch, views, full, onProgress) }
+                val fuser = Executors.newSingleThreadExecutor { r ->
+                    Thread({
+                        runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+                        r.run()
+                    }, "kite-fuse")
+                }
+                try {
+                    dec.use { return pass(it, gl, model, fuser, track, splats, store, mesh, watch, views, full, onProgress) }
+                } finally {
+                    // Stopped half way: what the fuse thread still does finishes before all is let go.
+                    fuser.shutdown()
+                    runCatching { fuser.awaitTermination(5, TimeUnit.SECONDS) }
+                }
             }
         } finally {
             gl.release()
         }
     }
 
-    private suspend fun pass(dec: FrameDecoder, gl: GlFrames, model: DepthModel, track: FootageTrack, splats: SplatCloud, store: SplatStore, mesh: MeshStore, watch: Watch, views: IntArray, full: Boolean, onProgress: (Float) -> Unit): KWorld.World {
+    private suspend fun pass(dec: FrameDecoder, gl: GlFrames, model: DepthModel, fuser: ExecutorService, track: FootageTrack, splats: SplatCloud, store: SplatStore, mesh: MeshStore, watch: Watch, views: IntArray, full: Boolean, onProgress: (Float) -> Unit): KWorld.World {
         AppLog.i("world", "Building the world of ${dec.description}; ${views.size} views a moment${if (full) ", every one at every moment (D127)" else ""}, where the video is watched first")
         var thin = 0
-        val rgba = ByteBuffer.allocateDirect(DepthModel.N * 4).order(ByteOrder.nativeOrder())
-        val disp = FloatArray(DepthModel.N)
+        // Two of each (D128): while one view is fused into the world on the fuse thread, the
+        // next one's picture is cut out and its depth found here.
         val road = RoadTables()
-        val fit = RoadScale(road.capacity)
+        val rgbaB = Array(2) { ByteBuffer.allocateDirect(DepthModel.N * 4).order(ByteOrder.nativeOrder()) }
+        val dispB = Array(2) { FloatArray(DepthModel.N) }
+        val fitB = Array(2) { RoadScale(road.capacity) }
+        val pending = arrayOfNulls<Future<*>>(2)
+        fun waitFor(b: Int) { pending[b]?.get(); pending[b] = null }
+        var slot = 0
         val grid = WorldGrid()
         val builder = WorldBuilder(grid)
         val splatter = SplatBuilder(splats)
@@ -173,33 +194,45 @@ object WorldJob {
                         if (vi !in views) continue
                         done++
                         val v = DepthViews.ALL[vi]
+                        val b = slot
+                        slot = 1 - slot
                         val v0 = System.nanoTime()
+                        waitFor(b)
+                        val rgba = rgbaB[b]; val disp = dispB[b]; val fit = fitB[b]
+                        val vw = System.nanoTime()
                         gl.view(v, rgba)
                         val v1 = System.nanoTime()
                         model.run(rgba, disp)
                         val v2 = System.nanoTime()
                         runs++; modelMs += model.lastMs
-                        stage[0] += v1 - v0; stage[1] += model.lastPrepNs; stage[2] += v2 - v1 - model.lastPrepNs
+                        stage[0] += v1 - vw; stage[1] += model.lastPrepNs; stage[2] += v2 - v1 - model.lastPrepNs
                         val ok = fit.fit(disp, road.idx[vi], road.invZ[vi], road.count[vi])
-                        var v3 = System.nanoTime()
-                        stage[3] += v3 - v2
+                        stage[3] += System.nanoTime() - v2
                         if (ok) {
                             fittedPerView[vi]++
-                            builder.addView(v, disp, fit, rgba, pose[0], pose[1], pose[2])
-                            val v4 = System.nanoTime()
-                            stage[4] += v4 - v3
-                            synchronized(splats) {
-                                val v5 = System.nanoTime()
-                                stage[6] += v5 - v4
-                                splatter.addView(v, disp, fit, rgba, pose[0], pose[1], pose[2])
-                                v3 = System.nanoTime()
-                                stage[5] += v3 - v5
-                            }
-                            LiveMesh.fill(vi, v, disp, fit, rgba, moment)
-                            stage[7] += System.nanoTime() - v3
+                            val cx = pose[0]; val cy = pose[1]; val ch = pose[2]
+                            // Fused on the fuse thread, while the next view is made here (D128).
+                            pending[b] = fuser.submit(Runnable {
+                                val f0 = System.nanoTime()
+                                builder.addView(v, disp, fit, rgba, cx, cy, ch)
+                                val f1 = System.nanoTime()
+                                stage[4] += f1 - f0
+                                var f3 = f1
+                                synchronized(splats) {
+                                    val f2 = System.nanoTime()
+                                    stage[6] += f2 - f1
+                                    splatter.addView(v, disp, fit, rgba, cx, cy, ch)
+                                    f3 = System.nanoTime()
+                                    stage[5] += f3 - f2
+                                }
+                                LiveMesh.fill(vi, v, disp, fit, rgba, moment)
+                                stage[7] += System.nanoTime() - f3
+                            })
                         }
                         budget.record((System.nanoTime() - v0) / 1e6f)
                     }
+                    // The moment is whole only when its last views are fused.
+                    waitFor(0); waitFor(1)
                     viewsUsed += done
                     if (done < views.size) thin++
                     // The moment's surfaces for the live mesh (D108).
@@ -208,9 +241,9 @@ object WorldJob {
                     viewsPerMoment = done
                     if (moments % STAGES_EVERY == 1) stages = stageText(stage, runs)
                     // What the car has left behind goes to the store; a full working set too.
-                    val full = splats.full
-                    if (rx.isNaN() || kotlin.math.hypot(pose[0] - rx, pose[1] - ry) > RETIRE_EVERY_M || full) {
-                        retire(pose[0], pose[1], if (full) RETIRE_FULL_M else RETIRE_SPLATS_M)
+                    val cloudFull = splats.full
+                    if (rx.isNaN() || kotlin.math.hypot(pose[0] - rx, pose[1] - ry) > RETIRE_EVERY_M || cloudFull) {
+                        retire(pose[0], pose[1], if (cloudFull) RETIRE_FULL_M else RETIRE_SPLATS_M)
                         rx = pose[0]; ry = pose[1]
                     }
                     grid.retireFar(pose[0], pose[1], RETIRE_M)
