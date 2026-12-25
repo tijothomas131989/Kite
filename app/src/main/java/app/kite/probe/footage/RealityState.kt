@@ -36,6 +36,8 @@ object RealityState {
     var meshStore: app.kite.probe.domain.usecase.MeshStore? by mutableStateOf(null)
     /** Building the world: 0..1, or -1 when not building. */
     var worldProgress by mutableFloatStateOf(-1f)
+    /** Building it again with every view, for replays (D127): 0..1, or -1 when not. */
+    var fullProgress by mutableFloatStateOf(-1f)
     /** Where the video is watched, and whether it plays: the world is built there first (V4.1). */
     @Volatile var watchSec = 0f
     @Volatile var watchPlaying = false
@@ -74,6 +76,7 @@ object RealityState {
         meshStore?.let { runCatching { it.close() } }
         meshStore = null
         worldProgress = -1f
+        fullProgress = -1f
         worldError = null
     }
 }

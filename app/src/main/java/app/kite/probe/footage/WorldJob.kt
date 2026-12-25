@@ -60,14 +60,20 @@ object WorldJob {
      * being read; [onProgress] gets the share built, 0..1. Throws when the video or the model
      * cannot be read.
      */
-    suspend fun build(context: Context, uri: Uri, track: FootageTrack, splats: SplatCloud, store: SplatStore, mesh: MeshStore, watch: Watch, views: IntArray = ALL_VIEWS, onProgress: (Float) -> Unit): KWorld.World =
+    suspend fun build(context: Context, uri: Uri, track: FootageTrack, splats: SplatCloud, store: SplatStore, mesh: MeshStore, watch: Watch, views: IntArray = ALL_VIEWS, full: Boolean = false, onProgress: (Float) -> Unit): KWorld.World =
         GlFrames.onOwnThread {
             // Behind the reading and the video: those must stay smooth.
             runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
-            buildOnThread(context, uri, track, splats, store, mesh, watch, views, onProgress)
+            buildOnThread(context, uri, track, splats, store, mesh, watch, views, full, onProgress)
         }
 
-    private suspend fun buildOnThread(context: Context, uri: Uri, track: FootageTrack, splats: SplatCloud, store: SplatStore, mesh: MeshStore, watch: Watch, views: IntArray, onProgress: (Float) -> Unit): KWorld.World {
+    /**
+     * Moments of the last build that got fewer than all its views (the budget while playing,
+     * D106). Above 0, the world is built again with every view after it (D127, [build] with full).
+     */
+    @Volatile var lastThin = 0; private set
+
+    private suspend fun buildOnThread(context: Context, uri: Uri, track: FootageTrack, splats: SplatCloud, store: SplatStore, mesh: MeshStore, watch: Watch, views: IntArray, full: Boolean, onProgress: (Float) -> Unit): KWorld.World {
         val gl = GlFrames()
         try {
             DepthModel.open(context).use { model ->
@@ -81,15 +87,16 @@ object WorldJob {
                     while (!watch.readDone() && !watch.readFailed()) delay(500)
                     FrameDecoder(context, uri, gl)
                 }
-                dec.use { return pass(it, gl, model, track, splats, store, mesh, watch, views, onProgress) }
+                dec.use { return pass(it, gl, model, track, splats, store, mesh, watch, views, full, onProgress) }
             }
         } finally {
             gl.release()
         }
     }
 
-    private suspend fun pass(dec: FrameDecoder, gl: GlFrames, model: DepthModel, track: FootageTrack, splats: SplatCloud, store: SplatStore, mesh: MeshStore, watch: Watch, views: IntArray, onProgress: (Float) -> Unit): KWorld.World {
-        AppLog.i("world", "Building the world of ${dec.description}; ${views.size} views a moment, where the video is watched first")
+    private suspend fun pass(dec: FrameDecoder, gl: GlFrames, model: DepthModel, track: FootageTrack, splats: SplatCloud, store: SplatStore, mesh: MeshStore, watch: Watch, views: IntArray, full: Boolean, onProgress: (Float) -> Unit): KWorld.World {
+        AppLog.i("world", "Building the world of ${dec.description}; ${views.size} views a moment${if (full) ", every one at every moment (D127)" else ""}, where the video is watched first")
+        var thin = 0
         val rgba = ByteBuffer.allocateDirect(DepthModel.N * 4).order(ByteOrder.nativeOrder())
         val disp = FloatArray(DepthModel.N)
         val road = RoadTables()
@@ -158,7 +165,7 @@ object WorldJob {
                     moments++
                     synchronized(splats) { splats.moment = moments }
                     // While playing: only the views that fit before the car reaches the next moment (D103, D106).
-                    val want = budget.count(watch.playing(), at - watch.sec(), pose[3], keys.minM)
+                    val want = if (full) views.size else budget.count(watch.playing(), at - watch.sec(), pose[3], keys.minM)
                     moment.begin(at, pose[0], pose[1], pose[2])
                     var done = 0
                     for (vi in budget.order) {
@@ -194,6 +201,7 @@ object WorldJob {
                         budget.record((System.nanoTime() - v0) / 1e6f)
                     }
                     viewsUsed += done
+                    if (done < views.size) thin++
                     // The moment's surfaces for the live mesh (D108).
                     if (moment.views > 0) mesh.append(moment)
                     msPerView = budget.msPerView
@@ -220,6 +228,7 @@ object WorldJob {
             etaSec = ((order.spans - order.builtCount) * spanMs / 1000f).toInt()
             onProgress((order.builtCount.toFloat() / order.spans).coerceIn(0f, 0.99f))
         }
+        lastThin = thin
         grid.finish()
         retire(0f, 0f, -1f)
         store.finish()
@@ -231,7 +240,7 @@ object WorldJob {
             "world",
             "World built in ${ms / 1000} s ($jumps jumps): $moments moments, ${grid.points} points, ${grid.tiles().size} tiles; " +
                 "${store.splats} splats in ${store.chunks} chunks (fused from ${splats.samples} depth samples; ${splats.unconfirmed} surface cells seen by one moment only let go, ${splats.refused} votes found no free block); " +
-                "live mesh ${mesh.count} moments, ${mesh.bytes / 1024} KB; " +
+                "live mesh ${mesh.count} moments, ${mesh.bytes / 1024} KB; $thin moments with fewer than all views; " +
                 "model ${if (runs > 0) modelMs / runs else 0} ms a view, ${budget.msPerView.toInt()} ms with the cut-out, ${if (moments > 0) "%.1f".format(viewsUsed.toFloat() / moments) else "0"} views a moment; road fit per view (of $moments): $used; " +
                 "ms a view: ${stageText(stage, runs)}",
         )
@@ -292,6 +301,14 @@ object WorldStore {
      */
     const val BUILDER = 14
     private const val PREFIX = "b$BUILDER-"
+    /** Name ending of a store being built; [FULL_PART] for the build with every view (D127). */
+    const val PART = ".part"
+    const val FULL_PART = ".fullpart"
+
+    /** Marks that the video's saved world has every view at every moment (D127). */
+    private fun fullFile(context: Context, uri: Uri, durationSec: Float): File = File(file(context, uri, durationSec).path.removeSuffix(".kworld") + ".full")
+    fun isFull(context: Context, uri: Uri, durationSec: Float): Boolean = fullFile(context, uri, durationSec).isFile
+    fun markFull(context: Context, uri: Uri, durationSec: Float) { runCatching { fullFile(context, uri, durationSec).createNewFile() } }
 
     private fun dir(context: Context) = File(context.cacheDir, "worlds")
 
@@ -327,16 +344,16 @@ object WorldStore {
             .getOrNull()
     }
 
-    fun newMesh(context: Context, uri: Uri, durationSec: Float): MeshStore =
-        MeshStore.create(File(meshFile(context, uri, durationSec).path + ".part"))
+    fun newMesh(context: Context, uri: Uri, durationSec: Float, part: String = PART): MeshStore =
+        MeshStore.create(File(meshFile(context, uri, durationSec).path + part))
 
-    fun dropMesh(context: Context, uri: Uri, durationSec: Float) {
-        File(meshFile(context, uri, durationSec).path + ".part").delete()
+    fun dropMesh(context: Context, uri: Uri, durationSec: Float, part: String = PART) {
+        File(meshFile(context, uri, durationSec).path + part).delete()
     }
 
-    fun keepMesh(context: Context, uri: Uri, durationSec: Float) {
+    fun keepMesh(context: Context, uri: Uri, durationSec: Float, part: String = PART) {
         val f = meshFile(context, uri, durationSec)
-        if (!File(f.path + ".part").renameTo(f)) error("could not save the mesh")
+        if (!File(f.path + part).renameTo(f)) error("could not save the mesh")
         AppLog.i("world", "Live mesh saved: ${f.length() / 1024} KB")
     }
 
@@ -350,18 +367,21 @@ object WorldStore {
     }
 
     /** A new store for the video's splats, at the `.part` name until [keepSplats]. */
-    fun newSplats(context: Context, uri: Uri, durationSec: Float): SplatStore =
-        SplatStore.create(File(splatFile(context, uri, durationSec).path + ".part"))
+    fun newSplats(context: Context, uri: Uri, durationSec: Float, part: String = PART): SplatStore =
+        SplatStore.create(File(splatFile(context, uri, durationSec).path + part))
 
     /** A half-built store goes. */
-    fun dropSplats(context: Context, uri: Uri, durationSec: Float) {
-        File(splatFile(context, uri, durationSec).path + ".part").delete()
+    fun dropSplats(context: Context, uri: Uri, durationSec: Float, part: String = PART) {
+        File(splatFile(context, uri, durationSec).path + part).delete()
     }
 
-    /** The finished splats under their own name. */
-    fun keepSplats(context: Context, uri: Uri, durationSec: Float) {
+    /**
+     * The finished splats under their own name. Over a store the view still reads: that one
+     * keeps its own (now nameless) file until it is closed.
+     */
+    fun keepSplats(context: Context, uri: Uri, durationSec: Float, part: String = PART) {
         val f = splatFile(context, uri, durationSec)
-        if (!File(f.path + ".part").renameTo(f)) error("could not save the splats")
+        if (!File(f.path + part).renameTo(f)) error("could not save the splats")
         AppLog.i("world", "Splats saved: ${f.length() / 1024} KB")
     }
 

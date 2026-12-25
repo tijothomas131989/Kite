@@ -241,6 +241,7 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
             readDone = { RealityState.done },
             readFailed = { RealityState.error != null },
         )
+        var built = false
         try {
             val world = withContext(Dispatchers.Default) {
                 WorldStore.dropOld(context)
@@ -265,6 +266,7 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
                     try {
                         WorldJob.build(context, uri, track, splats, store, mesh, watch) { p -> RealityState.worldProgress = p }
                             .also { w ->
+                                built = true
                                 if (RealityState.splats === splats) RealityState.splats = null
                                 runCatching { WorldStore.keepSplats(context, uri, length); WorldStore.keepMesh(context, uri, length); WorldStore.save(context, uri, length, w) }
                                     .onFailure { AppLog.i("world", "World not saved: ${it.message}") }
@@ -291,6 +293,46 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
             RealityState.worldError = e.message ?: e.javaClass.simpleName
         }
         RealityState.worldProgress = -1f
+        // D127: while the video plays, a moment gets only the views that fit before the car
+        // reaches the next one (4 of 12 on the owner's phone), and that thin world was what every
+        // replay showed. So once it is there, it is built again with every view at every moment,
+        // behind the view, and takes its place when done; replays then show the whole world.
+        if (RealityState.world == null || WorldStore.isFull(context, uri, length)) return@LaunchedEffect
+        if (built && WorldJob.lastThin == 0) { WorldStore.markFull(context, uri, length); return@LaunchedEffect }
+        RealityState.fullProgress = 0f
+        val splats2 = SplatCloud()
+        val store2 = WorldStore.newSplats(context, uri, length, WorldStore.FULL_PART)
+        val mesh2 = WorldStore.newMesh(context, uri, length, WorldStore.FULL_PART)
+        try {
+            val w2 = withContext(Dispatchers.Default) {
+                WorldJob.build(context, uri, track, splats2, store2, mesh2, watch, full = true) { p -> RealityState.fullProgress = p }
+                    .also { w ->
+                        WorldStore.keepSplats(context, uri, length, WorldStore.FULL_PART)
+                        WorldStore.keepMesh(context, uri, length, WorldStore.FULL_PART)
+                        WorldStore.save(context, uri, length, w)
+                        WorldStore.markFull(context, uri, length)
+                    }
+            }
+            val oldSplats = RealityState.splatStore
+            val oldMesh = RealityState.meshStore
+            RealityState.splatStore = store2
+            RealityState.meshStore = mesh2
+            RealityState.world = w2
+            AppLog.i("world", "World with every view in place of the thin one (D127)")
+            RealityState.fullProgress = -1f
+            // The view may still be reading the old ones off its thread for a moment.
+            kotlinx.coroutines.delay(5_000)
+            if (oldSplats !== RealityState.splatStore) runCatching { oldSplats?.close() }
+            if (oldMesh !== RealityState.meshStore) runCatching { oldMesh?.close() }
+        } catch (e: Throwable) {
+            runCatching { store2.close() }
+            runCatching { mesh2.close() }
+            WorldStore.dropSplats(context, uri, length, WorldStore.FULL_PART)
+            WorldStore.dropMesh(context, uri, length, WorldStore.FULL_PART)
+            RealityState.fullProgress = -1f
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            AppLog.i("world", "World with every view not built: ${e.javaClass.simpleName}: ${e.message}")
+        }
     }
     val carMask = RealityState.carMask
     LaunchedEffect(carMask, playback.gl) { playback.gl?.setMask(carMask) }
@@ -509,6 +551,19 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
             Text("3D world ready: ${"%.0f".format(tiles * (WorldGrid.TILE * WorldGrid.CELL) * (WorldGrid.TILE * WorldGrid.CELL))} m² of road, ${"%,d".format(things)} splats of what stands (builder ${WorldStore.BUILDER}).", fontSize = 13.sp, color = pal.muted.c())
         }
         RealityState.worldError?.let { Text("3D world not built: $it", fontSize = 13.sp, color = pal.muted.c()) }
+        // D127: the world built again with every camera view, for the next replay.
+        val fp = RealityState.fullProgress
+        if (fp >= 0f) {
+            Column {
+                val eta = WorldJob.etaSec
+                Text(
+                    "Adding every camera view to the 3D world for the next replay… ${(fp * 100).roundToInt()} %" +
+                        if (eta > 0) " (about ${if (eta < 90) "$eta s" else "${(eta + 30) / 60} min"})" else "",
+                    fontSize = 13.sp, color = pal.muted.c(),
+                )
+                LinearProgressIndicator(progress = { fp }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+            }
+        }
         if (!gpu) {
             val why = RealityGl.failWhy
             Text(
