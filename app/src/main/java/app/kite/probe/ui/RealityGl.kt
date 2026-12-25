@@ -19,6 +19,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.kite.probe.domain.usecase.KWorld
+import app.kite.probe.domain.usecase.LiveMesh
+import app.kite.probe.domain.usecase.MeshGeometry
+import app.kite.probe.domain.usecase.MeshMoment
+import app.kite.probe.domain.usecase.MeshStore
 import app.kite.probe.domain.usecase.QuadRig
 import app.kite.probe.domain.usecase.SplatCloud
 import app.kite.probe.domain.usecase.SplatNear
@@ -27,6 +31,8 @@ import app.kite.probe.domain.usecase.WorldWindow
 import app.kite.probe.log.AppLog
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.nio.ShortBuffer
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -99,6 +105,7 @@ internal class RealityVideoView(
     @Volatile private var world: KWorld.World? = null
     @Volatile private var splats: SplatCloud? = null
     @Volatile private var splatStore: SplatStore? = null
+    @Volatile private var meshStore: MeshStore? = null
 
     private var thread: RealityThread? = null
     private var player: MediaPlayer? = null
@@ -147,6 +154,12 @@ internal class RealityVideoView(
         thread?.splatStore = store; thread?.splats = live
     }
 
+    /** The live mesh moments of this video (D108): drawn from the moment being watched. */
+    fun setMesh(store: MeshStore?) {
+        meshStore = store
+        thread?.meshStore = store
+    }
+
     fun isPlaying(): Boolean = if (prepared) runCatching { player?.isPlaying }.getOrNull() ?: false else wantPlay
     fun position(): Int = if (prepared) runCatching { player?.currentPosition }.getOrNull()?.also { lastPos = it } ?: lastPos else lastPos
     fun play() {
@@ -170,7 +183,7 @@ internal class RealityVideoView(
         val w = scaled(width); val h = scaled(height)
         st.setDefaultBufferSize(w, h)
         thread = RealityThread(st, w, h, this, pose) { surface -> main.post { startPlayer(surface) } }
-            .also { it.mask = mask; it.world = world; it.splats = splats; it.splatStore = splatStore; it.start() }
+            .also { it.mask = mask; it.world = world; it.splats = splats; it.splatStore = splatStore; it.meshStore = meshStore; it.start() }
     }
 
     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
@@ -274,6 +287,20 @@ private class RealityThread(
     private var pickStore: SplatStore? = null; private var pickCloud: SplatCloud? = null
     private var pickVersion = -1L
     private var pickFailed = false
+    /** The live mesh (D108): the moment's surfaces, built off this thread into [meshVerts] / [meshIdx], then uploaded whole. */
+    @Volatile var meshStore: MeshStore? = null
+    private var meshVao = 0; private var meshVbo = 0; private var meshIbo = 0
+    private var meshCount = 0
+    private var meshShown = -1; private var meshShownStore: MeshStore? = null
+    private val meshWorker = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "kite-mesh") }
+    private val meshBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var meshReady = false
+    @Volatile private var meshReadyIdx = 0
+    private var meshFailed = false
+    private val meshGeo by lazy { MeshGeometry() }
+    private val meshMoment = MeshMoment()
+    private val meshVerts: FloatBuffer = ByteBuffer.allocateDirect(LiveMesh.MAX_VERTS * LiveMesh.VERT_FLOATS * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+    private val meshIdx: ShortBuffer = ByteBuffer.allocateDirect(LiveMesh.MAX_INDICES * 2).order(ByteOrder.nativeOrder()).asShortBuffer()
     // The drawn scene and the splats' sums, at the drawing size, sharing one depth buffer (D95).
     private var sceneTex = 0; private var accTex = 0; private var depthRb = 0
     private var sceneFbo = 0; private var accFbo = 0
@@ -327,6 +354,8 @@ private class RealityThread(
     private lateinit var droneProg: Prog
     private lateinit var splatProg: Prog
     private lateinit var composeProg: Prog
+    private lateinit var meshProg: Prog
+    private lateinit var overProg: Prog
     private lateinit var occlProg: Prog
     private lateinit var memProg: Prog
     private lateinit var rawProg: Prog
@@ -443,6 +472,7 @@ private class RealityThread(
             RealityGl.fail("${t.javaClass.simpleName}: ${t.message}")
         } finally {
             splatWorker.shutdownNow()
+            meshWorker.shutdownNow()
             runCatching { videoSurface?.release() }
             runCatching { videoST?.release() }
             if (display != EGL14.EGL_NO_DISPLAY) {
@@ -526,11 +556,26 @@ private class RealityThread(
         GLES30.glVertexAttribDivisor(3, 1)
         GLES30.glBindVertexArray(vao)
 
+        // The live mesh (D108): per vertex its place (track frame) and camera; 16-bit indices.
+        meshVao = gen { GLES30.glGenVertexArrays(1, it, 0) }
+        GLES30.glBindVertexArray(meshVao)
+        meshVbo = gen { GLES30.glGenBuffers(1, it, 0) }
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, meshVbo)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, LiveMesh.MAX_VERTS * LiveMesh.VERT_FLOATS * 4, null, GLES30.GL_DYNAMIC_DRAW)
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glVertexAttribPointer(0, 4, GLES30.GL_FLOAT, false, LiveMesh.VERT_FLOATS * 4, 0)
+        meshIbo = gen { GLES30.glGenBuffers(1, it, 0) }
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, meshIbo)
+        GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, LiveMesh.MAX_INDICES * 2, null, GLES30.GL_DYNAMIC_DRAW)
+        GLES30.glBindVertexArray(vao)
+
         copyProg = Prog(VS100, COPY_FS, es3 = false)
         rawProg = Prog(VS300, RAW_FS)
         droneProg = Prog(VS300, COMMON + DRONE_FS)
         splatProg = Prog(SPLAT_VS, SPLAT_FS)
         composeProg = Prog(VS300, COMPOSE_FS)
+        meshProg = Prog(MESH_VS, COMMON + MESH_FS)
+        overProg = Prog(VS300, OVER_FS)
         // The occlusion map (D100): a depth texture alone (sampled as distances, nearest texel).
         // Optional: a GPU that cannot make it still gets the whole view, without the hiding.
         occlTex = gen { GLES30.glGenTextures(1, it, 0) }
@@ -594,7 +639,7 @@ private class RealityThread(
 
         val px = pose.x; val py = pose.y; val ph = pose.heading; val pt = pose.timeSec
         // The splats first: what they hide from each camera is known before anything is painted from the cameras.
-        if (view.drone && pose.set) uploadSplats(px, py)
+        if (view.drone && pose.set) { uploadSplats(px, py); uploadMesh(pt, px, py) }
         if (view.drone && fresh) {
             if (pose.set) occlusion(px, py, ph)
             val jump = !worldReady || jumped(pt)
@@ -643,6 +688,7 @@ private class RealityThread(
         } else {
             drone(w, h, px, py, ph, 0)
         }
+        if (meshCount > 0 && pose.set) drawMesh(w, h, px, py, ph)
         // The cameras as recorded, small, bottom left.
         val pw = (w * 0.26f).toInt(); val phh = pw * 9 / 16
         val pad = (w * 0.012f).toInt()
@@ -907,6 +953,81 @@ private class RealityThread(
                 requestRender()
             }
         }
+    }
+
+    /**
+     * The live mesh moment to draw (D108): the latest one built at or before the video time near
+     * the car. Read and built off this thread when it changes; the result goes up here, whole.
+     */
+    private fun uploadMesh(t: Float, px: Float, py: Float) {
+        if (meshReady) {
+            meshVerts.position(0); meshIdx.position(0)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, meshVbo)
+            if (meshGeo.vertices > 0) GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, meshGeo.vertices * LiveMesh.VERT_FLOATS * 4, meshVerts)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+            GLES30.glBindVertexArray(meshVao)
+            if (meshReadyIdx > 0) GLES30.glBufferSubData(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0, meshReadyIdx * 2, meshIdx)
+            GLES30.glBindVertexArray(vao)
+            meshCount = meshReadyIdx
+            meshReady = false
+        }
+        val store = meshStore
+        if (store == null) { meshCount = 0; meshShown = -1; meshShownStore = null; return }
+        if (meshBusy.get() || meshReady) return
+        val i = store.find(t, px, py, MESH_NEAR_M)
+        if (i < 0) { meshCount = 0; meshShown = -1; return }
+        if (i == meshShown && store === meshShownStore) return
+        meshShown = i; meshShownStore = store
+        meshBusy.set(true)
+        meshWorker.execute {
+            try {
+                store.read(i, meshMoment)
+                meshReadyIdx = meshGeo.build(meshMoment, meshVerts, meshIdx)
+                meshReady = true
+            } catch (e: Exception) {
+                if (!meshFailed) AppLog.i("reality", "Live mesh not read: ${e.javaClass.simpleName}: ${e.message}")
+                meshFailed = true
+            } finally {
+                meshBusy.set(false)
+                requestRender()
+            }
+        }
+    }
+
+    /**
+     * The live mesh (D108) over the picture: drawn with its own depth into the scene buffer
+     * (cleared to see-through), painted from the cameras now, then laid over the screen.
+     */
+    private fun drawMesh(w: Int, h: Int, px: Float, py: Float, ph: Float) {
+        sceneTargets(w, h)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, sceneFbo)
+        GLES30.glViewport(0, 0, w, h)
+        GLES30.glClearColor(0f, 0f, 0f, 0f)
+        GLES30.glClearDepthf(1f)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDepthFunc(GLES30.GL_LESS)
+        GLES30.glDepthMask(true)
+        meshProg.use()
+        rig(meshProg)
+        setPose(meshProg, px, py, ph)
+        meshProg.vec3("uEye", cam[0], cam[1], cam[2])
+        meshProg.vec3("uFw", cam[3], cam[4], cam[5])
+        meshProg.vec3("uRt", cam[6], cam[7], 0f)
+        meshProg.vec3("uUp", cam[8], cam[9], cam[10])
+        meshProg.vec2("uHalf", cam[11], cam[12])
+        GLES30.glBindVertexArray(meshVao)
+        GLES30.glDrawElements(GLES30.GL_TRIANGLES, meshCount, GLES30.GL_UNSIGNED_SHORT, 0)
+        GLES30.glBindVertexArray(vao)
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        GLES30.glViewport(0, 0, w, h)
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        overProg.use()
+        bind2d(0, sceneTex); overProg.int("uScene", 0)
+        tri()
+        GLES30.glDisable(GLES30.GL_BLEND)
     }
 
     /**
@@ -1261,6 +1382,8 @@ private class RealityThread(
         const val SPLAT_LIVE_Q1 = 0.3f
         /** Stored chunks this near the car are drawn, metres. */
         const val SPLAT_NEAR_M = 40f
+        /** A live mesh moment is drawn while the car is within this of where it was built (m). */
+        const val MESH_NEAR_M = 8f
         /** The near splats are picked again when the car has moved this far, metres… */
         const val SPLAT_REPICK_M = 5f
         /** …or new ones were built, at most this often, ms. */
@@ -2005,6 +2128,56 @@ void main() {
 """
 
         // The splats' sums over the drone picture: their mean colour, fading in with their weight.
+        // The live mesh (D108): track frame into the car frame, the drone camera's projection;
+        // cut, like the splats, on the line of sight from the eye to our car.
+        val MESH_VS = """
+layout(location = 0) in vec4 aPos;
+uniform vec4 uPose;
+uniform vec3 uEye;
+uniform vec3 uFw;
+uniform vec3 uRt;
+uniform vec3 uUp;
+uniform vec2 uHalf;
+out vec2 vUv;
+out vec3 vP;
+flat out int vCam;
+void main() {
+    vec2 dw = aPos.xy - uPose.xy;
+    vec3 c = vec3(dw.x * uPose.z - dw.y * uPose.w, dw.x * uPose.w + dw.y * uPose.z, aPos.z);
+    vec3 car = vec3(0.0, 0.0, 0.8);
+    vec3 sl = car - uEye;
+    float u = clamp(dot(c - uEye, sl) / dot(sl, sl), 0.0, 1.0);
+    bool sight = length(c - (uEye + u * sl)) < ${SPLAT_SIGHT_M} && u < 0.95;
+    vec3 q = c - uEye;
+    float z = dot(q, uFw);
+    float n0 = ${SPLAT_NEAR};
+    float f0 = ${SPLAT_FAR};
+    gl_Position = sight ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(dot(q, uRt) / uHalf.x, dot(q, uUp) / uHalf.y, (f0 + n0) / (f0 - n0) * z - 2.0 * f0 * n0 / (f0 - n0), z);
+    vUv = vec2(0.0);
+    vP = c;
+    vCam = int(aPos.w + 0.5);
+}
+"""
+        // Painted from the camera that saw it, else from any camera that sees the spot now.
+        const val MESH_FS = """
+in vec3 vP;
+flat in int vCam;
+void main() {
+    vec2 uv; float edge; float len; float th;
+    if (see(vCam, vP, uv, edge, len, th)) { o = vec4(grade(vCam, pick(uFrame, uv)), 1.0); return; }
+    for (int i = 0; i < 4; i++) {
+        if (i != vCam && see(i, vP, uv, edge, len, th)) { o = vec4(grade(i, pick(uFrame, uv)), 1.0); return; }
+    }
+    discard;
+}
+"""
+        const val OVER_FS = """
+uniform sampler2D uScene;
+in vec2 vUv;
+out vec4 o;
+void main() { o = texture(uScene, vUv); }
+"""
+
         const val COMPOSE_FS = """
 uniform sampler2D uScene;
 uniform sampler2D uAcc;

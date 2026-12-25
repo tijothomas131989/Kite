@@ -6,6 +6,10 @@ import app.kite.probe.domain.usecase.FootageTrack
 import app.kite.probe.domain.usecase.SplatCloud
 import app.kite.probe.domain.usecase.SplatNear
 import app.kite.probe.domain.usecase.SplatStore
+import app.kite.probe.domain.usecase.LiveMesh
+import app.kite.probe.domain.usecase.MeshGeometry
+import app.kite.probe.domain.usecase.MeshMoment
+import app.kite.probe.domain.usecase.MeshStore
 import app.kite.probe.domain.usecase.ViewBudget
 import app.kite.probe.log.AppLog
 import kotlinx.coroutines.runBlocking
@@ -54,17 +58,34 @@ object WorldCheck {
         storeFile.delete()
         val splats = SplatCloud()
         val t1 = System.nanoTime()
+        val meshFile = File(file.parentFile, "check.kmesh")
+        val mesh = MeshStore.create(meshFile)
         val world = SplatStore.create(storeFile).use { store ->
             val watch = WorldJob.Watch(sec = { 0f }, playing = { false }, readDone = { true }, readFailed = { false })
             var shown = -1
             // The four most useful views a moment (as a slow device does while behind): the
             // emulator's CPU is slow, and the whole path is still run.
             val views = ViewBudget().order.copyOf(CHECK_VIEWS)
-            val w = WorldJob.build(context, uri, track, splats, store, watch, views) { p ->
+            val w = WorldJob.build(context, uri, track, splats, store, mesh, watch, views) { p ->
                 val pc = (p * 10).toInt()
                 if (pc != shown) { shown = pc; say("built ${pc * 10} %") }
             }
-            say("World built in ${(System.nanoTime() - t1) / 1_000_000} ms: ${store.splats} splats in ${store.chunks} chunks, ${w.grid.tiles().size} road tiles")
+            say("World built in ${(System.nanoTime() - t1) / 1_000_000} ms: ${store.splats} splats in ${store.chunks} chunks, ${w.grid.tiles().size} road tiles; live mesh ${mesh.count} moments, ${mesh.bytes / 1024} KB")
+            // The live mesh (D108) as the GPU view would draw it, at the same places.
+            val geo = MeshGeometry()
+            val mv = ByteBuffer.allocateDirect(LiveMesh.MAX_VERTS * LiveMesh.VERT_FLOATS * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+            val mi = ByteBuffer.allocateDirect(LiveMesh.MAX_INDICES * 2).order(ByteOrder.nativeOrder()).asShortBuffer()
+            val mm = MeshMoment()
+            val mp = FloatArray(6)
+            for (sec in floatArrayOf(3f, 8f, 13f, 17.5f)) {
+                if (!track.at(sec, mp)) continue
+                val i = mesh.find(sec, mp[0], mp[1], MESH_NEAR_M)
+                if (i < 0) { say("at $sec s: no mesh moment"); continue }
+                val t0m = System.nanoTime()
+                mesh.read(i, mm)
+                val n = geo.build(mm, mv, mi)
+                say("at $sec s: mesh of ${"%.2f".format(mesh.time(i))} s, ${mm.views} views, ${geo.vertices} vertices, ${n / 3} triangles in ${(System.nanoTime() - t0m) / 1_000_000} ms")
+            }
             // What the GPU view would draw, at a few places along the drive.
             val buf = ByteBuffer.allocateDirect(SPLAT_GPU * SplatCloud.BYTES).order(ByteOrder.nativeOrder())
             var order = IntArray(0)
@@ -87,12 +108,15 @@ object WorldCheck {
             }
             w
         }
+        mesh.close()
+        meshFile.delete()
         storeFile.delete()
         say("World check done: ${world.grid.tiles().size} tiles, splats written")
     }
 
     private const val SPLAT_GPU = 400_000  // as RealityThread
     private const val NEAR_M = 40f  // as RealityThread
+    private const val MESH_NEAR_M = 8f  // as RealityThread
     private const val CHUNK_MAX = 65_536
     private const val CHECK_VIEWS = 4
 }

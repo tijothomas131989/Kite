@@ -8,6 +8,9 @@ import app.kite.probe.domain.usecase.ViewBudget
 import app.kite.probe.domain.usecase.FootageTrack
 import app.kite.probe.domain.usecase.KWorld
 import app.kite.probe.domain.usecase.KeyPicker
+import app.kite.probe.domain.usecase.LiveMesh
+import app.kite.probe.domain.usecase.MeshMoment
+import app.kite.probe.domain.usecase.MeshStore
 import app.kite.probe.domain.usecase.RoadScale
 import app.kite.probe.domain.usecase.RoadTables
 import app.kite.probe.domain.usecase.SplatBuilder
@@ -57,14 +60,14 @@ object WorldJob {
      * being read; [onProgress] gets the share built, 0..1. Throws when the video or the model
      * cannot be read.
      */
-    suspend fun build(context: Context, uri: Uri, track: FootageTrack, splats: SplatCloud, store: SplatStore, watch: Watch, views: IntArray = ALL_VIEWS, onProgress: (Float) -> Unit): KWorld.World =
+    suspend fun build(context: Context, uri: Uri, track: FootageTrack, splats: SplatCloud, store: SplatStore, mesh: MeshStore, watch: Watch, views: IntArray = ALL_VIEWS, onProgress: (Float) -> Unit): KWorld.World =
         GlFrames.onOwnThread {
             // Behind the reading and the video: those must stay smooth.
             runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
-            buildOnThread(context, uri, track, splats, store, watch, views, onProgress)
+            buildOnThread(context, uri, track, splats, store, mesh, watch, views, onProgress)
         }
 
-    private suspend fun buildOnThread(context: Context, uri: Uri, track: FootageTrack, splats: SplatCloud, store: SplatStore, watch: Watch, views: IntArray, onProgress: (Float) -> Unit): KWorld.World {
+    private suspend fun buildOnThread(context: Context, uri: Uri, track: FootageTrack, splats: SplatCloud, store: SplatStore, mesh: MeshStore, watch: Watch, views: IntArray, onProgress: (Float) -> Unit): KWorld.World {
         val gl = GlFrames()
         try {
             DepthModel.open(context).use { model ->
@@ -78,14 +81,14 @@ object WorldJob {
                     while (!watch.readDone() && !watch.readFailed()) delay(500)
                     FrameDecoder(context, uri, gl)
                 }
-                dec.use { return pass(it, gl, model, track, splats, store, watch, views, onProgress) }
+                dec.use { return pass(it, gl, model, track, splats, store, mesh, watch, views, onProgress) }
             }
         } finally {
             gl.release()
         }
     }
 
-    private suspend fun pass(dec: FrameDecoder, gl: GlFrames, model: DepthModel, track: FootageTrack, splats: SplatCloud, store: SplatStore, watch: Watch, views: IntArray, onProgress: (Float) -> Unit): KWorld.World {
+    private suspend fun pass(dec: FrameDecoder, gl: GlFrames, model: DepthModel, track: FootageTrack, splats: SplatCloud, store: SplatStore, mesh: MeshStore, watch: Watch, views: IntArray, onProgress: (Float) -> Unit): KWorld.World {
         AppLog.i("world", "Building the world of ${dec.description}; ${views.size} views a moment, where the video is watched first")
         val rgba = ByteBuffer.allocateDirect(DepthModel.N * 4).order(ByteOrder.nativeOrder())
         val disp = FloatArray(DepthModel.N)
@@ -94,6 +97,7 @@ object WorldJob {
         val grid = WorldGrid()
         val builder = WorldBuilder(grid)
         val splatter = SplatBuilder(splats)
+        val moment = MeshMoment()
         val out = ByteBuffer.allocate(RETIRE_BUFFER * SplatCloud.BYTES).order(ByteOrder.LITTLE_ENDIAN)
         var rx = Float.NaN; var ry = 0f
         fun retire(x: Float, y: Float, farM: Float) = synchronized(splats) {
@@ -152,6 +156,7 @@ object WorldJob {
                     synchronized(splats) { splats.moment = moments }
                     // While playing: only the views that fit before the car reaches the next moment (D103, D106).
                     val want = budget.count(watch.playing(), at - watch.sec(), pose[3], keys.minM)
+                    moment.begin(at, pose[0], pose[1], pose[2])
                     var done = 0
                     for (vi in budget.order) {
                         if (done >= want) break
@@ -166,10 +171,13 @@ object WorldJob {
                             fittedPerView[vi]++
                             builder.addView(v, disp, fit, rgba, pose[0], pose[1], pose[2])
                             synchronized(splats) { splatter.addView(v, disp, fit, rgba, pose[0], pose[1], pose[2]) }
+                            LiveMesh.fill(vi, v, disp, fit, rgba, moment)
                         }
                         budget.record((System.nanoTime() - v0) / 1e6f)
                     }
                     viewsUsed += done
+                    // The moment's surfaces for the live mesh (D108).
+                    if (moment.views > 0) mesh.append(moment)
                     msPerView = budget.msPerView
                     viewsPerMoment = done
                     // What the car has left behind goes to the store; a full working set too.
@@ -196,6 +204,7 @@ object WorldJob {
         grid.finish()
         retire(0f, 0f, -1f)
         store.finish()
+        mesh.finish()
         onProgress(1f)
         val ms = (System.nanoTime() - started) / 1_000_000
         val used = views.joinToString(" ") { "${DepthViews.ALL[it].cam.name[0].uppercaseChar()}${DepthViews.ALL[it].yawDeg.toInt()}:${fittedPerView[it]}" }
@@ -203,6 +212,7 @@ object WorldJob {
             "world",
             "World built in ${ms / 1000} s ($jumps jumps): $moments moments, ${grid.points} points, ${grid.tiles().size} tiles; " +
                 "${store.splats} splats in ${store.chunks} chunks (fused from ${splats.samples} depth samples; ${splats.unconfirmed} surface cells seen by one moment only let go, ${splats.refused} votes found no free block); " +
+                "live mesh ${mesh.count} moments, ${mesh.bytes / 1024} KB; " +
                 "model ${if (runs > 0) modelMs / runs else 0} ms a view, ${budget.msPerView.toInt()} ms with the cut-out, ${if (moments > 0) "%.1f".format(viewsUsed.toFloat() / moments) else "0"} views a moment; road fit per view (of $moments): $used",
         )
         return KWorld.World(grid, null)
@@ -251,7 +261,7 @@ object WorldStore {
      * builder is never shown: it is dropped and built again (D102: the tablet kept showing the
      * splats an older APK had built for the same video).
      */
-    const val BUILDER = 10
+    const val BUILDER = 11
     private const val PREFIX = "b$BUILDER-"
 
     private fun dir(context: Context) = File(context.cacheDir, "worlds")
@@ -275,6 +285,31 @@ object WorldStore {
 
     /** The video's splats (D95), next to its world: `<id>.ksplat`, written as `<id>.ksplat.part` until finished. */
     fun splatFile(context: Context, uri: Uri, durationSec: Float): File = File(file(context, uri, durationSec).path.removeSuffix(".kworld") + ".ksplat")
+
+    /** The video's live mesh moments (D108), next to its splats: `<id>.kmesh`, `.part` until finished. */
+    fun meshFile(context: Context, uri: Uri, durationSec: Float): File = File(file(context, uri, durationSec).path.removeSuffix(".kworld") + ".kmesh")
+
+    /** The video's finished mesh moments, or null (none, or damaged: then deleted, to be built again). */
+    fun openMesh(context: Context, uri: Uri, durationSec: Float): MeshStore? {
+        val f = meshFile(context, uri, durationSec)
+        if (!f.isFile) return null
+        return runCatching { MeshStore.open(f) }
+            .onFailure { AppLog.i("world", "Saved mesh not used (${it.message}); building it again"); f.delete() }
+            .getOrNull()
+    }
+
+    fun newMesh(context: Context, uri: Uri, durationSec: Float): MeshStore =
+        MeshStore.create(File(meshFile(context, uri, durationSec).path + ".part"))
+
+    fun dropMesh(context: Context, uri: Uri, durationSec: Float) {
+        File(meshFile(context, uri, durationSec).path + ".part").delete()
+    }
+
+    fun keepMesh(context: Context, uri: Uri, durationSec: Float) {
+        val f = meshFile(context, uri, durationSec)
+        if (!File(f.path + ".part").renameTo(f)) error("could not save the mesh")
+        AppLog.i("world", "Live mesh saved: ${f.length() / 1024} KB")
+    }
 
     /** The video's finished splats, or null (none, or damaged: then deleted, to be built again). */
     fun openSplats(context: Context, uri: Uri, durationSec: Float): SplatStore? {

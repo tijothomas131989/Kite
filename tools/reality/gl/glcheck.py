@@ -21,7 +21,7 @@ sh={}
 for name,body in re.findall(r'(?:const )?val (\w+) = """(.*?)"""',src,re.S):
     sh[name]=sub(body)  # a shader may take an earlier one (\${VIEW_DEPTH})
 H="#version 300 es\nprecision highp float;\nprecision highp int;\n"
-progs={k.lower()+'.frag':sh['COMMON']+sh[k] for k in ['DRONE_FS','MEM_FS','STAT_FS','ENV_FS','OCC_FS','OBS_FS','WALLS_FS','SKY_RAW_FS','SKY_FS']}; progs['raw.frag']=sh['RAW_FS']; progs['splat.vert']=sh['SPLAT_VS']; progs['splat.frag']=sh['SPLAT_FS']; progs['compose.frag']=sh['COMPOSE_FS']; progs['occl.vert']=sh['OCCL_VS']; progs['occl.frag']=sh['OCCL_FS']
+progs={k.lower()+'.frag':sh['COMMON']+sh[k] for k in ['DRONE_FS','MEM_FS','STAT_FS','ENV_FS','OCC_FS','OBS_FS','WALLS_FS','SKY_RAW_FS','SKY_FS']}; progs['raw.frag']=sh['RAW_FS']; progs['splat.vert']=sh['SPLAT_VS']; progs['splat.frag']=sh['SPLAT_FS']; progs['compose.frag']=sh['COMPOSE_FS']; progs['mesh.vert']=sh['MESH_VS']; progs['mesh.frag']=sh['COMMON']+sh['MESH_FS']; progs['over.frag']=sh['OVER_FS']; progs['occl.vert']=sh['OCCL_VS']; progs['occl.frag']=sh['OCCL_FS']
 ok=True
 for n,b in progs.items():
     open(os.path.join(tempfile.gettempdir(),f'kite-{n}'),'w').write(H+b)

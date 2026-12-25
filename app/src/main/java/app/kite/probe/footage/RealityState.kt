@@ -32,6 +32,8 @@ object RealityState {
     /** What stands in this video's world, as splats (D95): the stored ones, and while the world is built those being built. */
     var splatStore: app.kite.probe.domain.usecase.SplatStore? by mutableStateOf(null)
     var splats: app.kite.probe.domain.usecase.SplatCloud? by mutableStateOf(null)
+    /** Its live mesh moments (D108), stored or being built. */
+    var meshStore: app.kite.probe.domain.usecase.MeshStore? by mutableStateOf(null)
     /** Building the world: 0..1, or -1 when not building. */
     var worldProgress by mutableFloatStateOf(-1f)
     /** Where the video is watched, and whether it plays: the world is built there first (V4.1). */
@@ -69,6 +71,8 @@ object RealityState {
         splats = null
         splatStore?.let { runCatching { it.close() } }
         splatStore = null
+        meshStore?.let { runCatching { it.close() } }
+        meshStore = null
         worldProgress = -1f
         worldError = null
     }

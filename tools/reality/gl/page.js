@@ -55,6 +55,34 @@ async function run(opts) {
   const occlF = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, occlF); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, occlT, 0);
   gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('occl fbo');
   const pointMax = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1];
+  // Live depth mesh (prototype): triangles in the track frame, painted by the cameras now.
+  const MESH_VS = `layout(location = 0) in vec4 aPos;
+uniform vec4 uPose; uniform vec3 uEye; uniform vec3 uFw; uniform vec3 uRt; uniform vec3 uUp; uniform vec2 uHalf;
+out vec3 vP; flat out int vCam;
+void main() {
+  vec2 dw = aPos.xy - uPose.xy;
+  vec3 c = vec3(dw.x * uPose.z - dw.y * uPose.w, dw.x * uPose.w + dw.y * uPose.z, aPos.z);
+  vec3 car = vec3(0.0, 0.0, 0.8); vec3 sl = car - uEye; float u = clamp(dot(c - uEye, sl) / dot(sl, sl), 0.0, 1.0);
+  bool sight = length(c - (uEye + u * sl)) < 1.8 && u < 0.95;
+  vec3 q = c - uEye; float z = dot(q, uFw); float n0 = 0.1, f0 = 200.0;
+  gl_Position = vec4(dot(q, uRt) / uHalf.x, dot(q, uUp) / uHalf.y, (f0 + n0) / (f0 - n0) * z - 2.0 * f0 * n0 / (f0 - n0), z);
+  if (sight) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  vP = c; vCam = int(aPos.w + 0.5);
+}`;
+  const MESH_FS = `in vec3 vP; flat in int vCam; 
+void main() {
+  vec2 uv; float edge; float len; float th;
+  if (see(vCam, vP, uv, edge, len, th)) { o = vec4(grade(vCam, pick(uFrame, uv)), 1.0); return; }
+  for (int i = 0; i < 4; i++) if (i != vCam && see(i, vP, uv, edge, len, th)) { o = vec4(grade(i, pick(uFrame, uv)), 1.0); return; }
+  discard;
+}`;
+  const meshP = opts.mesh ? prog(SH.MESH_VS, SH.COMMON + SH.MESH_FS) : null;
+  const meshes = {};
+  if (opts.mesh) for (const s of opts.shots) {
+    const mb = await (await fetch(opts.mesh + s + '.bin')).arrayBuffer(); const m = { n: mb.byteLength / 16, vao: gl.createVertexArray() };
+    gl.bindVertexArray(m.vao); const bb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, mb, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0); gl.bindVertexArray(vao); meshes[s] = m; console.log('mesh', s, m.n);
+  }
   // OCCLSHOW=1: the map itself instead of the view (near = white, nothing = black), with the frame faint under it.
   const occlShowP = prog(SH.VS300, 'uniform sampler2D uOccl;\nuniform sampler2D uFrame;\nin vec2 vUv;\nout vec4 o;\nvoid main() { float d = texture(uOccl, vUv).r; vec3 f = texture(uFrame, vUv).rgb; o = vec4(d < 1.0 ? vec3(1.0 - min(d * 60.0 / 10.0, 1.0)) * vec3(1.0, 0.6, 0.6) : f * 0.35, 1.0); }');
   const bind = (u, t) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); };
@@ -218,6 +246,13 @@ async function run(opts) {
           gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); splatP.f('uPush', 0); splatP.f('uAccum', 1);
           gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, splatN); gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(vao);
           gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); compP.use(); bind(0, sceneT); compP.i('uScene', 0); bind(1, accT); compP.i('uAcc', 1); compP.f('uGain', gain); tri();
+        }
+        if (meshes[s]) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
+          if (opts.meshOnly) { drone.use(); tri(); }
+          gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
+          meshP.use(); rig(meshP); pose(meshP, px, py, ph); meshP.v3('uEye', ex, ey, ez); meshP.v3('uFw', fx, fy, fz); meshP.v3('uRt', rx, ry, 0); meshP.v3('uUp', ux, uy, uz); meshP.v2('uHalf', hx, hx * H / W);
+          gl.bindVertexArray(meshes[s].vao); gl.drawArrays(gl.TRIANGLES, 0, meshes[s].n); gl.bindVertexArray(vao);
         }
         gl.disable(gl.DEPTH_TEST);
         const pw = Math.floor(W * 0.26), phh = Math.floor(pw * 9 / 16), pad = Math.floor(W * 0.012);

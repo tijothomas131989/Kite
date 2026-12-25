@@ -247,29 +247,37 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
                 val saved = WorldStore.load(context, uri, length)
                 AppLog.i("world", if (saved != null) "Saved world found (builder ${WorldStore.BUILDER})" else "No saved world of builder ${WorldStore.BUILDER}: building it")
                 val savedSplats = saved?.let { WorldStore.openSplats(context, uri, length) }
-                if (saved != null && savedSplats != null) {
+                val savedMesh = saved?.let { WorldStore.openMesh(context, uri, length) }
+                if (saved != null && savedSplats != null && savedMesh != null) {
                     RealityState.splatStore = savedSplats
+                    RealityState.meshStore = savedMesh
                     saved
                 } else {
                     savedSplats?.close()
+                    savedMesh?.close()
                     RealityState.worldProgress = 0f
                     val splats = SplatCloud()
                     val store = WorldStore.newSplats(context, uri, length)
+                    val mesh = WorldStore.newMesh(context, uri, length)
                     RealityState.splatStore = store
+                    RealityState.meshStore = mesh
                     RealityState.splats = splats
                     try {
-                        WorldJob.build(context, uri, track, splats, store, watch) { p -> RealityState.worldProgress = p }
+                        WorldJob.build(context, uri, track, splats, store, mesh, watch) { p -> RealityState.worldProgress = p }
                             .also { w ->
                                 if (RealityState.splats === splats) RealityState.splats = null
-                                runCatching { WorldStore.keepSplats(context, uri, length); WorldStore.save(context, uri, length, w) }
+                                runCatching { WorldStore.keepSplats(context, uri, length); WorldStore.keepMesh(context, uri, length); WorldStore.save(context, uri, length, w) }
                                     .onFailure { AppLog.i("world", "World not saved: ${it.message}") }
                             }
                     } catch (e: Throwable) {
                         // Stopped or failed half way: what was built goes, so the next open builds it whole.
                         if (RealityState.splats === splats) RealityState.splats = null
                         if (RealityState.splatStore === store) RealityState.splatStore = null
+                        if (RealityState.meshStore === mesh) RealityState.meshStore = null
                         runCatching { store.close() }
+                        runCatching { mesh.close() }
                         WorldStore.dropSplats(context, uri, length)
+                        WorldStore.dropMesh(context, uri, length)
                         throw e
                     }
                 }
@@ -291,6 +299,8 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
     val splats = RealityState.splats
     val splatStore = RealityState.splatStore
     LaunchedEffect(splatStore, splats, playback.gl) { playback.gl?.setSplats(splatStore, splats) }
+    val meshStore = RealityState.meshStore
+    LaunchedEffect(meshStore, playback.gl) { playback.gl?.setMesh(meshStore) }
 
     // Debug screenshots (D86, D88): play the 6 s before the moment, so the memory world fills in, then pause.
     val shotAt = ScreenshotHook.realityAt
@@ -578,6 +588,7 @@ private fun RealityPane(
                     it.setMask(RealityState.carMask)
                     it.setWorld(RealityState.world)
                     it.setSplats(RealityState.splatStore, RealityState.splats)
+                    it.setMesh(RealityState.meshStore)
                     playback.gl = it
                 }
             },
