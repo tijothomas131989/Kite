@@ -163,6 +163,9 @@ void main() {
   }
   const seamT = [tex(4, 1, gl.NEAREST), tex(4, 1, gl.NEAREST)], seamF = seamT.map(fbo), seamP = SH.SEAM_FS ? P('SEAM_FS') : null; let curSeam = 0;
   seamF.forEach(f => clear(f, 0.5));
+  const profT = tex(64, 1, gl.LINEAR, true);
+  if (opts.prof) { gl.bindTexture(gl.TEXTURE_2D, profT); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 64, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(opts.prof)); }
+  function prof(Q) { bind(9, profT); Q.i('uProfile', 9); Q.f('uProfileOn', opts.prof ? 1 : 0); }
   let curStat = 0, statsReady = false, curEnv = 0, curObs = 0, curSky = 0, keyOk = false, key = [0, 0, 0, 0], memTick = 0;
   function rig(Q, grade = true) {
     gl.uniform4fv(Q.loc('uCamA'), camA); gl.uniform4fv(Q.loc('uCamB'), camB); gl.uniform3fv(Q.loc('uCamD'), camD); gl.uniform3fv(Q.loc('uCamR'), camR); gl.uniform3fv(Q.loc('uCamU'), camU);
@@ -192,7 +195,7 @@ void main() {
     occlusion(px, py, ph);
     const ns = 1 - curStat; target(statF[ns], 4, 2); statP.use(); rig(statP, false);
     bind(5, statT[curStat]); statP.i('uStatPrev', 5); statP.f('uStatRate', first ? 1 : 0.12); tri(); curStat = ns; statsReady = true;
-    if (seamP) { const n = 1 - curSeam; target(seamF[n], 4, 1); seamP.use(); rig(seamP); bind(5, seamT[curSeam]); seamP.i('uSeamPrev', 5); seamP.f('uSeamRate', first ? 1 : 0.25); tri(); curSeam = n; }
+    if (seamP) { const n = 1 - curSeam; target(seamF[n], 4, 1); seamP.use(); rig(seamP); prof(seamP); bind(5, seamT[curSeam]); seamP.i('uSeamPrev', 5); seamP.f('uSeamRate', first ? 1 : 0.25); tri(); curSeam = n; }
     if (first) reset(px, py);
     mem.follow(px, py); occ.follow(px, py); uploadWorld();
     // evidence
@@ -241,7 +244,7 @@ void main() {
         drone.use(); rig(drone); drone.v3('uEye', ex, ey, ez); drone.v3('uFw', fx, fy, fz); drone.v3('uRt', rx, ry, 0); drone.v3('uUp', ux, uy, uz);
         drone.v2('uHalf', hx, hx * H / W); drone.v3('uCarColor', 0.16, 0.23, 0.36); pose(drone, px, py, ph);
         drone.v4('uMemRect', mem.x0, mem.y0, mem.size, 1); bind(2, mem.tex[mem.cur]); drone.i('uMemory', 2); bind(13, worldGT); drone.i('uWorldG', 13); drone.f('uWorldOn', world ? 1 : 0);
-        drone.f('uSplatsOn', splatN > 0 ? 1 : 0); drone.f('uBowl', opts.bowl ? 1 : 0); bind(5, seamT[curSeam]); drone.i('uSeam', 5); tri();
+        drone.f('uSplatsOn', splatN > 0 ? 1 : 0); drone.f('uBowl', opts.bowl ? 1 : 0); prof(drone); bind(5, seamT[curSeam]); drone.i('uSeam', 5); tri();
         if (splatN > 0) {  // RealityThread.drawSplats: depth, sums, compose
           splatP.use(); rig(splatP); pose(splatP, px, py, ph);
           splatP.v3('uEye', ex, ey, ez); splatP.v3('uFw', fx, fy, fz); splatP.v3('uRt', rx, ry, 0); splatP.v3('uUp', ux, uy, uz); splatP.v2('uHalf', hx, hx * H / W); splatP.f('uRange', opts.range || 45); splatP.f('uGain', gain);

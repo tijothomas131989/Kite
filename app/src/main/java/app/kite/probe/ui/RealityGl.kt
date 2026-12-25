@@ -18,6 +18,8 @@ import android.view.TextureView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.kite.probe.domain.usecase.DepthView
+import app.kite.probe.domain.usecase.DepthViews
 import app.kite.probe.domain.usecase.KWorld
 import app.kite.probe.domain.usecase.LiveMesh
 import app.kite.probe.domain.usecase.MeshGeometry
@@ -27,7 +29,10 @@ import app.kite.probe.domain.usecase.QuadRig
 import app.kite.probe.domain.usecase.SplatCloud
 import app.kite.probe.domain.usecase.SplatNear
 import app.kite.probe.domain.usecase.SplatStore
+import app.kite.probe.domain.usecase.SurroundShape
+import app.kite.probe.domain.usecase.ViewBudget
 import app.kite.probe.domain.usecase.WorldWindow
+import app.kite.probe.footage.ShapeWorker
 import app.kite.probe.log.AppLog
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -336,6 +341,21 @@ private class RealityThread(
     private val statTex = IntArray(2); private val statFbo = IntArray(2)
     private val seamTex = IntArray(2); private val seamFbo = IntArray(2)
     private var curSeam = 0
+    // The surround surface's measured shape (D131): one flat view at a time to the depth model.
+    private var shapeTex = 0; private var shapeFbo = 0
+    private var profileTex = 0
+    private var shapeWorker: ShapeWorker? = null
+    private val shape = SurroundShape()
+    private val shapeTarget = FloatArray(2 * SurroundShape.BINS)
+    private val shapeShown = FloatArray(2 * SurroundShape.BINS)
+    private val profileBuf = ByteBuffer.allocateDirect(4 * SurroundShape.BINS).order(ByteOrder.nativeOrder())
+    private val shapeOrder = ViewBudget().order
+    private val shapeViewSec = FloatArray(DepthViews.ALL.size) { Float.NaN }
+    private var shapeNext = 0
+    private var shapeSec = -10f
+    private var shapeDrawn = 0L
+    private var shapeOn = false
+    private var frameSeen = false
     private var curStat = 0
     private var statsReady = false
     private val envTex = IntArray(2); private val envFbo = IntArray(2)
@@ -366,6 +386,7 @@ private class RealityThread(
     private lateinit var rawProg: Prog
     private lateinit var statProg: Prog
     private lateinit var seamProg: Prog
+    private lateinit var shapeProg: Prog
     private lateinit var envProg: Prog
     private lateinit var occProg: Prog
     private lateinit var obsProg: Prog
@@ -479,6 +500,7 @@ private class RealityThread(
         } finally {
             splatWorker.shutdownNow()
             meshWorker.shutdownNow()
+            shapeWorker?.close()
             runCatching { videoSurface?.release() }
             runCatching { videoST?.release() }
             if (display != EGL14.EGL_NO_DISPLAY) {
@@ -511,6 +533,8 @@ private class RealityThread(
             skyTex[i] = colorTex(SKY_N, 2); skyFbo[i] = fbo(skyTex[i]); repeatS(skyTex[i])
         }
         keyStatTex = colorTex(4, 2, GLES30.GL_NEAREST); keyStatFbo = fbo(keyStatTex)
+        shapeTex = colorTex(DepthViews.W, DepthViews.H, GLES30.GL_NEAREST); shapeFbo = fbo(shapeTex)
+        profileTex = colorTex(SurroundShape.BINS, 1); repeatS(profileTex)
         wallTex = colorTex(WALL_N, 1, GLES30.GL_NEAREST); wallFbo = fbo(wallTex)
         skyRawTex = colorTex(SKY_N, 2, GLES30.GL_NEAREST); skyRawFbo = fbo(skyRawTex)
         for (f in skyFbo) clear(f, 0f)
@@ -611,6 +635,7 @@ private class RealityThread(
         memProg = Prog(VS300, COMMON + MEM_FS)
         statProg = Prog(VS300, COMMON + STAT_FS)
         seamProg = Prog(VS300, COMMON + SEAM_FS)
+        shapeProg = Prog(VS300, SHAPE_VIEW_FS)
         envProg = Prog(VS300, COMMON + ENV_FS)
         occProg = Prog(VS300, COMMON + OCC_FS)
         obsProg = Prog(VS300, COMMON + OBS_FS)
@@ -636,6 +661,7 @@ private class RealityThread(
             copyProg.mat("uTex", texM)
             tri()
             fresh = true
+            frameSeen = true
         }
         val m = mask
         if (m != null && m !== maskUploaded && m.size == MASK_W * MASK_H) {
@@ -649,6 +675,7 @@ private class RealityThread(
         val px = pose.x; val py = pose.y; val ph = pose.heading; val pt = pose.timeSec
         // The splats first: what they hide from each camera is known before anything is painted from the cameras.
         if (view.drone && !view.bowl && pose.set) { uploadSplats(px, py); uploadMesh(pt, px, py) }
+        if (view.drone && view.bowl && pose.set && frameSeen) measure(px, py, ph, pt)
         if (view.drone && fresh) {
             if (pose.set) occlusion(px, py, ph)
             val jump = !worldReady || jumped(pt)
@@ -761,8 +788,81 @@ private class RealityThread(
         rig(seamProg)
         bind2d(5, seamTex[curSeam]); seamProg.int("uSeamPrev", 5)
         seamProg.float("uSeamRate", rate)
+        setShape(seamProg)
         tri()
         curSeam = next
+    }
+
+    private fun setShape(p: Prog) {
+        bind2d(PROFILE_UNIT, profileTex); p.int("uProfile", PROFILE_UNIT)
+        p.float("uProfileOn", if (view.bowl && shapeOn) 1f else 0f)
+    }
+
+    /**
+     * The surround surface's shape (D131): takes what the depth model found, hands it the next
+     * flat view of this frame, and eases the drawn shape towards what stands round the car now.
+     * While paused the views are measured once each.
+     */
+    private fun measure(px: Float, py: Float, ph: Float, pt: Float) {
+        if (pt < shapeSec - 0.25f || pt > shapeSec + 1.5f) {
+            // A jump in the video: what was seen is somewhere else.
+            shape.clear()
+            shapeViewSec.fill(Float.NaN)
+            shapeOn = false
+        }
+        shapeSec = pt
+        val worker = shapeWorker ?: ShapeWorker(view.context.applicationContext, ::requestRender).also { shapeWorker = it }
+        worker.take(shape)
+        if (worker.idle()) {
+            for (k in shapeOrder.indices) {
+                val vi = shapeOrder[(shapeNext + k) % shapeOrder.size]
+                if (shapeViewSec[vi] == pt) continue
+                shapeView(DepthViews.ALL[vi], worker.rgba)
+                worker.submit(vi, px, py, ph, pt)
+                shapeViewSec[vi] = pt
+                shapeNext = (shapeNext + k + 1) % shapeOrder.size
+                break
+            }
+        }
+        shape.profile(px, py, ph, pt, shapeTarget)
+        val now = System.nanoTime()
+        val dt = (now - shapeDrawn) / 1e9f
+        shapeDrawn = now
+        val k = if (shapeOn) (dt / (dt + SHAPE_EASE_S)).coerceIn(0f, 1f) else 1f
+        var off = 0f
+        for (i in shapeShown.indices) {
+            shapeShown[i] += k * (shapeTarget[i] - shapeShown[i])
+            off = maxOf(off, kotlin.math.abs(shapeTarget[i] - shapeShown[i]))
+        }
+        shapeOn = true
+        profileBuf.clear()
+        for (i in 0 until SurroundShape.BINS) {
+            profileBuf.put((shapeShown[2 * i] / SurroundShape.PROFILE_M * 255f + 0.5f).toInt().coerceIn(0, 255).toByte())
+            profileBuf.put((shapeShown[2 * i + 1] * 255f + 0.5f).toInt().coerceIn(0, 255).toByte())
+            profileBuf.put(0).put(-1)
+        }
+        profileBuf.position(0)
+        bind2d(PROFILE_UNIT, profileTex)
+        GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, SurroundShape.BINS, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, profileBuf)
+        // Keep drawing until the shape has arrived, also while the video stands still.
+        if (off > 0.05f) requestRender()
+    }
+
+    /** Flat view [v] of the current frame into [out] (W × H RGBA, top row first). */
+    private fun shapeView(v: DepthView, out: ByteBuffer) {
+        target(shapeFbo, DepthViews.W, DepthViews.H)
+        shapeProg.use()
+        rig(shapeProg, grade = false)
+        shapeProg.int("uCam", v.camIndex)
+        shapeProg.vec3("uD", v.d[0], v.d[1], v.d[2])
+        shapeProg.vec3("uR", v.r[0], v.r[1], v.r[2])
+        shapeProg.vec3("uU", v.u[0], v.u[1], v.u[2])
+        shapeProg.vec3("uView", DepthViews.W / 2f, DepthViews.H / 2f, v.fx)
+        tri()
+        out.position(0)
+        GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 1)
+        GLES30.glReadPixels(0, 0, DepthViews.W, DepthViews.H, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, out)
+        out.position(0)
     }
 
     /**
@@ -930,6 +1030,7 @@ private class RealityThread(
         droneProg.float("uSplatsOn", if (target != 0) 1f else 0f)
         droneProg.float("uBowl", if (view.bowl) 1f else 0f)
         bind2d(5, seamTex[curSeam]); droneProg.int("uSeam", 5)
+        setShape(droneProg)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, target)
         GLES30.glViewport(0, 0, w, h)
         tri()
@@ -1452,9 +1553,15 @@ private class RealityThread(
         /** The memory is written less from this distance to that, inside the 12.8 m square (D121). */
         const val MEM_ROUND0_M = 4.5f
         const val MEM_ROUND1_M = 6.2f
-        /** The surround bowl (D129): flat this far from our car's sides, m; then rising by [BOWL_RISE] × (m past it)²… */
-        const val BOWL_FLAT_M = 3f
+        /** The surround bowl (D129): past its flat part ([SurroundShape.FLAT_M]) it rises by this × (m past it)². */
         const val BOWL_RISE = 0.25f
+        /** Where something stands (D131) it rises by about this much a metre, eased over [SHAPE_KNEE] m. */
+        const val SHAPE_SLOPE = 0.8f
+        const val SHAPE_KNEE = 0.6f
+        /** How quickly the shape follows what is measured, seconds. */
+        const val SHAPE_EASE_S = 0.12f
+        /** The texture unit of the shape, free in the drone and seam passes. */
+        const val PROFILE_UNIT = 9
         /** …up to this height, m: higher, no lens sees it (grey blobs); the sky shows there. */
         const val BOWL_TOP_M = 4f
         /** …into which it fades from this height, m. */
@@ -1655,6 +1762,24 @@ float clearOf(vec2 uv, float len) { return clearBy(uv, len, ${OCCL_M}, ${OCCL_SH
 float clearSplat(vec2 uv, float len) { return clearBy(uv, len, ${OCCL_SPLAT_M}, ${OCCL_SPLAT_SHARE}); }
 """
 
+        // One flat view for the depth model (D131), cut from the frame as GlFrames cuts it from the
+        // video: mid grey with alpha 0 where the camera cannot see. Row 0 is the view's top.
+        val SHAPE_VIEW_FS = """
+${CAMS}
+uniform int uCam;
+uniform vec3 uD, uR, uU;
+uniform vec3 uView;
+out vec4 o;
+void main() {
+    vec2 q = (floor(gl_FragCoord.xy) + 0.5 - uView.xy) / uView.z;
+    vec3 ray = normalize(uD + q.x * uR - q.y * uU);
+    vec2 uv;
+    float edge, len, th;
+    if (!see(uCam, uCamB[uCam].yzw + ray * 10.0, uv, edge, len, th)) { o = vec4(0.5, 0.5, 0.5, 0.0); return; }
+    o = vec4(pick(uFrame, uv), 1.0);
+}
+"""
+
         val COMMON = """
 ${CAMS}
 uniform sampler2D uMemory;
@@ -1669,14 +1794,31 @@ uniform float uWorldOn;
 in vec2 vUv;
 out vec4 o;
 const vec3 EYE0 = vec3(0.0, 0.0, ${QuadRig.EYE_Z});
-// The surround bowl's height over the ground at xy, m (D129).
-float bowlH(vec2 xy) {
-    float u = max(length(max(abs(xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}), 0.0)) - ${BOWL_FLAT_M}, 0.0);
-    return ${BOWL_RISE} * u * u;
-}
 const float EL0 = -0.30;
 const float EL1 = 1.5708;
 const float TAU = 6.2831853;
+// The measured shape (D131): per direction round the car (x = the angle), r = how far out from
+// our car's sides the nearest standing thing is (× ${SurroundShape.PROFILE_M} m), g = how sure.
+uniform sampler2D uProfile;
+uniform float uProfileOn;
+// The surround surface's height over the ground at xy, m (D129, D131): flat for
+// ${SurroundShape.FLAT_M} m and then the gentle bowl; where something stands nearer, the surface also
+// slopes up there, so it stands more upright. It is never lower than the plain bowl: lower, far
+// things would stretch outwards.
+float bowlH(vec2 xy) {
+    float rr = length(max(abs(xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}), 0.0));
+    if (rr <= ${SurroundShape.NEAR_M}) return 0.0;
+    float r0 = ${SurroundShape.FLAT_M};
+    float wall = 0.0;
+    if (uProfileOn > 0.5) {
+        vec2 pr = textureLod(uProfile, vec2(atan(xy.x, xy.y) / TAU, 0.5), 0.0).rg;
+        r0 = pr.r * ${SurroundShape.PROFILE_M};
+        wall = pr.g;
+    }
+    float u = max(rr - r0, 0.0);
+    float far = max(rr - ${SurroundShape.FLAT_M}, 0.0);
+    return max(${BOWL_RISE} * far * far, wall * ${SHAPE_SLOPE} * u * u / (u + ${SHAPE_KNEE}));
+}
 const vec3 LUM = vec3(0.299, 0.587, 0.114);
 // The farthest wall that can be stored (m).
 const float FAR = ${QuadRig.OBS_FAR};
@@ -2536,7 +2678,8 @@ float carHit(vec3 e, vec3 d, out vec3 nrm, out int part) {
     return 1e9;
 }
 
-// The surround bowl (D129): flat road out to ${BOWL_FLAT_M} m from our car's sides, then a wall
+// The surround bowl (D129): flat road out to ${SurroundShape.FLAT_M} m from our car's sides (nearer
+// where something stands, D131), then a wall
 // rising with the square of the distance, as factory 360° camera systems wrap their pictures.
 // Every point of it is painted with what the cameras see along that line, so nothing is
 // invented: what stands near the car leans over the road, but nothing breaks into pieces.
