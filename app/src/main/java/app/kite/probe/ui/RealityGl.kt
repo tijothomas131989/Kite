@@ -334,6 +334,8 @@ private class RealityThread(
     private val occ = Grid(OCC, OCC_RES)
     // Per-camera picture statistics (4×2) and the wall memory, each in two that take turns.
     private val statTex = IntArray(2); private val statFbo = IntArray(2)
+    private val seamTex = IntArray(2); private val seamFbo = IntArray(2)
+    private var curSeam = 0
     private var curStat = 0
     private var statsReady = false
     private val envTex = IntArray(2); private val envFbo = IntArray(2)
@@ -363,6 +365,7 @@ private class RealityThread(
     private lateinit var memProg: Prog
     private lateinit var rawProg: Prog
     private lateinit var statProg: Prog
+    private lateinit var seamProg: Prog
     private lateinit var envProg: Prog
     private lateinit var occProg: Prog
     private lateinit var obsProg: Prog
@@ -501,6 +504,8 @@ private class RealityThread(
         scratchTex = colorTex(SCRATCH, SCRATCH); scratchFbo = fbo(scratchTex)
         for (i in 0..1) {
             statTex[i] = colorTex(4, 2, GLES30.GL_NEAREST); statFbo[i] = fbo(statTex[i])
+            seamTex[i] = colorTex(4, 1, GLES30.GL_NEAREST); seamFbo[i] = fbo(seamTex[i])
+            clear(seamFbo[i], 0.5f)
             envTex[i] = colorTex(ENV_W, ENV_H); envFbo[i] = fbo(envTex[i]); repeatS(envTex[i])
             obsTex[i] = colorTex(OBS_N, 1); obsFbo[i] = fbo(obsTex[i]); repeatS(obsTex[i])
             skyTex[i] = colorTex(SKY_N, 2); skyFbo[i] = fbo(skyTex[i]); repeatS(skyTex[i])
@@ -605,6 +610,7 @@ private class RealityThread(
         pointMax = ps[1].coerceAtLeast(1f)
         memProg = Prog(VS300, COMMON + MEM_FS)
         statProg = Prog(VS300, COMMON + STAT_FS)
+        seamProg = Prog(VS300, COMMON + SEAM_FS)
         envProg = Prog(VS300, COMMON + ENV_FS)
         occProg = Prog(VS300, COMMON + OCC_FS)
         obsProg = Prog(VS300, COMMON + OBS_FS)
@@ -647,6 +653,7 @@ private class RealityThread(
             if (pose.set) occlusion(px, py, ph)
             val jump = !worldReady || jumped(pt)
             stats(if (jump || !statsReady) 1f else 0.12f)
+            if (view.bowl) seams(if (jump || !statsReady) 1f else 0.25f)
             if (pose.set) {
                 if (jump) resetWorld(px, py)
                 worldReady = true
@@ -744,6 +751,18 @@ private class RealityThread(
         tri()
         curStat = next
         statsReady = true
+    }
+
+    /** Where the seam between cameras runs from each corner, and the exposure across it (D130). */
+    private fun seams(rate: Float) {
+        val next = 1 - curSeam
+        target(seamFbo[next], 4, 1)
+        seamProg.use()
+        rig(seamProg)
+        bind2d(5, seamTex[curSeam]); seamProg.int("uSeamPrev", 5)
+        seamProg.float("uSeamRate", rate)
+        tri()
+        curSeam = next
     }
 
     /**
@@ -880,13 +899,16 @@ private class RealityThread(
         val a = Math.toRadians(view.orbitDeg.toDouble())
         val sa = sin(a).toFloat(); val ca = cos(a).toFloat()
         val ex = -sa * QuadRig.ORBIT_A * k; val ey = -ca * QuadRig.ORBIT_B * k; val ez = 1.6f + 6.4f * k
-        val tx = sa * 2.8f; val ty = ca * 2.8f; val tz = 0f
+        // An upright screen (D130): a narrower lens, looking a little more down, or half of it is
+        // empty sky and the bottom is the far ground behind the car.
+        val upright = h > w
+        val tx = sa * 2.8f; val ty = ca * 2.8f; val tz = if (upright) -1.2f else 0f
         var fx = tx - ex; var fy = ty - ey; var fz = tz - ez
         val fl = kotlin.math.sqrt(fx * fx + fy * fy + fz * fz); fx /= fl; fy /= fl; fz /= fl
         // right = fw × z, up = right × fw
         var rx = fy; var ry = -fx; val rl = kotlin.math.sqrt(rx * rx + ry * ry); rx /= rl; ry /= rl
         val ux = ry * fz; val uy = -rx * fz; val uz = rx * fy - ry * fx
-        val halfX = tan(Math.toRadians(34.0)).toFloat()
+        val halfX = tan(Math.toRadians(if (upright) 28.0 else 34.0)).toFloat()
         val halfY = halfX * h / w.coerceAtLeast(1)
 
         cam[0] = ex; cam[1] = ey; cam[2] = ez; cam[3] = fx; cam[4] = fy; cam[5] = fz
@@ -907,6 +929,7 @@ private class RealityThread(
         droneProg.float("uWorldOn", if (worldUp != null) 1f else 0f)
         droneProg.float("uSplatsOn", if (target != 0) 1f else 0f)
         droneProg.float("uBowl", if (view.bowl) 1f else 0f)
+        bind2d(5, seamTex[curSeam]); droneProg.int("uSeam", 5)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, target)
         GLES30.glViewport(0, 0, w, h)
         tri()
@@ -1434,6 +1457,20 @@ private class RealityThread(
         const val BOWL_RISE = 0.25f
         /** …up to this height, m: higher, no lens sees it (grey blobs); the sky shows there. */
         const val BOWL_TOP_M = 4f
+        /** …into which it fades from this height, m. */
+        const val BOWL_SOFT_M = 2.2f
+        /** On the viewer's side, past our car by these distances, m, the picture fades to the road's colour. */
+        const val NEAR_FADE0_M = 2f
+        const val NEAR_FADE1_M = 5f
+        /** Half the width of the seam between two cameras on the bowl, radians (D130). */
+        const val SEAM_RAD = 0.07f
+        /** The seam from each corner of our car runs between these angles (radians from straight ahead or behind)… */
+        const val SEAM_MIN = 0.25f
+        const val SEAM_MAX = 1.32f
+        /** …at one of this many steps, preferring the middle by [SEAM_BIAS], moving only when [SEAM_HOLD] better. */
+        const val SEAM_STEPS = 20
+        const val SEAM_BIAS = 0.02f
+        const val SEAM_HOLD = 0.006f
         const val WALL_DETAIL1 = 0.3f
         /** A live mesh moment is drawn while the car is within this of where it was built (m). */
         const val MESH_NEAR_M = 8f
@@ -1632,6 +1669,11 @@ uniform float uWorldOn;
 in vec2 vUv;
 out vec4 o;
 const vec3 EYE0 = vec3(0.0, 0.0, ${QuadRig.EYE_Z});
+// The surround bowl's height over the ground at xy, m (D129).
+float bowlH(vec2 xy) {
+    float u = max(length(max(abs(xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}), 0.0)) - ${BOWL_FLAT_M}, 0.0);
+    return ${BOWL_RISE} * u * u;
+}
 const float EL0 = -0.30;
 const float EL1 = 1.5708;
 const float TAU = 6.2831853;
@@ -1835,6 +1877,59 @@ void main() {
     o = vec4(mix(prev.rgb, c.rgb, k), max(qm, c.a));
 }
 """
+        // Seam pass (D130): texel k = corner k of our car (front-left, front-right, rear-left,
+        // rear-right). r = where the seam between the end camera and the side camera runs from
+        // that corner: the angle, of those tried, where the two agree best on the bowl (road),
+        // so no passing car or post is cut in two. gba = the end camera's colour minus the side
+        // camera's along it (0.5 = none), to even out their exposure.
+        val SEAM_FS = """
+uniform sampler2D uSeamPrev;
+uniform float uSeamRate;
+void main() {
+    int k = int(gl_FragCoord.x);
+    float sx = (k == 0 || k == 2) ? -1.0 : 1.0;
+    float sy = k < 2 ? 1.0 : -1.0;
+    int ci = sy > 0.0 ? 0 : 1;
+    int cj = sx < 0.0 ? 2 : 3;
+    vec4 prev = texelFetch(uSeamPrev, ivec2(k, 0), 0);
+    float best = 1e9, bestU = 0.5, prevCost = 1e9;
+    vec3 bestD = vec3(0.0);
+    for (int j = 0; j <= ${SEAM_STEPS}; j++) {
+        float u = float(j) / float(${SEAM_STEPS});
+        float a = mix(${SEAM_MIN}, ${SEAM_MAX}, u);
+        vec2 dir = vec2(sx * sin(a), sy * cos(a));
+        float cost = 0.0, ws = 0.0, dn = 0.0;
+        vec3 ds = vec3(0.0);
+        float t = 0.25;
+        for (int n = 0; n < 12; n++) {
+            vec2 xy = vec2(sx * ${QuadRig.BODY_X}, sy * ${QuadRig.BODY_Y}) + dir * t;
+            vec3 p = vec3(xy, bowlH(xy));
+            float w = 1.0 / (1.0 + 0.15 * t);
+            t *= 1.35;
+            vec2 uv; float edge; float len; float th;
+            if (!see(ci, p, uv, edge, len, th)) continue;
+            vec3 c1 = grade(ci, lens(pick(uFrame, uv), th));
+            if (!see(cj, p, uv, edge, len, th)) continue;
+            vec3 c2 = grade(cj, lens(pick(uFrame, uv), th));
+            float d = dot(abs(c1 - c2), vec3(1.0 / 3.0));
+            cost += min(d, 0.35) * w;
+            ws += w;
+            if (d < 0.2) { ds += c1 - c2; dn += 1.0; }
+        }
+        cost = ws > 0.0 ? cost / ws : 1.0;
+        // The middle is preferred where all is alike (plain road).
+        cost += ${SEAM_BIAS} * abs(u - 0.5) * 2.0;
+        vec3 dm = dn > 0.0 ? ds / dn : vec3(0.0);
+        if (abs(u - prev.r) <= 0.5 / float(${SEAM_STEPS})) prevCost = cost;
+        if (cost < best) { best = cost; bestU = u; bestD = dm; }
+    }
+    // Stay unless clearly better elsewhere, so it does not flicker to and fro.
+    float u = prevCost > best + ${SEAM_HOLD} ? mix(prev.r, bestU, uSeamRate) : prev.r;
+    vec3 gain = clamp(bestD, -0.15, 0.15) * 0.5 + 0.5;
+    o = vec4(u, mix(prev.gba, gain, uSeamRate));
+}
+"""
+
         // Stats pass: texel i = camera i's typical colour (mean of the square root), smoothed in time.
         val STAT_FS = """
 uniform sampler2D uStatPrev;
@@ -2365,6 +2460,7 @@ uniform vec3 uCarColor;
 uniform float uSplatsOn;
 // 1: the surround bowl (D129), 0: the measured 3D world.
 uniform float uBowl;
+uniform sampler2D uSeam;
 const vec3 SUN = vec3(0.42, -0.30, 0.86);
 ${VIEW_DEPTH}
 
@@ -2444,10 +2540,6 @@ float carHit(vec3 e, vec3 d, out vec3 nrm, out int part) {
 // rising with the square of the distance, as factory 360° camera systems wrap their pictures.
 // Every point of it is painted with what the cameras see along that line, so nothing is
 // invented: what stands near the car leans over the road, but nothing breaks into pieces.
-float bowlH(vec2 xy) {
-    float u = max(length(max(abs(xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}), 0.0)) - ${BOWL_FLAT_M}, 0.0);
-    return ${BOWL_RISE} * u * u;
-}
 vec3 bowlN(vec2 xy) {
     const float h = 0.02;
     float gx = bowlH(xy + vec2(h, 0.0)) - bowlH(xy - vec2(h, 0.0));
@@ -2480,6 +2572,40 @@ float bowlHit(vec3 e, vec3 d) {
     return 1e9;
 }
 
+// What the bowl shows at p (D130): one camera for each direction, with a narrow seam from each
+// corner of our car, as factory 360° systems stitch. Mixing two cameras over a wide wedge drew
+// every standing thing twice (they see it from places metres apart). Camera order: front, rear,
+// left, right. Where the camera of that direction cannot see p, the others fill in. rgb, and a =
+// how clearly it is seen.
+vec4 bowlSee(vec3 p) {
+    float dx = max(abs(p.x) - ${QuadRig.BODY_X}, 0.0);
+    float dy = max(abs(p.y) - ${QuadRig.BODY_Y}, 0.0);
+    // 0 straight ahead or behind, 90° straight to the side, seen from the nearest corner.
+    float a = atan(dx, max(dy, 1e-3));
+    vec4 sm = texelFetch(uSeam, ivec2((p.x < 0.0 ? 0 : 1) + (p.y > 0.0 ? 0 : 2), 0), 0);
+    float seam = mix(${SEAM_MIN}, ${SEAM_MAX}, sm.r);
+    float ends = 1.0 - smoothstep(seam - ${SEAM_RAD}, seam + ${SEAM_RAD}, a);
+    // Exposure evened out across the seam, fading away from it.
+    vec3 gain = (sm.gba * 2.0 - 1.0) * 0.5 * (1.0 - smoothstep(0.0, 0.6, abs(a - seam)));
+    float sector[4];
+    sector[0] = p.y > 0.0 ? ends : 0.0;
+    sector[1] = p.y > 0.0 ? 0.0 : ends;
+    sector[2] = p.x < 0.0 ? 1.0 - ends : 0.0;
+    sector[3] = p.x < 0.0 ? 0.0 : 1.0 - ends;
+    vec3 s = vec3(0.0);
+    float ws = 0.0;
+    float cover = 0.0;
+    for (int i = 0; i < 4; i++) {
+        vec2 uv; float edge; float len; float th;
+        if (!see(i, p, uv, edge, len, th)) continue;
+        float w = sector[i] * edge + 1e-3 * edge * edge * edge;
+        s += (grade(i, lens(pick(uFrame, uv), th)) + (i < 2 ? -gain : gain)) * w;
+        ws += w;
+        cover = max(cover, edge * (1.0 - smoothstep(1.20, 1.55, th)));
+    }
+    return ws > 0.0 ? vec4(s / ws, cover) : vec4(0.0);
+}
+
 // The mean colour of the ground round the car, as all four cameras see it, graded (D120).
 vec3 groundHaze() {
     vec3 t = vec3(0.0);
@@ -2499,18 +2625,30 @@ void main() {
     if (uBowl > 0.5) {
         if (tb < 1e8 && (e + tb * d).z < ${BOWL_TOP_M}) {
             vec3 p = e + tb * d;
-            vec4 c = liveOf(p, bowlN(p.xy), false, vis);
+            vec4 c = bowlSee(p);
+            // The memory only where no camera sees the road now (under and right beside our car,
+            // D130): mixed over what the cameras see, it drew passing cars and things twice and a
+            // round patch of another colour round the car.
             vec4 m = memory(p.xy);
-            // The memory knows the road (under our car too), not the bowl's wall.
-            float wl = c.a * c.a;
-            float wm = m.a * m.a * 0.8 * (1.0 - smoothstep(0.5, 2.5, p.z));
-            vec3 seen = wl + wm > 0.0 ? (c.rgb * wl + m.rgb * wm) / (wl + wm) : c.rgb;
-            float known = max(smoothstep(0.0, 0.35, vis), smoothstep(0.0, 0.5, m.a));
-            // Where no lens reaches: the ground's own colour low down, the sky's higher up.
-            vec3 none = mix(groundHaze(), skyOf(normalize(p - vec3(0.0, 0.0, 1.0))), smoothstep(0.5, 3.0, p.z));
-            col = mix(none, seen, known);
+            float live = smoothstep(0.02, 0.35, c.a);
             vec2 q = max(abs(p.xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}), 0.0);
-            col *= mix(0.45, 1.0, smoothstep(0.0, 0.7, length(q)));
+            // Right beside our car the remembered road, softly giving way to the cameras.
+            float beside = 1.0 - smoothstep(0.2, 0.9, length(q * vec2(1.4, 1.0)));
+            float mem = max(1.0 - live, beside) * smoothstep(0.0, 0.5, m.a) * (1.0 - smoothstep(0.3, 1.0, p.z));
+            vec3 seen = c.a > 0.0 ? mix(c.rgb, m.rgb, mem) : m.rgb;
+            // Where the lenses' cover ends, high up, the edge is wide and soft.
+            float known = max(smoothstep(0.0, mix(0.2, 0.9, smoothstep(0.4, 1.8, p.z)), c.a), mem);
+            // Where no lens reaches: the ground's own colour low down, the sky's higher up.
+            vec3 none = mix(groundHaze(), skyOf(d), smoothstep(0.3, 2.5, p.z));
+            col = mix(none, seen, known);
+            // A soft shade where our car stands, not a black ring.
+            col *= mix(0.75, 1.0, smoothstep(0.0, 0.45, length(q)));
+            // Far out on the viewer's own side, seen almost from above the rim, the picture is
+            // only long streaks: it fades to the road's colour (D130).
+            float behind = dot(p.xy, -normalize(uFw.xy)) - ${QuadRig.BODY_Y};
+            col = mix(col, groundHaze(), smoothstep(${NEAR_FADE0_M}, ${NEAR_FADE1_M}, behind));
+            // The top of the bowl goes softly into the sky, with no cut edge.
+            col = mix(col, skyOf(d), smoothstep(${BOWL_SOFT_M}, ${BOWL_TOP_M}, p.z));
             tp = tb; td = tb;
         } else {
             col = skyOf(d);
