@@ -1622,17 +1622,36 @@ vec2 toCarAt(vec4 pose, vec2 w) {
     return vec2(d.x * pose.z - d.y * pose.w, d.x * pose.w + d.y * pose.z);
 }
 vec2 toCar(vec2 w) { return toCarAt(uPose, w); }
+// Read between texels by their a (how sure): plain filtering mixed in the black of texels never
+// written, which drew a dark outline round every patch of remembered road (D112).
+vec4 sureTex(sampler2D s, vec2 t) {
+    vec2 sz = vec2(textureSize(s, 0));
+    vec2 f = t * sz - 0.5;
+    ivec2 i0 = ivec2(floor(f));
+    vec2 k = fract(f);
+    ivec2 hi = ivec2(sz) - 1;
+    vec4 a = texelFetch(s, clamp(i0, ivec2(0), hi), 0);
+    vec4 b = texelFetch(s, clamp(i0 + ivec2(1, 0), ivec2(0), hi), 0);
+    vec4 c = texelFetch(s, clamp(i0 + ivec2(0, 1), ivec2(0), hi), 0);
+    vec4 d = texelFetch(s, clamp(i0 + ivec2(1, 1), ivec2(0), hi), 0);
+    vec4 w = vec4((1.0 - k.x) * (1.0 - k.y), k.x * (1.0 - k.y), (1.0 - k.x) * k.y, k.x * k.y) * vec4(a.a, b.a, c.a, d.a);
+    float ws = w.x + w.y + w.z + w.w;
+    if (ws <= 0.0) return vec4(0.0);
+    return vec4((a.rgb * w.x + b.rgb * w.y + c.rgb * w.z + d.rgb * w.w) / ws, ws);
+}
 vec4 memory(vec2 carXY) {
     if (uMemRect.w < 0.5) return vec4(0.0);
     vec2 t = (toWorld(carXY) - uMemRect.xy) / uMemRect.z;
     if (any(lessThan(t, vec2(0.0))) || any(greaterThan(t, vec2(1.0)))) return vec4(0.0);
-    vec4 m = texture(uMemory, t);
+    vec4 m = sureTex(uMemory, t);
     // Where this drive has not shown the road sharply yet (under the car at the start, or a spot
     // seen only later), the measured world gives its colour, as a fair view (never the sharpest).
     if (uWorldOn > 0.5) {
-        vec4 g = texture(uWorldG, t);
+        vec4 g = sureTex(uWorldG, t);
         float q = g.a * ${WORLD_G_Q};
-        if (q > m.a) m = vec4(mix(m.rgb, g.rgb, m.a > 0.0 ? 0.6 : 1.0), q);
+        // Each by how sure it is, so where one ends there is no edge (D112; was all or nothing).
+        float k = q * q / max(q * q + m.a * m.a, 1e-6);
+        m = vec4(mix(m.rgb, g.rgb, k * 0.8), max(m.a, q));
     }
     // Fading out towards the square's sides, so its edge is no straight line on the ground (D111).
     vec2 e = min(t, 1.0 - t);
