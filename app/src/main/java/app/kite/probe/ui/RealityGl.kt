@@ -1697,7 +1697,10 @@ vec4 memory(vec2 carXY) {
         float q = g.a * ${WORLD_G_Q} * (1.0 - smoothstep(${LIVE_FAR0_M}, ${LIVE_FAR1_M}, length(carXY)));
         // Each by how sure it is, so where one ends there is no edge (D112; was all or nothing).
         float k = q * q / max(q * q + m.a * m.a, 1e-6);
-        m = vec4(mix(m.rgb, g.rgb, k * 0.8), max(m.a, q));
+        // The memory keeps a fifth only where it holds anything (D126): where it holds nothing its
+        // colour is black, and a fifth of black left the ground there a fifth darker, a sharp arc
+        // where the remembered road ended.
+        m = vec4(mix(m.rgb, g.rgb, k * mix(1.0, 0.8, smoothstep(0.0, 0.2, m.a))), max(m.a, q));
     }
     // Fading out towards the square's sides, so its edge is no straight line on the ground (D111).
     vec2 e = min(t, 1.0 - t);
