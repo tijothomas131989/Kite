@@ -489,6 +489,9 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
                 Text("Building the 3D world where you watch… ${(wp * 100).roundToInt()} % of the video", fontSize = 14.sp)
                 val ms = WorldJob.msPerView
                 if (ms > 0f) Text("This device: depth ${"%.1f".format(ms / 1000f)} s a view, ${WorldJob.viewsPerMoment} of ${DepthViews.ALL.size} views a moment", fontSize = 12.sp, color = pal.muted.c())
+                // Where that time goes (D125), so a screenshot tells which part to make faster.
+                val st = WorldJob.stages
+                if (st.isNotEmpty()) Text("A view's time, ms: $st", fontSize = 11.sp, color = pal.muted.c())
                 // D106: this device is too slow to build the world as fast as the video plays; say
                 // how long the whole of it takes, and that it is kept for every replay.
                 val eta = WorldJob.etaSec

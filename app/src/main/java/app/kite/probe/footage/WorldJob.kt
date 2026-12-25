@@ -198,6 +198,7 @@ object WorldJob {
                     if (moment.views > 0) mesh.append(moment)
                     msPerView = budget.msPerView
                     viewsPerMoment = done
+                    if (moments % STAGES_EVERY == 1) stages = stageText(stage, runs)
                     // What the car has left behind goes to the store; a full working set too.
                     val full = splats.full
                     if (rx.isNaN() || kotlin.math.hypot(pose[0] - rx, pose[1] - ry) > RETIRE_EVERY_M || full) {
@@ -248,6 +249,9 @@ object WorldJob {
     @Volatile var viewsPerMoment = 0; private set
     /** Seconds the rest of the world will take at the recent pace; -1 until known. */
     @Volatile var etaSec = -1; private set
+    /** Where a view's time goes on this device, ms (D125), for the page; empty until known. */
+    @Volatile var stages = ""; private set
+    private const val STAGES_EVERY = 5
     private var spanMs = 0f
 
     /** Every this many metres what is farther than [RETIRE_SPLATS_M] from the car goes to the store as splats. */
