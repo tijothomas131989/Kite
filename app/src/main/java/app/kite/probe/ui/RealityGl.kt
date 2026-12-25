@@ -32,7 +32,7 @@ import app.kite.probe.log.AppLog
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
-import java.nio.ShortBuffer
+import java.nio.IntBuffer
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -300,7 +300,7 @@ private class RealityThread(
     private val meshGeo by lazy { MeshGeometry() }
     private val meshMoment = MeshMoment()
     private val meshVerts: FloatBuffer = ByteBuffer.allocateDirect(LiveMesh.MAX_VERTS * LiveMesh.VERT_FLOATS * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-    private val meshIdx: ShortBuffer = ByteBuffer.allocateDirect(LiveMesh.MAX_INDICES * 2).order(ByteOrder.nativeOrder()).asShortBuffer()
+    private val meshIdx: IntBuffer = ByteBuffer.allocateDirect(LiveMesh.MAX_INDICES * 4).order(ByteOrder.nativeOrder()).asIntBuffer()
     // The drawn scene and the splats' sums, at the drawing size, sharing one depth buffer (D95).
     private var sceneTex = 0; private var accTex = 0; private var depthRb = 0
     private var sceneFbo = 0; private var accFbo = 0
@@ -556,7 +556,7 @@ private class RealityThread(
         GLES30.glVertexAttribDivisor(3, 1)
         GLES30.glBindVertexArray(vao)
 
-        // The live mesh (D108): per vertex its place (track frame) and camera; 16-bit indices.
+        // The live mesh (D108): per vertex its place (track frame) and camera; 32-bit indices (D109).
         meshVao = gen { GLES30.glGenVertexArrays(1, it, 0) }
         GLES30.glBindVertexArray(meshVao)
         meshVbo = gen { GLES30.glGenBuffers(1, it, 0) }
@@ -566,7 +566,7 @@ private class RealityThread(
         GLES30.glVertexAttribPointer(0, 4, GLES30.GL_FLOAT, false, LiveMesh.VERT_FLOATS * 4, 0)
         meshIbo = gen { GLES30.glGenBuffers(1, it, 0) }
         GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, meshIbo)
-        GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, LiveMesh.MAX_INDICES * 2, null, GLES30.GL_DYNAMIC_DRAW)
+        GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, LiveMesh.MAX_INDICES * 4, null, GLES30.GL_DYNAMIC_DRAW)
         GLES30.glBindVertexArray(vao)
 
         copyProg = Prog(VS100, COPY_FS, es3 = false)
@@ -966,7 +966,7 @@ private class RealityThread(
             if (meshGeo.vertices > 0) GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, meshGeo.vertices * LiveMesh.VERT_FLOATS * 4, meshVerts)
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
             GLES30.glBindVertexArray(meshVao)
-            if (meshReadyIdx > 0) GLES30.glBufferSubData(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0, meshReadyIdx * 2, meshIdx)
+            if (meshReadyIdx > 0) GLES30.glBufferSubData(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0, meshReadyIdx * 4, meshIdx)
             GLES30.glBindVertexArray(vao)
             meshCount = meshReadyIdx
             meshReady = false
@@ -1017,7 +1017,7 @@ private class RealityThread(
         meshProg.vec3("uUp", cam[8], cam[9], cam[10])
         meshProg.vec2("uHalf", cam[11], cam[12])
         GLES30.glBindVertexArray(meshVao)
-        GLES30.glDrawElements(GLES30.GL_TRIANGLES, meshCount, GLES30.GL_UNSIGNED_SHORT, 0)
+        GLES30.glDrawElements(GLES30.GL_TRIANGLES, meshCount, GLES30.GL_UNSIGNED_INT, 0)
         GLES30.glBindVertexArray(vao)
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)

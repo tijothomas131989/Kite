@@ -52,7 +52,7 @@ class LiveMeshTest {
         val (disp, rgba) = scene()
         val m = MeshMoment()
         m.begin(2.5f, 10f, -3f, 0f)
-        assertTrue(LiveMesh.fill(vi, view, disp, fit(disp), rgba, m) > 500)
+        assertTrue(LiveMesh.fill(vi, view, disp, fit(disp), rgba, m) > 2000)
         assertEquals(1, m.views)
         return m
     }
@@ -60,15 +60,15 @@ class LiveMeshTest {
     @Test fun theRoadAndTheBoxAreOneSurfaceCutAtTheBoxEdges() {
         val m = moment()
         val verts = ByteBuffer.allocateDirect(LiveMesh.MAX_VERTS * LiveMesh.VERT_FLOATS * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-        val idx = ByteBuffer.allocateDirect(LiveMesh.MAX_INDICES * 2).order(ByteOrder.nativeOrder()).asShortBuffer()
+        val idx = ByteBuffer.allocateDirect(LiveMesh.MAX_INDICES * 4).order(ByteOrder.nativeOrder()).asIntBuffer()
         val g = MeshGeometry()
         val n = g.build(m, verts, idx)
-        assertTrue("triangles: ${n / 3}", n / 3 > 1000)
+        assertTrue("triangles: ${n / 3}", n / 3 > 4000)
         assertEquals(0, n % 3)
         var onBox = 0
         for (t in 0 until n / 3) {
             val p = Array(3) { k ->
-                val v = idx.get(t * 3 + k).toInt() and 0xFFFF
+                val v = idx.get(t * 3 + k)
                 assertTrue(v < g.vertices)
                 FloatArray(4) { verts.get(v * 4 + it) }
             }
@@ -83,7 +83,7 @@ class LiveMeshTest {
             val zs = p.map { it[2] }
             assertTrue("triangle hangs from the box to the road: $zs", zs.max() - zs.min() < 0.6f)
         }
-        assertTrue("box front triangles: $onBox", onBox > 20)
+        assertTrue("box front triangles: $onBox", onBox > 80)
     }
 
     @Test fun theStoreGivesBackTheMomentsAndFindsTheOneToDraw() {

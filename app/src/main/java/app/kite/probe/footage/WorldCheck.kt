@@ -74,7 +74,7 @@ object WorldCheck {
             // The live mesh (D108) as the GPU view would draw it, at the same places.
             val geo = MeshGeometry()
             val mv = ByteBuffer.allocateDirect(LiveMesh.MAX_VERTS * LiveMesh.VERT_FLOATS * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-            val mi = ByteBuffer.allocateDirect(LiveMesh.MAX_INDICES * 2).order(ByteOrder.nativeOrder()).asShortBuffer()
+            val mi = ByteBuffer.allocateDirect(LiveMesh.MAX_INDICES * 4).order(ByteOrder.nativeOrder()).asIntBuffer()
             val mm = MeshMoment()
             val mp = FloatArray(6)
             for (sec in floatArrayOf(3f, 8f, 13f, 17.5f)) {

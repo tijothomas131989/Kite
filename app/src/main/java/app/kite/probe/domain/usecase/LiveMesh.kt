@@ -2,7 +2,7 @@ package app.kite.probe.domain.usecase
 
 import java.nio.ByteBuffer
 import java.nio.FloatBuffer
-import java.nio.ShortBuffer
+import java.nio.IntBuffer
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -13,7 +13,7 @@ import kotlin.math.sin
 /**
  * The live depth mesh (D108). The views of one moment become one continuous surface each:
  * the model's depth on a [GW] × [GH] grid per view (every [STEP]-th view pixel), joined into
- * triangles, and the reality view paints it from the cameras' picture of the moment being
+ * triangles (D109: every 2nd pixel, half the cameras' own detail), and the reality view paints it from the cameras' picture of the moment being
  * watched. Splats (D95) look like a patchwork of blobs; the mesh carries the camera's own detail
  * on true 3D shapes. Triangles are cut where the depth jumps (more than [JUMP] of the nearer
  * range): there the model blends a near thing and what is behind it.
@@ -22,7 +22,7 @@ import kotlin.math.sin
  * turns one into vertices and triangles when it is drawn.
  */
 object LiveMesh {
-    const val STEP = 4
+    const val STEP = 2
     const val GW = DepthViews.W / STEP
     const val GH = DepthViews.H / STEP
     const val CELLS = GW * GH
@@ -34,9 +34,9 @@ object LiveMesh {
     /** Lower than this (m) under the road is the model's error. */
     const val MAX_BELOW = 0.5f
     /** A triangle whose ranges differ more than this share of the nearest is cut. */
-    const val JUMP = 0.08f
+    const val JUMP = 0.05f
 
-    /** Most vertices a moment can have (fits unsigned 16-bit indices). */
+    /** Most vertices a moment can have. */
     val MAX_VERTS = RANGES
     /** Most indices a moment can have: two triangles a grid square. */
     val MAX_INDICES = VIEWS * (GW - 1) * (GH - 1) * 6
@@ -95,7 +95,7 @@ class MeshMoment {
 
 /**
  * Vertices and triangles of a [MeshMoment] (D108), into buffers made once by the caller:
- * per vertex x, y, z in the track frame and the camera that saw it; unsigned 16-bit indices.
+ * per vertex x, y, z in the track frame and the camera that saw it; 32-bit indices.
  */
 class MeshGeometry {
     private val rays = FloatArray(LiveMesh.RANGES * 3)
@@ -118,7 +118,7 @@ class MeshGeometry {
     var vertices = 0; private set
 
     /** Builds [m] into [verts] and [indices] (both cleared first, left at their ends). Returns the index count. */
-    fun build(m: MeshMoment, verts: FloatBuffer, indices: ShortBuffer): Int {
+    fun build(m: MeshMoment, verts: FloatBuffer, indices: IntBuffer): Int {
         verts.clear(); indices.clear()
         val hr = Math.toRadians(m.heading.toDouble())
         val ch = cos(hr).toFloat(); val sh = sin(hr).toFloat()
@@ -146,7 +146,7 @@ class MeshGeometry {
         return indices.position()
     }
 
-    private fun tri(m: MeshMoment, base: Int, a: Int, b: Int, c: Int, out: ShortBuffer) {
+    private fun tri(m: MeshMoment, base: Int, a: Int, b: Int, c: Int, out: IntBuffer) {
         val va = vmap[a]; val vb = vmap[b]; val vc = vmap[c]
         if (va < 0 || vb < 0 || vc < 0) return
         val ra = m.ranges[base + a].toInt() and 0xFFFF
@@ -154,6 +154,6 @@ class MeshGeometry {
         val rc = m.ranges[base + c].toInt() and 0xFFFF
         val lo = min(ra, min(rb, rc)); val hi = max(ra, max(rb, rc))
         if (hi - lo > LiveMesh.JUMP * lo) return
-        out.put(va.toShort()).put(vb.toShort()).put(vc.toShort())
+        out.put(va).put(vb).put(vc)
     }
 }
