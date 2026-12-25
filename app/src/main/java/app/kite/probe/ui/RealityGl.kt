@@ -97,6 +97,9 @@ internal class RealityVideoView(
 ) : TextureView(context), TextureView.SurfaceTextureListener {
     @Volatile var drone = true
         set(v) { field = v; thread?.requestRender() }
+    /** The surround bowl (D129) as the drone view; false: the measured 3D world (splats, mesh, walls). */
+    @Volatile var bowl = true
+        set(v) { field = v; thread?.requestRender() }
     @Volatile var orbitDeg = 0f
     @Volatile var zoom = DEFAULT_ZOOM
     @Volatile var carColor = 0xFF2A3A5C.toInt()
@@ -639,7 +642,7 @@ private class RealityThread(
 
         val px = pose.x; val py = pose.y; val ph = pose.heading; val pt = pose.timeSec
         // The splats first: what they hide from each camera is known before anything is painted from the cameras.
-        if (view.drone && pose.set) { uploadSplats(px, py); uploadMesh(pt, px, py) }
+        if (view.drone && !view.bowl && pose.set) { uploadSplats(px, py); uploadMesh(pt, px, py) }
         if (view.drone && fresh) {
             if (pose.set) occlusion(px, py, ph)
             val jump = !worldReady || jumped(pt)
@@ -671,7 +674,7 @@ private class RealityThread(
             raw(0, 0, w, h)
             return
         }
-        if (splatCount > 0 && pose.set) {
+        if (!view.bowl && splatCount > 0 && pose.set) {
             // With splats: the drone pass into our own framebuffer with its depth, the splats on
             // it, then both to the screen.
             sceneTargets(w, h)
@@ -688,7 +691,7 @@ private class RealityThread(
         } else {
             drone(w, h, px, py, ph, 0)
         }
-        if (meshCount > 0 && pose.set) drawMesh(w, h, px, py, ph)
+        if (!view.bowl && meshCount > 0 && pose.set) drawMesh(w, h, px, py, ph)
         // The cameras as recorded, small, bottom left.
         val pw = (w * 0.26f).toInt(); val phh = pw * 9 / 16
         val pad = (w * 0.012f).toInt()
@@ -903,6 +906,7 @@ private class RealityThread(
         bind2d(13, worldGTex); droneProg.int("uWorldG", 13)
         droneProg.float("uWorldOn", if (worldUp != null) 1f else 0f)
         droneProg.float("uSplatsOn", if (target != 0) 1f else 0f)
+        droneProg.float("uBowl", if (view.bowl) 1f else 0f)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, target)
         GLES30.glViewport(0, 0, w, h)
         tri()
@@ -1425,6 +1429,11 @@ private class RealityThread(
         /** The memory is written less from this distance to that, inside the 12.8 m square (D121). */
         const val MEM_ROUND0_M = 4.5f
         const val MEM_ROUND1_M = 6.2f
+        /** The surround bowl (D129): flat this far from our car's sides, m; then rising by [BOWL_RISE] × (m past it)²… */
+        const val BOWL_FLAT_M = 3f
+        const val BOWL_RISE = 0.25f
+        /** …up to this height, m: higher, no lens sees it (grey blobs); the sky shows there. */
+        const val BOWL_TOP_M = 4f
         const val WALL_DETAIL1 = 0.3f
         /** A live mesh moment is drawn while the car is within this of where it was built (m). */
         const val MESH_NEAR_M = 8f
@@ -2354,6 +2363,8 @@ uniform vec3 uUp;
 uniform vec2 uHalf;
 uniform vec3 uCarColor;
 uniform float uSplatsOn;
+// 1: the surround bowl (D129), 0: the measured 3D world.
+uniform float uBowl;
 const vec3 SUN = vec3(0.42, -0.30, 0.86);
 ${VIEW_DEPTH}
 
@@ -2429,6 +2440,46 @@ float carHit(vec3 e, vec3 d, out vec3 nrm, out int part) {
     return 1e9;
 }
 
+// The surround bowl (D129): flat road out to ${BOWL_FLAT_M} m from our car's sides, then a wall
+// rising with the square of the distance, as factory 360° camera systems wrap their pictures.
+// Every point of it is painted with what the cameras see along that line, so nothing is
+// invented: what stands near the car leans over the road, but nothing breaks into pieces.
+float bowlH(vec2 xy) {
+    float u = max(length(max(abs(xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}), 0.0)) - ${BOWL_FLAT_M}, 0.0);
+    return ${BOWL_RISE} * u * u;
+}
+vec3 bowlN(vec2 xy) {
+    const float h = 0.02;
+    float gx = bowlH(xy + vec2(h, 0.0)) - bowlH(xy - vec2(h, 0.0));
+    float gy = bowlH(xy + vec2(0.0, h)) - bowlH(xy - vec2(0.0, h));
+    return normalize(vec3(-gx / (2.0 * h), -gy / (2.0 * h), 1.0));
+}
+// Distance along the ray to where, having been inside the bowl, it leaves through the bowl's
+// surface (1e9 if it never does): seen from outside, the bowl's wall is looked through.
+float bowlHit(vec3 e, vec3 d) {
+    float t = 0.0;
+    bool inside = e.z > bowlH(e.xy);
+    float tp = 0.0;
+    for (int k = 0; k < 110; k++) {
+        tp = t;
+        t += max(0.03, t * 0.05);
+        if (t > 90.0) return 1e9;
+        vec3 p = e + t * d;
+        float f = p.z - bowlH(p.xy);
+        if (!inside) { inside = f > 0.0; continue; }
+        if (f <= 0.0) {
+            float a = tp, b = t;
+            for (int j = 0; j < 8; j++) {
+                float m = 0.5 * (a + b);
+                vec3 q = e + m * d;
+                if (q.z - bowlH(q.xy) > 0.0) a = m; else b = m;
+            }
+            return b;
+        }
+    }
+    return 1e9;
+}
+
 // The mean colour of the ground round the car, as all four cameras see it, graded (D120).
 vec3 groundHaze() {
     vec3 t = vec3(0.0);
@@ -2440,11 +2491,33 @@ void main() {
     vec2 ndc = vUv * 2.0 - 1.0;
     vec3 d = normalize(uFw + ndc.x * uHalf.x * uRt + ndc.y * uHalf.y * uUp);
     vec3 e = uEye;
-    float tg = d.z < -1e-4 ? -e.z / d.z : 1e9;
-    float tw = wallHit(e, d, min(tg, reach(d)));
     vec3 col = vec3(0.0);
     float tp = 1e9;
+    float td = 1e9;
     float vis;
+    float tb = uBowl > 0.5 ? bowlHit(e, d) : 1e9;
+    if (uBowl > 0.5) {
+        if (tb < 1e8 && (e + tb * d).z < ${BOWL_TOP_M}) {
+            vec3 p = e + tb * d;
+            vec4 c = liveOf(p, bowlN(p.xy), false, vis);
+            vec4 m = memory(p.xy);
+            // The memory knows the road (under our car too), not the bowl's wall.
+            float wl = c.a * c.a;
+            float wm = m.a * m.a * 0.8 * (1.0 - smoothstep(0.5, 2.5, p.z));
+            vec3 seen = wl + wm > 0.0 ? (c.rgb * wl + m.rgb * wm) / (wl + wm) : c.rgb;
+            float known = max(smoothstep(0.0, 0.35, vis), smoothstep(0.0, 0.5, m.a));
+            // Where no lens reaches: the ground's own colour low down, the sky's higher up.
+            vec3 none = mix(groundHaze(), skyOf(normalize(p - vec3(0.0, 0.0, 1.0))), smoothstep(0.5, 3.0, p.z));
+            col = mix(none, seen, known);
+            vec2 q = max(abs(p.xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}), 0.0);
+            col *= mix(0.45, 1.0, smoothstep(0.0, 0.7, length(q)));
+            tp = tb; td = tb;
+        } else {
+            col = skyOf(d);
+        }
+    } else {
+    float tg = d.z < -1e-4 ? -e.z / d.z : 1e9;
+    float tw = wallHit(e, d, min(tg, reach(d)));
     // A wall: something standing up, or the edge of the free ground. Painted only where the
     // cameras see it now or saw it before; where none did, the view goes on past it (to the
     // ground behind, or the sky). It was filled with the sky's colour there, which stood as tall
@@ -2472,7 +2545,6 @@ void main() {
     }
     // How far the surface drawn here is, for the splats drawn after (D95): the ground and our car
     // hide what is behind them; the walls are a guess, so with splats they hide nothing.
-    float td = 1e9;
     if (wa > 0.995) {
         if (uSplatsOn < 0.5) td = tw;
         col = wcol;
@@ -2503,6 +2575,7 @@ void main() {
         if (wa < 0.5) { tp = tg; td = tg; }
     } else {
         col = mix(skyOf(d), wcol, wa);
+    }
     }
     // Our car, lit by the sun, with the sky in the paint.
     vec3 nrm = vec3(0.0, 0.0, 1.0);

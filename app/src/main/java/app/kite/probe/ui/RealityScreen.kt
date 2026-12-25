@@ -201,6 +201,8 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
     val playback = remember(uri) { Playback() }
     val gpu = remember { RealityGl.supported(context) } && !RealityGl.failed
     var drone by remember { mutableStateOf(true) }
+    // D129: the drone view is the surround bowl; the measured 3D world (splats, mesh) is a test.
+    val measured = RealityState.wantWorld
     var durationMs by remember(uri) { mutableIntStateOf(0) }
     var positionMs by remember(uri) { mutableIntStateOf(0) }
     var playing by remember(uri) { mutableStateOf(false) }
@@ -232,7 +234,8 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
     // appears while the video plays. Kept in the cache; a damaged file is built again.
     // It starts as soon as the reading has begun, where the video is watched (V4.1).
     LaunchedEffect(uri, track) {
-        snapshotFlow { RealityState.done || RealityState.progress > 0f }.first { it }
+        // Built only when the measured 3D world is asked for (D129): the surround view needs none.
+        snapshotFlow { (RealityState.done || RealityState.progress > 0f) && RealityState.wantWorld }.first { it }
         if (RealityState.world != null || RealityState.worldError != null) return@LaunchedEffect
         val length = RealityState.info?.durationSec ?: 0f
         val watch = WorldJob.Watch(
@@ -418,7 +421,7 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
     val pane = remember(uri, gpu) {
         movableContentOf { m: Modifier ->
             if (gpu) {
-                RealityPane(uri, pose, drone, m, playback, onPrepared = { durationMs = it }, onError = { videoError = it })
+                RealityPane(uri, pose, drone, !measured, m, playback, onPrepared = { durationMs = it }, onError = { videoError = it })
             } else {
                 VideoPane(uri, m, playback, onPrepared = { durationMs = it }, onError = { videoError = it })
             }
@@ -504,11 +507,16 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
         }
         if (gpu) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = drone, onClick = { drone = true }, label = { Text("3D drone view") })
+                FilterChip(selected = drone && !measured, onClick = { drone = true; RealityState.wantWorld = false }, label = { Text("3D drone view") })
+                FilterChip(selected = drone && measured, onClick = { drone = true; RealityState.wantWorld = true }, label = { Text("3D world (test)") })
                 FilterChip(selected = !drone, onClick = { drone = false }, label = { Text("Cameras as recorded") })
                 FilterChip(selected = false, onClick = { setFull(true) }, label = { Text("Full screen") })
                 Text(
-                    if (drone) "Drag the picture to fly round the car; up and down to come closer." else "The 2×2 picture exactly as the camera recorded it.",
+                    when {
+                        !drone -> "The 2×2 picture exactly as the camera recorded it."
+                        measured -> "Test: a 3D world measured from the video (depth model). Drag to fly round the car."
+                        else -> "The cameras' own pictures wrapped round the car, as a 360° camera does. Drag to fly round it; up and down to come closer."
+                    },
                     fontSize = 13.sp,
                     color = pal.muted.c(),
                     modifier = Modifier.align(Alignment.CenterVertically),
@@ -635,6 +643,7 @@ private fun RealityPane(
     uri: android.net.Uri,
     pose: RealityPose,
     drone: Boolean,
+    bowl: Boolean,
     modifier: Modifier,
     playback: Playback,
     onPrepared: (Int) -> Unit,
@@ -652,7 +661,7 @@ private fun RealityPane(
                     playback.gl = it
                 }
             },
-            update = { it.drone = drone },
+            update = { it.drone = drone; it.bowl = bowl },
             modifier = Modifier.fillMaxSize(),
             onRelease = { v -> if (playback.gl === v) playback.gl = null },
         )
