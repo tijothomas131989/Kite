@@ -2279,6 +2279,64 @@ float box(vec3 o, vec3 d, vec3 lo, vec3 hi, out vec3 nrm) {
     return a;
 }
 
+// Our car as a distance field (D113; it was three boxes and four bricks): a rounded body, a
+// glasshouse with sloped screens and narrowing to the roof, wheel arches and round wheels.
+// Car frame, m: x right, y forward, z up. part: 0 paint, 1 glass, 2 tyre.
+float sdRound(vec3 p, vec3 b, float r) {
+    vec3 q = abs(p) - b + r;
+    return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
+}
+float carBody(vec3 p) {
+    float b = sdRound(p - vec3(0.0, 0.0, 0.58), vec3(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}, 0.34), 0.16);
+    // The bonnet falls towards the nose.
+    b = max(b, dot(p.yz - vec2(${QuadRig.BODY_Y}, 0.80), vec2(0.17, 0.985)));
+    // Wheel arches.
+    float wy = p.y > 0.0 ? 1.22 : -1.22;
+    float arch = max(length(p.yz - vec2(wy, 0.30)) - 0.37, 0.58 - abs(p.x));
+    return max(b, -arch);
+}
+float carCabin(vec3 p) {
+    float hx = 0.74 - 0.24 * clamp((p.z - 0.90) / 0.55, 0.0, 1.0);
+    float c = sdRound(p - vec3(0.0, -0.175, 1.165), vec3(hx, 1.125, 0.285), 0.09);
+    c = max(c, dot(p.yz - vec2(0.95, 0.92), vec2(0.632, 0.775)));   // windscreen
+    c = max(c, dot(p.yz - vec2(-1.30, 0.92), vec2(-0.834, 0.551))); // rear window
+    return c;
+}
+float carWheel(vec3 p) {
+    float wy = p.y > 0.0 ? 1.22 : -1.22;
+    vec2 q = vec2(length(p.yz - vec2(wy, 0.30)) - 0.27, abs(abs(p.x) - 0.71) - 0.08);
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - 0.03;
+}
+float carDist(vec3 p, out int part) {
+    float b = carBody(p);
+    float c = carCabin(p);
+    float w = carWheel(p);
+    float k = 0.06;
+    float h = clamp(0.5 + 0.5 * (c - b) / k, 0.0, 1.0);
+    float bc = mix(c, b, h) - k * h * (1.0 - h);
+    part = w < bc ? 2 : (c < b && p.z > 0.97 ? 1 : 0);
+    return min(bc, w);
+}
+float carMap(vec3 p) { int k; return carDist(p, k); }
+// Distance along the ray to our car (1e9 when missed), its normal and part.
+float carHit(vec3 e, vec3 d, out vec3 nrm, out int part) {
+    vec3 bn;
+    float t = box(e, d, vec3(-0.92, -1.95, 0.0), vec3(0.92, 1.95, 1.50), bn);
+    if (t < 0.0) return 1e9;
+    for (int i = 0; i < 64; i++) {
+        vec3 p = e + t * d;
+        float h = carDist(p, part);
+        if (h < 0.002) {
+            const vec2 k = vec2(1.0, -1.0) * 0.004;
+            nrm = normalize(k.xyy * carMap(p + k.xyy) + k.yyx * carMap(p + k.yyx) + k.yxy * carMap(p + k.yxy) + k.xxx * carMap(p + k.xxx));
+            return t;
+        }
+        t += h;
+        if (abs(p.x) > 0.95 || abs(p.y) > 2.0 || p.z > 1.55 || p.z < -0.05) break;
+    }
+    return 1e9;
+}
+
 void main() {
     vec2 ndc = vUv * 2.0 - 1.0;
     vec3 d = normalize(uFw + ndc.x * uHalf.x * uRt + ndc.y * uHalf.y * uUp);
@@ -2331,21 +2389,11 @@ void main() {
     } else {
         col = mix(skyOf(d), wcol, wa);
     }
-    // Our car: body, glasshouse and wheels, lit by the sun, with the sky in the paint.
-    vec3 n1; vec3 n2; vec3 nw;
-    float tb = box(e, d, vec3(-${QuadRig.BODY_X}, -${QuadRig.BODY_Y}, 0.22), vec3(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}, 0.92), n1);
-    float tc = box(e, d, vec3(-0.70, -1.05, 0.92), vec3(0.70, 0.80, 1.46), n2);
-    float tcar = tb > 0.0 ? tb : 1e9;
-    vec3 nrm = n1;
-    int part = 0; // 0 paint, 1 glass, 2 tyre
-    if (tc > 0.0 && tc < tcar) { tcar = tc; nrm = n2; part = n2.z < 0.5 ? 1 : 0; }
-    for (int k = 0; k < 4; k++) {
-        float sx = (k % 2 == 0) ? -1.0 : 1.0;
-        float sy = (k < 2) ? -1.0 : 1.0;
-        vec3 wc = vec3(sx * 0.80, sy * 1.22, 0.0);
-        float tw2 = box(e, d, wc - vec3(0.10, 0.31, 0.0), wc + vec3(0.10, 0.31, 0.60), nw);
-        if (tw2 > 0.0 && tw2 < tcar) { tcar = tw2; nrm = nw; part = 2; }
-    }
+    // Our car, lit by the sun, with the sky in the paint.
+    vec3 nrm = vec3(0.0, 0.0, 1.0);
+    int part = 0;
+    float tcar = carHit(e, d, nrm, part);
+    if (part == 1 && nrm.z > 0.75) part = 0; // the roof is paint
     if (tcar < tp) {
         vec3 hp = e + tcar * d;
         vec3 r = reflect(d, nrm);
@@ -2355,9 +2403,14 @@ void main() {
         vec3 body = uCarColor * (hp.z < 0.42 ? 0.45 : 1.0);
         vec3 paint = body * (0.30 + 0.70 * diff) + vec3(0.9) * pow(max(dot(r, SUN), 0.0), 40.0);
         if (nrm.y < -0.5 && hp.z > 0.66 && hp.z < 0.84 && abs(hp.x) > 0.48) paint = vec3(0.75, 0.06, 0.05); // tail lights
-        if (nrm.y > 0.5 && hp.z > 0.62 && hp.z < 0.78 && abs(hp.x) > 0.45) paint = vec3(0.92, 0.92, 0.86); // headlights
-        if (part == 2) col = vec3(0.05) + vec3(0.06) * diff;
-        else if (part == 1) col = vec3(0.06, 0.08, 0.10) + env * 0.35;
+        if (nrm.y > 0.4 && hp.z > 0.62 && hp.z < 0.80 && abs(hp.x) > 0.45) paint = vec3(0.92, 0.92, 0.86); // headlights
+        if (part == 2) {
+            // Tyre, with a lighter wheel in it on the outer side.
+            float wy = hp.y > 0.0 ? 1.22 : -1.22;
+            bool rim = abs(nrm.x) > 0.7 && length(hp.yz - vec2(wy, 0.30)) < 0.17;
+            col = (rim ? vec3(0.42) : vec3(0.05)) + vec3(rim ? 0.25 : 0.06) * diff;
+        }
+        else if (part == 1) col = vec3(0.06, 0.08, 0.10) + env * (0.25 + 0.5 * fres);
         else col = mix(paint, env, 0.10 + 0.45 * fres);
         // Edges a touch darker, so the shape reads.
         col *= 0.88 + 0.12 * abs(dot(nrm, vec3(0.0, 0.0, 1.0)));
