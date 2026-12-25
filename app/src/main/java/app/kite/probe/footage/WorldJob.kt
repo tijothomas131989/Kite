@@ -261,7 +261,7 @@ object WorldStore {
      * builder is never shown: it is dropped and built again (D102: the tablet kept showing the
      * splats an older APK had built for the same video).
      */
-    const val BUILDER = 13
+    const val BUILDER = 14
     private const val PREFIX = "b$BUILDER-"
 
     private fun dir(context: Context) = File(context.cacheDir, "worlds")

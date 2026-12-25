@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -50,6 +51,21 @@ object QuadRig {
     const val WALL_L = 22f
     /** Farthest wall distance that can be stored (m). */
     const val OBS_FAR = 32f
+    /**
+     * The lenses darken towards their rim (D122): measured on clips A, B and C from the same ground
+     * spot seen by one camera at two angles off its axis, 0.90 at 60°, 0.81 at 75°, 0.68 at 92°
+     * (all three clips within 0.02). A pixel θ off the axis (radians) is brightened by
+     * exp([LENS_A] θ² + [LENS_B] θ⁴), at most [LENS_MAX]×.
+     */
+    const val LENS_A = 0.054f
+    const val LENS_B = 0.0375f
+    const val LENS_MAX = 1.5f
+
+    fun lensGain(theta: Float): Float {
+        val t2 = theta * theta
+        return min(exp(LENS_A * t2 + LENS_B * t2 * t2), LENS_MAX)
+    }
+
     /** Directions are measured from here (car frame) for the sky and wall memory. */
     const val EYE_Z = 1.0f
 

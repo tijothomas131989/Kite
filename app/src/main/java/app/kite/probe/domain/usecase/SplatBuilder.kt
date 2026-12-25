@@ -2,7 +2,9 @@ package app.kite.probe.domain.usecase
 
 import java.nio.ByteBuffer
 import kotlin.math.abs
+import kotlin.math.acos
 import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
@@ -76,7 +78,9 @@ class SplatBuilder(val cloud: SplatCloud) {
             if (qz[k] < GROUND_TOL) continue
             val rx = rays[k * 3]; val ry = rays[k * 3 + 1]; val rz = rays[k * 3 + 2]
             val p = ((j * STRIDE + STRIDE / 2) * DepthViews.W + i * STRIDE + STRIDE / 2) * 4
-            val cr = rgba.get(p).toInt() and 0xFF; val cg = rgba.get(p + 1).toInt() and 0xFF; val cb = rgba.get(p + 2).toInt() and 0xFF
+            // The lens's fall-off towards its rim undone (D122), as the view and the world grid do.
+            val gain = QuadRig.lensGain(acos((rx * c.d[0] + ry * c.d[1] + rz * c.d[2]).coerceIn(-1f, 1f)))
+            val cr = lit(rgba.get(p), gain); val cg = lit(rgba.get(p + 1), gain); val cb = lit(rgba.get(p + 2), gain)
             if (rz > SKY_UP && 0.299f * cr + 0.587f * cg + 0.114f * cb > SKY_LUMA) continue
             cloud.addRay(camX, camY, c.pz, rx * ch + ry * sh, -rx * sh + ry * ch, rz, range, cr, cg, cb)
             n++
@@ -85,6 +89,8 @@ class SplatBuilder(val cloud: SplatCloud) {
         views++
         return n
     }
+
+    private fun lit(b: Byte, gain: Float): Int = min(((b.toInt() and 0xFF) * gain + 0.5f).toInt(), 255)
 
     companion object {
         /**

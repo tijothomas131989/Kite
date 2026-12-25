@@ -2,7 +2,9 @@ package app.kite.probe.domain.usecase
 
 import java.nio.ByteBuffer
 import kotlin.math.abs
+import kotlin.math.acos
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
@@ -44,9 +46,12 @@ class WorldBuilder(val grid: WorldGrid) {
                             val onCar = abs(x) < QuadRig.BODY_X + 0.1f && abs(y) < QuadRig.BODY_Y + 0.1f && h < QuadRig.BODY_Z1 + 0.1f
                             if (!onCar && h > -MAX_BELOW) {
                                 QuadRig.toWorld(x, y, carX, carY, headingDeg, world)
+                                // The lens's fall-off towards its rim undone (D122), as the view does.
+                                val cosTh = (ray[0] * c.d[0] + ray[1] * c.d[1] + ray[2] * c.d[2]).coerceIn(-1f, 1f)
+                                val gain = QuadRig.lensGain(acos(cosTh))
                                 grid.addPoint(
                                     world[0], world[1], h,
-                                    rgba.get(i * 4).toInt() and 0xFF, rgba.get(i * 4 + 1).toInt() and 0xFF, rgba.get(i * 4 + 2).toInt() and 0xFF,
+                                    lit(rgba.get(i * 4), gain), lit(rgba.get(i * 4 + 1), gain), lit(rgba.get(i * 4 + 2), gain),
                                     range, colourShare(x, y, rgba, px, py),
                                 )
                                 n++
@@ -78,6 +83,8 @@ class WorldBuilder(val grid: WorldGrid) {
         }
         return near
     }
+
+    private fun lit(b: Byte, gain: Float): Int = min(((b.toInt() and 0xFF) * gain + 0.5f).toInt(), 255)
 
     /** True when (px, py) is outside the view or a pixel it could not see; nothing is allocated. */
     private fun unseen(rgba: ByteBuffer, px: Int, py: Int): Boolean =

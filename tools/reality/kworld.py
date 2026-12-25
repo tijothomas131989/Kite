@@ -27,6 +27,7 @@ YAWS = tuple(int(v) for v in os.environ.get('KYAWS', '-50,0,50').split(','))  # 
 SPLATS_ONLY = bool(os.environ.get('SPLATS_ONLY')); ONLY_KEYS = {int(k) for k in os.environ.get('ONLY_KEYS', '').split(',') if k}
 EDGE_JUMP, DRIVE_MARGIN = 0.08, 0.15
 DUMP = [] if os.environ.get('KDUMP') else None
+LENS = os.environ.get('KLENS', '1') != '0'
 T_MIN, T_MAX, OUT = float(os.environ.get('KTMIN', '-1')), float(os.environ.get('KTMAX', '1e9')), os.environ.get('KOUT', '')
 MASK_ERODE = int(os.environ.get('KERODE', '4'))
 NEAR0, NEAR1, NEAR_MIN = float(os.environ.get('KNEAR0', '0.5')), float(os.environ.get('KNEAR1', '3.0')), 0.02
@@ -75,6 +76,7 @@ def main(clip):
                 else:
                     disp = depth.depth_of(np.where(ok[..., None], img, 128)); os.makedirs(os.path.dirname(cache), exist_ok=True); np.save(cache, disp)
                 runs += 1
+                if LENS: img = np.minimum(img * np.minimum(np.exp(0.054 * th**2 + 0.0375 * th**4), 1.5)[..., None], 255)  # QuadRig.lensGain (D122); the depth model sees the picture as recorded
                 cosax = R @ ax
                 t = np.where(R[..., 2] < -0.05, c['pos'][2] / np.maximum(-R[..., 2], 1e-6), np.inf)
                 G = np.array(c['pos']) + R * t[..., None]

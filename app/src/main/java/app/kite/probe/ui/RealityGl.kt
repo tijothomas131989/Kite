@@ -1541,6 +1541,13 @@ vec3 gradeBy(sampler2D st, int i, vec3 c) {
     return gradeWith(texelFetch(st, ivec2(i, 1), 0), c);  // rgb: gain / 5, a: darkness
 }
 vec3 grade(int i, vec3 c) { return gradeBy(uStats, i, c); }
+// The lenses darken towards their rim (D122, measured on clips A, B and C: the same ground spot seen
+// by one camera at two angles off its axis): 0.90 at 60°, 0.81 at 75°, 0.68 at 92°. Undone here, so
+// the road beside the car (seen at the rim, and kept as the sharpest view) is not darker than ahead.
+vec3 lens(vec3 c, float th) {
+    float t2 = th * th;
+    return c * min(exp(${QuadRig.LENS_A} * t2 + ${QuadRig.LENS_B} * t2 * t2), ${QuadRig.LENS_MAX});
+}
 // Colours stored raw from all four cameras together (the measured world's road, D117) get the
 // cameras' mean correction, so they match the live layers, which are all graded. Left raw, the
 // stored road was darker than the road the cameras had just painted, and the live part stood on
@@ -1638,7 +1645,7 @@ vec4 liveOf(vec3 p, vec3 n, bool occl, out float vis) {
         if (occl) edge *= mix(${OCCL_BLOCKED}, 1.0, clearOf(uv, len));
         float q = edge * uCamB[i].x / len * sqrt(max(abs(dot(n, v)), 0.03)) / DETAIL;
         float w = q * q * q + 1e-12;
-        s += grade(i, pick(uFrame, uv)) * w;
+        s += grade(i, lens(pick(uFrame, uv), th)) * w;
         ws += w;
         qm = max(qm, q);
         vis = max(vis, edge * (1.0 - smoothstep(1.20, 1.55, th)));
@@ -1865,7 +1872,7 @@ bool patchAt(int i, sampler2D f, sampler2D st, vec2 p, out vec3 mean, out float 
         vec2 off = k == 0 ? vec2(0.0) : (k == 1 ? vec2(0.12, 0.0) : (k == 2 ? vec2(-0.12, 0.0) : (k == 3 ? vec2(0.0, 0.12) : vec2(0.0, -0.12))));
         vec2 uv; float edge; float len; float th;
         if (!see(i, vec3(p + off, 0.0), uv, edge, len, th)) return false;
-        vec3 c = sqrt(max(gradeBy(st, i, pick(f, uv)), vec3(0.0)));
+        vec3 c = sqrt(max(gradeBy(st, i, lens(pick(f, uv), th)), vec3(0.0)));
         float l = dot(c, LUM);
         s += c; sl += l; sll += l * l;
     }
@@ -1999,7 +2006,7 @@ void main() {
         for (int i = 0; i < 4; i++) {
             vec2 uv; float edge; float len; float th;
             if (!see(i, uCamB[i].yzw + d * 500.0, uv, edge, len, th)) continue;
-            vec3 c = grade(i, pick(uFrame, uv));
+            vec3 c = grade(i, lens(pick(uFrame, uv), th));
             float l = dot(c, LUM);
             float ww = edge * l * l * l;
             s += c * ww;
@@ -2190,7 +2197,7 @@ void main() {
         // Only where it agrees with the splat's own colour (fused from many views): far off it is
         // the sky beside a leaf, which drew light outlines round trees (D116).
         if (see(vCam, vP, uv, edge, len, th)) {
-            vec3 lv = grade(vCam, pick(uFrame, uv));
+            vec3 lv = grade(vCam, lens(pick(uFrame, uv), th));
             float agree = 1.0 - smoothstep(${SPLAT_AGREE0}, ${SPLAT_AGREE1}, abs(dot(lv - col, vec3(0.299, 0.587, 0.114))));
             col = mix(col, lv, edge * agree * smoothstep(${SPLAT_LIVE_Q0}, ${SPLAT_LIVE_Q1}, vQ));
         }
@@ -2288,9 +2295,9 @@ void main() {
     vec4 c = liveOf(vP, n, true, vis);
     if (c.a > 0.0) { o = vec4(c.rgb * a, a); return; }
     vec2 uv; float edge; float len; float th;
-    if (see(vCam, vP, uv, edge, len, th)) { o = vec4(grade(vCam, pick(uFrame, uv)) * a, a); return; }
+    if (see(vCam, vP, uv, edge, len, th)) { o = vec4(grade(vCam, lens(pick(uFrame, uv), th)) * a, a); return; }
     for (int i = 0; i < 4; i++) {
-        if (i != vCam && see(i, vP, uv, edge, len, th)) { o = vec4(grade(i, pick(uFrame, uv)) * a, a); return; }
+        if (i != vCam && see(i, vP, uv, edge, len, th)) { o = vec4(grade(i, lens(pick(uFrame, uv), th)) * a, a); return; }
     }
     discard;
 }
