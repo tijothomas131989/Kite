@@ -2284,6 +2284,7 @@ in float vSolid;
 flat in int vCam;
 // Pass 0: the solid inside, with depth. Pass 1: the edges fading out, blended over it (D111).
 uniform float uPass;
+uniform vec3 uEye;
 void main() {
     // Far off, the depth is squeezed and the mesh is jagged bits of tree tops: it fades out (D116).
     float sv = vSolid * (1.0 - smoothstep(${MESH_FADE0_M}, ${MESH_FADE1_M}, length(vP.xy)));
@@ -2291,6 +2292,10 @@ void main() {
     if (solid != (uPass < 0.5)) discard;
     float a = solid ? 1.0 : sv;
     vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
+    // Looked at from the other side than its camera saw it (D123): the underside of a tree's
+    // canopy, seen by the cameras from below, drawn from above in the dark of its underside as a
+    // long black ribbon. What that side looks like nobody saw; the splats and walls show there.
+    if (dot(n, uCamB[vCam].yzw - vP) * dot(n, uEye - vP) < 0.0) discard;
     float vis;
     vec4 c = liveOf(vP, n, true, vis);
     if (c.a > 0.0) { o = vec4(c.rgb * a, a); return; }
