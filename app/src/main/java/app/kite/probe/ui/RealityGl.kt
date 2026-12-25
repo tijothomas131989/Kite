@@ -1396,6 +1396,12 @@ private class RealityThread(
         const val SPLAT_LONE = 0.6f
         /** Detail (liveOf's a) a wall's picture needs to be shown, fading in between. */
         const val WALL_DETAIL0 = 0.08f
+        /** A wall's top (m above the road): this, plus [WALL_TOP_PER_M] per metre away. */
+        const val WALL_TOP0 = 2.2f
+        const val WALL_TOP_PER_M = 0.45f
+        /** How squarely a wall must face the car to be shown (cosine), fading in between. */
+        const val WALL_FACING0 = 0.25f
+        const val WALL_FACING1 = 0.5f
         /** Weight (detail²) at which the ground is shown fully; below it fades into the haze. */
         const val GROUND_KNOWN = 0.03f
         /** Share of the ground memory's square over which it fades out at its sides. */
@@ -1673,6 +1679,17 @@ vec3 wallsAt(vec2 xy) {
     vec3 a = wallTexel(i);
     vec3 b = wallTexel(i + 1);
     return vec3(mix(a.xy, b.xy, f), min(a.z, b.z));
+}
+// How squarely the wall at xy faces the car, 0..1 (D114): the cosine between its normal and the
+// line from the car. Where the wall's distance changes fast from one direction to the next, the
+// wall folds into a face the cameras (all at the car) see edge-on, and its picture is a streak.
+float wallFacing(vec2 xy) {
+    float u = fract(atan(xy.x, xy.y) / TAU) * ${WALL_N}.0 - 0.5;
+    int i = int(floor(u));
+    float ra = wallTexel(i).x;
+    float rb = wallTexel(i + 1).x;
+    float slope = (rb - ra) / (TAU / ${WALL_N}.0) / max(length(xy), 0.3);
+    return inversesqrt(1.0 + slope * slope);
 }
 // Metres from the car-frame ground point xy to the wall, along the line from the car:
 // + on the free ground, − past a wall.
@@ -2354,6 +2371,11 @@ void main() {
     vec3 wcol = vec3(0.0);
     if (tw > 0.0) {
         vec3 p = e + tw * d;
+        // A wall stands only so high (D114): a near one is the side of a car or a hedge, a far one
+        // may be a house. Above that the cameras saw only what was behind and over it, which drawn
+        // on the wall stood as tall smeared sheets; the view goes on past it there.
+        float top = ${WALL_TOP0} + ${WALL_TOP_PER_M} * length(p.xy);
+        float keep = (1.0 - smoothstep(top, top + 1.0, p.z)) * smoothstep(${WALL_FACING0}, ${WALL_FACING1}, wallFacing(p.xy));
         vec4 c = liveOf(p, vec3(-normalize(p.xy), 0.0), false, vis);
         vec4 en = texture(uEnv, envUv(p));
         float cover = smoothstep(0.05, 0.9, en.a);
@@ -2361,7 +2383,7 @@ void main() {
         vec3 known = mix(en.rgb, c.rgb, cover > 0.0 ? now : 1.0);
         float ka = max(now, cover);
         wcol = known;
-        wa = ka;
+        wa = ka * keep;
         tp = tw;
     }
     // How far the surface drawn here is, for the splats drawn after (D95): the ground and our car
@@ -2376,7 +2398,12 @@ void main() {
         vec3 p = e + tg * d;
         vec4 c = live(p, vec3(0.0, 0.0, 1.0), vis);
         vec4 m = memory(p.xy);
-        float wl = c.a * c.a;
+        // Ground behind something standing (a parked car, a wall) is hidden from the cameras, all at
+        // our car: what they show along that line is the thing, which painted the road behind it in
+        // its colour (D114). There only the memory knows the ground.
+        vec2 ws = wallsAt(p.xy).xy;
+        float behind = ws.y * (1.0 - smoothstep(-1.0, 0.0, ws.x - length(p.xy)));
+        float wl = c.a * c.a * (1.0 - behind);
         float wm = m.a * m.a * 0.8;
         // Where neither knows the spot well (far off, seen only smeared into streaks), the horizon's
         // colour that way, as haze, reached gradually so there is no edge (D111).
