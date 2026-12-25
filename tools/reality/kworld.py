@@ -64,7 +64,7 @@ def main(clip):
                 px, py_, th, ok = rig.project(c, np.array(c['pos']) + R * 10)
                 ok &= ~rig.blocked(c['pos'], np.array(c['pos']) + R * 10)
                 img = rig.sample(frame, px, py_)
-                cache = f'{clip}/depthcache{depth.VW}/{fi:04d}_{name}_{dy}.npy'  # the model's output, kept to try settings quickly
+                cache = f'{clip}/depthcache{depth.VW}{"" if depth.KIND == "dav2s" else depth.KIND}/{fi:04d}_{name}_{dy}.npy'  # the model's output, kept to try settings quickly
                 if os.path.exists(cache): disp = np.load(cache)
                 else:
                     disp = depth.depth_of(np.where(ok[..., None], img, 128)); os.makedirs(os.path.dirname(cache), exist_ok=True); np.save(cache, disp)

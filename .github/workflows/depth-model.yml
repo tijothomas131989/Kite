@@ -1,17 +1,18 @@
 # Kite's depth model file (D93, docs/REALITY-PLAN.md V3.2). Depth Anything V2 Small
 # (Apache-2.0; Small only), from a pinned ONNX export, converted to LiteRT and checked
 # against the original by tools/depth/build_model.py. Published to the GitHub Release
-# "models"; the app build fetches it from there and checks its sha256 (app/depth-model.sha256),
-# so every APK carries exactly this file and the app never downloads a model itself.
+# "models". Since D107 it is the teacher of the app's own model (tools/depth/student), not in the app;
 #
-# Runs when tools/depth/ changes, or Actions -> Run workflow.
+# Runs when build_model.py or its requirements change, or Actions -> Run workflow. Since D107
+# the app ships Kite's own model (tools/depth/student); this one is its teacher.
 name: Depth model
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - "tools/depth/**"
+      - "tools/depth/build_model.py"
+      - "tools/depth/requirements.txt"
       - ".github/workflows/depth-model.yml"
 
 concurrency:

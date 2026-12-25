@@ -3,9 +3,18 @@ import os, sys, numpy as np, onnxruntime as ort
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import rig
 D = np.pi/180
-sess = ort.InferenceSession(os.environ.get('KITE_DEPTH_ONNX', 'model/dav2s_q.onnx'), providers=['CPUExecutionProvider'])
-INP = sess.get_inputs()[0].name
-VW, VH, HFOV = 280, 210, 80.0  # D104 (was 364 x 266)
+TFL = os.environ.get('KITE_DEPTH_TFLITE')  # a LiteRT model at the view's own size (the app's file), else ONNX
+if TFL:
+    from ai_edge_litert.interpreter import Interpreter
+    _it = Interpreter(model_path=TFL, num_threads=4); _it.allocate_tensors()
+    _ti, _to = _it.get_input_details()[0], _it.get_output_details()[0]
+    sess = None
+else:
+    sess = ort.InferenceSession(os.environ.get('KITE_DEPTH_ONNX', 'model/dav2s_q.onnx'), providers=['CPUExecutionProvider'])
+    INP = sess.get_inputs()[0].name
+VW, VH, HFOV = int(os.environ.get('KVW', '280')), int(os.environ.get('KVH', '210')), 80.0  # D104 (was 364 x 266)
+# Input scaling: 'imagenet' (mean and spread) or 'pm1' (-1..1, the student, D107).
+INNORM = os.environ.get('KITE_DEPTH_IN', 'imagenet')
 MEAN = np.array([0.485, 0.456, 0.406]); STD = np.array([0.229, 0.224, 0.225])
 
 def view_rays(c, dyaw, dpitch):
@@ -21,7 +30,20 @@ def view_rays(c, dyaw, dpitch):
     R = d2[None,None]+X[...,None]*r1[None,None]-Y[...,None]*u2[None,None]
     return R/np.linalg.norm(R,axis=-1,keepdims=True), d2
 
+KIND = os.environ.get('KITE_DEPTH_KIND', 'dav2s')  # 'dav2s', or a fixed-size model such as MiDaS small (input from the model)
+_SHP = sess.get_inputs()[0].shape if sess else [1, 3, VH, VW]
 def depth_of(img):
+    if TFL:
+        x = img/127.5-1.0 if INNORM == 'pm1' else (img/255.0-MEAN)/STD
+        _it.set_tensor(_ti['index'], x[None].astype(np.float32)); _it.invoke()
+        return _it.get_tensor(_to['index']).reshape(VH, VW).astype(np.float32)
+    if isinstance(_SHP[2], int) and (_SHP[2], _SHP[3]) != img.shape[:2]:
+        # A model with a fixed input: stretch the view to it and the answer back.
+        h, w = _SHP[2], _SHP[3]
+        im = np.asarray(Image.fromarray(img.astype(np.uint8)).resize((w, h), Image.BILINEAR))
+        x = ((im/255.0-MEAN)/STD).transpose(2,0,1)[None].astype(np.float32)
+        out = sess.run(None, {INP: x})[0].reshape(h, w).astype(np.float32)
+        return np.asarray(Image.fromarray(out).resize((img.shape[1], img.shape[0]), Image.BILINEAR))
     x = ((img/255.0-MEAN)/STD).transpose(2,0,1)[None].astype(np.float32)
     return sess.run(None, {INP: x})[0][0]
 

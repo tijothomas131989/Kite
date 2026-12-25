@@ -1,7 +1,4 @@
 import java.io.File
-import java.io.IOException
-import java.net.URI
-import java.security.MessageDigest
 
 plugins {
     alias(libs.plugins.android.application)
@@ -67,62 +64,12 @@ val rustHost = tasks.register<Exec>("rustHost") {
     commandLine("cargo", "build", "--release", "--locked")
 }
 
-// Depth model (D93, docs/REALITY-PLAN.md V3.2): Depth Anything V2 Small as LiteRT, built from
-// pinned sources by the "Depth model" workflow (tools/depth/build_model.py) and published to the
-// GitHub Release "models". Every build takes exactly the file whose sha256 is in
-// app/depth-model.sha256 and puts it in the app's assets; the app never downloads it.
-abstract class FetchModel : DefaultTask() {
-    @get:Input abstract val url: Property<String>
-    @get:Input abstract val sha256: Property<String>
-    @get:Input abstract val fileName: Property<String>
-    @get:OutputDirectory abstract val outDir: DirectoryProperty
-
-    private fun hash(f: File): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; md.update(b, 0, n) } }
-        return md.digest().joinToString("") { "%02x".format(it) }
-    }
-
-    @TaskAction fun fetch() {
-        val want = sha256.get()
-        val cache = File(System.getProperty("user.home"), ".gradle/caches/kite-models/$want")
-        if (!cache.isFile || hash(cache) != want) {
-            cache.parentFile.mkdirs()
-            val tmp = File(cache.path + ".part")
-            var last: Exception? = null
-            for (attempt in 1..4) {
-                try {
-                    URI(url.get()).toURL().openStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
-                    last = null
-                    break
-                } catch (e: IOException) {
-                    last = e
-                    Thread.sleep(attempt * 5000L)
-                }
-            }
-            if (last != null) throw GradleException("Could not download the depth model from ${url.get()}: ${last.message}")
-            val got = hash(tmp)
-            if (got != want) { tmp.delete(); throw GradleException("Depth model sha256 is $got, app/depth-model.sha256 wants $want") }
-            if (!tmp.renameTo(cache)) throw GradleException("Could not keep the depth model in $cache")
-        }
-        val dir = outDir.get().asFile.resolve("depth")
-        dir.mkdirs()
-        cache.copyTo(dir.resolve(fileName.get()), overwrite = true)
-    }
-}
-
-val depthModel = tasks.register<FetchModel>("depthModel") {
-    description = "Puts the pinned depth model (LiteRT, 8-bit weights) into the app's assets"
-    fileName.set("depth-v2s-280x210.tflite")
-    url.set(fileName.map { "https://github.com/tijothomas131989/Kite/releases/download/models/$it" })
-    sha256.set(rootProject.file("app/depth-model.sha256").readText().trim())
-    outDir.set(layout.buildDirectory.dir("generated/depthModel"))
-}
+// Depth model (D107): Kite's own small model (tools/depth/student), a plain file in
+// src/main/assets/depth; DepthModelFileTest checks it against app/depth-model.sha256.
 
 androidComponents {
     onVariants { variant ->
         variant.sources.jniLibs?.addGeneratedSourceDirectory(rustAndroid, CargoNdk::outDir)
-        variant.sources.assets?.addGeneratedSourceDirectory(depthModel, FetchModel::outDir)
     }
 }
 

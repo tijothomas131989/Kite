@@ -17,10 +17,10 @@ import kotlin.math.tan
  * allocation per pixel.
  */
 object DepthViews {
-    // D104: 280 × 210 (was 364 × 266, about 1.9 times slower on the car unit). Multiples of 14,
-    // the model's patch size.
-    const val W = 280
-    const val H = 210
+    // D107: 256 × 192, the size Kite's own small depth model works at (multiples of 32). Was
+    // 280 × 210 for Depth Anything V2 Small (D104) and 364 × 266 before that.
+    const val W = 256
+    const val H = 192
     const val HFOV_DEG = 80f
     val YAWS = floatArrayOf(-50f, 0f, 50f)
 

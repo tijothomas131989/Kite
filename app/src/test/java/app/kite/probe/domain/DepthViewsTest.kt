@@ -22,11 +22,11 @@ class DepthViewsTest {
     }
 
     // Reference values from the prototype's view_rays (tools/reality, obs/depth.py).
-    // Views of 280 × 210 (D104).
-    @Test fun frontRightView() = check("front", 50f, 10, 160, 0.18713f, 0.92299f, -0.33625f)
-    @Test fun rearLeftView() = check("rear", -50f, 230, 40, 0.34351f, -0.93806f, 0.04524f)
-    @Test fun leftCentreView() = check("left", 0f, 140, 105, -0.95902f, 0.07975f, -0.27189f)
-    @Test fun rightRightViewCorner() = check("right", 50f, 0, 209, 0.66109f, -0.20952f, -0.72046f)
+    // Views of 256 × 192 (D107).
+    @Test fun frontRightView() = check("front", 50f, 10, 150, 0.18847f, 0.91603f, -0.35409f)
+    @Test fun rearLeftView() = check("rear", -50f, 210, 40, 0.34914f, -0.93664f, 0.02833f)
+    @Test fun leftCentreView() = check("left", 0f, 128, 96, -0.95892f, 0.08003f, -0.27215f)
+    @Test fun rightRightViewCorner() = check("right", 50f, 0, 191, 0.66121f, -0.20960f, -0.72033f)
 
     @Test fun twelveViewsThreePerCamera() {
         assertEquals(12, DepthViews.ALL.size)

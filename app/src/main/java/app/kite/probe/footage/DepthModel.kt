@@ -11,8 +11,10 @@ import java.nio.MappedByteBuffer
 import java.nio.channels.FileChannel
 
 /**
- * Depth Anything V2 Small on the device (D93, REALITY-PLAN V3.2), through LiteRT on the CPU
- * (XNNPACK, 8-bit weights). One flat camera view in ([DepthViews.W] × [DepthViews.H] RGBA, top
+ * Kite's own small depth model on the device (D107), through LiteRT on the CPU (XNNPACK). A
+ * MobileNetV2 network taught by Depth Anything V2 Small (D93) on views of the car's own cameras
+ * (tools/depth/student): about 15 times less work a view, for a world made as the video plays.
+ * One flat camera view in ([DepthViews.W] × [DepthViews.H] RGBA, top
  * row first), relative inverse depth out (bigger is nearer;
  * [app.kite.probe.domain.usecase.RoadScale] makes it metres). The model file is in the app
  * (assets/depth, memory-mapped, never downloaded).
@@ -55,12 +57,14 @@ class DepthModel private constructor(private val interpreter: Interpreter) : Aut
     override fun close() = interpreter.close()
 
     companion object {
-        const val ASSET = "depth/depth-v2s-${DepthViews.W}x${DepthViews.H}.tflite"
+        const val ASSET = "depth/$FILE"
+        /** The model file (assets/depth), fetched by the build from the release "models" and checked by sha256. */
+        const val FILE = "kite-depth-s50-${DepthViews.W}x${DepthViews.H}.tflite"
         const val N = DepthViews.W * DepthViews.H
         private const val INV_255 = 1f / 255f
-        // ImageNet mean and spread, as the model was trained (tools/depth/build_model.py).
-        private const val M0 = 0.485f; private const val M1 = 0.456f; private const val M2 = 0.406f
-        private const val S0 = 1f / 0.229f; private const val S1 = 1f / 0.224f; private const val S2 = 1f / 0.225f
+        // −1..1, MobileNetV2's own input range, as the model was trained (tools/depth/student).
+        private const val M0 = 0.5f; private const val M1 = 0.5f; private const val M2 = 0.5f
+        private const val S0 = 2f; private const val S1 = 2f; private const val S2 = 2f
 
         /** Loads the model from the app; throws when it is missing or LiteRT cannot run it. */
         fun open(context: Context, threads: Int = 4): DepthModel {
