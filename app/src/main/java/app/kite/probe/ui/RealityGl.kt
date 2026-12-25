@@ -1354,6 +1354,15 @@ private class RealityThread(
         const val SPLAT_FAR = 200f
         /** Splats farther than this from the car are not drawn, metres. */
         const val SPLAT_RANGE = 45f
+        /** Splats fade out between these distances from the car (m). */
+        const val SPLAT_FADE0_M = 14f
+        /** The live mesh fades out between these distances from the car (m). */
+        const val MESH_FADE0_M = 14f
+        const val MESH_FADE1_M = 20f
+        const val SPLAT_FADE1_M = 22f
+        /** A splat takes the live pixel only where their brightness differs less than this, fading. */
+        const val SPLAT_AGREE0 = 0.15f
+        const val SPLAT_AGREE1 = 0.35f
         /** Splats closer than this to the line from the eye to our car are not drawn, metres. */
         const val SPLAT_SIGHT_M = 1.8f
         /** The depth pass lies this far behind each splat: metres, and a share of its distance. */
@@ -2072,6 +2081,7 @@ out vec2 vUv;
 out vec4 vCol;
 out vec3 vP;
 out float vQ;
+out float vFade;
 flat out int vCam;
 void main() {
     vec2 dw = aPosR.xy - uPose.xy;
@@ -2101,6 +2111,9 @@ void main() {
     gl_Position = vec4(dot(q, uRt) / uHalf.x, dot(q, uUp) / uHalf.y, (f0 + n0) / (f0 - n0) * z - 2.0 * f0 * n0 / (f0 - n0), z);
     vUv = aCorner;
     vP = p;
+    // Far from the car the depth model squeezes distance, so far splats (tree tops, mostly) stand
+    // in the wrong place as jagged specks: they fade out, and the walls and the haze show (D116).
+    vFade = 1.0 - smoothstep(${SPLAT_FADE0_M}, ${SPLAT_FADE1_M}, length(c.xy));
     vCam = -1;
     vQ = 0.0;
     vCol = aCol;
@@ -2135,6 +2148,7 @@ in vec2 vUv;
 in vec4 vCol;
 in vec3 vP;
 in float vQ;
+in float vFade;
 flat in int vCam;
 uniform float uAccum;
 uniform float uGain;
@@ -2147,12 +2161,17 @@ void main() {
     if (vCam >= 0) {
         vec2 uv; float edge; float len; float th;
         // This pixel of the disc as the chosen camera sees it: the video's own detail.
-        if (see(vCam, vP, uv, edge, len, th))
-            col = mix(col, grade(vCam, pick(uFrame, uv)), edge * smoothstep(${SPLAT_LIVE_Q0}, ${SPLAT_LIVE_Q1}, vQ));
+        // Only where it agrees with the splat's own colour (fused from many views): far off it is
+        // the sky beside a leaf, which drew light outlines round trees (D116).
+        if (see(vCam, vP, uv, edge, len, th)) {
+            vec3 lv = grade(vCam, pick(uFrame, uv));
+            float agree = 1.0 - smoothstep(${SPLAT_AGREE0}, ${SPLAT_AGREE1}, abs(dot(lv - col, vec3(0.299, 0.587, 0.114))));
+            col = mix(col, lv, edge * agree * smoothstep(${SPLAT_LIVE_Q0}, ${SPLAT_LIVE_Q1}, vQ));
+        }
     }
     // A flat Gaussian over the disc (22 % at its rim), more for a surer splat: neighbours blend,
     // yet a surface covers fully, so its edge is crisp instead of ghosting (V4.3).
-    float w = exp(-1.5 * r2) * (0.35 + 0.65 * vCol.a) * uGain;
+    float w = exp(-1.5 * r2) * (0.35 + 0.65 * vCol.a) * uGain * vFade;
     o = vec4(col * w, w);
 }
 """
@@ -2233,9 +2252,11 @@ flat in int vCam;
 // Pass 0: the solid inside, with depth. Pass 1: the edges fading out, blended over it (D111).
 uniform float uPass;
 void main() {
-    bool solid = vSolid > 0.98;
+    // Far off, the depth is squeezed and the mesh is jagged bits of tree tops: it fades out (D116).
+    float sv = vSolid * (1.0 - smoothstep(${MESH_FADE0_M}, ${MESH_FADE1_M}, length(vP.xy)));
+    bool solid = sv > 0.98;
     if (solid != (uPass < 0.5)) discard;
-    float a = solid ? 1.0 : vSolid;
+    float a = solid ? 1.0 : sv;
     vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
     float vis;
     vec4 c = liveOf(vP, n, true, vis);
@@ -2265,7 +2286,16 @@ void main() {
     vec3 s = texture(uScene, vUv).rgb;
     vec4 a = texture(uAcc, vUv);
     // A lone splat (weight up to 1) shows as a disc: only where splats overlap is there a surface (D111).
-    float cover = smoothstep(${SPLAT_LONE} * uGain, (${SPLAT_LONE} + 1.0) * uGain, a.a);
+    // Where, is read from the sums round the pixel too (a ring about 1/240 of the screen's
+    // height): specks smaller than that fade and the edge of thin leaves is soft, not jagged (D116).
+    vec2 px = vec2(1.0) / vec2(textureSize(uAcc, 0));
+    vec2 r = px * max(1.0, float(textureSize(uAcc, 0).y) / 240.0);
+    float ring = texture(uAcc, vUv + vec2(r.x, 0.0)).a + texture(uAcc, vUv - vec2(r.x, 0.0)).a
+        + texture(uAcc, vUv + vec2(0.0, r.y)).a + texture(uAcc, vUv - vec2(0.0, r.y)).a
+        + texture(uAcc, vUv + r).a + texture(uAcc, vUv - r).a
+        + texture(uAcc, vUv + vec2(r.x, -r.y)).a + texture(uAcc, vUv - vec2(r.x, -r.y)).a;
+    float near = 0.5 * a.a + 0.5 * ring / 8.0;
+    float cover = smoothstep(${SPLAT_LONE} * uGain, (${SPLAT_LONE} + 1.0) * uGain, near);
     vec3 c = a.a > 1e-5 ? a.rgb / a.a : s;
     o = vec4(mix(s, c, cover), 1.0);
 }
