@@ -1415,6 +1415,12 @@ private class RealityThread(
         const val GROUND_KNOWN = 0.03f
         /** Share of the ground memory's square over which it fades out at its sides. */
         const val MEM_EDGE = 0.08f
+        /** The live ground fades into the haze between these distances from the car, m (D121). */
+        const val LIVE_FAR0_M = 8f
+        const val LIVE_FAR1_M = 16f
+        /** The memory is written less from this distance to that, inside the 12.8 m square (D121). */
+        const val MEM_ROUND0_M = 4.5f
+        const val MEM_ROUND1_M = 6.2f
         const val WALL_DETAIL1 = 0.3f
         /** A live mesh moment is drawn while the car is within this of where it was built (m). */
         const val MESH_NEAR_M = 8f
@@ -1676,7 +1682,8 @@ vec4 memory(vec2 carXY) {
     if (uWorldOn > 0.5) {
         vec4 g = sureTex(uWorldG, t);
         g.rgb = gradeMean(g.rgb);
-        float q = g.a * ${WORLD_G_Q};
+        // Faded far off as the live ground is (D121): its cells end abruptly there, an edge the haze hides.
+        float q = g.a * ${WORLD_G_Q} * (1.0 - smoothstep(${LIVE_FAR0_M}, ${LIVE_FAR1_M}, length(carXY)));
         // Each by how sure it is, so where one ends there is no edge (D112; was all or nothing).
         float k = q * q / max(q * q + m.a * m.a, 1e-6);
         m = vec4(mix(m.rgb, g.rgb, k * 0.8), max(m.a, q));
@@ -1796,6 +1803,9 @@ void main() {
     if (under || free(p) < 0.3) { o = vec4(prev.rgb, qm); return; }
     float vis;
     vec4 c = live(vec3(p, 0.0), vec3(0.0, 0.0, 1.0), vis);
+    // Written less towards the edge of this square, round the car (D121): at full strength to its
+    // edge, the remembered road ended in a straight line once the far ground faded.
+    c.a *= 1.0 - smoothstep(${MEM_ROUND0_M}, ${MEM_ROUND1_M}, length(p));
     if (c.a < 0.02) { o = vec4(prev.rgb, qm); return; }
     // A sharper view takes over; an equal one blends in; a poorer one hardly counts.
     float k = qm <= 0.0 ? 1.0 : c.a * c.a / (c.a * c.a + qm * qm);
@@ -2458,7 +2468,10 @@ void main() {
         // its colour (D114). There only the memory knows the ground.
         vec2 ws = wallsAt(p.xy).xy;
         float behind = ws.y * (1.0 - smoothstep(-1.0, 0.0, ws.x - length(p.xy)));
-        float wl = c.a * c.a * (1.0 - behind);
+        // Far off, a camera 1 m up sees the ground nearly edge-on, and what it shows there is mostly
+        // things standing up laid flat: long streaks pointing away from the car. It fades into the
+        // haze from ${LIVE_FAR0_M} to ${LIVE_FAR1_M} m (D121).
+        float wl = c.a * c.a * (1.0 - behind) * (1.0 - smoothstep(${LIVE_FAR0_M}, ${LIVE_FAR1_M}, length(p.xy)));
         float wm = m.a * m.a * 0.8;
         // Where neither knows the spot well (far off, seen only smeared into streaks), the horizon's
         // colour that way, as haze, reached gradually so there is no edge (D111). Mostly the
