@@ -427,7 +427,9 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            "In development · a 3D world made live from the video's own pixels · movement from the video alone, no OBD or GPS",
+            // The build on every screenshot, so an old APK still on the phone shows at a glance.
+            "In development · a 3D world made live from the video's own pixels · movement from the video alone, no OBD, GPS or map · " +
+                "build ${app.kite.probe.BuildInfo.shortCommit(app.kite.probe.BuildConfig.COMMIT)}",
             fontSize = 13.sp,
             color = DashColors.warn,
         )
