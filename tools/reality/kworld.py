@@ -27,6 +27,7 @@ YAWS = tuple(int(v) for v in os.environ.get('KYAWS', '-50,0,50').split(','))  # 
 SPLATS_ONLY = bool(os.environ.get('SPLATS_ONLY')); ONLY_KEYS = {int(k) for k in os.environ.get('ONLY_KEYS', '').split(',') if k}
 EDGE_JUMP, DRIVE_MARGIN = 0.08, 0.15
 DUMP = [] if os.environ.get('KDUMP') else None
+T_MIN, T_MAX, OUT = float(os.environ.get('KTMIN', '-1')), float(os.environ.get('KTMAX', '1e9')), os.environ.get('KOUT', '')
 MASK_ERODE = int(os.environ.get('KERODE', '4'))
 NEAR0, NEAR1, NEAR_MIN = float(os.environ.get('KNEAR0', '0.5')), float(os.environ.get('KNEAR1', '3.0')), 0.02
 NEAR_RANGE = float(os.environ.get('KNEARR', '4.0'))
@@ -58,6 +59,7 @@ def main(clip):
             if np.hypot(x - last[0], y - last[1]) < KEY_M and dh < KEY_DEG: continue
         last = (x, y, hd); keys += 1
         if ONLY_KEYS and keys not in ONLY_KEYS: continue
+        if not (T_MIN <= fi / 25 <= T_MAX): continue  # KTMIN/KTMAX: only what the app had built by then (first play)
         frame = np.asarray(Image.open(f'{clip}/frames/{frames[fi]}').convert('RGB'), np.float32)
         h = np.radians(hd); ch, sh = np.cos(h), np.sin(h)
         pts = []
@@ -157,7 +159,7 @@ def main(clip):
             H[j - y0, i - x0] = int(min(1, max(a['top'], MIN_H) / MAX_H) * 254 + 1)
             S[j - y0, i - x0] = np.clip(np.round(a['u'][:3] / a['u'][3]), 0, 255)
     head = json.dumps(dict(x0=float(x0 * CELL), y0=float(y0 * CELL), nx=int(nx), ny=int(ny), cell=CELL, max_h=MAX_H)).encode()
-    with open(f'{clip}/world.bin', 'wb') as f:
+    with open(f'{clip}/world{OUT}.bin', 'wb') as f:
         f.write(struct.pack('<I', len(head))); f.write(head); f.write(H.tobytes()); f.write(S.tobytes()); f.write(G.tobytes())
     print(f'{clip}: {keys} key moments, road fit in {fits} of {runs} views, {int((H > 0).sum())} cells hold things, {time.time() - t0:.0f} s')
     write_splats(clip, np.concatenate(splats) if splats else np.zeros((0, 11)), {k for k, a in cells.items() if a['driven']})
@@ -168,7 +170,7 @@ def write_splats(clip, S, driven):
     only into blocks that exist, nothing above the road where we drove), then pack's surface."""
     VX = F_VOXEL
     if not len(S):
-        np.zeros(0, dtype=[('p', '<f4', 4), ('n', 'i1', 4), ('c', 'u1', 4)]).tofile(f'{clip}/splats.bin'); return
+        np.zeros(0, dtype=[('p', '<f4', 4), ('n', 'i1', 4), ('c', 'u1', 4)]).tofile(f'{clip}/splats{OUT}.bin'); return
     lo = np.array([S[:, 0].min() - 10, S[:, 1].min() - 10, -0.4]); hi = np.array([S[:, 0].max() + 10, S[:, 1].max() + 10, 3.6])
     lo = np.floor(lo / (VX * F_BLOCK)) * VX * F_BLOCK
     dims = (np.ceil((hi - lo) / (VX * F_BLOCK)) * F_BLOCK).astype(int); N = int(np.prod(dims))
@@ -247,7 +249,7 @@ def write_splats(clip, S, driven):
     rec['n'][:, :3] = np.round(np.clip(gg, -1, 1) * 127)
     rec['c'][:, :3] = np.clip(np.round(CL[flat] / CW[flat][:, None]), 0, 255)
     rec['c'][:, 3] = np.clip(np.round(W[flat] / F_WMIN * F_SURE), F_SURE, 255)
-    rec.tofile(f'{clip}/splats.bin')
+    rec.tofile(f'{clip}/splats{OUT}.bin')
     print(f'{clip}: {len(S)} depth samples fused, {int(alloc.sum())} blocks, {surf} surface cells, '
           f'{surf - int(conf.sum())} seen by one moment only, {len(P)} splats')
 

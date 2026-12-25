@@ -1955,8 +1955,11 @@ float wallR(float u, out float hard) {
     float sm = 0.0;
     for (int k = -2; k <= 2; k++) sm += exp(-texture(uObs, vec2(u + float(k) / ${OBS_N}.0 * 0.6, 0.5)).r * FAR);
     float found = -log(sm / 5.0);
-    hard = smoothstep(0.0, 0.5, prior - found);
-    return min(prior, found);
+    // Something found anywhere within reach is the wall, even beyond the prior box (a house a
+    // little farther off stood cut down to the box). Where nothing was found the box only bounds
+    // the free ground; it is no wall (D120: it stood as tall grey arches over the road).
+    hard = 1.0 - smoothstep(0.8 * FAR, 0.9 * FAR, found);
+    return mix(prior, found, hard);
 }
 void main() {
     float u = gl_FragCoord.x / ${WALL_N}.0;
@@ -2397,6 +2400,13 @@ float carHit(vec3 e, vec3 d, out vec3 nrm, out int part) {
     return 1e9;
 }
 
+// The mean colour of the ground round the car, as all four cameras see it, graded (D120).
+vec3 groundHaze() {
+    vec3 t = vec3(0.0);
+    for (int i = 0; i < 4; i++) { vec3 m = texelFetch(uStats, ivec2(i, 0), 0).rgb; t += m * m; }
+    return gradeMean(0.25 * t);
+}
+
 void main() {
     vec2 ndc = vUv * 2.0 - 1.0;
     vec3 d = normalize(uFw + ndc.x * uHalf.x * uRt + ndc.y * uHalf.y * uUp);
@@ -2426,7 +2436,9 @@ void main() {
         vec3 known = mix(en.rgb, c.rgb, cover > 0.0 ? now : 1.0);
         float ka = max(now, cover);
         wcol = known;
-        wa = ka * keep;
+        // Only where something was found standing (D120): the edge of the free ground alone is no
+        // wall; drawn, it was a tall sheet of smeared camera paint or sky round the car.
+        wa = ka * keep * smoothstep(0.3, 0.8, solid(p.xy));
         tp = tw;
     }
     // How far the surface drawn here is, for the splats drawn after (D95): the ground and our car
@@ -2449,8 +2461,9 @@ void main() {
         float wl = c.a * c.a * (1.0 - behind);
         float wm = m.a * m.a * 0.8;
         // Where neither knows the spot well (far off, seen only smeared into streaks), the horizon's
-        // colour that way, as haze, reached gradually so there is no edge (D111).
-        vec3 haze = skyOf(normalize(vec3(p.xy - e.xy, 0.0)));
+        // colour that way, as haze, reached gradually so there is no edge (D111). Mostly the
+        // ground's own mean colour (D120): the sky's light grey stood as pale fog over the road.
+        vec3 haze = mix(groundHaze(), skyOf(normalize(vec3(p.xy - e.xy, 0.0))), 0.25);
         col = mix(haze, (c.rgb * wl + m.rgb * wm) / max(wl + wm, 1e-6), smoothstep(0.0, ${GROUND_KNOWN}, wl + wm));
         vec2 q = max(abs(p.xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}), 0.0);
         col *= mix(0.45, 1.0, smoothstep(0.0, 0.7, length(q)));
