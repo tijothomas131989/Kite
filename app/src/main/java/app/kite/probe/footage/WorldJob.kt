@@ -114,6 +114,9 @@ object WorldJob {
         val pose = FloatArray(6)
         val fittedPerView = IntArray(DepthViews.ALL.size)
         var moments = 0; var runs = 0; var modelMs = 0L; var jumps = 0
+        // Where a view's time goes, ns summed over all views (D125): picture, model input, model,
+        // road fit, world grid, splats (and the wait for the view's lock), live mesh.
+        val stage = LongArray(8)
         val started = System.nanoTime()
         val duration = dec.durationSec.coerceAtLeast(0.1f)
         val order = BuildOrder(duration)
@@ -165,13 +168,28 @@ object WorldJob {
                         val v = DepthViews.ALL[vi]
                         val v0 = System.nanoTime()
                         gl.view(v, rgba)
+                        val v1 = System.nanoTime()
                         model.run(rgba, disp)
+                        val v2 = System.nanoTime()
                         runs++; modelMs += model.lastMs
-                        if (fit.fit(disp, road.idx[vi], road.invZ[vi], road.count[vi])) {
+                        stage[0] += v1 - v0; stage[1] += model.lastPrepNs; stage[2] += v2 - v1 - model.lastPrepNs
+                        val ok = fit.fit(disp, road.idx[vi], road.invZ[vi], road.count[vi])
+                        var v3 = System.nanoTime()
+                        stage[3] += v3 - v2
+                        if (ok) {
                             fittedPerView[vi]++
                             builder.addView(v, disp, fit, rgba, pose[0], pose[1], pose[2])
-                            synchronized(splats) { splatter.addView(v, disp, fit, rgba, pose[0], pose[1], pose[2]) }
+                            val v4 = System.nanoTime()
+                            stage[4] += v4 - v3
+                            synchronized(splats) {
+                                val v5 = System.nanoTime()
+                                stage[6] += v5 - v4
+                                splatter.addView(v, disp, fit, rgba, pose[0], pose[1], pose[2])
+                                v3 = System.nanoTime()
+                                stage[5] += v3 - v5
+                            }
                             LiveMesh.fill(vi, v, disp, fit, rgba, moment)
+                            stage[7] += System.nanoTime() - v3
                         }
                         budget.record((System.nanoTime() - v0) / 1e6f)
                     }
@@ -213,9 +231,16 @@ object WorldJob {
             "World built in ${ms / 1000} s ($jumps jumps): $moments moments, ${grid.points} points, ${grid.tiles().size} tiles; " +
                 "${store.splats} splats in ${store.chunks} chunks (fused from ${splats.samples} depth samples; ${splats.unconfirmed} surface cells seen by one moment only let go, ${splats.refused} votes found no free block); " +
                 "live mesh ${mesh.count} moments, ${mesh.bytes / 1024} KB; " +
-                "model ${if (runs > 0) modelMs / runs else 0} ms a view, ${budget.msPerView.toInt()} ms with the cut-out, ${if (moments > 0) "%.1f".format(viewsUsed.toFloat() / moments) else "0"} views a moment; road fit per view (of $moments): $used",
+                "model ${if (runs > 0) modelMs / runs else 0} ms a view, ${budget.msPerView.toInt()} ms with the cut-out, ${if (moments > 0) "%.1f".format(viewsUsed.toFloat() / moments) else "0"} views a moment; road fit per view (of $moments): $used; " +
+                "ms a view: ${stageText(stage, runs)}",
         )
         return KWorld.World(grid, null)
+    }
+
+    private fun stageText(t: LongArray, runs: Int): String {
+        val n = runs.coerceAtLeast(1) * 1e6
+        val names = arrayOf("picture", "input", "model", "fit", "world", "splats", "lock", "mesh")
+        return names.indices.joinToString(" ") { "${names[it]} ${"%.1f".format(t[it] / n)}" }
     }
 
     /** For the page (D103): the device's time for one view, ms, and the views the last moment got. */

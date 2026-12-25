@@ -29,25 +29,36 @@ class DepthModel private constructor(private val interpreter: Interpreter) : Aut
     private val output = ByteBuffer.allocateDirect(N * 4).order(ByteOrder.nativeOrder())
     private val inF = input.asFloatBuffer()
     private val outF = output.asFloatBuffer()
+    private val px = ByteArray(N * 4)
+    private val flt = FloatArray(N * 3)
 
     /** Time of the last [run] inside the model, ms. */
     var lastMs = 0L; private set
+    /** Time of the last [run] spent making the model's input, ns. */
+    var lastPrepNs = 0L; private set
 
     /** Depth of [rgba] (N × 4 bytes) into [out] (N floats). */
     fun run(rgba: ByteBuffer, out: FloatArray) {
-        val fin = inF
-        fin.clear()
+        val t0 = System.nanoTime()
+        // In bulk, through arrays made once (D125), not a buffer call per byte.
         rgba.position(0)
-        for (i in 0 until N) {
-            val r = (rgba.get().toInt() and 0xFF) * INV_255
-            val g = (rgba.get().toInt() and 0xFF) * INV_255
-            val b = (rgba.get().toInt() and 0xFF) * INV_255
-            rgba.get()
-            fin.put((r - M0) * S0); fin.put((g - M1) * S1); fin.put((b - M2) * S2)
+        rgba.get(px, 0, N * 4)
+        rgba.position(0)
+        val f = flt
+        var o = 0
+        var i = 0
+        while (i < N * 4) {
+            f[o] = ((px[i].toInt() and 0xFF) * INV_255 - M0) * S0
+            f[o + 1] = ((px[i + 1].toInt() and 0xFF) * INV_255 - M1) * S1
+            f[o + 2] = ((px[i + 2].toInt() and 0xFF) * INV_255 - M2) * S2
+            o += 3; i += 4
         }
+        inF.clear()
+        inF.put(f, 0, N * 3)
         input.rewind()
         output.rewind()
         val t = System.nanoTime()
+        lastPrepNs = t - t0
         interpreter.run(input, output)
         lastMs = (System.nanoTime() - t) / 1_000_000
         outF.clear()
