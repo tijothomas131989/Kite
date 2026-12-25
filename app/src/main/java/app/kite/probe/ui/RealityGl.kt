@@ -1401,8 +1401,12 @@ private class RealityThread(
         const val SPLAT_LIVE_Q1 = 0.3f
         /** Stored chunks this near the car are drawn, metres. */
         const val SPLAT_NEAR_M = 40f
-        /** Splat weight that still shows nothing in the picture: one splat alone stays hidden. */
-        const val SPLAT_LONE = 0.6f
+        /**
+         * Splat weight that still shows nothing in the picture: one splat alone stays hidden. D124:
+         * 2 (was 0.6), so two or three overlapping are still loose specks; full surfaces (cars,
+         * hedges, houses) overlap far more and stay, while the dark confetti round them goes.
+         */
+        const val SPLAT_LONE = 2.0f
         /** Detail (liveOf's a) a wall's picture needs to be shown, fading in between. */
         const val WALL_DETAIL0 = 0.08f
         /** A wall's top (m above the road): this, plus [WALL_TOP_PER_M] per metre away. */
