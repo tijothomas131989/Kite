@@ -43,7 +43,7 @@ object LiveMesh {
     /** …and whose 1/range differs more than this a view pixel (1/m). */
     const val JUMP_INV = 0.015f
     /** A triangle facing its camera less than this (cosine) is a curtain, unless it is low and flat. */
-    const val GRAZE = 0.15f
+    const val GRAZE = 0.3f
     /** Flat (normal's height above this) and lower than [LOW]: never cut as edge-on. */
     const val FLAT = 0.7f
     const val LOW = 0.3f

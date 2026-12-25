@@ -16,7 +16,7 @@ SKYUP = float(os.environ.get('MSKYUP', '0.0')); SKYL = float(os.environ.get('MSK
 GTOL = float(os.environ.get('MGTOL', '0.15'))
 FADE = 3
 MAXR = float(os.environ.get('MMAXR', '20'))
-GRAZE = float(os.environ.get('MGRAZE', '0.15'))  # cut triangles whose face is this close to edge-on (cos)
+GRAZE = float(os.environ.get('MGRAZE', '0.3'))  # cut triangles whose face is this close to edge-on (cos)
 tr = np.loadtxt(f'{clip}/track.csv', delimiter=',', skiprows=1)
 keys = sorted({int(f[:4]) for f in os.listdir(f'{clip}/{cache}')})
 NM = int(os.environ.get('MMOMENTS', '1'))   # the latest this many moments, drawn together
