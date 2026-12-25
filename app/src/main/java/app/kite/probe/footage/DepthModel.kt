@@ -57,9 +57,9 @@ class DepthModel private constructor(private val interpreter: Interpreter) : Aut
     override fun close() = interpreter.close()
 
     companion object {
-        const val ASSET = "depth/$FILE"
-        /** The model file (assets/depth), fetched by the build from the release "models" and checked by sha256. */
+        /** The model file in assets/depth; DepthModelFileTest checks it against app/depth-model.sha256. */
         const val FILE = "kite-depth-s50-${DepthViews.W}x${DepthViews.H}.tflite"
+        const val ASSET = "depth/$FILE"
         const val N = DepthViews.W * DepthViews.H
         private const val INV_255 = 1f / 255f
         // −1..1, MobileNetV2's own input range, as the model was trained (tools/depth/student).
