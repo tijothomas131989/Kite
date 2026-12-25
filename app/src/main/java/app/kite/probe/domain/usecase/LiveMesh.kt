@@ -9,14 +9,19 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * The live depth mesh (D108). The views of one moment become one continuous surface each:
  * the model's depth on a [GW] × [GH] grid per view (every [STEP]-th view pixel), joined into
  * triangles (D109: every 2nd pixel, half the cameras' own detail), and the reality view paints it from the cameras' picture of the moment being
  * watched. Splats (D95) look like a patchwork of blobs; the mesh carries the camera's own detail
- * on true 3D shapes. Triangles are cut where the depth jumps (more than [JUMP] of the nearer
- * range): there the model blends a near thing and what is behind it.
+ * on true 3D shapes. Only what stands up is meshed (D110): the road (below [GROUND_TOL]) is left
+ * to the ground memory, which remembers each spot from when a camera saw it close. Triangles are
+ * cut where the depth jumps ([JUMP] of the nearer range and [JUMP_INV] of 1/range a view pixel,
+ * as a flat surface's 1/range changes evenly) and where the camera sees them edge-on ([GRAZE]):
+ * there the model blends a near thing and what is behind it into a curtain. Far points above
+ * the horizon and bright sky are left out ([HORIZON], [SKY_LUMA]): the model squeezes them.
  *
  * A moment ([MeshMoment]) holds only the ranges (cm, 0 where nothing was seen); [MeshGeometry]
  * turns one into vertices and triangles when it is drawn.
@@ -30,11 +35,25 @@ object LiveMesh {
     val RANGES = VIEWS * CELLS
 
     /** Farther than this (m) the grid is too coarse to be a surface. */
-    const val MAX_RANGE = 30f
+    const val MAX_RANGE = 20f
     /** Lower than this (m) under the road is the model's error. */
     const val MAX_BELOW = 0.5f
     /** A triangle whose ranges differ more than this share of the nearest is cut. */
     const val JUMP = 0.05f
+    /** …and whose 1/range differs more than this a view pixel (1/m). */
+    const val JUMP_INV = 0.015f
+    /** A triangle facing its camera less than this (cosine) is a curtain, unless it is low and flat. */
+    const val GRAZE = 0.15f
+    /** Flat (normal's height above this) and lower than [LOW]: never cut as edge-on. */
+    const val FLAT = 0.7f
+    const val LOW = 0.3f
+    /** Triangles lower than this (m) everywhere are road: the ground memory draws it. */
+    const val GROUND_TOL = 0.15f
+    /** Rays steeper up than this (sine) seeing farther than [HORIZON_M] are left out. */
+    const val HORIZON = 0.03f
+    const val HORIZON_M = 12f
+    /** Rays looking up that see something brighter than this are sky. */
+    const val SKY_LUMA = 165f
 
     /** Most vertices a moment can have. */
     val MAX_VERTS = RANGES
@@ -48,7 +67,8 @@ object LiveMesh {
     /**
      * The ranges of view [vi] ([v], its depth [disp] with the road line [scale] and picture
      * [rgba]) into [m]. Left out (0), as in the splats: pixels outside the fisheye picture or
-     * behind our car (alpha < 128), our car's box, farther than [MAX_RANGE], lower than [MAX_BELOW].
+     * behind our car (alpha < 128), our car's box, farther than [MAX_RANGE], lower than [MAX_BELOW],
+     * far above the horizon, sky.
      * Not thread-safe (one builder).
      */
     fun fill(vi: Int, v: DepthView, disp: FloatArray, scale: RoadScale, rgba: ByteBuffer, m: MeshMoment): Int {
@@ -65,7 +85,10 @@ object LiveMesh {
                     val range = z / v.ray(px, py, ray)
                     val x = c.px + ray[0] * range; val y = c.py + ray[1] * range; val h = c.pz + ray[2] * range
                     val car = abs(x) < QuadRig.BODY_X + 0.1f && abs(y) < QuadRig.BODY_Y + 0.1f && h < QuadRig.BODY_Z1 + 0.1f
-                    if (range < MAX_RANGE && h > -MAX_BELOW && !car) cm = (range * 100f).roundToInt()
+                    val far = ray[2] > HORIZON && range > HORIZON_M
+                    val q = p * 4
+                    val sky = ray[2] > 0f && 0.299f * (rgba.get(q).toInt() and 0xFF) + 0.587f * (rgba.get(q + 1).toInt() and 0xFF) + 0.114f * (rgba.get(q + 2).toInt() and 0xFF) > SKY_LUMA
+                    if (range < MAX_RANGE && h > -MAX_BELOW && !car && !far && !sky) cm = (range * 100f).roundToInt()
                 }
             }
             m.ranges[base + j * GW + i] = cm.toShort()
@@ -100,6 +123,9 @@ class MeshMoment {
 class MeshGeometry {
     private val rays = FloatArray(LiveMesh.RANGES * 3)
     private val vmap = IntArray(LiveMesh.CELLS)
+    /** The view's points, car frame (for the edge-on test). */
+    private val pts = FloatArray(LiveMesh.CELLS * 3)
+    private var camX = 0f; private var camY = 0f; private var camZ = 0f
     private val world = FloatArray(2)
 
     init {
@@ -127,12 +153,14 @@ class MeshGeometry {
             val v = DepthViews.ALL[vi]
             val c = v.cam
             val base = vi * LiveMesh.CELLS
+            camX = c.px; camY = c.py; camZ = c.pz
             for (k in 0 until LiveMesh.CELLS) {
                 val cm = m.ranges[base + k].toInt() and 0xFFFF
                 if (cm == 0) { vmap[k] = -1; continue }
                 val range = cm / 100f
                 val q = (base + k) * 3
                 val x = c.px + rays[q] * range; val y = c.py + rays[q + 1] * range; val z = c.pz + rays[q + 2] * range
+                pts[k * 3] = x; pts[k * 3 + 1] = y; pts[k * 3 + 2] = z
                 verts.put(m.x + x * ch + y * sh).put(m.y - x * sh + y * ch).put(z).put(v.camIndex.toFloat())
                 vmap[k] = n++
             }
@@ -153,7 +181,23 @@ class MeshGeometry {
         val rb = m.ranges[base + b].toInt() and 0xFFFF
         val rc = m.ranges[base + c].toInt() and 0xFFFF
         val lo = min(ra, min(rb, rc)); val hi = max(ra, max(rb, rc))
-        if (hi - lo > LiveMesh.JUMP * lo) return
+        // A jump: 1/range too, as on a flat surface far away the range grows fast but 1/range evenly.
+        if (hi - lo > LiveMesh.JUMP * lo && 100f / lo - 100f / hi > LiveMesh.JUMP_INV * LiveMesh.STEP) return
+        val ax = pts[a * 3]; val ay = pts[a * 3 + 1]; val az = pts[a * 3 + 2]
+        val bx = pts[b * 3] - ax; val by = pts[b * 3 + 1] - ay; val bz = pts[b * 3 + 2] - az
+        val cx = pts[c * 3] - ax; val cy = pts[c * 3 + 1] - ay; val cz = pts[c * 3 + 2] - az
+        val top = max(az, max(pts[b * 3 + 2], pts[c * 3 + 2]))
+        // The road: the ground memory draws it.
+        if (top < LiveMesh.GROUND_TOL) return
+        var nx = by * cz - bz * cy; var ny = bz * cx - bx * cz; var nz = bx * cy - by * cx
+        val nl = sqrt(nx * nx + ny * ny + nz * nz)
+        if (nl < 1e-9f) return
+        nx /= nl; ny /= nl; nz /= nl
+        // Edge-on to its camera: a curtain, unless it lies low and flat.
+        val mx = ax + (bx + cx) / 3f - camX; val my = ay + (by + cy) / 3f - camY; val mz = az + (bz + cz) / 3f - camZ
+        val ml = sqrt(mx * mx + my * my + mz * mz)
+        val facing = abs(nx * mx + ny * my + nz * mz) / max(ml, 1e-6f)
+        if (facing < LiveMesh.GRAZE && (abs(nz) < LiveMesh.FLAT || top > LiveMesh.LOW)) return
         out.put(va).put(vb).put(vc)
     }
 }

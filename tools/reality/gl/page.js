@@ -76,7 +76,7 @@ void main() {
   for (int i = 0; i < 4; i++) if (i != vCam && see(i, vP, uv, edge, len, th)) { o = vec4(grade(i, pick(uFrame, uv)), 1.0); return; }
   discard;
 }`;
-  const meshP = opts.mesh ? prog(SH.MESH_VS, SH.COMMON + SH.MESH_FS) : null;
+  const meshP = opts.mesh ? prog(SH.MESH_VS, SH.COMMON + (opts.meshDbg ? `in vec3 vP; flat in int vCam; void main() { vec3 k[4] = vec3[4](vec3(1,0.2,0.2), vec3(0.2,1,0.2), vec3(0.2,0.4,1), vec3(1,1,0.2)); o = vec4(k[vCam] * (0.6 + 0.4 * fract(vP.z)), 1.0); }` : SH.MESH_FS)) : null;
   const meshes = {};
   if (opts.mesh) for (const s of opts.shots) {
     const mb = await (await fetch(opts.mesh + s + '.bin')).arrayBuffer(); const m = { n: mb.byteLength / 16, vao: gl.createVertexArray() };

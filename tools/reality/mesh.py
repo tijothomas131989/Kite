@@ -8,8 +8,14 @@ import depth, rig
 clip, cache, t, out = sys.argv[1], sys.argv[2], float(sys.argv[3]), sys.argv[4]
 ST = int(os.environ.get('MST', '2'))          # grid step, view pixels
 JUMP = float(os.environ.get('MJUMP', '0.05'))  # cut a triangle when its ranges differ more than this share
-MAXR = float(os.environ.get('MMAXR', '30'))
-GRAZE = float(os.environ.get('MGRAZE', '0.0'))  # cut triangles whose face is this close to edge-on (cos)
+JINV = float(os.environ.get('MJINV', '0.015'))  # and 1/range jumps more than this per view pixel (1/m): a flat surface's changes evenly
+FLAT = float(os.environ.get('MFLAT', '0.7'))  # triangles flatter than this (normal's height) are ground: never cut as edge-on
+HOR = float(os.environ.get('MHOR', '0.03')); HORR = float(os.environ.get('MHORR', '12'))
+LOW = float(os.environ.get('MLOW', '0.3'))  # flat triangles higher than this (m) are not ground
+SKYUP = float(os.environ.get('MSKYUP', '0.0')); SKYL = float(os.environ.get('MSKYL', '165'))
+GTOL = float(os.environ.get('MGTOL', '0.15'))
+MAXR = float(os.environ.get('MMAXR', '20'))
+GRAZE = float(os.environ.get('MGRAZE', '0.15'))  # cut triangles whose face is this close to edge-on (cos)
 tr = np.loadtxt(f'{clip}/track.csv', delimiter=',', skiprows=1)
 keys = sorted({int(f[:4]) for f in os.listdir(f'{clip}/{cache}')})
 NM = int(os.environ.get('MMOMENTS', '1'))   # the latest this many moments, drawn together
@@ -18,7 +24,10 @@ past = [k for k in keys if k <= round(t * 25)]
 now = past[-1]
 use = [k for k in past if np.hypot(tr[k, 2] - tr[now, 2], tr[k, 3] - tr[now, 3]) <= NEAR][-NM:]
 tris = []; ncut = 0
+from PIL import Image
+frames = sorted(os.listdir(f'{clip}/frames'))
 for fi in use:
+  frame = np.asarray(Image.open(f'{clip}/frames/' + frames[fi]).convert('RGB'), dtype=np.float32)
   x, y, hd = tr[fi, 2], tr[fi, 3], tr[fi, 4]; h = np.radians(hd); ch, sh = np.cos(h), np.sin(h)
   for ci, (name, c) in enumerate(rig.CAMS.items()):
       for dy in (-50, 0, 50):
@@ -40,6 +49,11 @@ for fi in use:
           rng = np.where(iz > 1 / 40.0, (1 / np.maximum(iz, 1e-6)) / np.maximum(cosax, 1e-3), np.inf)
           ys = np.arange(ST // 2, depth.VH, ST); xs = np.arange(ST // 2, depth.VW, ST)
           r = rng[np.ix_(ys, xs)]; v = ok[np.ix_(ys, xs)] & (r < MAXR)
+          v &= ~((R[np.ix_(ys, xs)][..., 2] > HOR) & (r > HORR))  # far and above the horizon: the model squeezes it
+          Rg = R[np.ix_(ys, xs)]
+          gx, gy, _, _ = rig.project(c, np.array(c['pos']) + Rg * 10)
+          lum = rig.sample(frame, gx, gy) @ np.array([0.299, 0.587, 0.114])
+          v &= ~((Rg[..., 2] > SKYUP) & (lum > SKYL))  # sky: bright, looking up (the model gives it some depth)
           P = np.array(c['pos']) + R[np.ix_(ys, xs)] * np.where(np.isfinite(r), r, 0)[..., None]
           v &= ~((np.abs(P[..., 0]) < 0.9) & (np.abs(P[..., 1]) < 1.95) & (P[..., 2] < 1.6)) & (P[..., 2] > -0.5)
           W = np.stack([x + P[..., 0] * ch + P[..., 1] * sh, y - P[..., 0] * sh + P[..., 1] * ch, P[..., 2]], -1)
@@ -50,12 +64,14 @@ for fi in use:
               ra, rb, rc = r[A], r[B], r[C]
               m = v[A] & v[B] & v[C]
               lo = np.minimum(np.minimum(ra, rb), rc); hi = np.maximum(np.maximum(ra, rb), rc)
-              with np.errstate(invalid='ignore'): cut = m & (hi - lo > JUMP * lo)
+              with np.errstate(invalid='ignore'): cut = m & (hi - lo > JUMP * lo) & (1 / lo - 1 / hi > JINV * ST)
               # Seen almost edge-on from its camera: a skin stretched between a near thing and what is behind.
               PA, PB, PC = P[A], P[B], P[C]
               nrm = np.cross(PB - PA, PC - PA); nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True) + 1e-9
               cen = (PA + PB + PC) / 3 - np.array(c['pos']); cen /= np.linalg.norm(cen, axis=-1, keepdims=True) + 1e-9
-              cut |= m & (np.abs((nrm * cen).sum(-1)) < GRAZE)
+              cut |= m & (np.abs((nrm * cen).sum(-1)) < GRAZE) & ((np.abs(nrm[..., 2]) < FLAT) | (np.maximum(np.maximum(PA[..., 2], PB[..., 2]), PC[..., 2]) > LOW))
+              ground = m & (np.maximum(np.maximum(PA[..., 2], PB[..., 2]), PC[..., 2]) < GTOL)  # the road: left to the ground memory
+              m &= ~ground
               ncut += cut.sum(); m &= ~cut
               for S in (A, B, C):
                   pass

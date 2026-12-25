@@ -57,13 +57,13 @@ class LiveMeshTest {
         return m
     }
 
-    @Test fun theRoadAndTheBoxAreOneSurfaceCutAtTheBoxEdges() {
+    @Test fun theBoxIsOneSurfaceCutAtItsEdgesAndTheRoadIsLeftToTheGround() {
         val m = moment()
         val verts = ByteBuffer.allocateDirect(LiveMesh.MAX_VERTS * LiveMesh.VERT_FLOATS * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         val idx = ByteBuffer.allocateDirect(LiveMesh.MAX_INDICES * 4).order(ByteOrder.nativeOrder()).asIntBuffer()
         val g = MeshGeometry()
         val n = g.build(m, verts, idx)
-        assertTrue("triangles: ${n / 3}", n / 3 > 4000)
+        assertTrue("triangles: ${n / 3}", n / 3 > 300)
         assertEquals(0, n % 3)
         var onBox = 0
         for (t in 0 until n / 3) {
@@ -79,11 +79,12 @@ class LiveMeshTest {
             // Heading 0: the track frame is the car frame moved to (10, -3).
             val front = p.count { abs(it[1] + 3f - (view.cam.py + 4f)) < 0.15f && it[2] > 0.05f }
             if (front == 3) onBox++
+            assertTrue("road triangle drawn: ${p.map { it[2] }}", p.any { it[2] >= LiveMesh.GROUND_TOL })
             // No skin from the box's top down to the road behind it.
             val zs = p.map { it[2] }
             assertTrue("triangle hangs from the box to the road: $zs", zs.max() - zs.min() < 0.6f)
         }
-        assertTrue("box front triangles: $onBox", onBox > 80)
+        assertTrue("box front triangles: $onBox", onBox > 200)
     }
 
     @Test fun theStoreGivesBackTheMomentsAndFindsTheOneToDraw() {

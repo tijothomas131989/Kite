@@ -2158,11 +2158,16 @@ void main() {
     vCam = int(aPos.w + 0.5);
 }
 """
-        // Painted from the camera that saw it, else from any camera that sees the spot now.
+        // Painted by the cameras as the ground is (D110): the one with the most detail on the spot
+        // wins, one blocked by a nearer splat counts for little; else the camera that saw it.
         const val MESH_FS = """
 in vec3 vP;
 flat in int vCam;
 void main() {
+    vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
+    float vis;
+    vec4 c = liveOf(vP, n, true, vis);
+    if (c.a > 0.0) { o = vec4(c.rgb, 1.0); return; }
     vec2 uv; float edge; float len; float th;
     if (see(vCam, vP, uv, edge, len, th)) { o = vec4(grade(vCam, pick(uFrame, uv)), 1.0); return; }
     for (int i = 0; i < 4; i++) {
