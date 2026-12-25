@@ -26,6 +26,10 @@ CAMSET = set(os.environ.get('KCAMS', 'front,rear,left,right').split(','))  # KCA
 YAWS = tuple(int(v) for v in os.environ.get('KYAWS', '-50,0,50').split(','))  # KYAWS=0: the 4 straight views only
 SPLATS_ONLY = bool(os.environ.get('SPLATS_ONLY')); ONLY_KEYS = {int(k) for k in os.environ.get('ONLY_KEYS', '').split(',') if k}
 EDGE_JUMP, DRIVE_MARGIN = 0.08, 0.15
+DUMP = [] if os.environ.get('KDUMP') else None
+MASK_ERODE = int(os.environ.get('KERODE', '4'))
+NEAR0, NEAR1, NEAR_MIN = float(os.environ.get('KNEAR0', '0.5')), float(os.environ.get('KNEAR1', '3.0')), 0.02
+NEAR_RANGE = float(os.environ.get('KNEARR', '4.0'))
 BODY = (0.82, 1.83, 1.55)
 
 def main(clip):
@@ -36,7 +40,7 @@ def main(clip):
     cells = {}
     def acc(key):
         if key not in cells:
-            cells[key] = dict(g=np.zeros(4), u=np.zeros(4), n=0, top=0.0, driven=False)
+            cells[key] = dict(g=np.zeros(4), ge=0.0, u=np.zeros(4), n=0, top=0.0, driven=False)
         return cells[key]
     hx, hy = BODY[0] - DRIVE_MARGIN, BODY[1] - DRIVE_MARGIN
     for fi in range(len(tr)):  # WorldGrid.drove at every frame
@@ -80,6 +84,11 @@ def main(clip):
                 if keep is None or s <= 0: continue
                 fits += 1
                 iz = (disp[ys, xs] - b) / s
+                # WorldBuilder.clearOfMask (D117): pixels near the picture's edge or our car's mask are mixed with
+                # our car's dark body and the lens rim; they would stamp a dark arc on the road at each key moment.
+                E = MASK_ERODE; okp_ = np.pad(ok, E, constant_values=False); oke = ok.copy(); hh_, ww_ = ok.shape  # outside the view is unseen
+                for e in range(1, E + 1):
+                    oke &= okp_[E - e:E - e + hh_, E:E + ww_] & okp_[E + e:E + e + hh_, E:E + ww_] & okp_[E:E + hh_, E - e:E - e + ww_] & okp_[E:E + hh_, E + e:E + e + ww_]
                 okp = ok[ys, xs] & (iz > 1 / 40.0)
                 rng = (1 / np.maximum(iz, 1e-6)) / np.maximum(cosax[ys, xs], 1e-3)
                 okp &= rng < MAX_RANGE
@@ -93,7 +102,8 @@ def main(clip):
                 P = np.array(c['pos']) + R[ys, xs] * rng[..., None]
                 on_car = (np.abs(P[..., 0]) < BODY[0] + 0.1) & (np.abs(P[..., 1]) < BODY[1] + 0.1) & (P[..., 2] < BODY[2] + 0.1)
                 okp &= ~on_car & (P[..., 2] > -MAX_BELOW)
-                pts.append(np.concatenate([P[okp], img[ys, xs][okp], rng[okp][:, None]], 1))
+                pts.append(np.concatenate([P[okp], img[ys, xs][okp], rng[okp][:, None], oke[ys, xs][okp][:, None]], 1))
+                if DUMP is not None: DUMP.append(np.concatenate([P[okp], img[ys, xs][okp], rng[okp][:, None], np.full((int(okp.sum()), 1), list(rig.CAMS).index(name)), np.tile([x, y, hd, keys, dy], (int(okp.sum()), 1))], 1))
                 # SplatBuilder.addView: neighbours on the sample grid, depth edges left out, only what stands.
                 v = ok[ys, xs] & (iz > 1 / 40.0) & (rng < S_RANGE) & ~on_car & (P[..., 2] > -MAX_BELOW)
                 C = (slice(1, -1), slice(1, -1)); L_, R_, U_, D_ = (slice(1, -1), slice(None, -2)), (slice(1, -1), slice(2, None)), (slice(None, -2), slice(1, -1)), (slice(2, None), slice(1, -1))
@@ -117,22 +127,31 @@ def main(clip):
         wx = x + Q[:, 0] * ch + Q[:, 1] * sh; wy = y - Q[:, 0] * sh + Q[:, 1] * ch
         cx = np.floor(wx / CELL).astype(int); cy = np.floor(wy / CELL).astype(int)
         w = 1 / (0.5 + Q[:, 6]) ** 2
+        # WorldBuilder.shadeShare and WorldGrid.addPoint (D117), for the road only: the road nearer our car is
+        # darker (its shade, the lens's fall-off), so every view within NEAR_RANGE counts alike and the ground
+        # next to the body hardly at all. With the nearest view winning, each key moment stamped that
+        # darker band on the road: chevrons a key apart.
+        bd = np.hypot(np.maximum(np.abs(Q[:, 0]) - BODY[0], 0), np.maximum(np.abs(Q[:, 1]) - BODY[1], 0))
+        u = np.clip((bd - NEAR0) / (NEAR1 - NEAR0), 0, 1)
+        wg = np.maximum(u * u * (3 - 2 * u), NEAR_MIN) / (0.5 + np.maximum(Q[:, 6], NEAR_RANGE)) ** 2 * np.maximum(Q[:, 7], NEAR_MIN)
+        # Only the road's colour: how sure the road is, and whether a thing stands there, keep the plain weight w.
         for i in range(len(Q)):
             z = Q[i, 2]; a = acc((cx[i], cy[i]))
-            if -GROUND_TOL < z < GROUND_TOL: a['g'] += (Q[i, 3] * w[i], Q[i, 4] * w[i], Q[i, 5] * w[i], w[i])
+            if -GROUND_TOL < z < GROUND_TOL: a['g'] += (Q[i, 3] * wg[i], Q[i, 4] * wg[i], Q[i, 5] * wg[i], wg[i]); a['ge'] += w[i]
             elif z > UP_MIN:
                 a['u'] += (Q[i, 3] * w[i], Q[i, 4] * w[i], Q[i, 5] * w[i], w[i])
                 a['top'] = z if a['n'] == 0 else a['top'] + TOP_STEP * (TOP_Q - (1 if z < a['top'] else 0))
                 a['n'] += 1
         print(f'{clip} {fi / 25:.1f} s: key {keys}, {len(Q)} points, {len(cells)} cells', flush=True)
+    if DUMP is not None: np.save(os.environ['KDUMP'], np.concatenate(DUMP).astype(np.float32))
     if SPLATS_ONLY:
         write_splats(clip, np.concatenate(splats) if splats else np.zeros((0, 11)), {k for k, a in cells.items() if a['driven']}); return
     kx = np.array([k[0] for k in cells]); ky = np.array([k[1] for k in cells])
     x0, y0 = kx.min(), ky.min(); nx, ny = kx.max() - x0 + 1, ky.max() - y0 + 1
     H = np.zeros((ny, nx), np.uint8); S = np.zeros((ny, nx, 3), np.uint8); G = np.zeros((ny, nx, 4), np.uint8)
     for (i, j), a in cells.items():
-        gw = a['g'][3]
-        if gw > 0: G[j - y0, i - x0] = (*np.clip(np.round(a['g'][:3] / gw), 0, 255), round(min(1, gw / SURE_W) * 254 + 1))
+        gw = a['ge']; gc = a['g'][3]
+        if gw > 0: G[j - y0, i - x0] = (*(np.clip(np.round(a['g'][:3] / gc), 0, 255) if gc > 0 else (0, 0, 0)), round(min(1, gw / SURE_W) * 254 + 1))
         if a['driven']: continue
         if a['n'] >= SOLID_HITS and a['u'][3] > SOLID_RATIO * gw:
             H[j - y0, i - x0] = int(min(1, max(a['top'], MIN_H) / MAX_H) * 254 + 1)

@@ -2,6 +2,8 @@ package app.kite.probe.domain.usecase
 
 import java.nio.ByteBuffer
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * Puts measured depth into the world grid (D93, REALITY-PLAN V3.3). For one flat view: every
@@ -45,7 +47,7 @@ class WorldBuilder(val grid: WorldGrid) {
                                 grid.addPoint(
                                     world[0], world[1], h,
                                     rgba.get(i * 4).toInt() and 0xFF, rgba.get(i * 4 + 1).toInt() and 0xFF, rgba.get(i * 4 + 2).toInt() and 0xFF,
-                                    range,
+                                    range, colourShare(x, y, rgba, px, py),
                                 )
                                 n++
                             }
@@ -59,6 +61,27 @@ class WorldBuilder(val grid: WorldGrid) {
         views++
         return n
     }
+
+    /**
+     * How far a road point's colour may count (D117): hardly at all beside our car's body, where
+     * the car's own shade and dark sills lie, rising to full [NEAR_M1] metres away; and hardly at all
+     * within [MASK_ERODE] pixels of the unseen part of the view (the lens's rim, our car's mask),
+     * where the picture mixes in our dark body and the rim. Each key moment stamped those darker
+     * bands on the road a key apart.
+     */
+    private fun colourShare(x: Float, y: Float, rgba: ByteBuffer, px: Int, py: Int): Float {
+        val dx = max(abs(x) - QuadRig.BODY_X, 0f); val dy = max(abs(y) - QuadRig.BODY_Y, 0f)
+        val u = ((sqrt(dx * dx + dy * dy) - NEAR_M0) / (NEAR_M1 - NEAR_M0)).coerceIn(0f, 1f)
+        val near = max(u * u * (3f - 2f * u), MIN_SHARE)
+        for (e in 1..MASK_ERODE) {
+            if (unseen(rgba, px - e, py) || unseen(rgba, px + e, py) || unseen(rgba, px, py - e) || unseen(rgba, px, py + e)) return near * MIN_SHARE
+        }
+        return near
+    }
+
+    /** True when (px, py) is outside the view or a pixel it could not see; nothing is allocated. */
+    private fun unseen(rgba: ByteBuffer, px: Int, py: Int): Boolean =
+        px < 0 || py < 0 || px >= DepthViews.W || py >= DepthViews.H || (rgba.get((py * DepthViews.W + px) * 4 + 3).toInt() and 0xFF) < 128
 
     /** True when depth [z] at (px, py) differs from a neighbour's by more than [EDGE_JUMP] of itself. */
     private fun onEdge(disp: FloatArray, scale: RoadScale, px: Int, py: Int, z: Float): Boolean {
@@ -76,6 +99,13 @@ class WorldBuilder(val grid: WorldGrid) {
         /** Share of its own depth by which a pixel may differ from a neighbour's and still count. */
         const val EDGE_JUMP = 0.08f
         const val STRIDE = 2
+        /** Metres from our car's body over which a road point's colour comes to count fully. */
+        const val NEAR_M0 = 0.5f
+        const val NEAR_M1 = 3f
+        /** Pixels from the unseen part of a view within which a road point's colour hardly counts. */
+        const val MASK_ERODE = 4
+        /** The least share a road point's colour has, so a cell seen only there still gets one. */
+        const val MIN_SHARE = 0.02f
         /** Metres: points farther from the camera are left out. */
         const val MAX_RANGE = 12f
         /** Metres below the road a point may lie (depth noise) before it is left out. */

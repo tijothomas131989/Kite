@@ -205,6 +205,7 @@ void main() {
       obsP.v4('uOccRect', occ.x0, occ.y0, occ.size, OCC); bind(5, obsT[curObs]); obsP.i('uObsPrev', 5); obsP.f('uObsReset', first ? 1 : 0); tri(); curObs = nt; }
     walls();
     // ground memory
+    if (fi - Math.round(t0 * fps) >= (opts.memskip || 0)) {
     const si = Math.floor((px - mem.x0) / RES) - SCR / 2, sj = Math.floor((py - mem.y0) / RES) - SCR / 2;
     target(scrF, SCR, SCR); memP.use(); rig(memP); pose(memP, px, py, ph);
     memP.v4('uMemRect', mem.x0, mem.y0, mem.size, 1); memP.v4('uRegion', si, sj, SCR, MEM); memP.f('uDecay', (++memTick % 4 === 0) ? 1 / 255 : 0);
@@ -213,6 +214,7 @@ void main() {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, scrF); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, mem.fbo[mem.cur]);
       gl.blitFramebuffer(x0 - si, y0 - sj, x1 - si, y1 - sj, x0, y0, x1, y1, gl.COLOR_BUFFER_BIT, gl.NEAREST);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); }
+    }
     if (first || ++tick % 3 === 0) {
       if (!opts.noenv) { const ne = 1 - curEnv; target(envF[ne], EW, EH); envP.use(); rig(envP); envP.v4('uPose', 0, 0, Math.cos(ph), Math.sin(ph));
       bind(5, envT[curEnv]); envP.i('uEnvPrev', 5); envP.f('uEnvReset', first ? 1 : 0); tri(); curEnv = ne; }

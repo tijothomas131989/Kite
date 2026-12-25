@@ -1524,15 +1524,27 @@ bool blocked(vec3 c, vec3 p) {
 
 // Camera i's picture brought to one brightness and white balance (D89), by the statistics st:
 // its typical colour (stats pass, row 0) pulled to a common grey (gain in row 1), dark pictures lifted, highlights rolled off.
-vec3 gradeBy(sampler2D st, int i, vec3 c) {
-    if (uGrade < 0.5) return c;
-    vec4 k = texelFetch(st, ivec2(i, 1), 0);  // rgb: gain / 5, a: darkness
+vec3 gradeWith(vec4 k, vec3 c) {
     vec3 x = c * k.rgb * 5.0;
     if (k.a > 0.01) x = pow(x, vec3(1.0 - 0.25 * k.a));
     vec3 t = max(x - 0.55, 0.0) / 0.45;
     return mix(x, 0.55 + 0.45 * t / (1.0 + t), step(0.55, x));
 }
+vec3 gradeBy(sampler2D st, int i, vec3 c) {
+    if (uGrade < 0.5) return c;
+    return gradeWith(texelFetch(st, ivec2(i, 1), 0), c);  // rgb: gain / 5, a: darkness
+}
 vec3 grade(int i, vec3 c) { return gradeBy(uStats, i, c); }
+// Colours stored raw from all four cameras together (the measured world's road, D117) get the
+// cameras' mean correction, so they match the live layers, which are all graded. Left raw, the
+// stored road was darker than the road the cameras had just painted, and the live part stood on
+// it as a lighter patch with the straight sides of the free-ground map.
+vec3 gradeMean(vec3 c) {
+    if (uGrade < 0.5) return c;
+    vec4 k = 0.25 * (texelFetch(uStats, ivec2(0, 1), 0) + texelFetch(uStats, ivec2(1, 1), 0) +
+        texelFetch(uStats, ivec2(2, 1), 0) + texelFetch(uStats, ivec2(3, 1), 0));
+    return gradeWith(k, c);
+}
 
 // Where camera i sees the car-frame point p: uv in the frame, how clear of the picture's edges
 // and our own car's body (edge, 0..1), how far, and the angle off the lens axis. False when it cannot.
@@ -1663,6 +1675,7 @@ vec4 memory(vec2 carXY) {
     // seen only later), the measured world gives its colour, as a fair view (never the sharpest).
     if (uWorldOn > 0.5) {
         vec4 g = sureTex(uWorldG, t);
+        g.rgb = gradeMean(g.rgb);
         float q = g.a * ${WORLD_G_Q};
         // Each by how sure it is, so where one ends there is no edge (D112; was all or nothing).
         float k = q * q / max(q * q + m.a * m.a, 1e-6);

@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 /**
  * The measured world of one video (D93, REALITY-PLAN V3.3): a 10 cm grid in the footage
  * track's frame (metres, x east-ish, y along the start heading). Each cell keeps
- *  - the road's colour, as seen from the nearest views (fills the ground under our car from
+ *  - the road's colour, as seen from views within a few metres (fills the ground under our car from
  *    earlier frames, and the parts no camera sees now);
  *  - the height of what stands on it (cars, walls, people, trees), from points above the road;
  *  - the colour of that thing's sides;
@@ -24,6 +24,8 @@ class WorldGrid {
     /** Full sums of one tile while points still come in. */
     class Acc {
         val gr = FloatArray(N); val gg = FloatArray(N); val gb = FloatArray(N); val gw = FloatArray(N)
+        /** Weight of the road's colour sums, apart from [gw], the weight of evidence (D117). */
+        val gc = FloatArray(N)
         val ur = FloatArray(N); val ug = FloatArray(N); val ub = FloatArray(N); val uw = FloatArray(N)
         val upHits = ShortArray(N)
         val top = FloatArray(N)
@@ -49,16 +51,23 @@ class WorldGrid {
 
     /**
      * Adds one measured point (world frame, metres; z up from the road) with its colour (0..255)
-     * and the distance it was seen from (nearer views count more).
+     * and the distance it was seen from (nearer views count more). [share] (0..1) is how far a road
+     * point's colour may count: less beside our car, where its own shade lies (from [WorldBuilder]).
      */
-    fun addPoint(x: Float, y: Float, z: Float, r: Int, g: Int, b: Int, seenFrom: Float) {
+    fun addPoint(x: Float, y: Float, z: Float, r: Int, g: Int, b: Int, seenFrom: Float, share: Float = 1f) {
         val cx = floor(x / CELL).toInt(); val cy = floor(y / CELL).toInt()
         val key = key(Math.floorDiv(cx, TILE), Math.floorDiv(cy, TILE))
         val t = acc[key] ?: open(key)
         val i = Math.floorMod(cy, TILE) * TILE + Math.floorMod(cx, TILE)
         val w = 1f / ((0.5f + seenFrom) * (0.5f + seenFrom))
         if (z > -GROUND_TOL && z < GROUND_TOL) {
-            t.gr[i] += r * w; t.gg[i] += g * w; t.gb[i] += b * w; t.gw[i] += w
+            // The colour weighs every view within NEAR_RANGE alike (D117): the road nearer our car is
+            // darker (its shade, the lens's fall-off), and with the nearest view winning, each key
+            // moment stamped that darker band on the road, chevrons a key apart. How sure the road
+            // is, and whether a thing stands there, keep the plain weight.
+            val d = 0.5f + max(seenFrom, NEAR_RANGE)
+            val wc = share / (d * d)
+            t.gr[i] += r * wc; t.gg[i] += g * wc; t.gb[i] += b * wc; t.gc[i] += wc; t.gw[i] += w
         } else if (z > UP_MIN) {
             t.ur[i] += r * w; t.ug[i] += g * w; t.ub[i] += b * w; t.uw[i] += w
             val n = t.upHits[i].toInt()
@@ -125,10 +134,11 @@ class WorldGrid {
         val p = Packed()
         for (i in 0 until N) {
             val w = t.gw[i]
-            if (w > 0f) {
-                p.ground[i * 4] = (t.gr[i] / w).roundToInt().coerceIn(0, 255).toByte()
-                p.ground[i * 4 + 1] = (t.gg[i] / w).roundToInt().coerceIn(0, 255).toByte()
-                p.ground[i * 4 + 2] = (t.gb[i] / w).roundToInt().coerceIn(0, 255).toByte()
+            val wc = t.gc[i]
+            if (w > 0f && wc > 0f) {
+                p.ground[i * 4] = (t.gr[i] / wc).roundToInt().coerceIn(0, 255).toByte()
+                p.ground[i * 4 + 1] = (t.gg[i] / wc).roundToInt().coerceIn(0, 255).toByte()
+                p.ground[i * 4 + 2] = (t.gb[i] / wc).roundToInt().coerceIn(0, 255).toByte()
                 p.ground[i * 4 + 3] = (min(1f, w / SURE_WEIGHT) * 254f + 1f).roundToInt().toByte()
             }
             val solid = t.upHits[i] >= SOLID_HITS && t.uw[i] > SOLID_RATIO * w
@@ -151,6 +161,7 @@ class WorldGrid {
                 t.gg[i] = (p.ground[i * 4 + 1].toInt() and 0xFF) * w
                 t.gb[i] = (p.ground[i * 4 + 2].toInt() and 0xFF) * w
                 t.gw[i] = w
+                t.gc[i] = w
             }
             val h = p.heightCm[i].toInt()
             if (h == DRIVEN.toInt()) t.driven[i] = true
@@ -182,6 +193,8 @@ class WorldGrid {
         const val MIN_HEIGHT = 0.3f
         const val TOP_Q = 0.85f
         const val TOP_STEP = 0.05f
+        /** Metres: road views nearer than this all count as if seen from here, for the colour. */
+        const val NEAR_RANGE = 4f
         /** Weight at which a cell's road colour counts as sure (about 4 views from 1.5 m). */
         const val SURE_WEIGHT = 1f
         /** A packed tile met again counts as this share of a sure view. */

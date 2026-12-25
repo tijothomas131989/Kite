@@ -24,12 +24,39 @@ class WorldGridTest {
     @Test fun roadColourIsTheNearViewsMostly() {
         val g = WorldGrid()
         g.addPoint(1.05f, 2.05f, 0f, 200, 100, 50, seenFrom = 1f)
-        g.addPoint(1.05f, 2.05f, 0.05f, 0, 0, 0, seenFrom = 9f) // far view, counts little
+        g.addPoint(1.05f, 2.05f, 0.05f, 0, 0, 0, seenFrom = 12f) // far view, counts little
         g.finish()
         val (p, i) = cell(g, 1.05f, 2.05f)
-        assertTrue((p.ground[i * 4].toInt() and 0xFF) in 190..200)
+        val r = p.ground[i * 4].toInt() and 0xFF
+        assertTrue("red $r", r in 170..200)
         assertTrue((p.ground[i * 4 + 3].toInt() and 0xFF) > 0)
         assertEquals(0, p.heightCm[i].toInt())
+    }
+
+    /** D117: within NEAR_RANGE every view's colour counts alike, so no key moment's nearest band wins. */
+    @Test fun nearViewsCountAlikeForTheColour() {
+        val g = WorldGrid()
+        g.addPoint(1.05f, 2.05f, 0f, 200, 200, 200, seenFrom = 1f)
+        g.addPoint(1.05f, 2.05f, 0f, 100, 100, 100, seenFrom = 3.5f)
+        g.finish()
+        val (p, i) = cell(g, 1.05f, 2.05f)
+        assertEquals(150, p.ground[i * 4].toInt() and 0xFF)
+    }
+
+    /** D117: road beside our car (its shade) hardly counts for the colour, and not at all for how sure. */
+    @Test fun aSmallShareHardlyColoursTheRoad() {
+        val g = WorldGrid()
+        repeat(50) { g.addPoint(1.05f, 2.05f, 0f, 20, 20, 20, seenFrom = 2f, share = 0.02f) }
+        repeat(10) { g.addPoint(1.05f, 2.05f, 0f, 120, 120, 120, seenFrom = 2f) }
+        val a = WorldGrid(); a.addPoint(5.05f, 5.05f, 0f, 90, 90, 90, seenFrom = 1f, share = 0.02f)
+        val b = WorldGrid(); b.addPoint(5.05f, 5.05f, 0f, 90, 90, 90, seenFrom = 1f)
+        g.finish(); a.finish(); b.finish()
+        val (p, i) = cell(g, 1.05f, 2.05f)
+        val v = p.ground[i * 4].toInt() and 0xFF
+        assertTrue("road $v", v in 105..120)
+        val (pa, ia) = cell(a, 5.05f, 5.05f); val (pb, ib) = cell(b, 5.05f, 5.05f)
+        assertEquals(90, pa.ground[ia * 4].toInt() and 0xFF)
+        assertEquals(pb.ground[ib * 4 + 3], pa.ground[ia * 4 + 3])
     }
 
     @Test fun aCarStandsOnTheRoad() {
