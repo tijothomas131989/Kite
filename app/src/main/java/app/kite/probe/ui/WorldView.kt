@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.withFrameNanos
+import app.kite.probe.domain.model.MapPack
 import app.kite.probe.domain.usecase.CarColours
 import app.kite.probe.domain.usecase.HeadingRules
 import app.kite.probe.domain.usecase.WorldColors
@@ -39,6 +40,7 @@ import app.kite.probe.trip.Drive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.lang.ref.SoftReference
 import java.time.LocalTime
 import kotlin.math.PI
 import kotlin.math.abs
@@ -80,10 +82,25 @@ fun rememberWorldIndex(): WorldIndex? {
         fix?.let { MapStore.focus(context, it.latitude, it.longitude) }
     }
     val pack = MapStore.pack
-    val index by produceState<WorldIndex?>(null, pack) {
-        value = pack?.let { withContext(Dispatchers.Default) { WorldIndex(it) } }
+    val index by produceState<WorldIndex?>(pack?.let { WorldIndexCache.ready(it) }, pack) {
+        value = pack?.let { withContext(Dispatchers.Default) { WorldIndexCache.of(it) } }
     }
     return index?.takeIf { it.pack === pack }
+}
+
+/**
+ * One index of the map in use, shared by the Home pages and kept through a screen turn: a second
+ * copy beside the first ran a small heap out of memory. Held softly, so Android can take it back.
+ */
+private object WorldIndexCache {
+    @Volatile private var last: SoftReference<WorldIndex>? = null
+
+    fun ready(pack: MapPack): WorldIndex? = last?.get()?.takeIf { it.pack === pack }
+
+    @Synchronized fun of(pack: MapPack): WorldIndex = ready(pack) ?: run {
+        last = null
+        WorldIndex(pack).also { last = SoftReference(it) }
+    }
 }
 
 /** True when the world view has a car to follow: the demo car, or a GPS fix inside the map. */

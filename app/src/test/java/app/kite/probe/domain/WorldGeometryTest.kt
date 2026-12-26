@@ -143,6 +143,17 @@ class WorldGeometryTest {
         assertTrue(quick.flatVertices > 0)
     }
 
+    @Test fun aSmallHeapGetsASmallerWorldAndNoSecondBuild() {
+        assertEquals(1f, WorldGeometry.maxReach(256L shl 20), 0f)
+        assertEquals(WorldGeometry.QUICK, WorldGeometry.maxReach(64L shl 20), 0f)
+        val reach = WorldGeometry.maxReach(16L shl 20)
+        assertTrue(reach < WorldGeometry.QUICK)
+        val index = WorldIndex(worldTestPack())
+        // Nothing further-reaching follows, so the view does not ask for another.
+        assertTrue(!WorldGeometry.build(index, 0f, 0f, quick = true, maxReach = reach).quick)
+        assertTrue(!WorldGeometry.build(index, 0f, 0f, quick = false, maxReach = reach).quick)
+    }
+
     @Test fun meshChunksJoinUp() {
         val mb = MeshBuilder(4)
         for (i in 0 until 11) mb.vertex(i.toFloat(), 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f)

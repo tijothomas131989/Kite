@@ -487,7 +487,7 @@ internal class WorldRenderer(
             worker.execute {
                 try {
                     val t0 = System.nanoTime()
-                    val b = WorldGeometry.build(index, x, y, quick)
+                    val b = WorldGeometry.build(index, x, y, quick, WorldGeometry.maxReach(Runtime.getRuntime().maxMemory()))
                     ready.set(b)
                     buildFailures = 0
                     AppLog.i("World", "built${if (quick) " (quick)" else ""} ${b.mesh.vertices} vertices, ${b.buildings} buildings, ${b.trees} trees${if (b.terrain.real) ", real ground" else ""} in ${(System.nanoTime() - t0) / 1_000_000} ms")

@@ -315,7 +315,7 @@ object MapStore {
         var lcBytes: ByteArray? = null
         val lc: LandCover? = landCover?.let { read ->
             try {
-                read().let { b -> LandCoverReader.read(b.inputStream()).also { lcBytes = b } }
+                read().let { b -> LandCoverReader.read(b.inputStream(), step = 2).also { lcBytes = b } }
             } catch (e: Exception) {
                 AppLog.i(TAG, "land cover $tile unreadable: ${e.message}")
                 null

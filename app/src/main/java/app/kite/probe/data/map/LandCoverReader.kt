@@ -15,7 +15,11 @@ object LandCoverReader {
     /** Largest grid we accept (a tile is 1024 × 1024). */
     private const val MAX_CELLS = 4096 * 4096
 
-    fun read(input: InputStream): LandCover {
+    /**
+     * [step] 2 keeps every second cell each way, so a quarter of the memory: the map page draws
+     * the colours at about 20 m anyway, and four full tiles filled a quarter of a small heap.
+     */
+    fun read(input: InputStream, step: Int = 1): LandCover {
         val d = DataInputStream(GZIPInputStream(input.buffered()))
         val magic = ByteArray(4)
         d.readFully(magic)
@@ -28,12 +32,20 @@ object LandCoverReader {
         val e = d.readDouble()
         if (w == 0 || h == 0 || w.toLong() * h > MAX_CELLS) throw IOException("bad land cover size ${w}x$h")
         if (!(n > s && e > west) || s < -90 || n > 90 || west < -180 || e > 180) throw IOException("bad land cover box")
-        val cells = ByteArray(w * h)
+        // Read row by row, so the full grid is never held.
+        val kw = (w + step - 1) / step
+        val kh = (h + step - 1) / step
+        val cells = ByteArray(kw * kh)
+        val row = ByteArray(w)
         try {
-            d.readFully(cells)
+            for (r in 0 until h) {
+                d.readFully(row)
+                if (r % step != 0) continue
+                for (c in 0 until kw) cells[r / step * kw + c] = row[c * step]
+            }
         } catch (x: java.io.EOFException) {
             throw IOException("land cover file cut short")
         }
-        return LandCover(w, h, s, west, n, e, cells)
+        return LandCover(kw, kh, s, west, n, e, cells)
     }
 }

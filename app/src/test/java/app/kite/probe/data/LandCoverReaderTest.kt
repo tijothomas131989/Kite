@@ -43,6 +43,14 @@ class LandCoverReaderTest {
         assertEquals(200, lc.classAt(9.55, 76.55))
     }
 
+    @Test fun everySecondCellForTheMapPage() {
+        // 3 × 3, classes 1 to 9 row by row: the corners are what is kept.
+        val lc = LandCoverReader.read(klc(3, 3, box, ByteArray(9) { (it + 1).toByte() }).inputStream(), step = 2)
+        assertEquals(2, lc.width)
+        assertEquals(2, lc.height)
+        assertEquals(listOf(1, 3, 7, 9), lc.classes.map { it.toInt() })
+    }
+
     @Test fun refusesBadFiles() {
         assertThrows(IOException::class.java) { LandCoverReader.read(klc(2, 2, box, ByteArray(4), magic = "KMAP").inputStream()) }
         assertThrows(IOException::class.java) { LandCoverReader.read(klc(2, 2, box, ByteArray(3)).inputStream()) }

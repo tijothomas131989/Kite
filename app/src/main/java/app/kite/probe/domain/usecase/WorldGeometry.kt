@@ -233,11 +233,22 @@ object WorldGeometry {
     const val GROUND_RANGE = 3000f
 
     /**
+     * How far the 3D world may reach, as a share of the full distance, for an app heap of
+     * [heapBytes]. The full build takes about 12 MB of heap in a town: a small heap gets less
+     * of it rather than running out.
+     */
+    fun maxReach(heapBytes: Long): Float = when {
+        heapBytes < 32L shl 20 -> 0.15f
+        heapBytes < 96L shl 20 -> QUICK
+        else -> 1f
+    }
+
+    /**
      * Builds the world around [ox], [oy]. A [quick] build reaches about a third as far (fast, for
      * the first picture); the view follows it with a full one.
      */
-    fun build(index: WorldIndex, ox: Float, oy: Float, quick: Boolean = false): WorldBuild {
-        val reach = if (quick) QUICK else 1f
+    fun build(index: WorldIndex, ox: Float, oy: Float, quick: Boolean = false, maxReach: Float = 1f): WorldBuild {
+        val reach = min(maxReach, if (quick) QUICK else 1f)
         val roadRange = ROAD_RANGE * reach
         val buildingRange = BUILDING_RANGE * reach
         val mb = MeshBuilder()
@@ -343,7 +354,8 @@ object WorldGeometry {
 
         // Far hills all round, beyond the map's detail.
         hills(mb, ground)
-        return WorldBuild(ox, oy, mb, land, trees, nb, flat, quick, ground, groundVertices)
+        // Quick only when a further-reaching build is to follow.
+        return WorldBuild(ox, oy, mb, land, trees, nb, flat, quick && reach < maxReach, ground, groundVertices)
     }
 
     /** A feature's points relative to the origin; drops a closing duplicate point. Returns the count. */

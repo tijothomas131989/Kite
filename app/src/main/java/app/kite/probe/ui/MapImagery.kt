@@ -22,23 +22,15 @@ class ImageryDraw(draw: MapDraw, imagery: List<TileImagery>, dark: Boolean) {
     val hasLand = land.any { it != null }
 
     companion object {
-        /** Land cover is drawn at half its resolution (about 20 m): enough under the map's own colours. */
-        private const val STEP = 2
-
+        /** One row of pixels at a time: a whole tile at once was a 1 MB block a small heap did not have. */
         private fun landBitmap(lc: LandCover, dark: Boolean): Bitmap {
-            val w = (lc.width + STEP - 1) / STEP
-            val h = (lc.height + STEP - 1) / STEP
-            val px = IntArray(w * h)
             val colours = landColours(dark)
-            for (r in 0 until h) {
-                val row = (r * STEP) * lc.width
-                for (c in 0 until w) {
-                    val cls = lc.classes[row + c * STEP].toInt() and 0xFF
-                    px[r * w + c] = colours[cls]
-                }
+            val b = Bitmap.createBitmap(lc.width, lc.height, Bitmap.Config.RGB_565)
+            val px = IntArray(lc.width)
+            for (r in 0 until lc.height) {
+                for (c in 0 until lc.width) px[c] = colours[lc.classes[r * lc.width + c].toInt() and 0xFF]
+                b.setPixels(px, 0, lc.width, 0, r, lc.width, 1)
             }
-            val b = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
-            b.setPixels(px, 0, w, 0, 0, w, h)
             return b
         }
 
