@@ -25,7 +25,7 @@ object DepthViews {
     val YAWS = floatArrayOf(-50f, 0f, 50f)
 
     /** Lean of each camera's views, degrees down (negative: up), in [QuadRig.CAMS] order. */
-    val PITCH = floatArrayOf(5f, -14f, -28f, -32f)
+    val PITCH = floatArrayOf(-3f, -8f, -35f, -35f)
 
     val ALL: Array<DepthView> = Array(QuadRig.CAMS.size * YAWS.size) { i ->
         val c = i / YAWS.size

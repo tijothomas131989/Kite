@@ -47,6 +47,26 @@ class SurroundShapeTest {
         for (i in 0 until n) assertEquals(3f, points[2 * i], 0.25f)
     }
 
+    @Test fun roadMisreadAsRaisedIsNotAThing() {
+        val road = RoadTables()
+        val v = DepthViews.ALL[right]
+        val ray = FloatArray(3)
+        val flat = FloatArray(DepthViews.W * DepthViews.H)
+        val raised = FloatArray(DepthViews.W * DepthViews.H)
+        for (py in 0 until DepthViews.H) for (px in 0 until DepthViews.W) {
+            val cos = v.ray(px, py, ray)
+            val i = py * DepthViews.W + px
+            val disp = if (ray[2] < 0f) 2f * -ray[2] / (v.cam.pz * cos) else 0f
+            flat[i] = disp + 0.1f
+            // The near road read 40 % too near: a flat patch about half a metre up, not a thing.
+            raised[i] = (if (py > DepthViews.H * 2 / 3) disp / 0.6f else disp) + 0.1f
+        }
+        val fit = RoadScale(road.capacity)
+        assertTrue(fit.fit(flat, road.idx[right], road.invZ[right], road.count[right]))
+        val out = FloatArray(2 * SurroundShape.MAX_POINTS)
+        assertEquals(0, StandingFinder().find(v, raised, fit, seen(), out))
+    }
+
     @Test fun shapeStandsUpAtTheWallAndStaysABowlElsewhere() {
         val points = FloatArray(2 * SurroundShape.MAX_POINTS)
         val n = wallPoints(points)

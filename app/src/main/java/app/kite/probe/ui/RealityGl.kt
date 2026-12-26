@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import app.kite.probe.domain.usecase.CloseSide
 import app.kite.probe.domain.usecase.DepthView
 import app.kite.probe.domain.usecase.DepthViews
+import app.kite.probe.domain.usecase.FootageMotion
 import app.kite.probe.domain.usecase.KWorld
 import app.kite.probe.domain.usecase.LiveMesh
 import app.kite.probe.domain.usecase.MeshGeometry
@@ -108,10 +109,14 @@ internal class RealityVideoView(
     @Volatile var bowl = true
         set(v) { field = v; thread?.requestRender() }
     @Volatile var orbitDeg = 0f
+    /** Height of the controls lying over the picture's lower edge, view pixels (full screen). */
+    @Volatile var bottomInset = 0
+        set(v) { field = v; thread?.requestRender() }
     @Volatile var zoom = DEFAULT_ZOOM
     @Volatile var carColor = 0xFF2A3A5C.toInt()
         set(v) { field = v; thread?.requestRender() }
-    @Volatile private var mask: ByteArray? = null
+    private val outline = ByteArray(FootageMotion.W * FootageMotion.H).also { QuadRig.maskBody(it, FootageMotion.W, FootageMotion.H) }
+    @Volatile private var mask: ByteArray? = outline
     @Volatile private var world: KWorld.World? = null
     @Volatile private var splats: SplatCloud? = null
     @Volatile private var splatStore: SplatStore? = null
@@ -147,9 +152,10 @@ internal class RealityVideoView(
         }
     }
 
+    /** Our car's pixels; until the video has been read, the rig's outline alone. */
     fun setMask(m: ByteArray?) {
-        mask = m
-        thread?.mask = m
+        mask = m ?: outline
+        thread?.mask = mask
     }
 
     /** The measured world of this video (D93), once built: its things and road fill the view. */
@@ -480,12 +486,16 @@ private class RealityThread(
                     AppLog.i("reality", "Frame ${cost.toInt()} ms at ${(quality * 100).toInt()} % pixels; splats ${splatDrawn} of $splatCount drawn, occlusion map ${if (occlReady) "on" else "off"}")
                     lastPerfLog = now
                 }
-                val qw = (w * quality).toInt().coerceAtLeast(16); val qh = (h * quality).toInt().coerceAtLeast(16)
-                if (sized || kotlin.math.abs(quality - applied) > 0.04f) {
-                    output.setDefaultBufferSize(qw, qh)
-                    if (applied > 0f && kotlin.math.abs(quality - applied) > 0.04f) AppLog.i("reality", "Drawing at ${(quality * 100).toInt()} % (frame ${cost.toInt()} ms)")
+                // The picture is drawn at exactly the buffer's size: a small change of quality waits.
+                // Drawing at the new size into the old buffer left black bars above and beside it.
+                val stepped = kotlin.math.abs(quality - applied) > 0.04f
+                val changed = sized || stepped
+                if (changed) {
+                    if (applied > 0f && stepped) AppLog.i("reality", "Drawing at ${(quality * 100).toInt()} % (frame ${cost.toInt()} ms)")
                     applied = quality
                 }
+                val qw = (w * applied).toInt().coerceAtLeast(16); val qh = (h * applied).toInt().coerceAtLeast(16)
+                if (changed) output.setDefaultBufferSize(qw, qh)
                 val t0 = System.nanoTime()
                 draw(qw, qh)
                 // Wait for the GPU, so the time is real and work never piles up behind the screen.
@@ -494,6 +504,8 @@ private class RealityThread(
                     val e = EGL14.eglGetError()
                     if (e == EGL14.EGL_CONTEXT_LOST || e == EGL14.EGL_BAD_SURFACE || e == EGL14.EGL_BAD_NATIVE_WINDOW) return
                 }
+                // The buffer of this frame may still have had the old size: draw once more, also while paused.
+                if (changed) requestRender()
                 val ms = (System.nanoTime() - t0) / 1e6f
                 cost = if (cost <= 0f) ms else cost * 0.8f + ms * 0.2f
                 // Leave the GPU and CPU some breathing room, so the rest of the device stays responsive.
@@ -735,7 +747,9 @@ private class RealityThread(
         // The cameras as recorded, small, bottom left.
         val pw = (w * 0.26f).toInt(); val phh = pw * 9 / 16
         val pad = (w * 0.012f).toInt()
-        raw(pad, pad, pw, phh)
+        // Above the controls, where they lie over the picture.
+        val inset = view.bottomInset * h / view.height.coerceAtLeast(1)
+        raw(pad, pad + inset, pw, phh)
         if (view.bowl && shapeOn) {
             // Seen from the front, the car's left is on the screen's right.
             val turned = cos(Math.toRadians(view.orbitDeg.toDouble())) < 0.0

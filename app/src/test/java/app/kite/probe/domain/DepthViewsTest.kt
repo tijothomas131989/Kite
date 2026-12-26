@@ -23,10 +23,10 @@ class DepthViewsTest {
 
     // Reference values from the prototype's view_rays (tools/reality, obs/depth.py).
     // Views of 256 × 192 (D107).
-    @Test fun frontRightView() = check("front", 50f, 10, 150, 0.18847f, 0.91603f, -0.35409f)
-    @Test fun rearLeftView() = check("rear", -50f, 210, 40, 0.34914f, -0.93664f, 0.02833f)
-    @Test fun leftCentreView() = check("left", 0f, 128, 96, -0.95892f, 0.08003f, -0.27215f)
-    @Test fun rightRightViewCorner() = check("right", 50f, 0, 191, 0.66121f, -0.20960f, -0.72033f)
+    @Test fun frontRightView() = check("front", 50f, 10, 150, 0.22342f, 0.90068f, -0.37265f)
+    @Test fun rearLeftView() = check("rear", -50f, 210, 40, 0.40680f, -0.91265f, 0.03986f)
+    @Test fun leftCentreView() = check("left", 0f, 128, 96, -0.93872f, 0.21086f, -0.27266f)
+    @Test fun rightRightViewCorner() = check("right", 50f, 0, 191, 0.66992f, -0.19103f, -0.71744f)
 
     @Test fun twelveViewsThreePerCamera() {
         assertEquals(12, DepthViews.ALL.size)
@@ -36,7 +36,7 @@ class DepthViewsTest {
     @Test fun axisTurnsByTheYawAndLeansByThePitch() {
         val v = view("front", 50f)
         val c = QuadRig.CAMS[0]
-        val p = Math.toRadians(5.0); val y = Math.toRadians(50.0)
+        val p = Math.toRadians(-3.0); val y = Math.toRadians(50.0)
         // Component along the lens right is sin(yaw)·cos(pitch); along the lens up, −sin(pitch).
         assertEquals((sin(y) * cos(p)).toFloat(), v.d[0] * c.r[0] + v.d[1] * c.r[1] + v.d[2] * c.r[2], 1e-5f)
         assertEquals(-sin(p).toFloat(), v.d[0] * c.u[0] + v.d[1] * c.u[1] + v.d[2] * c.u[2], 1e-5f)

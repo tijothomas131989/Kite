@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -218,7 +219,7 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
             val mask = withContext(Dispatchers.Default) {
                 val still = StillPixels()
                 FootageReader.read(context, uri, t, still) { p -> RealityState.progress = p }
-                still.mask().also { AppLog.i("reality", "Own car mask from ${still.frames} moving frames: ${if (it == null) "too few" else "ready"}") }
+                still.mask().also { AppLog.i("reality", "Own car mask: rig outline and ${still.frames} moving frames") }
             }
             RealityState.carMask = mask
             RealityState.done = true
@@ -417,11 +418,12 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
         }
     }
 
+    var barPx by remember { mutableIntStateOf(0) }
     // One picture that moves between the page and full screen without restarting the video.
     val pane = remember(uri, gpu) {
         movableContentOf { m: Modifier ->
             if (gpu) {
-                RealityPane(uri, pose, drone, !measured, m, playback, onPrepared = { durationMs = it }, onError = { videoError = it })
+                RealityPane(uri, pose, drone, !measured, if (full) barPx else 0, m, playback, onPrepared = { durationMs = it }, onError = { videoError = it })
             } else {
                 VideoPane(uri, m, playback, onPrepared = { durationMs = it }, onError = { videoError = it })
             }
@@ -446,7 +448,7 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
             CornerButton(expand = false, onClick = { setFull(false) }, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { barPx = it.height }
                     .background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
                 Button(onClick = playPause) { Text(if (playing) "Pause" else "Play") }
@@ -644,6 +646,7 @@ private fun RealityPane(
     pose: RealityPose,
     drone: Boolean,
     bowl: Boolean,
+    bottomInset: Int,
     modifier: Modifier,
     playback: Playback,
     onPrepared: (Int) -> Unit,
@@ -661,7 +664,7 @@ private fun RealityPane(
                     playback.gl = it
                 }
             },
-            update = { it.drone = drone; it.bowl = bowl },
+            update = { it.drone = drone; it.bowl = bowl; it.bottomInset = bottomInset },
             modifier = Modifier.fillMaxSize(),
             onRelease = { v -> if (playback.gl === v) playback.gl = null },
         )

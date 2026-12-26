@@ -47,7 +47,7 @@ def depth_of(img):
     x = ((img/255.0-MEAN)/STD).transpose(2,0,1)[None].astype(np.float32)
     return sess.run(None, {INP: x})[0][0]
 
-PITCH = {'front': 5, 'rear': -14, 'left': -28, 'right': -32}
+PITCH = {'front': -3, 'rear': -8, 'left': -35, 'right': -35}
 RNG = np.random.default_rng(1)
 def fit_road(invz, dd, tries=200):
     """disparity = s / z + b on the road pixels. Things standing up sit above that line (nearer than the

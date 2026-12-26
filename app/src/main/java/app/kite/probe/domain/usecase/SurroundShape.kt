@@ -213,6 +213,7 @@ class StandingFinder {
     private val dist = FloatArray(rows)
     private val x = FloatArray(rows)
     private val y = FloatArray(rows)
+    private val h = FloatArray(rows)
     private val ray = FloatArray(3)
 
     /**
@@ -235,7 +236,7 @@ class StandingFinder {
                 val py = v.cam.py + ray[1] * range
                 val height = v.cam.pz + ray[2] * range
                 val d = SurroundShape.boxDistance(px, py)
-                dist[k] = d; x[k] = px; y[k] = py
+                dist[k] = d; x[k] = px; y[k] = py; h[k] = height
                 up[k] = height > MIN_HEIGHT && height < MAX_HEIGHT && d > MIN_DIST && d < MAX_DIST
             }
             var run = 0
@@ -247,7 +248,9 @@ class StandingFinder {
                     abs(dist[k] - dist[k - 1]) < 0.25f * dist[k - 1] + 0.15f -> run + 1
                     else -> 1
                 }
-                if (run >= RUN) {
+                // Upright, not flat: road the model misreads as raised (under a mirror camera it
+                // does) grows in distance faster than in height (D134).
+                if (run >= RUN && abs(h[k] - h[k - RUN + 1]) > abs(dist[k] - dist[k - RUN + 1])) {
                     val mid = k - run / 2
                     if (best < 0 || dist[mid] < dist[best]) best = mid
                 }
