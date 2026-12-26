@@ -1,11 +1,13 @@
 package app.kite.probe.ui
 
+import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.Text
@@ -38,7 +40,7 @@ fun verdictColor(v: Verdict): Color = when (v) {
     Verdict.UNKNOWN -> DashColors.off
 }
 
-private fun severityColor(s: Severity): Color = when (s) {
+internal fun severityColor(s: Severity): Color = when (s) {
     Severity.STOP -> DashColors.bad
     Severity.SOON -> DashColors.warn
     Severity.WATCH -> DashColors.cold
@@ -71,7 +73,17 @@ fun HealthScreen(onBack: () -> Unit, onObd: () -> Unit) {
     val context = LocalContext.current
     val h = Health.now()
     Page(title = "Car health", onBack = onBack) {
-        item {
+        healthItems(h, context, onObd, verdictCard = true)
+    }
+}
+
+/**
+ * Fault codes, self-tests, readings and the share button, as list items.
+ * Used by the phone's Health tab and the tablet Car health page (plan 3.6).
+ */
+internal fun LazyListScope.healthItems(h: Health.Now, context: Context, onObd: () -> Unit, verdictCard: Boolean) {
+    item {
+        if (verdictCard) {
             Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(14.dp)) {
                     Text(
@@ -81,41 +93,43 @@ fun HealthScreen(onBack: () -> Unit, onObd: () -> Unit) {
                     Text(h.verdict.detail, fontSize = 17.sp, modifier = Modifier.weight(1f).padding(start = 14.dp))
                 }
             }
-            if (ObdManager.isDemo) PlainText("Demo car: these are simulated codes, not your car.")
-            if (h.verdict == Verdict.UNKNOWN) BigButton("Connect the OBD adapter") { onObd() }
-            PlainText("${AppBrand.name} only reads the car. It never clears codes or changes anything. Guidance only, not a mechanic's diagnosis.", muted = true)
-            SectionTitle("Fault codes")
-            if (ObdManager.startInfo == null) PlainText("Not read yet: codes are read when the adapter connects.", muted = true)
-            else if (h.codes.isEmpty()) PlainText("None stored.")
+        } else {
+            PlainText(h.verdict.detail)
         }
-        h.codes.forEach { c -> item { CodeCard(c) } }
-        item {
-            SectionTitle("Self-tests (readiness)")
-            if (h.monitors.isEmpty()) {
-                PlainText("Not reported yet.", muted = true)
-            } else {
-                PlainText("${h.monitors.count { it.complete }} of ${h.monitors.size} complete. A few incomplete after a short drive is normal. Many incomplete on a used car can mean the codes were cleared recently.", muted = true)
-                h.monitors.forEach { m -> KeyValue(m.name, if (m.complete) "complete" else "not yet") }
-            }
-            if (h.readings.isNotEmpty()) {
-                SectionTitle("Now")
-                h.readings.forEach { (k, v) -> KeyValue(k, v) }
-            }
-            SectionTitle("Share")
-            PlainText("Send this summary to your mechanic, on WhatsApp, or to your own AI app for a second opinion. You choose where it goes; it has no VIN and no location.", muted = true)
-            BigButton("Share the summary…") {
-                val text = HealthVerdict.shareText(Drive.profile.name, h.verdict, h.codes, h.monitors, h.readings)
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                context.startActivity(Intent.createChooser(send, "Share car health").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                AppLog.i("health", "Summary shared (${h.codes.size} codes)")
-            }
-            PlainText("${AppBrand.name} explains ${FaultCodes.knownCount} common codes in words; others show their system.", muted = true)
+        if (ObdManager.isDemo) PlainText("Demo car: these are simulated codes, not your car.")
+        if (h.verdict == Verdict.UNKNOWN) BigButton("Connect the OBD adapter") { onObd() }
+        PlainText("${AppBrand.name} only reads the car. It never clears codes or changes anything. Guidance only, not a mechanic's diagnosis.", muted = true)
+        SectionTitle("Fault codes")
+        if (ObdManager.startInfo == null) PlainText("Not read yet: codes are read when the adapter connects.", muted = true)
+        else if (h.codes.isEmpty()) PlainText("None stored.")
+    }
+    h.codes.forEach { c -> item { CodeCard(c) } }
+    item {
+        SectionTitle("Self-tests (readiness)")
+        if (h.monitors.isEmpty()) {
+            PlainText("Not reported yet.", muted = true)
+        } else {
+            PlainText("${h.monitors.count { it.complete }} of ${h.monitors.size} complete. A few incomplete after a short drive is normal. Many incomplete on a used car can mean the codes were cleared recently.", muted = true)
+            h.monitors.forEach { m -> KeyValue(m.name, if (m.complete) "complete" else "not yet") }
         }
+        if (h.readings.isNotEmpty()) {
+            SectionTitle("Now")
+            h.readings.forEach { (k, v) -> KeyValue(k, v) }
+        }
+        SectionTitle("Share")
+        PlainText("Send this summary to your mechanic, on WhatsApp, or to your own AI app for a second opinion. You choose where it goes; it has no VIN and no location.", muted = true)
+        BigButton("Share the summary…") {
+            val text = HealthVerdict.shareText(Drive.profile.name, h.verdict, h.codes, h.monitors, h.readings)
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            safeShare(context, send, "Share car health")
+            AppLog.i("health", "Summary shared (${h.codes.size} codes)")
+        }
+        PlainText("${AppBrand.name} explains ${FaultCodes.knownCount} common codes in words; others show their system.", muted = true)
     }
 }
 
 @Composable
-private fun CodeCard(c: CodeInfo) {
+internal fun CodeCard(c: CodeInfo) {
     Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

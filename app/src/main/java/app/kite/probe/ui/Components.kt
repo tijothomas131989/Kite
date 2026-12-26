@@ -12,25 +12,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import app.kite.probe.report.Status
 
@@ -44,10 +48,14 @@ import app.kite.probe.report.Status
 fun Page(
     title: String,
     onBack: (() -> Unit)?,
+    state: LazyListState? = null,
+    /** Readable width; the tablet and TV Settings grid uses more (D80). */
+    maxWidth: Dp = 900.dp,
     content: LazyListScope.() -> Unit,
 ) {
+    val list = state ?: rememberLazyListState()
     if (LocalInShell.current) {
-        PageList(header = title, content = content)
+        PageList(header = title, state = list, maxWidth = maxWidth, content = content)
         return
     }
     Scaffold(
@@ -62,23 +70,29 @@ fun Page(
             )
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) { PageList(header = null, content = content) }
+        Box(Modifier.fillMaxSize().padding(padding)) { PageList(header = null, state = list, maxWidth = maxWidth, content = content) }
     }
 }
 
 @Composable
-private fun PageList(header: String?, content: LazyListScope.() -> Unit) {
+private fun PageList(header: String?, state: LazyListState, maxWidth: Dp, content: LazyListScope.() -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
+            state = state,
             modifier = Modifier
-                .widthIn(max = 900.dp)
+                .widthIn(max = maxWidth)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (header != null) {
                 item {
-                    Text(header, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
+                    // The wide Settings grid (D80) centres its headings, the page title too.
+                    val center = maxWidth > 900.dp
+                    Text(
+                        header, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = if (center) TextAlign.Center else null,
+                        modifier = (if (center) Modifier.fillMaxWidth() else Modifier).padding(top = 4.dp, bottom = 4.dp),
+                    )
                 }
             }
             content()
@@ -102,13 +116,14 @@ fun BigButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
 }
 
 @Composable
-fun SectionTitle(text: String) {
+fun SectionTitle(text: String, center: Boolean = false) {
     Text(
         text = text,
-        fontSize = 17.sp,
+        fontSize = if (center) 19.sp else 17.sp,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 14.dp, bottom = 2.dp),
+        textAlign = if (center) TextAlign.Center else null,
+        modifier = (if (center) Modifier.fillMaxWidth() else Modifier).padding(top = 14.dp, bottom = 2.dp),
     )
 }
 

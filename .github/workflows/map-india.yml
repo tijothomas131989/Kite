@@ -1,0 +1,255 @@
+# Maps for every district of India (owner, 18 Dec 2026; D69, docs/MAP-PLAN.md M2b).
+# One OpenStreetMap extract of India (Geofabrik) is read in CI: no Overpass load.
+# One job per state builds its 0.1° tiles and one ZIP per district, published to the
+# GitHub Release "maps-<state>"; the list of all districts (catalog.json, format 2)
+# goes to the Release "maps", which the Play app reads. The app itself never sees
+# OpenStreetMap or Geofabrik: only these files, on Wi-Fi, when the user asks.
+#
+# Runs only when asked, about once a month: a pushed commit whose message has
+# [publish-india] (all states) or [publish-india KL TN] (only those), or Actions → Run workflow.
+name: Map India
+
+on:
+  workflow_dispatch:
+    inputs:
+      states:
+        description: "Only these states (ISO codes, e.g. KL TN). Empty = all of India"
+        type: string
+        default: ""
+  # Every push (no path filter: the [publish-india] tag must work on any commit). The
+  # self-test takes about a minute; the publish jobs run only when asked.
+  push:
+
+concurrency:
+  group: map-india-${{ github.event_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Every push: the self-test only (no download, no publish).
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools (CI only, not in the app)
+        run: pip install --quiet osmium shapely numpy tifffile imagecodecs pillow
+      - run: python3 tools/map/build_india.py --self-test
+
+  plan:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-india')
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      states: ${{ steps.matrix.outputs.states }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools (CI only, not in the app)
+        run: pip install --quiet osmium shapely
+      # The last extract is kept between runs, in case the download sites cannot be reached.
+      - uses: actions/cache/restore@v4
+        with:
+          path: data/india.osm.pbf
+          key: india-pbf-${{ github.run_id }}
+          restore-keys: india-pbf-
+      - name: Download the OpenStreetMap extract of India (Geofabrik, mirror OSM France; ODbL)
+        id: pbf
+        run: |
+          mkdir -p data
+          # Same OpenStreetMap data (ODbL) from two places; each checked against its MD5 list
+          # when there is one, and read once to be sure it is a whole file.
+          sources="https://download.geofabrik.de/asia/india-latest.osm.pbf https://download.openstreetmap.fr/extracts/asia/india-latest.osm.pbf"
+          got=""
+          for round in 1 2 3 4 5 6 7 8; do
+            for url in $sources; do
+              echo "try $round: $url"
+              rm -f data/new.osm.pbf data/new.md5
+              curl -fsSL --retry 2 --retry-all-errors --retry-delay 15 -o data/new.osm.pbf "$url" || continue
+              if curl -fsSL --retry 2 -o data/new.md5 "$url.md5"; then
+                (cd data && awk '{print $1"  new.osm.pbf"}' new.md5 | md5sum -c -) || { echo "MD5 does not match"; continue; }
+              fi
+              python3 -c "import osmium, sys; r = osmium.io.Reader(sys.argv[1]); r.header(); r.close()" data/new.osm.pbf || continue
+              mv data/new.osm.pbf data/india.osm.pbf
+              got="$url"
+              break 2
+            done
+            echo "no source answered; waiting 3 minutes"
+            sleep 180
+          done
+          if [ -n "$got" ]; then
+            echo "fresh=1" >> "$GITHUB_OUTPUT"
+            echo "Extract from $got" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -s data/india.osm.pbf ]; then
+            echo "::warning::Download sites not reachable: using the extract kept from an earlier run"
+            echo "Extract: kept from an earlier run (download sites not reachable)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::Neither download site could be reached, and no earlier extract is kept"
+            exit 1
+          fi
+          ls -la data
+      - if: steps.pbf.outputs.fresh == '1'
+        uses: actions/cache/save@v4
+        with:
+          path: data/india.osm.pbf
+          key: india-pbf-${{ github.run_id }}
+      - name: States, districts and their tiles
+        run: python3 tools/map/build_india.py plan --pbf data/india.osm.pbf --out data/plan.json
+      - name: Which states to build
+        id: matrix
+        env:
+          ONLY: ${{ inputs.states }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re
+          p = json.load(open("data/plan.json"))
+          m = re.search(r"\[publish-india([^\]]*)\]", os.environ.get("MESSAGE", ""))
+          only = set((os.environ.get("ONLY", "") + " " + (m.group(1) if m else "")).upper().split())
+          codes = [s["code"] for s in p["states"] if not only or s["code"] in only]
+          print("states=" + json.dumps(codes))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: india-data
+          path: data/
+          retention-days: 2
+
+  state:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        state: ${{ fromJSON(needs.plan.outputs.states) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools (CI only, not in the app)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          pip install --quiet osmium shapely numpy tifffile imagecodecs pillow
+      - uses: actions/download-artifact@v4
+        with:
+          name: india-data
+          path: data
+      # Ground height files (Copernicus, 1° each) are kept between runs, per state.
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/kite-dem
+          key: dem-in-${{ matrix.state }}-${{ github.run_id }}
+          restore-keys: dem-in-${{ matrix.state }}-
+      # Satellite pictures and land cover made earlier (Kottayam and Kochi) go into those districts.
+      - uses: actions/cache/restore@v4
+        with:
+          path: out/img
+          key: imagery-v1-${{ github.run_id }}
+          restore-keys: imagery-v1-
+      - name: Cut the state's box out of the extract (with a margin, so border tiles are complete)
+        run: |
+          box=$(python3 -c "
+          import json, sys
+          sys.path.insert(0, 'tools/map')
+          import build_tiles as bt
+          p = json.load(open('data/plan.json'))
+          st = next(s for s in p['states'] if s['code'] == '${{ matrix.state }}')
+          ids = [bt.parse_id(t) for d in st['districts'] for t in d['tiles']]
+          s = min(a for a, b in ids) / 10 - 0.05; w = min(b for a, b in ids) / 10 - 0.05
+          n = (max(a for a, b in ids) + 1) / 10 + 0.05; e = (max(b for a, b in ids) + 1) / 10 + 0.05
+          print(f'{w},{s},{e},{n}')")
+          echo "box (w,s,e,n): $box"
+          osmium extract -b "$box" -s smart --overwrite -o data/state.osm.pbf data/india.osm.pbf
+          ls -la data/state.osm.pbf
+      - name: Tiles and one file per district
+        run: |
+          python3 tools/map/build_india.py state --pbf data/state.osm.pbf --plan data/plan.json \
+            --state ${{ matrix.state }} --out out/${{ matrix.state }} --img-cache out/img
+          du -sh out/${{ matrix.state }}/bundles
+          # Guard: one district file must stay downloadable on a home Wi-Fi.
+          for f in out/${{ matrix.state }}/bundles/*.zip; do s=$(stat -c %s "$f"); [ "$s" -lt 1900000000 ] || { echo "::error::$f is too big"; exit 1; }; done
+      - name: Keep the ground-height files
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/kite-dem
+          key: dem-in-${{ matrix.state }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Publish to the GitHub Release "maps-<state>"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code=$(echo "${{ matrix.state }}" | tr 'A-Z' 'a-z')
+          rel="maps-$code"
+          NOTES="Offline maps of ${{ matrix.state }} for Kite, one file per district (D69). Downloaded by the app from Settings → Maps. Map data © OpenStreetMap contributors, ODbL 1.0 (openstreetmap.org/copyright); these files are offered under the ODbL. Ground height: Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA."
+          gh release view "$rel" >/dev/null 2>&1 || gh release create "$rel" --title "Kite maps: ${{ matrix.state }}" --notes "$NOTES" --prerelease --latest=false --target "$GITHUB_SHA"
+          for f in out/${{ matrix.state }}/bundles/*.zip; do
+            for i in 1 2 3 4; do gh release upload "$rel" "$f" --clobber && break; sleep $((i * 15)); done
+          done
+          # Remove district files this build no longer has.
+          keep=$(ls out/${{ matrix.state }}/bundles)
+          gh release view "$rel" --json assets --jq '.assets[].name' | while read -r a; do
+            echo "$keep" | grep -qx "$a" || gh release delete-asset "$rel" "$a" --yes
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: piece-${{ matrix.state }}
+          path: out/${{ matrix.state }}/piece-${{ matrix.state }}.json
+          retention-days: 7
+
+  # The list of all districts. Runs also when some states failed: those keep their last published entry.
+  catalog:
+    needs: [plan, state]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet numpy pillow
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: piece-*
+          path: out/pieces
+      - name: The list of maps (catalog.json, format 2)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out/prev
+          gh release download maps -p catalog.json -D out/prev || true
+          python3 tools/map/build_india.py catalog --pieces out/pieces --previous out/prev/catalog.json --out out/catalog.json
+          ls -la out/catalog.json
+      - name: Publish to the GitHub Release "maps"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view maps >/dev/null 2>&1 || gh release create maps --title "Kite maps" --notes "The list of Kite's offline maps (catalog.json). The district files are in the releases maps-<state>." --prerelease --latest=false --target "$GITHUB_SHA"
+          gh release upload maps out/catalog.json --clobber
+      - name: Keep the Play app's built-in copy of the map list current
+        if: github.ref_type == 'branch'
+        run: |
+          mkdir -p app/src/main/assets/maps
+          cp out/catalog.json app/src/main/assets/maps/catalog.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/maps/catalog.json
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git commit -m "Map list (all India) from CI run ${{ github.run_number }} (${GITHUB_SHA::7})"
+          for i in 1 2 3; do git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0; sleep 5; done
+          exit 1

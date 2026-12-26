@@ -51,7 +51,7 @@ import app.kite.probe.trip.Drive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The app's display name (Kite in the Play build, Kite Probe in the field-test build). Set at start. */
+/** The app's display name ("Kite" in both builds since D46). Set at start. */
 object AppBrand {
     var name: String = "Kite"
 }
@@ -68,6 +68,9 @@ object WelcomeStore {
     private const val KEY = "welcomed_v1"
     var done by mutableStateOf(false)
         private set
+
+    /** Set when the welcome ends with "Continue": the OBD connect wizard opens once (plan 2.6). */
+    var openObdWizard = false
 
     fun load(context: Context) {
         done = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
@@ -88,7 +91,7 @@ object WelcomeStore {
 /** What each permission is for, shown before Android asks (D41). */
 private val reasons = listOf(
     "Location (precise)" to "Speed and trip distance from GPS while the app is open. Never in the background.",
-    "Nearby devices (Bluetooth)" to "Connect to your OBD-II adapter. The app only reads from the car.",
+    "Nearby devices (Bluetooth)" to "Find, pair and connect your OBD-II adapter. The app only reads from the car.",
     "Camera" to "Preview and photos from the car's cameras when you open Cameras.",
     "Notifications" to "Reminders before your PUC, insurance and other papers are due.",
 )
@@ -111,6 +114,7 @@ fun WelcomeScreen() {
     val moving = Drive.isMoving()
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         AppLog.i("perm", "Welcome answers: " + result.entries.joinToString { "${it.key.substringAfterLast('.')}=${if (it.value) "yes" else "no"}" })
+        WelcomeStore.openObdWizard = !ObdManager.hasSavedAdapter(context)
         WelcomeStore.finish(context)
         AutoStart.run(context)
     }
@@ -131,7 +135,12 @@ fun WelcomeScreen() {
                     Column(Modifier.padding(14.dp)) {
                         Text("Your data stays on this device", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "No account and no internet. Nothing is sent to us or anyone else. Data leaves only when you share or export it yourself.",
+                            if (BuildConfig.FIELD_TEST) {
+                                "No account and no internet. Nothing is sent to us or anyone else. Data leaves only when you share or export it yourself."
+                            } else {
+                                "No account. Nothing about you or your car is sent to us or anyone else. Data leaves only when you share or " +
+                                    "export it yourself. The internet is used only when you download maps on Wi-Fi."
+                            },
                             fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp),
                         )
                     }
@@ -194,7 +203,9 @@ fun sendFeedback(context: Context) {
 
 /**
  * Deletes everything this app stored: logs, recordings, photos, papers,
- * expenses, settings and the report copies in Documents/Kite. Android then
+ * expenses, settings, the profile and photo, backup and reminder records,
+ * and the report copies in Documents/Kite. Backup files the user saved
+ * elsewhere are theirs and stay. Android then
  * closes the app.
  */
 suspend fun deleteAllData(context: Context) {
@@ -226,7 +237,7 @@ fun DeleteAllDataRow(enabled: Boolean) {
         AlertDialog(
             onDismissRequest = { ask = false },
             title = { Text("Delete all data?") },
-            text = { Text("This deletes your papers dates, expenses, car settings, photos, recordings, logs and report copies in Documents/Kite. It cannot be undone. The app closes afterwards.") },
+            text = { Text("This deletes your papers dates, expenses, car settings, cars you added, your profile and photo, reminders, recordings, logs and report copies in Documents/Kite. Backup files you saved elsewhere are not touched. It cannot be undone. The app closes afterwards.") },
             confirmButton = {
                 TextButton(onClick = {
                     ask = false
@@ -252,7 +263,41 @@ fun LicencesScreen(onBack: () -> Unit) {
         item {
             PlainText("${context.getString(R.string.app_name)} is built with these open-source parts. Thank you to their authors.", muted = true)
             libraries.forEach { (name, licence) -> KeyValue(name, licence) }
-            PlainText("No map data, 3D engine, analytics or advertising code is included.", muted = true)
+            SectionTitle("Map data")
+            KeyValue("Roads, buildings, water, land use and places: © OpenStreetMap contributors", "ODbL 1.0")
+            PlainText(
+                "OpenStreetMap data is available under the Open Database License (openstreetmap.org/copyright). " +
+                    "Kite's map files are made from it and are offered under the same licence.",
+                muted = true,
+            )
+            KeyValue(
+                "Ground height and hill shading: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus " +
+                    "Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
+                "Copernicus WorldDEM-30 licence",
+            )
+            PlainText(
+                "The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability " +
+                    "for any use of the Copernicus WorldDEM-30.",
+                muted = true,
+            )
+            KeyValue(
+                "Satellite pictures (downloaded map layer): contains modified Copernicus Sentinel data 2023–2025",
+                "Copernicus Sentinel data, free and open (Sentinel Data Legal Notice)",
+            )
+            KeyValue(
+                "World outline (built in): Made with Natural Earth, countries in India's point of view",
+                "Public domain",
+            )
+            KeyValue(
+                "Land cover (downloaded map layer): © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data " +
+                    "(2021) processed by ESA WorldCover consortium",
+                "CC BY 4.0",
+            )
+            KeyValue(
+                "Country and state names (My profile): Unicode CLDR 49, © 1991–2026 Unicode, Inc.",
+                "Unicode License v3",
+            )
+            PlainText("No 3D engine, analytics or advertising code is included.", muted = true)
             SectionTitle("Apache License 2.0")
         }
         item {
@@ -267,5 +312,8 @@ private val libraries = listOf(
     "Guava ListenableFuture (Google)" to "Apache 2.0",
     "Kotlin standard library and JetBrains annotations (JetBrains)" to "Apache 2.0",
     "kotlinx.serialization and kotlinx.coroutines (JetBrains)" to "Apache 2.0",
+    "LiteRT, on-device model runtime (Google)" to "Apache 2.0",
+    "Kite depth model for the reality view, taught by Depth Anything V2 Small (Depth Anything authors; github.com/DepthAnything/Depth-Anything-V2)" to "Apache 2.0",
+    "MobileNetV2 with ImageNet weights, the base of the depth model (Google, via Keras)" to "Apache 2.0",
     "App icon, gauges, fault-code texts and all other artwork and text" to "own work",
 )

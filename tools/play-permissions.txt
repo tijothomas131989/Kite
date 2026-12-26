@@ -1,4 +1,4 @@
-# Permissions the Google Play build (in.kite.app) may ask for (D41).
+# Permissions the Google Play build (app.kite.drive) may ask for (D41).
 # CI fails if the merged manifest of the Play release asks for anything else,
 # including permissions added by libraries. One per line.
 android.permission.ACCESS_FINE_LOCATION
@@ -6,8 +6,12 @@ android.permission.ACCESS_COARSE_LOCATION
 android.permission.BLUETOOTH
 android.permission.BLUETOOTH_ADMIN
 android.permission.BLUETOOTH_CONNECT
+android.permission.BLUETOOTH_SCAN
 android.permission.CAMERA
 android.permission.POST_NOTIFICATIONS
 android.permission.RECEIVE_BOOT_COMPLETED
+# Map downloads on Wi-Fi from Settings → Maps (D45, D57). Nothing else uses the internet.
+android.permission.INTERNET
+android.permission.ACCESS_NETWORK_STATE
 # Added by AndroidX Core: a signature permission private to this app, no prompt.
-in.kite.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+app.kite.drive.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION

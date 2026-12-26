@@ -1,0 +1,189 @@
+name: APK and AAB Generator
+
+# Builds the newest code into installable APKs and a Play bundle, any time (owner, 23 Dec 2026).
+# Run it by hand: Actions → "APK and AAB Generator" → Run workflow, pick the branch
+# (main, or a work branch), and leave the version empty for "next after the last release".
+#
+# What you get (attached to the run for 90 days, and to a DRAFT GitHub release that
+# does not expire; drafts are seen only by people who can write to this repository):
+#   kite-<version>.aab            the Play bundle. Signed with the upload key when the four
+#                                 repository secrets are set (KEYSTORE_BASE64, KEYSTORE_PASSWORD,
+#                                 KEY_ALIAS, KEY_PASSWORD); otherwise unsigned: sign it with
+#                                 the upload key before Play takes it.
+#   kite-<version>.apk            Kite for phones and tablets, ready to install. Release build
+#                                 signed with the upload key when the secrets are set; otherwise
+#                                 the debug build (installs, but not for Play).
+#   kite-probe-<version>.apk      the field-test build (TEST icon, all Probe tests).
+# After sending a build to Play, put its version in store/LAST-RELEASE so the next run counts on.
+# "Re-run" on any old run also builds the branch's newest code (D119); the run's summary names the commit.
+#
+# It also runs on the 1st of every month (and when this file changes) without making a release, so a change in the
+# build tools shows up as a failed run long before anyone needs a build.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version name like 0.4.5 (empty = one after store/LAST-RELEASE)"
+        required: false
+        default: ""
+      version_code:
+        description: "versionCode (optional; empty = major*10000 + minor*100 + patch)"
+        required: false
+        default: ""
+  schedule:
+    - cron: "17 3 1 * *"
+  # A change to this file builds once (no release), to prove it still works.
+  push:
+    paths:
+      - ".github/workflows/apk-aab-generator.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-aab-generator-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # The branch's newest commit, not the one this run was first made for: "Re-run" on an old run
+      # then still builds today's code (D119; a re-run of the 23 Dec run had rebuilt the 23 Dec app).
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Which commit
+        run: |
+          SHA=$(git rev-parse HEAD)
+          echo "BUILD_SHA=$SHA" >> "$GITHUB_ENV"
+          echo "KITE_COMMIT=$SHA" >> "$GITHUB_ENV"
+          echo "Building ${GITHUB_REF_NAME} at ${SHA::7}: $(git log -1 --format='%ci %s')"
+          echo "### Built commit ${SHA::7} of ${GITHUB_REF_NAME}" >> "$GITHUB_STEP_SUMMARY"
+          git log -1 --format='%ci · %s' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Version
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          INPUT_CODE: ${{ github.event.inputs.version_code }}
+        run: |
+          V="${INPUT_VERSION:-}"
+          if [ -z "$V" ]; then
+            # store/LAST-RELEASE names the last version sent to Play (one line, like 0.4.4).
+            LAST=$(tr -d ' \r\n' < store/LAST-RELEASE 2>/dev/null || true)
+            echo "$LAST" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || LAST=0.0.0
+            IFS=. read -r MA MI PA <<< "$LAST"
+            V="$MA.$MI.$((PA + 1))"
+            echo "Last release: $LAST, so this build is $V"
+          fi
+          if ! echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Version must look like 1.0.0 (got '$V')."
+            exit 1
+          fi
+          echo "KITE_VERSION_NAME=$V" >> "$GITHUB_ENV"
+          if [ -n "${INPUT_CODE:-}" ]; then
+            if ! echo "$INPUT_CODE" | grep -Eq '^[1-9][0-9]{0,8}$'; then
+              echo "::error::version_code must be a whole number from 1 (got '$INPUT_CODE')."
+              exit 1
+            fi
+            echo "KITE_VERSION_CODE=$INPUT_CODE" >> "$GITHUB_ENV"
+          fi
+          echo "Building $V from ${GITHUB_REF_NAME} at ${BUILD_SHA::7}"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      # NDK and Rust for the world core (D58).
+      - uses: ./.github/actions/rust-android
+
+      - name: Unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testPlayReleaseUnitTest
+
+      - name: Upload key from secrets (if set)
+        id: key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "KITE_UPLOAD_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+            echo "SIGNED=yes" >> "$GITHUB_ENV"
+            echo "Signing with the upload key from the repository secrets."
+          else
+            echo "SIGNED=no" >> "$GITHUB_ENV"
+            echo "No upload key secrets: the bundle is unsigned and the Kite APK is the debug build."
+          fi
+
+      - name: Build
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ "$SIGNED" = yes ]; then
+            ./gradlew --no-daemon bundlePlayRelease assemblePlayRelease assembleFieldtestDebug
+          else
+            ./gradlew --no-daemon bundlePlayRelease assemblePlayDebug assembleFieldtestDebug
+          fi
+
+      - name: Remove the upload key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+
+      - name: Collect files
+        run: |
+          mkdir -p dist
+          V="$KITE_VERSION_NAME"
+          cp app/build/outputs/bundle/playRelease/*.aab "dist/kite-$V.aab"
+          if [ "$SIGNED" = yes ]; then
+            cp app/build/outputs/apk/play/release/*.apk "dist/kite-$V.apk"
+          else
+            cp "$(find app/build/outputs/apk/play/debug -name '*.apk' | head -n 1)" "dist/kite-$V.apk"
+          fi
+          cp "$(find app/build/outputs/apk/fieldtest/debug -name '*.apk' | head -n 1)" "dist/kite-probe-$V.apk"
+          cp app/build/outputs/mapping/playRelease/mapping.txt "dist/mapping-$V.txt" 2>/dev/null || true
+          ls -la dist
+
+      - name: Checks - permissions, 16 KB pages, no development videos
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          tools/check_permissions.sh "dist/kite-$KITE_VERSION_NAME.apk" "$BT/aapt2"
+          python3 tools/check_16kb.py dist/*.aab "dist/kite-$KITE_VERSION_NAME.apk"
+          tools/check_no_media.sh dist/*.aab dist/*.apk
+          "$BT/aapt2" dump badging "dist/kite-$KITE_VERSION_NAME.apk" | head -n 1
+          "$BT/aapt2" dump badging "dist/kite-probe-$KITE_VERSION_NAME.apk" | head -n 1
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: kite-${{ env.KITE_VERSION_NAME }}-build${{ github.run_number }}-${{ github.run_attempt }}
+          path: dist/
+          retention-days: 90
+
+      # A draft release keeps the files after the run's 90 days. Not on the monthly check.
+      - name: Keep the files on a draft release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${KITE_VERSION_NAME}-${GITHUB_RUN_NUMBER}"
+          if [ "$SIGNED" = yes ]; then S="signed with the upload key"; else S="bundle UNSIGNED (sign before Play), Kite APK is the debug build"; fi
+          gh release create "$TAG" --draft --target "$BUILD_SHA" \
+            --title "Kite ${KITE_VERSION_NAME} build ${GITHUB_RUN_NUMBER}" \
+            --notes "Built from ${GITHUB_REF_NAME} at ${BUILD_SHA::7} on $(date -u +%Y-%m-%d). ${S}. Field-test APK included." \
+            dist/*.aab dist/*.apk
+          echo "### Kite ${KITE_VERSION_NAME}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Draft release **$TAG** ($S). Files are also on this run as an artifact." >> "$GITHUB_STEP_SUMMARY"

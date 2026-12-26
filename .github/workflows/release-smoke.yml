@@ -9,6 +9,8 @@ on:
       - "app/**"
       - "gradle/**"
       - "tools/smoke.sh"
+      - "core/**"
+      - ".github/actions/rust-android/**"
       - ".github/workflows/release-smoke.yml"
   workflow_dispatch:
 
@@ -27,8 +29,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: play-api35, api: 35, task: assemblePlayRelease, apk: play/release, map: playRelease, pkg: in.kite.app }
-          - { name: play-api36, api: 36, task: assemblePlayRelease, apk: play/release, map: playRelease, pkg: in.kite.app }
+          - { name: play-api35, api: 35, task: assemblePlayRelease, apk: play/release, map: playRelease, pkg: app.kite.drive }
+          - { name: play-api36, api: 36, task: assemblePlayRelease, apk: play/release, map: playRelease, pkg: app.kite.drive }
           - { name: fieldtest-api35, api: 35, task: assembleFieldtestDebug, apk: fieldtest/debug, map: none, pkg: app.kite.probe }
     steps:
       - uses: actions/checkout@v4
@@ -39,6 +41,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
+      - uses: ./.github/actions/rust-android
       - name: Build ${{ matrix.task }} (all ABIs; the release is debug-signed for the emulator)
         run: ./gradlew --no-daemon :app:${{ matrix.task }} -PkiteAllAbis -PkiteDebugSign
       - name: Enable KVM

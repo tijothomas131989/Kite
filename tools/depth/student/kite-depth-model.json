@@ -1,0 +1,30 @@
+{
+ "format": 3,
+ "file": "kite-depth-s50-256x192.tflite",
+ "bytes": 3273580,
+ "sha256": "bc2c76d961c053ce2efec461629a737d51fc4a3c6c835afa17b1daa6acec7e02",
+ "input": {
+  "width": 256,
+  "height": 192,
+  "layout": "NHWC",
+  "type": "float32",
+  "scale": "RGB/127.5 - 1"
+ },
+ "output": {
+  "width": 256,
+  "height": 192,
+  "meaning": "relative inverse depth (bigger is nearer), unknown scale and offset"
+ },
+ "model": "Kite depth student s50: MobileNetV2 width 0.5 (Keras ImageNet weights, Apache-2.0) + light decoder",
+ "teacher": "Depth Anything V2 Small (Apache-2.0), depth-v2s-280x210.tflite sha256 d29a3962d4f9a6535df4b19a991aa833019bb064396f3f2a23defdecfa3bef12",
+ "training": "tools/depth/student: 14000 random views of clips A and C (owner's footage), 11 passes, batch 16",
+ "test_clip_b": {
+  "views": 828,
+  "corr_with_teacher_median": 0.992,
+  "corr_p10": 0.914,
+  "road_fit": "542 of 696 (teacher 543)",
+  "splats_12_views": 98951,
+  "splats_teacher": 93305
+ },
+ "licence": "Kite's own; inputs Apache-2.0"
+}

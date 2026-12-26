@@ -1,0 +1,294 @@
+"""Fits Gaussian splats to the placed pictures (gsplat). No pretrained network anywhere: the
+loss compares pixels only, and the start points come from geometry.
+
+The renderer is passed in, so the loop can be tested without a graphics card.
+"""
+
+import math
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+import torch
+import torch.nn.functional as F
+from gsplat.strategy import DefaultStrategy
+from scipy.spatial import cKDTree
+
+from . import rig as rigs
+
+
+@dataclass
+class Settings:
+    steps: int = 20000
+    max_splats: int = 1_500_000
+    held_out_every: int = 8  # every 8th moment is kept away from training, to test with
+    road_spacing: float = 0.10  # start points on the road, metres apart
+    road_reach: float = 6.0  # how far from the car's path the road starts out filled
+    sky_size: int = 256  # height of the sky picture
+    seed: int = 1
+    refine_from: int = 500
+    refine_every: int = 100
+
+
+@dataclass
+class Sample:
+    name: str
+    view: str
+    frame: int
+    viewmat: torch.Tensor  # 4x4, world -> camera
+    image: torch.Tensor  # HxWx3, RGB 0..1
+    mask: torch.Tensor  # HxW bool
+
+
+def gsplat_render(params, viewmat, K, width, height):
+    """RGB (premultiplied), coverage and what densification needs, for one camera."""
+    from gsplat import rasterization
+
+    rgb, alpha, info = rasterization(
+        params["means"],
+        params["quats"],
+        torch.exp(params["scales"]),
+        torch.sigmoid(params["opacities"]),
+        torch.sigmoid(params["colors"]),
+        viewmats=viewmat[None],
+        Ks=K[None],
+        width=width,
+        height=height,
+        packed=False,
+        near_plane=0.05,
+        far_plane=300.0,
+    )
+    return rgb[0], alpha[0], info
+
+
+def load_samples(scene, views, kept, device):
+    """The placed pictures, split into those to learn from and those held out."""
+    by_view = {v.name: v for v in views}
+    frames = dict(kept)
+    placed = sorted({s.frame for s in scene.shots})
+    held = set(placed[4::Settings.held_out_every])
+    train, test = [], []
+    for shot in sorted(scene.shots, key=lambda s: s.name):
+        view = by_view[shot.view]
+        image = cv2.cvtColor(rigs.render_view(view, frames[shot.frame]), cv2.COLOR_BGR2RGB)
+        sample = Sample(
+            shot.name,
+            shot.view,
+            shot.frame,
+            torch.tensor(shot.cam_from_world, dtype=torch.float32, device=device),
+            torch.tensor(image, dtype=torch.float32, device=device) / 255.0,
+            torch.tensor(view.valid, device=device),
+        )
+        (test if shot.frame in held else train).append(sample)
+    return train, test
+
+
+def road_points(scene, samples, K, settings):
+    """A carpet of points on the road (z = 0) near the car's path, coloured from the pictures."""
+    path = np.array([p[:3, 3] for p in scene.car_path.values()])[:, :2]
+    lo = path.min(0) - settings.road_reach
+    hi = path.max(0) + settings.road_reach
+    xs = np.arange(lo[0], hi[0], settings.road_spacing)
+    ys = np.arange(lo[1], hi[1], settings.road_spacing)
+    grid = np.stack(np.meshgrid(xs, ys), -1).reshape(-1, 2)
+    distance, _ = cKDTree(path).query(grid)
+    grid = grid[distance < settings.road_reach]
+    points = np.concatenate([grid, np.zeros((len(grid), 1))], 1)
+    return colour_points(points, samples, K)
+
+
+def colour_points(points, samples, K):
+    """Colour of each point from the nearest camera that sees it; unseen points are dropped."""
+    colours = np.zeros((len(points), 3), np.float32)
+    best = np.full(len(points), np.inf)
+    k = K.cpu().numpy()
+    for sample in samples:
+        m = sample.viewmat.cpu().numpy()
+        cam = points @ m[:3, :3].T + m[:3, 3]
+        z = cam[:, 2]
+        h, w = sample.mask.shape
+        with np.errstate(divide="ignore", invalid="ignore"):
+            u = k[0, 0] * cam[:, 0] / z + k[0, 2]
+            v = k[1, 1] * cam[:, 1] / z + k[1, 2]
+        inside = (z > 0.1) & (u >= 0) & (u < w) & (v >= 0) & (v < h)
+        index = np.nonzero(inside)[0]
+        ui, vi = u[index].astype(int), v[index].astype(int)
+        seen = sample.mask.cpu().numpy()[vi, ui]
+        distance = np.linalg.norm(cam[index], axis=1)
+        better = seen & (distance < best[index])
+        chosen = index[better]
+        best[chosen] = distance[better]
+        colours[chosen] = sample.image.cpu().numpy()[vi[better], ui[better]]
+    keep = np.isfinite(best)
+    return points[keep], colours[keep]
+
+
+def initial_splats(scene, samples, K, settings, device):
+    """Splats to start from: flat ones on the road, round ones on the path's triangulated points."""
+    road, road_colour = road_points(scene, samples, K, settings)
+    # The road carpet covers the ground; triangulated points are for what stands on it.
+    above = np.abs(scene.points[:, 2]) > 0.15
+    near = np.linalg.norm(scene.points[:, :2], axis=1) < 150
+    other = scene.points[above & near].astype(np.float64)
+    other_colour = scene.colours[above & near] / 255.0
+    if len(other) > 3:
+        distance, _ = cKDTree(other).query(other, k=4)
+        size = np.clip(distance[:, 1:].mean(1), 0.02, 0.6)
+    else:
+        size = np.full(len(other), 0.1)
+    means = np.concatenate([road, other])
+    colours = np.concatenate([road_colour, other_colour]).clip(0.02, 0.98)
+    scales = np.concatenate(
+        [
+            np.tile([settings.road_spacing * 0.7, settings.road_spacing * 0.7, 0.01], (len(road), 1)),
+            np.repeat(size[:, None], 3, 1),
+        ]
+    )
+
+    def parameter(a):
+        return torch.nn.Parameter(torch.tensor(a, dtype=torch.float32, device=device))
+
+    n = len(means)
+    quats = np.zeros((n, 4))
+    quats[:, 0] = 1
+    return torch.nn.ParameterDict(
+        {
+            "means": parameter(means),
+            "scales": parameter(np.log(scales)),
+            "quats": parameter(quats),
+            "opacities": parameter(np.full(n, math.log(0.1 / 0.9))),
+            "colors": parameter(np.log(colours / (1 - colours))),
+        }
+    )
+
+
+class Sky(torch.nn.Module):
+    """What lies behind the splats: one picture of the sky and the far distance, all round."""
+
+    def __init__(self, height, device):
+        super().__init__()
+        self.logits = torch.nn.Parameter(torch.full((1, 3, height, height * 2), 0.5, device=device))
+
+    def forward(self, viewmat, K, width, height):
+        device = self.logits.device
+        u = torch.arange(width, device=device) + 0.5
+        v = torch.arange(height, device=device) + 0.5
+        vv, uu = torch.meshgrid(v, u, indexing="ij")
+        rays = torch.stack([(uu - K[0, 2]) / K[0, 0], (vv - K[1, 2]) / K[1, 1], torch.ones_like(uu)], -1)
+        world = rays @ viewmat[:3, :3]  # camera -> world is the transpose
+        world = F.normalize(world, dim=-1)
+        azimuth = torch.atan2(world[..., 1], world[..., 0]) / math.pi  # -1..1
+        elevation = -torch.asin(world[..., 2].clamp(-1, 1)) / (math.pi / 2)  # -1 is straight up
+        grid = torch.stack([azimuth, elevation], -1)[None]
+        out = F.grid_sample(torch.sigmoid(self.logits), grid, mode="bilinear", padding_mode="border", align_corners=False)
+        return out[0].permute(1, 2, 0)
+
+
+def ssim_map(a, b, window=11):
+    """Structural similarity at every pixel, for HxWx3 pictures in 0..1."""
+    a = a.permute(2, 0, 1)[None]
+    b = b.permute(2, 0, 1)[None]
+    x = torch.arange(window, dtype=a.dtype, device=a.device) - window // 2
+    g = torch.exp(-(x**2) / (2 * 1.5**2))
+    g /= g.sum()
+    kernel = (g[:, None] * g[None, :]).expand(3, 1, window, window)
+
+    def blur(t):
+        return F.conv2d(t, kernel, padding=window // 2, groups=3)
+
+    ma, mb = blur(a), blur(b)
+    va = blur(a * a) - ma * ma
+    vb = blur(b * b) - mb * mb
+    cov = blur(a * b) - ma * mb
+    c1, c2 = 0.01**2, 0.03**2
+    out = ((2 * ma * mb + c1) * (2 * cov + c2)) / ((ma * ma + mb * mb + c1) * (va + vb + c2))
+    return out[0].mean(0)
+
+
+def render_full(params, sky, viewmat, K, width, height, render):
+    rgb, alpha, info = render(params, viewmat, K, width, height)
+    return rgb + (1 - alpha) * sky(viewmat, K, width, height), alpha, info
+
+
+class Trainer:
+    def __init__(self, scene, train, K, settings, render=gsplat_render, device="cuda"):
+        torch.manual_seed(settings.seed)
+        self.rng = np.random.default_rng(settings.seed)
+        self.train_samples = train
+        self.K = K
+        self.settings = settings
+        self.render = render
+        self.params = initial_splats(scene, train, K, settings, device)
+        self.sky = Sky(settings.sky_size, device)
+        cameras = np.array([np.linalg.inv(s.viewmat.cpu().numpy())[:3, 3] for s in train])
+        self.scene_scale = float(np.linalg.norm(cameras - cameras.mean(0), axis=1).max()) or 1.0
+        rates = {"means": 1.6e-4 * self.scene_scale, "scales": 5e-3, "quats": 1e-3, "opacities": 5e-2, "colors": 1e-2}
+        self.optimizers = {
+            k: torch.optim.Adam([{"params": self.params[k], "lr": lr, "name": k}], eps=1e-15) for k, lr in rates.items()
+        }
+        # Each camera sets its own exposure: learn a brightness per picture.
+        self.exposure = torch.nn.Parameter(torch.zeros((len(train), 2, 3), device=device))
+        self.other = torch.optim.Adam([{"params": [self.exposure], "lr": 2e-3}, {"params": self.sky.parameters(), "lr": 2e-2}])
+        self.strategy = DefaultStrategy(
+            refine_start_iter=settings.refine_from,
+            refine_stop_iter=int(settings.steps * 0.6),
+            refine_every=settings.refine_every,
+            verbose=False,
+        )
+        self.strategy.check_sanity(self.params, self.optimizers)
+        self.state = self.strategy.initialize_state(scene_scale=self.scene_scale)
+        self.order = []
+
+    def step(self, step):
+        if not self.order:
+            self.order = list(self.rng.permutation(len(self.train_samples)))
+        index = self.order.pop()
+        sample = self.train_samples[index]
+        h, w = sample.mask.shape
+        image, _, info = render_full(self.params, self.sky, sample.viewmat, self.K, w, h, self.render)
+        image = image * torch.exp(self.exposure[index, 0]) + self.exposure[index, 1]
+        self.strategy.step_pre_backward(self.params, self.optimizers, self.state, step, info)
+
+        mask = sample.mask[..., None]
+        count = mask.sum() * 3
+        l1 = ((image - sample.image).abs() * mask).sum() / count
+        both = torch.where(mask, image, sample.image)
+        ssim = ssim_map(both, sample.image)[sample.mask].mean()
+        loss = 0.8 * l1 + 0.2 * (1 - ssim)
+        # Splats on the road are kept flat.
+        road = self.params["means"][:, 2].detach().abs() < 0.12
+        if road.any():
+            loss = loss + 0.2 * torch.exp(self.params["scales"][road]).min(dim=1).values.mean()
+        loss = loss + 0.01 * (self.exposure[index] ** 2).mean()
+        loss.backward()
+
+        for optimizer in list(self.optimizers.values()) + [self.other]:
+            optimizer.step()
+            optimizer.zero_grad(set_to_none=True)
+        # Positions settle down towards the end.
+        self.optimizers["means"].param_groups[0]["lr"] = 1.6e-4 * self.scene_scale * 0.01 ** (step / self.settings.steps)
+        if len(self.params["means"]) >= self.settings.max_splats:
+            self.strategy.refine_stop_iter = min(self.strategy.refine_stop_iter, step)
+        self.strategy.step_post_backward(self.params, self.optimizers, self.state, step, info, packed=False)
+        return float(loss.detach()), float(l1.detach())
+
+    def run(self, log=print):
+        for step in range(self.settings.steps):
+            loss, l1 = self.step(step)
+            if step % 500 == 0 or step == self.settings.steps - 1:
+                log(f"step {step}: loss {loss:.4f}, pixel error {l1:.4f}, {len(self.params['means'])} splats")
+
+    def exposure_for(self, sample):
+        """A held-out picture has no learned brightness: take the same view's nearest moment."""
+        best, out = None, None
+        for i, s in enumerate(self.train_samples):
+            if s.view == sample.view and (best is None or abs(s.frame - sample.frame) < best):
+                best, out = abs(s.frame - sample.frame), self.exposure[i].detach()
+        return out
+
+    @torch.no_grad()
+    def picture(self, viewmat, K, width, height, exposure=None):
+        image, _, _ = render_full(self.params, self.sky, viewmat, K, width, height, self.render)
+        if exposure is not None:
+            image = image * torch.exp(exposure[0]) + exposure[1]
+        return image.clamp(0, 1)

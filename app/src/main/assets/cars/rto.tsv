@@ -1,0 +1,1356 @@
+AN01	AN	South Andaman	Sri Vijaya Puram (Port Blair / South Andaman)	RTO	
+AN02	AN	Nicobar	Car Nicobar	RTO	
+AP02	AP	Ananthapuramu	Ananthapuramu	RTO	Legacy district code; new vehicles use AP 39/AP 40
+AP03	AP	Chittoor	Chittoor / Tirupati	RTO	Legacy district code; new vehicles use AP 39/AP 40
+AP04	AP	YSR Kadapa	YSR Kadapa	RTO	Legacy district code; new vehicles use AP 39/AP 40
+AP05	AP	East Godavari	East Godavari (Kakinada / Rajamahendravaram)	RTO	Legacy district code
+AP07	AP	Guntur	Guntur	RTO	Legacy district code
+AP16	AP	NTR	Vijayawada / Krishna	RTO	Legacy district code
+AP21	AP	Kurnool	Kurnool	RTO	Legacy district code
+AP26	AP	Sri Potti Sriramulu Nellore	Nellore	RTO	Legacy district code
+AP27	AP	Prakasam	Prakasam (Ongole)	RTO	Legacy district code
+AP30	AP	Srikakulam	Srikakulam	RTO	Legacy district code
+AP31	AP	Visakhapatnam	Visakhapatnam	RTO	Legacy district code
+AP35	AP	Vizianagaram	Vizianagaram	RTO	Legacy district code
+AP37	AP	Eluru	West Godavari (Eluru / Bhimavaram)	RTO	Legacy district code
+AP39	AP		Andhra Pradesh State-Wide Series	RTO	Unified single registration code across all AP districts (from 2019)
+AP40	AP		Andhra Pradesh State-Wide Series (New)	RTO	Unified single registration code across all AP districts
+AR01	AR	Papum Pare	Itanagar (Papum Pare)	DTO	
+AR02	AR	Papum Pare	Itanagar (Commercial Vehicles)	DTO	
+AR03	AR	Tawang	Tawang	DTO	
+AR04	AR	West Kameng	Bomdila (West Kameng)	DTO	
+AR05	AR	East Kameng	Seppa (East Kameng)	DTO	
+AR06	AR	Lower Subansiri	Ziro (Lower Subansiri)	DTO	
+AR07	AR	Upper Subansiri	Daporijo (Upper Subansiri)	DTO	
+AR08	AR	West Siang	Aalo (West Siang)	DTO	
+AR09	AR	East Siang	Pasighat (East Siang)	DTO	
+AR10	AR	Dibang Valley	Anini (Dibang Valley)	DTO	
+AR11	AR	Lohit	Tezu (Lohit)	DTO	
+AR12	AR	Changlang	Changlang	DTO	
+AR13	AR	Tirap	Khonsa (Tirap)	DTO	
+AR14	AR	Upper Siang	Yingkiong (Upper Siang)	DTO	
+AR15	AR	Kurung Kumey	Koloriang (Kurung Kumey)	DTO	
+AR16	AR	Lower Dibang Valley	Roing (Lower Dibang Valley)	DTO	
+AR17	AR	Anjaw	Hawai (Anjaw)	DTO	
+AR19	AR	Kra Daadi	Palin (Kra Daadi)	DTO	
+AR20	AR	Namsai	Namsai	DTO	
+AR22	AR	Lower Siang	Likabali (Lower Siang)	DTO	
+AR23	AR	Longding	Longding	DTO	
+AR24	AR	Siang	Boleng (Siang)	DTO	
+AR25	AR	Kamle	Raga (Kamle)	DTO	
+AR26	AR	Lepa Rada	Basar (Lepa Rada)	DTO	
+AS01	AS	Kamrup Metropolitan	Guwahati (Kamrup Metropolitan)	DTO	
+AS02	AS	Nagaon	Nagaon	DTO	
+AS03	AS	Jorhat	Jorhat	DTO	
+AS04	AS	Sivasagar	Sivasagar	DTO	
+AS05	AS	Golaghat	Golaghat	DTO	
+AS06	AS	Dibrugarh	Dibrugarh	DTO	
+AS07	AS	Lakhimpur	Lakhimpur (North Lakhimpur)	DTO	
+AS08	AS	Dima Hasao	Dima Hasao (Haflong)	DTO	
+AS09	AS	Karbi Anglong	Karbi Anglong (Diphu)	DTO	
+AS10	AS	Sribhumi	Sribhumi (Karimganj)	DTO	
+AS11	AS	Cachar	Cachar (Silchar)	DTO	
+AS12	AS	Sonitpur	Sonitpur (Tezpur)	DTO	
+AS13	AS	Darrang	Darrang (Mangaldai)	DTO	
+AS14	AS	Nalbari	Nalbari	DTO	
+AS15	AS	Barpeta	Barpeta	DTO	
+AS16	AS	Kokrajhar	Kokrajhar	DTO	
+AS17	AS	Dhubri	Dhubri	DTO	
+AS18	AS	Goalpara	Goalpara	DTO	
+AS19	AS	Bongaigaon	Bongaigaon	DTO	
+AS20	AS	Kamrup Metropolitan	Assam State Transport Corporation (ASTC)	Special	
+AS21	AS	Morigaon	Morigaon	DTO	
+AS22	AS	Dhemaji	Dhemaji	DTO	
+AS23	AS	Tinsukia	Tinsukia	DTO	
+AS24	AS	Hailakandi	Hailakandi	DTO	
+AS25	AS	Kamrup	Kamrup (Amingaon)	DTO	
+AS26	AS	Chirang	Chirang (Kajalgaon)	DTO	
+AS27	AS	Udalguri	Udalguri	DTO	
+AS28	AS	Baksa	Baksa (Mushalpur)	DTO	
+AS29	AS	Majuli	Majuli	DTO	
+AS30	AS	Kamrup Metropolitan	Assam Police Vehicles	Special	
+AS31	AS	Hojai	Hojai	DTO	
+AS32	AS	Biswanath	Biswanath	DTO	
+AS33	AS	Charaideo	Charaideo	DTO	
+AS34	AS	South Salmara-Mankachar	South Salmara-Mankachar	DTO	
+BR01	BR	Patna	Patna	DTO	
+BR02	BR	Gaya	Gaya	DTO	
+BR03	BR	Bhojpur	Bhojpur (Arrah)	DTO	
+BR04	BR	Saran	Saran (Chhapra)	DTO	
+BR05	BR	East Champaran	East Champaran (Motihari)	DTO	
+BR06	BR	Muzaffarpur	Muzaffarpur	DTO	
+BR07	BR	Darbhanga	Darbhanga	DTO	
+BR08	BR	Munger	Munger	DTO	
+BR09	BR	Begusarai	Begusarai	DTO	
+BR10	BR	Bhagalpur	Bhagalpur	DTO	
+BR11	BR	Purnia	Purnia	DTO	
+BR19	BR	Saharsa	Saharsa	DTO	
+BR21	BR	Nalanda	Nalanda (Bihar Sharif)	DTO	
+BR22	BR	West Champaran	West Champaran (Bettiah)	DTO	
+BR24	BR	Rohtas	Rohtas (Sasaram)	DTO	
+BR25	BR	Jehanabad	Jehanabad	DTO	
+BR26	BR	Aurangabad	Aurangabad	DTO	
+BR27	BR	Nawada	Nawada	DTO	
+BR28	BR	Gopalganj	Gopalganj	DTO	
+BR29	BR	Siwan	Siwan	DTO	
+BR30	BR	Sitamarhi	Sitamarhi	DTO	
+BR31	BR	Vaishali	Vaishali (Hajipur)	DTO	
+BR32	BR	Madhubani	Madhubani	DTO	
+BR33	BR	Samastipur	Samastipur	DTO	
+BR34	BR	Khagaria	Khagaria	DTO	
+BR37	BR	Kishanganj	Kishanganj	DTO	
+BR38	BR	Araria	Araria	DTO	
+BR39	BR	Katihar	Katihar	DTO	
+BR43	BR	Madhepura	Madhepura	DTO	
+BR44	BR	Buxar	Buxar	DTO	
+BR45	BR	Kaimur	Kaimur (Bhabua)	DTO	
+BR46	BR	Jamui	Jamui	DTO	
+BR50	BR	Supaul	Supaul	DTO	
+BR51	BR	Banka	Banka	DTO	
+BR52	BR	Sheikhpura	Sheikhpura	DTO	
+BR53	BR	Lakhisarai	Lakhisarai	DTO	
+BR55	BR	Sheohar	Sheohar	DTO	
+BR56	BR	Arwal	Arwal	DTO	
+CG01	CG	Raipur	Governor of Chhattisgarh	Special	
+CG02	CG	Raipur	Government of Chhattisgarh	Special	
+CG03	CG	Raipur	Chhattisgarh Police	Special	
+CG04	CG	Raipur	Raipur	RTO	
+CG05	CG	Dhamtari	Dhamtari	DTO	
+CG06	CG	Mahasamund	Mahasamund	DTO	
+CG07	CG	Durg	Durg	RTO	
+CG08	CG	Rajnandgaon	Rajnandgaon	RTO	
+CG09	CG	Kabirdham	Kabirdham (Kawardha)	DTO	
+CG10	CG	Bilaspur	Bilaspur	RTO	
+CG11	CG	Janjgir-Champa	Janjgir-Champa	DTO	
+CG12	CG	Korba	Korba	DTO	
+CG13	CG	Raigarh	Raigarh	RTO	
+CG14	CG	Jashpur	Jashpur	DTO	
+CG15	CG	Surguja	Ambikapur (Surguja)	RTO	
+CG16	CG	Koriya	Baikunthpur (Koriya)	DTO	
+CG17	CG	Bastar	Jagdalpur (Bastar)	RTO	
+CG18	CG	Dantewada	Dantewada	DTO	
+CG19	CG	Kanker	Kanker	DTO	
+CG20	CG	Bijapur	Bijapur	DTO	
+CG21	CG	Narayanpur	Narayanpur	DTO	
+CG22	CG	Baloda Bazar	Baloda Bazar	DTO	
+CG23	CG	Gariaband	Gariaband	DTO	
+CG24	CG	Balod	Balod	DTO	
+CG25	CG	Bemetara	Bemetara	DTO	
+CG26	CG	Sukma	Sukma	DTO	
+CG27	CG	Kondagaon	Kondagaon	DTO	
+CG28	CG	Mungeli	Mungeli	DTO	
+CG29	CG	Surajpur	Surajpur	DTO	
+CG30	CG	Balrampur	Balrampur	DTO	
+CG31	CG	Gaurela-Pendra-Marwahi	Gaurela-Pendra-Marwahi	DTO	
+CH01	CH	Chandigarh	Chandigarh (Private Vehicles)	RLA	
+CH02	CH	Chandigarh	Chandigarh (Commercial Vehicles)	STA	
+CH03	CH	Chandigarh	Chandigarh (Private Vehicles)	RLA	
+CH04	CH	Chandigarh	Chandigarh (Private Vehicles)	RLA	
+DD01	DH	Dadra and Nagar Haveli	Silvassa (Dadra and Nagar Haveli)	RTO	Legacy vehicles use DN 09
+DD02	DH	Diu	Diu	RTO	
+DD03	DH	Daman	Daman	RTO	
+DL01	DL	North Delhi	North Delhi (Mall Road)	RTO	
+DL02	DL	New Delhi	New Delhi (Tilak Marg)	RTO	
+DL03	DL	South Delhi	South Delhi (Sheikh Sarai)	RTO	
+DL04	DL	West Delhi	West Delhi I (Janakpuri)	RTO	
+DL05	DL	North East Delhi	North East Delhi (Loni Road)	RTO	
+DL06	DL	Central Delhi	Central Delhi (Sarai Kale Khan)	RTO	
+DL07	DL	East Delhi	East Delhi (Mayur Vihar)	RTO	
+DL08	DL	North West Delhi	North West Delhi I (Wazirpur)	RTO	
+DL09	DL	South West Delhi	South West Delhi I (Dwarka)	RTO	
+DL10	DL	West Delhi	West Delhi II (Raja Garden)	RTO	
+DL11	DL	North West Delhi	North West Delhi II (Rohini)	RTO	
+DL12	DL	South West Delhi	South West Delhi II (Vasant Vihar)	RTO	
+DL13	DL	Shahdara	East Delhi II (Surajmal Vihar)	RTO	
+DL14	DL	South East Delhi	South East Delhi	RTO	
+DL15	DL	New Delhi	New Delhi (Additional)	RTO	
+DL16	DL	Central Delhi	Central Delhi (Additional)	RTO	
+DN09	DH	Dadra and Nagar Haveli	Silvassa (Legacy Code)	RTO	Legacy code prior to UT merger
+GA01	GA	North Goa	Panaji (Old)	RTO	
+GA02	GA	South Goa	Margao (Old)	RTO	
+GA03	GA	North Goa	Mapusa	RTO	
+GA04	GA	North Goa	Bicholim	RTO	
+GA05	GA	South Goa	Ponda	RTO	
+GA06	GA	South Goa	Vasco da Gama	RTO	
+GA07	GA	North Goa	Panaji	RTO	
+GA08	GA	South Goa	Margao	RTO	
+GA09	GA	South Goa	Quepem	RTO	
+GA10	GA	South Goa	Canacona	RTO	
+GA11	GA	North Goa	Pernem	RTO	
+GA12	GA	South Goa	Dharbandora	RTO	
+GJ01	GJ	Ahmedabad	Ahmedabad	RTO	
+GJ02	GJ	Mehsana	Mehsana	RTO	
+GJ03	GJ	Rajkot	Rajkot	RTO	
+GJ04	GJ	Bhavnagar	Bhavnagar	RTO	
+GJ05	GJ	Surat	Surat	RTO	
+GJ06	GJ	Vadodara	Vadodara	RTO	
+GJ07	GJ	Kheda	Kheda (Nadiad)	RTO	
+GJ08	GJ	Banaskantha	Banaskantha (Palanpur)	RTO	
+GJ09	GJ	Sabarkantha	Sabarkantha (Himmatnagar)	RTO	
+GJ10	GJ	Jamnagar	Jamnagar	RTO	
+GJ11	GJ	Junagadh	Junagadh	RTO	
+GJ12	GJ	Kutch	Kutch (Bhuj)	RTO	
+GJ13	GJ	Surendranagar	Surendranagar	RTO	
+GJ14	GJ	Amreli	Amreli	RTO	
+GJ15	GJ	Valsad	Valsad	RTO	
+GJ16	GJ	Bharuch	Bharuch	RTO	
+GJ17	GJ	Panchmahal	Panchmahal (Godhra)	RTO	
+GJ18	GJ	Gandhinagar	Gandhinagar	RTO	
+GJ19	GJ	Surat	Bardoli	ARTO	
+GJ20	GJ	Dahod	Dahod	RTO	
+GJ21	GJ	Navsari	Navsari	RTO	
+GJ22	GJ	Narmada	Narmada (Rajpipla)	RTO	
+GJ23	GJ	Anand	Anand	RTO	
+GJ24	GJ	Patan	Patan	RTO	
+GJ25	GJ	Porbandar	Porbandar	RTO	
+GJ26	GJ	Tapi	Tapi (Vyara)	RTO	
+GJ27	GJ	Ahmedabad	Ahmedabad East (Vastral)	ARTO	
+GJ28	GJ	Surat	Surat Rural (Pal)	ARTO	
+GJ29	GJ	Vadodara	Vadodara Rural	ARTO	
+GJ30	GJ	Dang	Dang (Ahwa)	ARTO	
+GJ31	GJ	Aravalli	Aravalli (Modasa)	ARTO	
+GJ32	GJ	Gir Somnath	Gir Somnath (Veraval)	ARTO	
+GJ33	GJ	Botad	Botad	ARTO	
+GJ34	GJ	Chhota Udaipur	Chhota Udaipur	ARTO	
+GJ35	GJ	Mahisagar	Mahisagar (Lunawada)	ARTO	
+GJ36	GJ	Morbi	Morbi	ARTO	
+GJ37	GJ	Devbhoomi Dwarka	Devbhoomi Dwarka (Khambhalia)	ARTO	
+GJ38	GJ	Ahmedabad	Bavla (Ahmedabad Rural)	ARTO	
+GJ39	GJ	Kutch	Gandhidham	ARTO	
+HP01	HP	Shimla	Shimla / State-Wide Tourist Taxis	Special	
+HP02	HP	Shimla	Shimla / State-Wide Tourist Taxis	Special	
+HP03	HP	Shimla	Shimla Urban	RLA	
+HP04	HP	Kangra	Dharamshala	RLA	
+HP05	HP	Mandi	Mandi	RLA	
+HP06	HP	Shimla	Rampur Bushahr	RLA	
+HP07	HP	Shimla	Shimla Urban	RLA	
+HP08	HP	Shimla	Chopal	RLA	
+HP09	HP	Shimla	Theog	RLA	
+HP10	HP	Shimla	Rohru	RLA	
+HP11	HP	Solan	Arki	RLA	
+HP12	HP	Solan	Nalagarh	RLA	
+HP13	HP	Solan	Kandaghat	RLA	
+HP14	HP	Solan	Solan	RLA	
+HP15	HP	Solan	Parwanoo	RLA	
+HP16	HP	Sirmaur	Rajgarh	RLA	
+HP17	HP	Sirmaur	Paonta Sahib	RLA	
+HP18	HP	Sirmaur	Nahan	RLA	
+HP19	HP	Una	Amb	RLA	
+HP20	HP	Una	Una	RLA	
+HP21	HP	Hamirpur	Barsar	RLA	
+HP22	HP	Hamirpur	Hamirpur	RLA	
+HP23	HP	Bilaspur	Ghumarwin	RLA	
+HP24	HP	Bilaspur	Bilaspur	RLA	
+HP25	HP	Kinnaur	Kalpa (Reckong Peo)	RLA	
+HP26	HP	Kinnaur	Nichar (Bhaba Nagar)	RLA	
+HP27	HP	Kinnaur	Pooh	RLA	
+HP28	HP	Mandi	Sarkaghat	RLA	
+HP29	HP	Mandi	Jogindernagar	RLA	
+HP30	HP	Mandi	Karsog	RLA	
+HP31	HP	Mandi	Sundernagar	RLA	
+HP32	HP	Mandi	Gohar	RLA	
+HP33	HP	Mandi	Mandi	RLA	
+HP34	HP	Kullu	Kullu	RLA	
+HP35	HP	Kullu	Anni	RLA	
+HP36	HP	Kangra	Dehra	RLA	
+HP37	HP	Kangra	Palampur	RLA	
+HP38	HP	Kangra	Nurpur	RLA	
+HP39	HP	Kangra	Dharamshala	RLA	
+HP40	HP	Kangra	Kangra	RLA	
+HP41	HP	Lahaul and Spiti	Kaza	RLA	
+HP42	HP	Lahaul and Spiti	Keylong	RLA	
+HP43	HP	Lahaul and Spiti	Udaipur	RLA	
+HP44	HP	Chamba	Churah (Tissa)	RLA	
+HP45	HP	Chamba	Pangi (Killar)	RLA	
+HP46	HP	Chamba	Bharmour	RLA	
+HP47	HP	Chamba	Dalhousie	RLA	
+HP48	HP	Chamba	Chamba	RLA	
+HP49	HP	Kullu	Banjar	RLA	
+HP50	HP	Shimla	Shimla (Auto-rickshaws)	RTO	
+HP51	HP	Shimla	Shimla Rural	RLA	
+HP52	HP	Shimla	Shimla Rural	RLA	
+HP53	HP	Kangra	Baijnath	RLA	
+HP54	HP	Kangra	Jawali	RLA	
+HP55	HP	Hamirpur	Nadaun	RLA	
+HP56	HP	Kangra	Jaisinghpur	RLA	
+HP57	HP	Chamba	Chowari	RLA	
+HP58	HP	Kullu	Manali	RLA	
+HP62	HP	Shimla	Dodra Kwar	RLA	
+HP63	HP	Shimla	Shimla (Commercial)	RTO	
+HP64	HP	Solan	Solan (Commercial)	RTO	
+HP65	HP	Mandi	Mandi (Commercial)	RTO	
+HP66	HP	Kullu	Kullu (Commercial)	RTO	
+HP67	HP	Hamirpur	Hamirpur (Commercial)	RTO	
+HP68	HP	Kangra	Kangra / Dharamshala (Commercial)	RTO	
+HP69	HP	Bilaspur	Bilaspur (Commercial)	RTO	
+HP71	HP	Sirmaur	Nahan (Commercial)	RTO	
+HP72	HP	Una	Una (Commercial)	RTO	
+HP73	HP	Chamba	Chamba (Commercial)	RTO	
+HP74	HP	Hamirpur	Bhoranj	RLA	
+HP76	HP	Mandi	Paddhar	RLA	
+HP77	HP	Shimla	Dodra Kwar	RLA	
+HP78	HP	Una	Bangana	RLA	
+HP79	HP	Sirmaur	Sangrah	RLA	
+HP80	HP	Una	Haroli	RLA	
+HP81	HP	Chamba	Salooni	RLA	
+HP82	HP	Mandi	Balh	RLA	
+HP83	HP	Kangra	Jawalaji	RLA	
+HP84	HP	Hamirpur	Sujanpur	RLA	
+HP85	HP	Sirmaur	Shillai	RLA	
+HP86	HP	Mandi	Dharampur	RLA	
+HP87	HP	Mandi	Janjehli	RLA	
+HP88	HP	Kangra	Fatehpur	RLA	
+HP89	HP	Bilaspur	Jhandutta	RLA	
+HP90	HP	Kangra	Shahpur	RLA	
+HP91	HP	Bilaspur	Naina Devi (Swarghat)	RLA	
+HP92	HP	Shimla	Rampur (Commercial)	RTO	
+HP93	HP	Solan	Baddi (Commercial)	RTO	
+HP94	HP	Kangra	Nagrota Bagwan	RLA	
+HP95	HP	Shimla	Kumarsain	RLA	
+HP96	HP	Kangra	Dheera	RLA	
+HP97	HP	Kangra	Indora	RLA	
+HP98	HP	Solan	Kasauli	RLA	
+HP99	HP	Shimla	Kotkhai	RLA	
+HR01	HR	Ambala	Ambala	RLA	
+HR02	HR	Yamunanagar	Jagadhri (Yamunanagar)	RLA	
+HR03	HR	Panchkula	Panchkula	RLA	
+HR04	HR	Ambala	Naraingarh	SDM	
+HR05	HR	Karnal	Karnal	RLA	
+HR06	HR	Panipat	Panipat	RLA	
+HR07	HR	Kurukshetra	Thanesar (Kurukshetra)	RLA	
+HR08	HR	Kaithal	Kaithal	RLA	
+HR09	HR	Kaithal	Guhla	SDM	
+HR10	HR	Sonipat	Sonipat	RLA	
+HR11	HR	Sonipat	Gohana	SDM	
+HR12	HR	Rohtak	Rohtak	RLA	
+HR13	HR	Jhajjar	Bahadurgarh	SDM	
+HR14	HR	Jhajjar	Jhajjar	RLA	
+HR15	HR	Rohtak	Meham	SDM	
+HR16	HR	Bhiwani	Bhiwani	RLA	
+HR17	HR	Bhiwani	Siwani	SDM	
+HR18	HR	Bhiwani	Loharu	SDM	
+HR19	HR	Charkhi Dadri	Charkhi Dadri	RLA	
+HR20	HR	Hisar	Hisar	RLA	
+HR21	HR	Hisar	Hansi	SDM	
+HR22	HR	Fatehabad	Fatehabad	RLA	
+HR23	HR	Fatehabad	Tohana	SDM	
+HR24	HR	Sirsa	Sirsa	RLA	
+HR25	HR	Sirsa	Mandi Dabwali	SDM	
+HR26	HR	Gurugram	Gurugram North	RLA	
+HR27	HR	Nuh	Nuh (Mewat)	RLA	
+HR28	HR	Nuh	Ferozepur Jhirka	SDM	
+HR29	HR	Faridabad	Ballabhgarh	SDM	
+HR30	HR	Palwal	Palwal	RLA	
+HR31	HR	Jind	Jind	RLA	
+HR32	HR	Jind	Narwana	SDM	
+HR33	HR	Jind	Safidon	SDM	
+HR34	HR	Mahendragarh	Mahendragarh	SDM	
+HR35	HR	Mahendragarh	Narnaul	RLA	
+HR36	HR	Rewari	Rewari	RLA	
+HR37	HR	Ambala	Ambala (Commercial)	RTA	
+HR38	HR	Faridabad	Faridabad (Commercial)	RTA	
+HR39	HR	Hisar	Hisar (Commercial)	RTA	
+HR40	HR	Karnal	Assandh	SDM	
+HR41	HR	Kurukshetra	Pehowa	SDM	
+HR42	HR	Sonipat	Ganaur	SDM	
+HR43	HR	Rewari	Kosli	SDM	
+HR44	HR	Sirsa	Ellenabad	SDM	
+HR45	HR	Karnal	Karnal (Commercial)	RTA	
+HR46	HR	Rohtak	Rohtak (Commercial)	RTA	
+HR47	HR	Rewari	Rewari (Commercial)	RTA	
+HR48	HR	Bhiwani	Tosham	SDM	
+HR49	HR	Panchkula	Kalka	SDM	
+HR50	HR	Palwal	Hodal	SDM	
+HR51	HR	Faridabad	Faridabad	RLA	
+HR52	HR	Palwal	Hathin	SDM	
+HR54	HR	Ambala	Barara	SDM	
+HR55	HR	Gurugram	Gurugram (Commercial)	RTA	
+HR56	HR	Jind	Jind (Commercial)	RTA	
+HR57	HR	Sirsa	Sirsa (Commercial)	RTA	
+HR58	HR	Yamunanagar	Yamunanagar (Commercial)	RTA	
+HR59	HR	Fatehabad	Ratia	SDM	
+HR60	HR	Panipat	Samalkha	SDM	
+HR61	HR	Bhiwani	Bhiwani (Commercial)	RTA	
+HR62	HR	Fatehabad	Fatehabad (Commercial)	RTA	
+HR63	HR	Jhajjar	Jhajjar (Commercial)	RTA	
+HR64	HR	Kaithal	Kaithal (Commercial)	RTA	
+HR65	HR	Kurukshetra	Kurukshetra (Commercial)	RTA	
+HR66	HR	Mahendragarh	Narnaul (Commercial)	RTA	
+HR67	HR	Panipat	Panipat (Commercial)	RTA	
+HR68	HR	Panchkula	Panchkula (Commercial)	RTA	
+HR69	HR	Sonipat	Sonipat (Commercial)	RTA	
+HR70	HR	Panchkula	Chandigarh (Haryana State HQ)	Special	
+HR71	HR	Yamunanagar	Bilaspur (Yamunanagar)	SDM	
+HR72	HR	Gurugram	Gurugram South	RLA	
+HR73	HR	Palwal	Palwal (Commercial)	RTA	
+HR74	HR	Nuh	Nuh (Commercial)	RTA	
+HR75	HR	Karnal	Indri	SDM	
+HR76	HR	Gurugram	Pataudi	SDM	
+HR77	HR	Jhajjar	Beri	SDM	
+HR78	HR	Kurukshetra	Shahbad	SDM	
+HR79	HR	Sonipat	Kharkhoda	SDM	
+HR80	HR	Hisar	Barwala	SDM	
+HR81	HR	Rewari	Bawal	SDM	
+HR82	HR	Mahendragarh	Kanina	SDM	
+HR83	HR	Kaithal	Kalayat	SDM	
+HR84	HR	Charkhi Dadri	Charkhi Dadri (Commercial)	RTA	
+HR85	HR	Ambala	Ambala Cantt	SDM	
+HR86	HR	Sonipat	Sonipat	RLA	
+HR87	HR	Faridabad	Badkhal	SDM	
+HR88	HR	Charkhi Dadri	Badhra	SDM	
+HR89	HR	Jhajjar	Badli	SDM	
+HR90	HR	Jind	Uchana	SDM	
+HR91	HR	Karnal	Gharaunda	SDM	
+HR92	HR	Yamunanagar	Radaur	SDM	
+HR93	HR	Nuh	Punhana	SDM	
+HR94	HR	Sirsa	Kalanwali	SDM	
+HR95	HR	Rohtak	Sampla	SDM	
+HR96	HR	Nuh	Tauru	SDM	
+HR97	HR	Kurukshetra	Ladwa	SDM	
+HR98	HR	Gurugram	Badshahpur	SDM	
+HR99	HR		Temporary Registrations (State-Wide)	Special	
+JH01	JH	Ranchi	Ranchi	DTO	
+JH02	JH	Hazaribagh	Hazaribagh	DTO	
+JH03	JH	Palamu	Palamu (Daltonganj)	DTO	
+JH04	JH	Dumka	Dumka	DTO	
+JH05	JH	East Singhbhum	East Singhbhum (Jamshedpur)	DTO	
+JH06	JH	West Singhbhum	West Singhbhum (Chaibasa)	DTO	
+JH07	JH	Gumla	Gumla	DTO	
+JH08	JH	Lohardaga	Lohardaga	DTO	
+JH09	JH	Bokaro	Bokaro	DTO	
+JH10	JH	Dhanbad	Dhanbad	DTO	
+JH11	JH	Giridih	Giridih	DTO	
+JH12	JH	Koderma	Koderma	DTO	
+JH13	JH	Chatra	Chatra	DTO	
+JH14	JH	Garhwa	Garhwa	DTO	
+JH15	JH	Deoghar	Deoghar	DTO	
+JH16	JH	Pakur	Pakur	DTO	
+JH17	JH	Godda	Godda	DTO	
+JH18	JH	Sahibganj	Sahibganj	DTO	
+JH19	JH	Latehar	Latehar	DTO	
+JH20	JH	Simdega	Simdega	DTO	
+JH21	JH	Jamtara	Jamtara	DTO	
+JH22	JH	Seraikela Kharsawan	Seraikela Kharsawan	DTO	
+JH23	JH	Khunti	Khunti	DTO	
+JH24	JH	Ramgarh	Ramgarh	DTO	
+JK01	JK	Srinagar	Srinagar	RTO	
+JK02	JK	Jammu	Jammu	RTO	
+JK03	JK	Anantnag	Anantnag	ARTO	
+JK04	JK	Budgam	Budgam	ARTO	
+JK05	JK	Baramulla	Baramulla	ARTO	
+JK06	JK	Doda	Doda	ARTO	
+JK08	JK	Kathua	Kathua	RTO	
+JK09	JK	Kupwara	Kupwara	ARTO	
+JK11	JK	Rajouri	Rajouri	ARTO	
+JK12	JK	Poonch	Poonch	ARTO	
+JK13	JK	Pulwama	Pulwama	ARTO	
+JK14	JK	Udhampur	Udhampur	ARTO	
+JK15	JK	Bandipora	Bandipora	ARTO	
+JK16	JK	Ganderbal	Ganderbal	ARTO	
+JK17	JK	Kishtwar	Kishtwar	ARTO	
+JK18	JK	Kulgam	Kulgam	ARTO	
+JK19	JK	Ramban	Ramban	ARTO	
+JK20	JK	Reasi	Reasi	ARTO	
+JK21	JK	Samba	Samba	ARTO	
+JK22	JK	Shopian	Shopian	ARTO	
+KA01	KA	Bengaluru Urban	Bengaluru Central (Koramangala)	RTO	
+KA02	KA	Bengaluru Urban	Bengaluru West (Rajajinagar)	RTO	
+KA03	KA	Bengaluru Urban	Bengaluru East (Indiranagar)	RTO	
+KA04	KA	Bengaluru Urban	Bengaluru North (Yeshwanthpur)	RTO	
+KA05	KA	Bengaluru Urban	Bengaluru South (Jayanagar)	RTO	
+KA06	KA	Tumakuru	Tumakuru	RTO	
+KA07	KA	Kolar	Kolar	RTO	
+KA08	KA	Kolar	Kolar Gold Fields (KGF)	ARTO	
+KA09	KA	Mysuru	Mysuru West	RTO	
+KA10	KA	Chamarajanagara	Chamarajanagara	RTO	
+KA11	KA	Mandya	Mandya	RTO	
+KA12	KA	Kodagu	Madikeri	RTO	
+KA13	KA	Hassan	Hassan	RTO	
+KA14	KA	Shivamogga	Shivamogga	RTO	
+KA15	KA	Shivamogga	Sagara	ARTO	
+KA16	KA	Chitradurga	Chitradurga	RTO	
+KA17	KA	Davanagere	Davanagere	RTO	
+KA18	KA	Chikkamagaluru	Chikkamagaluru	RTO	
+KA19	KA	Dakshina Kannada	Mangaluru	RTO	
+KA20	KA	Udupi	Udupi	RTO	
+KA21	KA	Dakshina Kannada	Puttur	ARTO	
+KA22	KA	Belagavi	Belagavi	RTO	
+KA23	KA	Belagavi	Chikkodi	ARTO	
+KA24	KA	Belagavi	Bailhongal	ARTO	
+KA25	KA	Dharwad	Dharwad	RTO	
+KA26	KA	Gadag	Gadag	RTO	
+KA27	KA	Haveri	Haveri	RTO	
+KA28	KA	Vijayapura	Vijayapura	RTO	
+KA29	KA	Bagalkote	Bagalkote	RTO	
+KA30	KA	Uttara Kannada	Karwar	RTO	
+KA31	KA	Uttara Kannada	Sirsi	ARTO	
+KA32	KA	Kalaburagi	Kalaburagi	RTO	
+KA33	KA	Yadgir	Yadgir	RTO	
+KA34	KA	Ballari	Ballari	RTO	
+KA35	KA	Vijayanagara	Hosapete	RTO	
+KA36	KA	Raichur	Raichur	RTO	
+KA37	KA	Koppal	Koppal	RTO	
+KA38	KA	Bidar	Bidar	RTO	
+KA39	KA	Bidar	Bhalki	ARTO	
+KA40	KA	Chikkaballapura	Chikkaballapura	RTO	
+KA41	KA	Bengaluru Urban	Rajarajeshwari Nagar (Bengaluru)	RTO	
+KA42	KA	Ramanagara	Ramanagara	RTO	
+KA43	KA	Bengaluru Rural	Devanahalli	RTO	
+KA44	KA	Tumakuru	Tiptur	ARTO	
+KA45	KA	Mysuru	Hunsur	ARTO	
+KA46	KA	Hassan	Sakleshpur	ARTO	
+KA47	KA	Uttara Kannada	Honnavar	ARTO	
+KA48	KA	Bagalkote	Jamkhandi	ARTO	
+KA49	KA	Belagavi	Gokak	ARTO	
+KA50	KA	Bengaluru Urban	Yelahanka (Bengaluru)	RTO	
+KA51	KA	Bengaluru Urban	Electronic City (Bengaluru)	RTO	
+KA52	KA	Bengaluru Rural	Nelamangala	ARTO	
+KA53	KA	Bengaluru Urban	Krishnarajapuram (Bengaluru)	RTO	
+KA54	KA	Mandya	Nagamangala	ARTO	
+KA55	KA	Mysuru	Mysuru East	RTO	
+KA56	KA	Bidar	Basavakalyan	ARTO	
+KA57	KA	Bengaluru Urban	Shantinagar (KSRTC/BMTC)	Special	State Transport Vehicles
+KA58	KA	Bengaluru Urban	Banashankari	RTO	
+KA59	KA	Bengaluru Urban	Chandapura	RTO	
+KA60	KA	Bengaluru Urban	R.T. Nagar	RTO	
+KA61	KA	Bengaluru Urban	Marathahalli	RTO	
+KA62	KA	Dakshina Kannada	Surathkal	ARTO	
+KA63	KA	Dharwad	Hubballi	RTO	
+KA64	KA	Tumakuru	Madhugiri	ARTO	
+KA65	KA	Uttara Kannada	Dandeli	ARTO	
+KA66	KA	Chikkamagaluru	Tarikere	ARTO	
+KA67	KA	Chikkaballapura	Chintamani	ARTO	
+KA68	KA	Haveri	Ranebennur	ARTO	
+KA69	KA	Belagavi	Ramdurg	ARTO	
+KA70	KA	Dakshina Kannada	Bantwal	ARTO	
+KA71	KA	Belagavi	Athani	ARTO	
+KL01	KL	Thiruvananthapuram	Thiruvananthapuram	RTO	
+KL02	KL	Kollam	Kollam	RTO	
+KL03	KL	Pathanamthitta	Pathanamthitta	RTO	
+KL04	KL	Alappuzha	Alappuzha	RTO	
+KL05	KL	Kottayam	Kottayam	RTO	
+KL06	KL	Idukki	Idukki	RTO	
+KL07	KL	Ernakulam	Ernakulam	RTO	
+KL08	KL	Thrissur	Thrissur	RTO	
+KL09	KL	Palakkad	Palakkad	RTO	
+KL10	KL	Malappuram	Malappuram	RTO	
+KL11	KL	Kozhikode	Kozhikode	RTO	
+KL12	KL	Wayanad	Wayanad	RTO	
+KL13	KL	Kannur	Kannur	RTO	
+KL14	KL	Kasaragod	Kasaragod	RTO	
+KL15	KL	Thiruvananthapuram	Thiruvananthapuram (KSRTC)	Special	KSRTC Nationalised Sector
+KL16	KL	Thiruvananthapuram	Attingal	RTO	
+KL17	KL	Ernakulam	Muvattupuzha	RTO	
+KL18	KL	Kozhikode	Vadakara	RTO	
+KL19	KL	Thiruvananthapuram	Parassala	SRTO	
+KL20	KL	Thiruvananthapuram	Neyyattinkara	SRTO	
+KL21	KL	Thiruvananthapuram	Nedumangad	SRTO	
+KL22	KL	Thiruvananthapuram	Kazhakoottam	SRTO	
+KL23	KL	Kollam	Karunagappally	SRTO	
+KL24	KL	Kollam	Kottarakkara	SRTO	
+KL25	KL	Kollam	Punalur	SRTO	
+KL26	KL	Pathanamthitta	Adoor	SRTO	
+KL27	KL	Pathanamthitta	Thiruvalla	SRTO	
+KL28	KL	Pathanamthitta	Mallappally	SRTO	
+KL29	KL	Alappuzha	Kayamkulam	SRTO	
+KL30	KL	Alappuzha	Chengannur	SRTO	
+KL31	KL	Alappuzha	Mavelikkara	SRTO	
+KL32	KL	Alappuzha	Cherthala	SRTO	
+KL33	KL	Kottayam	Changanassery	SRTO	
+KL34	KL	Kottayam	Kanjirappally	SRTO	
+KL35	KL	Kottayam	Pala	SRTO	
+KL36	KL	Kottayam	Vaikom	SRTO	
+KL37	KL	Idukki	Vandiperiyar	SRTO	
+KL38	KL	Idukki	Thodupuzha	SRTO	
+KL39	KL	Ernakulam	Thripunithura	SRTO	
+KL40	KL	Ernakulam	Perumbavoor	SRTO	
+KL41	KL	Ernakulam	Aluva	SRTO	
+KL42	KL	Ernakulam	North Paravur	SRTO	
+KL43	KL	Ernakulam	Mattancherry	SRTO	
+KL44	KL	Ernakulam	Kothamangalam	SRTO	
+KL45	KL	Thrissur	Irinjalakuda	SRTO	
+KL46	KL	Thrissur	Guruvayur	SRTO	
+KL47	KL	Thrissur	Kodungallur	SRTO	
+KL48	KL	Thrissur	Wadakkanchery	SRTO	
+KL49	KL	Palakkad	Alathur	SRTO	
+KL50	KL	Palakkad	Mannarkkad	SRTO	
+KL51	KL	Palakkad	Ottappalam	SRTO	
+KL52	KL	Palakkad	Pattambi	SRTO	
+KL53	KL	Malappuram	Perinthalmanna	SRTO	
+KL54	KL	Malappuram	Ponnani	SRTO	
+KL55	KL	Malappuram	Tirur	SRTO	
+KL56	KL	Kozhikode	Koyilandy	SRTO	
+KL57	KL	Kozhikode	Koduvally	SRTO	
+KL58	KL	Kannur	Thalassery	SRTO	
+KL59	KL	Kannur	Taliparamba	SRTO	
+KL60	KL	Kasaragod	Kanhangad	SRTO	
+KL61	KL	Kollam	Kunnathur	SRTO	
+KL62	KL	Pathanamthitta	Ranni	SRTO	
+KL63	KL	Ernakulam	Angamaly	SRTO	
+KL64	KL	Thrissur	Chalakkudy	SRTO	
+KL65	KL	Malappuram	Tirurangadi	SRTO	
+KL66	KL	Alappuzha	Kuttanad	SRTO	
+KL67	KL	Kottayam	Uzhavoor	SRTO	
+KL68	KL	Idukki	Devikulam	SRTO	
+KL69	KL	Idukki	Udumbanchola	SRTO	
+KL70	KL	Palakkad	Chittur	SRTO	
+KL71	KL	Malappuram	Nilambur	SRTO	
+KL72	KL	Wayanad	Mananthavady	SRTO	
+KL73	KL	Wayanad	Sulthan Bathery	SRTO	
+KL74	KL	Thiruvananthapuram	Kattakkada	SRTO	
+KL75	KL	Thrissur	Thriprayar	SRTO	
+KL76	KL	Kozhikode	Nanmanda	SRTO	
+KL77	KL	Kozhikode	Perambra	SRTO	
+KL78	KL	Kannur	Iritty	SRTO	
+KL79	KL	Kasaragod	Vellarikundu	SRTO	
+KL80	KL	Kollam	Pathanapuram	SRTO	
+KL81	KL	Thiruvananthapuram	Varkala	SRTO	
+KL82	KL	Kollam	Chadayamangalam	SRTO	
+KL83	KL	Pathanamthitta	Konni	SRTO	
+KL84	KL	Malappuram	Kondotty	SRTO	
+KL85	KL	Kozhikode	Ramanattukara	SRTO	
+KL86	KL	Kannur	Payyannur	SRTO	
+KL90	KL	Thiruvananthapuram	Thiruvananthapuram (Government Vehicles)	Special	State Government Vehicles
+LA01	LA	Kargil	Kargil	ARTO	Previously JK 07
+LA02	LA	Leh	Leh	RTO	Previously JK 10
+LD01	LD	Lakshadweep	Kavaratti	RTO	
+LD02	LD	Lakshadweep	Agatti	RTO	
+LD03	LD	Lakshadweep	Amini	RTO	
+LD04	LD	Lakshadweep	Andrott	RTO	
+LD05	LD	Lakshadweep	Kadmat	RTO	
+LD06	LD	Lakshadweep	Kiltan	RTO	
+LD07	LD	Lakshadweep	Chetlat	RTO	
+LD08	LD	Lakshadweep	Kalpeni	RTO	
+LD09	LD	Lakshadweep	Minicoy	RTO	
+MH01	MH	Mumbai City	Mumbai South (Tardeo)	RTO	
+MH02	MH	Mumbai Suburban	Mumbai West (Andheri)	RTO	
+MH03	MH	Mumbai Suburban	Mumbai East (Wadala)	RTO	
+MH04	MH	Thane	Thane	RTO	
+MH05	MH	Thane	Kalyan	RTO	
+MH06	MH	Raigad	Pen (Raigad)	RTO	
+MH07	MH	Sindhudurg	Sindhudurg (Oros)	RTO	
+MH08	MH	Ratnagiri	Ratnagiri	RTO	
+MH09	MH	Kolhapur	Kolhapur	RTO	
+MH10	MH	Sangli	Sangli	RTO	
+MH11	MH	Satara	Satara	RTO	
+MH12	MH	Pune	Pune	RTO	
+MH13	MH	Solapur	Solapur	RTO	
+MH14	MH	Pune	Pimpri-Chinchwad	RTO	
+MH15	MH	Nashik	Nashik	RTO	
+MH16	MH	Ahilyanagar	Ahilyanagar (Ahmednagar)	RTO	
+MH17	MH	Ahilyanagar	Shrirampur	ARTO	
+MH18	MH	Dhule	Dhule	RTO	
+MH19	MH	Jalgaon	Jalgaon	RTO	
+MH20	MH	Chhatrapati Sambhajinagar	Chhatrapati Sambhajinagar (Aurangabad)	RTO	
+MH21	MH	Jalna	Jalna	RTO	
+MH22	MH	Parbhani	Parbhani	RTO	
+MH23	MH	Beed	Beed	RTO	
+MH24	MH	Latur	Latur	RTO	
+MH25	MH	Dharashiv	Dharashiv (Osmanabad)	RTO	
+MH26	MH	Nanded	Nanded	RTO	
+MH27	MH	Amravati	Amravati	RTO	
+MH28	MH	Buldhana	Buldhana	RTO	
+MH29	MH	Yavatmal	Yavatmal	RTO	
+MH30	MH	Akola	Akola	RTO	
+MH31	MH	Nagpur	Nagpur Urban	RTO	
+MH32	MH	Wardha	Wardha	RTO	
+MH33	MH	Gadchiroli	Gadchiroli	RTO	
+MH34	MH	Chandrapur	Chandrapur	RTO	
+MH35	MH	Gondia	Gondia	RTO	
+MH36	MH	Bhandara	Bhandara	RTO	
+MH37	MH	Washim	Washim	RTO	
+MH38	MH	Hingoli	Hingoli	RTO	
+MH39	MH	Nandurbar	Nandurbar	RTO	
+MH40	MH	Nagpur	Nagpur Rural	RTO	
+MH41	MH	Nashik	Malegaon	ARTO	
+MH42	MH	Pune	Baramati	ARTO	
+MH43	MH	Thane	Navi Mumbai (Vashi)	RTO	
+MH44	MH	Beed	Ambejogai	ARTO	
+MH45	MH	Solapur	Akluj	ARTO	
+MH46	MH	Raigad	Panvel	RTO	
+MH47	MH	Mumbai Suburban	Mumbai North (Borivali)	RTO	
+MH48	MH	Palghar	Vasai-Virar	RTO	
+MH49	MH	Nagpur	Nagpur East	RTO	
+MH50	MH	Satara	Karad	ARTO	
+MH51	MH	Kolhapur	Ichalkaranji	ARTO	
+MH52	MH	Jalgaon	Chalisgaon	ARTO	
+MH53	MH	Satara	Phaltan	ARTO	
+MH54	MH	Jalgaon	Bhadgaon	ARTO	
+MH55	MH	Latur	Udgir	ARTO	
+MH56	MH	Buldhana	Khamgaon	ARTO	
+MH57	MH	Chhatrapati Sambhajinagar	Vaijapur	ARTO	
+MH58	MH	Thane	Mira-Bhayandar	ARTO	
+ML01	ML	East Khasi Hills	Meghalaya Government Vehicles	Special	
+ML02	ML	East Khasi Hills	Meghalaya Police Vehicles	Special	
+ML03	ML	East Khasi Hills	Meghalaya Transport Corporation	Special	
+ML04	ML	West Jaintia Hills	Jowai (West Jaintia Hills)	DTO	
+ML05	ML	East Khasi Hills	Shillong (East Khasi Hills)	DTO	
+ML06	ML	West Khasi Hills	Nongstoin (West Khasi Hills)	DTO	
+ML07	ML	East Garo Hills	Williamnagar (East Garo Hills)	DTO	
+ML08	ML	West Garo Hills	Tura (West Garo Hills)	DTO	
+ML09	ML	South Garo Hills	Baghmara (South Garo Hills)	DTO	
+ML10	ML	Ri-Bhoi	Nongpoh (Ri-Bhoi)	DTO	
+ML11	ML	East Jaintia Hills	Khliehriat (East Jaintia Hills)	DTO	
+ML12	ML	South West Khasi Hills	Mawkyrwat (South West Khasi Hills)	DTO	
+ML13	ML	North Garo Hills	Resubelpara (North Garo Hills)	DTO	
+ML14	ML	South West Garo Hills	Ampati (South West Garo Hills)	DTO	
+MN01	MN	Imphal West	Imphal West	DTO	
+MN02	MN	Churachandpur	Churachandpur	DTO	
+MN03	MN	Kangpokpi	Kangpokpi	DTO	
+MN04	MN	Thoubal	Thoubal	DTO	
+MN05	MN	Bishnupur	Bishnupur	DTO	
+MN06	MN	Imphal East	Imphal East	DTO	
+MN07	MN	Ukhrul	Ukhrul	DTO	
+MN08	MN	Senapati	Senapati	DTO	
+MP01	MP	Bhopal	State Governor's Vehicles	Special	
+MP02	MP	Bhopal	Madhya Pradesh Government Vehicles	Special	
+MP03	MP	Bhopal	Madhya Pradesh Police Vehicles	Special	
+MP04	MP	Bhopal	Bhopal	RTO	
+MP05	MP	Narmadapuram	Narmadapuram (Hoshangabad)	RTO	
+MP06	MP	Morena	Morena	RTO	
+MP07	MP	Gwalior	Gwalior	RTO	
+MP08	MP	Guna	Guna	DTO	
+MP09	MP	Indore	Indore	RTO	
+MP10	MP	Khargone	Khargone (West Nimar)	DTO	
+MP11	MP	Dhar	Dhar	DTO	
+MP12	MP	Khandwa	Khandwa (East Nimar)	DTO	
+MP13	MP	Ujjain	Ujjain	RTO	
+MP14	MP	Mandsaur	Mandsaur	DTO	
+MP15	MP	Sagar	Sagar	RTO	
+MP16	MP	Chhatarpur	Chhatarpur	DTO	
+MP17	MP	Rewa	Rewa	RTO	
+MP18	MP	Shahdol	Shahdol	RTO	
+MP19	MP	Satna	Satna	DTO	
+MP20	MP	Jabalpur	Jabalpur	RTO	
+MP21	MP	Katni	Katni	DTO	
+MP22	MP	Seoni	Seoni	DTO	
+MP28	MP	Chhindwara	Chhindwara	DTO	
+MP30	MP	Bhind	Bhind	DTO	
+MP31	MP	Sheopur	Sheopur	DTO	
+MP32	MP	Datia	Datia	DTO	
+MP33	MP	Shivpuri	Shivpuri	DTO	
+MP34	MP	Damoh	Damoh	DTO	
+MP35	MP	Panna	Panna	DTO	
+MP36	MP	Tikamgarh	Tikamgarh	DTO	
+MP37	MP	Sehore	Sehore	DTO	
+MP38	MP	Raisen	Raisen	DTO	
+MP39	MP	Rajgarh	Rajgarh	DTO	
+MP40	MP	Vidisha	Vidisha	DTO	
+MP41	MP	Dewas	Dewas	DTO	
+MP42	MP	Shajapur	Shajapur	DTO	
+MP43	MP	Ratlam	Ratlam	DTO	
+MP44	MP	Neemuch	Neemuch	DTO	
+MP45	MP	Jhabua	Jhabua	DTO	
+MP46	MP	Barwani	Barwani	DTO	
+MP47	MP	Harda	Harda	DTO	
+MP48	MP	Betul	Betul	DTO	
+MP49	MP	Narsinghpur	Narsinghpur	DTO	
+MP50	MP	Balaghat	Balaghat	DTO	
+MP51	MP	Mandla	Mandla	DTO	
+MP52	MP	Dindori	Dindori	DTO	
+MP53	MP	Sidhi	Sidhi	DTO	
+MP54	MP	Umaria	Umaria	DTO	
+MP65	MP	Anuppur	Anuppur	DTO	
+MP66	MP	Singrauli	Singrauli	DTO	
+MP67	MP	Ashoknagar	Ashoknagar	DTO	
+MP68	MP	Burhanpur	Burhanpur	DTO	
+MP69	MP	Alirajpur	Alirajpur	DTO	
+MP70	MP	Agar Malwa	Agar Malwa	DTO	
+MP71	MP	Niwari	Niwari	DTO	
+MP72	MP	Mauganj	Mauganj	DTO	
+MP73	MP	Maihar	Maihar	DTO	
+MP74	MP	Pandhurna	Pandhurna	DTO	
+MZ01	MZ	Aizawl	Aizawl	DTO	
+MZ02	MZ	Lunglei	Lunglei	DTO	
+MZ03	MZ	Siaha	Siaha (Saiha)	DTO	
+MZ04	MZ	Champhai	Champhai	DTO	
+MZ05	MZ	Kolasib	Kolasib	DTO	
+MZ06	MZ	Serchhip	Serchhip	DTO	
+MZ07	MZ	Lawngtlai	Lawngtlai	DTO	
+MZ08	MZ	Mamit	Mamit	DTO	
+MZ09	MZ	Aizawl	Aizawl (State Transport / Additional)	DTO	
+NL01	NL	Kohima	Kohima	RTO	
+NL02	NL	Mokokchung	Mokokchung	RTO	
+NL03	NL	Tuensang	Tuensang	DTO	
+NL04	NL	Mon	Mon	DTO	
+NL05	NL	Wokha	Wokha	DTO	
+NL06	NL	Zünheboto	Zünheboto	DTO	
+NL07	NL	Dimapur	Dimapur	DTO	
+NL08	NL	Phek	Phek	DTO	
+NL10	NL	Kohima	Kohima (Government Vehicles)	Special	
+NL11	NL	Kohima	Kohima (Nagaland State Transport)	Special	
+OD01	OD	Balasore	Balasore	RTO	
+OD02	OD	Khordha	Bhubaneswar I	RTO	
+OD03	OD	Balangir	Balangir	RTO	
+OD04	OD	Jajpur	Chandikhol (Jajpur)	RTO	
+OD05	OD	Cuttack	Cuttack	RTO	
+OD06	OD	Dhenkanal	Dhenkanal	RTO	
+OD07	OD	Ganjam	Ganjam (Chatrapur)	RTO	
+OD08	OD	Kalahandi	Kalahandi (Bhawanipatna)	RTO	
+OD09	OD	Kendujhar	Kendujhar (Keonjhar)	RTO	
+OD10	OD	Koraput	Koraput	RTO	
+OD11	OD	Mayurbhanj	Mayurbhanj (Baripada)	RTO	
+OD12	OD	Kandhamal	Kandhamal (Phulbani)	RTO	
+OD13	OD	Puri	Puri	RTO	
+OD14	OD	Sundargarh	Rourkela	RTO	
+OD15	OD	Sambalpur	Sambalpur	RTO	
+OD16	OD	Sundargarh	Sundargarh	RTO	
+OD17	OD	Bargarh	Bargarh	RTO	
+OD18	OD	Rayagada	Rayagada	RTO	
+OD19	OD	Angul	Angul	RTO	
+OD20	OD	Gajapati	Gajapati (Paralakhemundi)	RTO	
+OD21	OD	Jagatsinghpur	Jagatsinghpur	RTO	
+OD22	OD	Bhadrak	Bhadrak	RTO	
+OD23	OD	Jharsuguda	Jharsuguda	RTO	
+OD24	OD	Nabarangpur	Nabarangpur	RTO	
+OD25	OD	Nayagarh	Nayagarh	RTO	
+OD26	OD	Nuapada	Nuapada	RTO	
+OD27	OD	Boudh	Boudh	RTO	
+OD28	OD	Deogarh	Deogarh	RTO	
+OD29	OD	Kendrapara	Kendrapara	RTO	
+OD30	OD	Malkangiri	Malkangiri	RTO	
+OD31	OD	Subarnapur	Subarnapur (Sonepur)	RTO	
+OD32	OD	Ganjam	Bhanjanagar	ARTO	
+OD33	OD	Khordha	Bhubaneswar II	RTO	
+OD34	OD	Jajpur	Jajpur	RTO	
+OD35	OD	Angul	Talcher	ARTO	
+PB01	PB	Sahibzada Ajit Singh Nagar	Chandigarh (Punjab Taxis)	Special	
+PB02	PB	Amritsar	Amritsar	RTA	
+PB03	PB	Bathinda	Bathinda	RTA	
+PB04	PB	Faridkot	Faridkot	RTA	
+PB05	PB	Ferozepur	Ferozepur	RTA	
+PB06	PB	Gurdaspur	Gurdaspur	RTA	
+PB07	PB	Hoshiarpur	Hoshiarpur	RTA	
+PB08	PB	Jalandhar	Jalandhar	RTA	
+PB09	PB	Kapurthala	Kapurthala	RTA	
+PB10	PB	Ludhiana	Ludhiana	RTA	
+PB11	PB	Patiala	Patiala	RTA	
+PB12	PB	Rupnagar	Rupnagar (Ropar)	RTA	
+PB13	PB	Sangrur	Sangrur	RTA	
+PB14	PB	Amritsar	Ajnala	SDM	
+PB15	PB	Fazilka	Abohar	SDM	
+PB16	PB	Rupnagar	Anandpur Sahib	SDM	
+PB17	PB	Amritsar	Baba Bakala	SDM	
+PB18	PB	Gurdaspur	Batala	SDM	
+PB19	PB	Barnala	Barnala	RTA	
+PB20	PB	Shahid Bhagat Singh Nagar	Balachaur	SDM	
+PB21	PB	Hoshiarpur	Dasuya	SDM	
+PB22	PB	Fazilka	Fazilka	RTA	
+PB23	PB	Fatehgarh Sahib	Fatehgarh Sahib	RTA	
+PB24	PB	Hoshiarpur	Garhshankar	SDM	
+PB25	PB	Ludhiana	Jagraon	SDM	
+PB26	PB	Ludhiana	Khanna	SDM	
+PB27	PB	Sahibzada Ajit Singh Nagar	Kharar	SDM	
+PB28	PB	Malerkotla	Malerkotla	RTA	
+PB29	PB	Moga	Moga	RTA	
+PB30	PB	Sri Muktsar Sahib	Sri Muktsar Sahib	RTA	
+PB31	PB	Mansa	Mansa	RTA	
+PB32	PB	Shahid Bhagat Singh Nagar	Nawanshahr (SBS Nagar)	RTA	
+PB33	PB	Jalandhar	Nakodar	SDM	
+PB34	PB	Patiala	Nabha	SDM	
+PB35	PB	Pathankot	Pathankot	RTA	
+PB36	PB	Kapurthala	Phagwara	SDM	
+PB37	PB	Jalandhar	Phillaur	SDM	
+PB38	PB	Tarn Taran	Patti	SDM	
+PB39	PB	Patiala	Rajpura	SDM	
+PB40	PB	Bathinda	Rampura Phul	SDM	
+PB41	PB	Kapurthala	Sultanpur Lodhi	SDM	
+PB42	PB	Patiala	Samana	SDM	
+PB43	PB	Ludhiana	Samrala	SDM	
+PB44	PB	Sangrur	Sunam	SDM	
+PB45	PB	Bathinda	Talwandi Sabo	SDM	
+PB46	PB	Tarn Taran	Tarn Taran	RTA	
+PB47	PB	Ferozepur	Zira	SDM	
+PB48	PB	Fatehgarh Sahib	Amloh	SDM	
+PB49	PB	Fatehgarh Sahib	Khamanon	SDM	
+PB50	PB	Mansa	Budhlada	SDM	
+PB51	PB	Mansa	Sardulgarh	SDM	
+PB52	PB	Fatehgarh Sahib	Bassi Pathana	SDM	
+PB53	PB	Sri Muktsar Sahib	Malout	SDM	
+PB54	PB	Hoshiarpur	Mukerian	SDM	
+PB55	PB	Ludhiana	Payal	SDM	
+PB56	PB	Ludhiana	Raikot	SDM	
+PB57	PB	Kapurthala	Bhulath	SDM	
+PB58	PB	Gurdaspur	Dera Baba Nanak	SDM	
+PB59	PB	Sangrur	Dhuri	SDM	
+PB60	PB	Sri Muktsar Sahib	Gidderbaha	SDM	
+PB61	PB	Fazilka	Jalalabad	SDM	
+PB62	PB	Faridkot	Jaitu	SDM	
+PB63	PB	Tarn Taran	Khadoor Sahib	SDM	
+PB64	PB	Sangrur	Moonak	SDM	
+PB65	PB	Sahibzada Ajit Singh Nagar	Mohali (SAS Nagar)	RTA	
+PB66	PB	Moga	Nihal Singh Wala	SDM	
+PB67	PB	Jalandhar	Shahkot	SDM	
+PB68	PB	Pathankot	Dhar Kalan	SDM	
+PB69	PB	Moga	Bagha Purana	SDM	
+PB70	PB	Sahibzada Ajit Singh Nagar	Dera Bassi	SDM	
+PB71	PB	Rupnagar	Chamkaur Sahib	SDM	
+PB72	PB	Patiala	Patran	SDM	
+PB73	PB	Barnala	Tappa Mandi	SDM	
+PB74	PB	Rupnagar	Nangal	SDM	
+PB75	PB	Sangrur	Lehragaga	SDM	
+PB76	PB	Malerkotla	Ahmedgarh	SDM	
+PB77	PB	Ferozepur	Guru Har Sahai	SDM	
+PB78	PB	Shahid Bhagat Singh Nagar	Banga	SDM	
+PB79	PB	Faridkot	Kotkapura	SDM	
+PB80	PB	Bathinda	Maur	SDM	
+PB81	PB	Amritsar	Majitha	SDM	
+PB82	PB	Malerkotla	Amargarh	SDM	
+PB83	PB	Patiala	Dudhan Sadhan	SDM	
+PB84	PB	Sangrur	Bhawanigarh	SDM	
+PB85	PB	Gurdaspur	Kalanaur	SDM	
+PB86	PB	Sangrur	Dirba	SDM	
+PB87	PB	Rupnagar	Morinda	SDM	
+PB88	PB	Tarn Taran	Bhikhiwind	SDM	
+PB89	PB	Amritsar	Amritsar (Second)	RTA	
+PB90	PB	Jalandhar	Jalandhar (Second)	RTA	
+PB91	PB	Ludhiana	Ludhiana (Second)	RTA	
+PY01	PY	Puducherry	Puducherry	RTO	
+PY02	PY	Karaikal	Karaikal	RTO	
+PY03	PY	Mahe	Mahe	RTO	
+PY04	PY	Yanam	Yanam	RTO	
+PY05	PY	Puducherry	Oulgaret (Puducherry)	RTO	
+RJ01	RJ	Ajmer	Ajmer	RTO	
+RJ02	RJ	Alwar	Alwar	RTO	
+RJ03	RJ	Banswara	Banswara	DTO	
+RJ04	RJ	Barmer	Barmer	DTO	
+RJ05	RJ	Bharatpur	Bharatpur	RTO	
+RJ06	RJ	Bhilwara	Bhilwara	DTO	
+RJ07	RJ	Bikaner	Bikaner	RTO	
+RJ08	RJ	Bundi	Bundi	DTO	
+RJ09	RJ	Chittorgarh	Chittorgarh	RTO	
+RJ10	RJ	Churu	Churu	DTO	
+RJ11	RJ	Dholpur	Dholpur	DTO	
+RJ12	RJ	Dungarpur	Dungarpur	DTO	
+RJ13	RJ	Sri Ganganagar	Sri Ganganagar	DTO	
+RJ14	RJ	Jaipur	Jaipur South	RTO	
+RJ15	RJ	Jaisalmer	Jaisalmer	DTO	
+RJ16	RJ	Jalore	Jalore	DTO	
+RJ17	RJ	Jhalawar	Jhalawar	DTO	
+RJ18	RJ	Jhunjhunu	Jhunjhunu	DTO	
+RJ19	RJ	Jodhpur	Jodhpur	RTO	
+RJ20	RJ	Kota	Kota	RTO	
+RJ21	RJ	Nagaur	Nagaur	DTO	
+RJ22	RJ	Pali	Pali	RTO	
+RJ23	RJ	Sikar	Sikar	RTO	
+RJ24	RJ	Sirohi	Sirohi	DTO	
+RJ25	RJ	Sawai Madhopur	Sawai Madhopur	DTO	
+RJ26	RJ	Tonk	Tonk	DTO	
+RJ27	RJ	Udaipur	Udaipur	RTO	
+RJ28	RJ	Baran	Baran	DTO	
+RJ29	RJ	Dausa	Dausa	RTO	
+RJ30	RJ	Rajsamand	Rajsamand	DTO	
+RJ31	RJ	Hanumangarh	Hanumangarh	DTO	
+RJ32	RJ	Kotputli-Behror	Kotputli	DTO	
+RJ33	RJ	Kota	Ramganj Mandi	DTO	
+RJ34	RJ	Karauli	Karauli	DTO	
+RJ35	RJ	Pratapgarh	Pratapgarh	DTO	
+RJ36	RJ	Beawar	Beawar	DTO	
+RJ37	RJ	Didwana-Kuchaman	Didwana	DTO	
+RJ38	RJ	Sirohi	Abu Road	DTO	
+RJ39	RJ	Balotra	Balotra	DTO	
+RJ40	RJ	Khairthal-Tijara	Bhiwadi	DTO	
+RJ41	RJ	Jaipur	Chomu	DTO	
+RJ42	RJ	Ajmer	Kishangarh	DTO	
+RJ43	RJ	Phalodi	Phalodi	DTO	
+RJ44	RJ	Churu	Sujangarh	DTO	
+RJ45	RJ	Jaipur	Jaipur North	RTO	
+RJ46	RJ	Jalore	Bhinmal	DTO	
+RJ47	RJ	Jaipur	Dudu	DTO	
+RJ48	RJ	Ajmer	Kekri	DTO	
+RJ49	RJ	Hanumangarh	Nohar	DTO	
+RJ50	RJ	Bikaner	Nokha	DTO	
+RJ51	RJ	Bhilwara	Shahpura (Bhilwara)	DTO	
+RJ52	RJ	Jaipur	Shahpura (Jaipur)	DTO	
+RJ53	RJ	Jhunjhunu	Khetri	DTO	
+RJ54	RJ	Jodhpur	Pipar City	DTO	
+RJ55	RJ	Jaisalmer	Pokhran	DTO	
+RJ56	RJ	Sri Ganganagar	Sadulshahr	DTO	
+RJ57	RJ	Pali	Sumerpur	DTO	
+RJ58	RJ	Salumbar	Salumbar	DTO	
+RJ59	RJ	Jaipur	Jaipur (State Transport)	Special	
+RJ60	RJ	Jaipur	Jaipur (Second)	RTO	
+SK01	SK	Gangtok	Gangtok	RTO	
+SK02	SK	Gyalshing	Gyalshing	RTO	
+SK03	SK	Mangan	Mangan	RTO	
+SK04	SK	Namchi	Jorethang (Namchi)	RTO	
+SK05	SK	Namchi	Namchi	RTO	
+SK06	SK	Soreng	Soreng	RTO	
+SK07	SK	Pakyong	Pakyong	RTO	
+SK08	SK	Gangtok	Singtam	RTO	
+TG01	TS	Adilabad	Adilabad	RTO	Previously TS 01
+TG02	TS	Karimnagar	Karimnagar	RTO	Previously TS 02
+TG03	TS	Hanumakonda	Hanumakonda (Warangal Urban)	RTO	Previously TS 03
+TG04	TS	Khammam	Khammam	RTO	Previously TS 04
+TG05	TS	Nalgonda	Nalgonda	RTO	Previously TS 05
+TG06	TS	Mahabubnagar	Mahabubnagar	RTO	Previously TS 06
+TG07	TS	Rangareddy	Rangareddy (Kondapur / Ibrahimpatnam)	RTO	Previously TS 07
+TG08	TS	Medchal-Malkajgiri	Medchal-Malkajgiri (Uppal / Medchal)	RTO	Previously TS 08
+TG09	TS	Hyderabad	Hyderabad Central (Khairatabad)	RTO	Previously TS 09
+TG10	TS	Hyderabad	Hyderabad North (Secunderabad)	RTO	Previously TS 10
+TG11	TS	Hyderabad	Hyderabad East (Malakpet)	RTO	Previously TS 11
+TG12	TS	Hyderabad	Hyderabad South (Kishanbagh)	RTO	Previously TS 12
+TG13	TS	Hyderabad	Hyderabad West (Tolichowki)	RTO	Previously TS 13
+TG14	TS	Hyderabad	Hyderabad (Reserved)	RTO	Previously TS 14
+TG15	TS	Sangareddy	Sangareddy	RTO	Previously TS 15
+TG16	TS	Nizamabad	Nizamabad	RTO	Previously TS 16
+TG17	TS	Kamareddy	Kamareddy	RTO	Previously TS 17
+TG18	TS	Nirmal	Nirmal	RTO	Previously TS 18
+TG19	TS	Mancherial	Mancherial	RTO	Previously TS 19
+TG20	TS	Kumuram Bheem Asifabad	Kumuram Bheem Asifabad	RTO	Previously TS 20
+TG21	TS	Jagtial	Jagtial	RTO	Previously TS 21
+TG22	TS	Peddapalli	Peddapalli	RTO	Previously TS 22
+TG23	TS	Rajanna Sircilla	Rajanna Sircilla	RTO	Previously TS 23
+TG24	TS	Warangal	Warangal	RTO	Previously TS 24
+TG25	TS	Jayashankar Bhupalpally	Jayashankar Bhupalpally	RTO	Previously TS 25
+TG26	TS	Mahabubabad	Mahabubabad	RTO	Previously TS 26
+TG27	TS	Jangaon	Jangaon	RTO	Previously TS 27
+TG28	TS	Bhadradri Kothagudem	Bhadradri Kothagudem	RTO	Previously TS 28
+TG29	TS	Suryapet	Suryapet	RTO	Previously TS 29
+TG30	TS	Yadadri Bhuvanagiri	Yadadri Bhuvanagiri	RTO	Previously TS 30
+TG31	TS	Nagarkurnool	Nagarkurnool	RTO	Previously TS 31
+TG32	TS	Wanaparthy	Wanaparthy	RTO	Previously TS 32
+TG33	TS	Jogulamba Gadwal	Jogulamba Gadwal	RTO	Previously TS 33
+TG34	TS	Vikarabad	Vikarabad	RTO	Previously TS 34
+TG35	TS	Medak	Medak	RTO	Previously TS 35
+TG36	TS	Siddipet	Siddipet	RTO	Previously TS 36
+TG37	TS	Mulugu	Mulugu	RTO	Previously TS 37
+TG38	TS	Narayanpet	Narayanpet	RTO	Previously TS 38
+TN01	TN	Chennai	Chennai Central (Ayanavaram)	RTO	
+TN02	TN	Chennai	Chennai North West (Anna Nagar)	RTO	
+TN03	TN	Chennai	Chennai North East (Tondiarpet)	RTO	
+TN04	TN	Chennai	Chennai East (Royapuram)	RTO	
+TN05	TN	Chennai	Chennai North (Kolathur)	RTO	
+TN06	TN	Chennai	Chennai South East (Mandaveli)	RTO	
+TN07	TN	Chennai	Chennai South (Thiruvanmiyur)	RTO	
+TN09	TN	Chennai	Chennai West (KK Nagar)	RTO	
+TN10	TN	Chennai	Chennai South West (Virugambakkam)	RTO	
+TN11	TN	Chengalpattu	Tambaram	RTO	
+TN12	TN	Tiruvallur	Poonamallee	RTO	
+TN13	TN	Chennai	Ambattur	RTO	
+TN14	TN	Chennai	Sholinganallur	RTO	
+TN15	TN	Kallakurichi	Ulundurpet	RTO	
+TN15M	TN	Kallakurichi	Kallakurichi	Unit Office	
+TN16	TN	Viluppuram	Tindivanam	RTO	
+TN16Z	TN	Viluppuram	Gingee	Unit Office	
+TN18	TN	Tiruvallur	Red Hills	RTO	
+TN18Y	TN	Tiruvallur	Gummidipoondi	Unit Office	
+TN19	TN	Chengalpattu	Chengalpattu	RTO	
+TN19Z	TN	Chengalpattu	Madurantakam	Unit Office	
+TN20	TN	Tiruvallur	Tiruvallur	RTO	
+TN20X	TN	Tiruvallur	Thiruthani	Unit Office	
+TN21	TN	Kanchipuram	Kanchipuram	RTO	
+TN22	TN	Chennai	Meenambakkam	RTO	
+TN23	TN	Vellore	Vellore	RTO	
+TN23T	TN	Vellore	Gudiyatham	Unit Office	
+TN24	TN	Krishnagiri	Krishnagiri	RTO	
+TN25	TN	Tiruvannamalai	Tiruvannamalai	RTO	
+TN28	TN	Namakkal	Namakkal North	RTO	
+TN28Z	TN	Namakkal	Rasipuram	Unit Office	
+TN29	TN	Dharmapuri	Dharmapuri	RTO	
+TN29W	TN	Dharmapuri	Palacode	Unit Office	
+TN29Z	TN	Dharmapuri	Harur	Unit Office	
+TN30	TN	Salem	Salem West	RTO	
+TN30W	TN	Salem	Omalur	Unit Office	
+TN31	TN	Cuddalore	Cuddalore	RTO	
+TN31Z	TN	Cuddalore	Panruti	Unit Office	
+TN32	TN	Viluppuram	Viluppuram	RTO	
+TN33	TN	Erode	Erode East	RTO	
+TN34	TN	Namakkal	Tiruchengode	RTO	
+TN36	TN	Erode	Gobichettipalayam	RTO	
+TN36W	TN	Erode	Bhavani	Unit Office	
+TN36Z	TN	Erode	Sathyamangalam	Unit Office	
+TN37	TN	Coimbatore	Coimbatore South	RTO	
+TN37Z	TN	Coimbatore	Sulur	Unit Office	
+TN38	TN	Coimbatore	Coimbatore North	RTO	
+TN39	TN	Tiruppur	Tiruppur North	RTO	
+TN39Z	TN	Tiruppur	Avinashi	Unit Office	
+TN40	TN	Coimbatore	Mettupalayam	RTO	
+TN41	TN	Coimbatore	Pollachi	RTO	
+TN41W	TN	Coimbatore	Valparai	Unit Office	
+TN42	TN	Tiruppur	Tiruppur South	RTO	
+TN42Y	TN	Tiruppur	Kangeyam	Unit Office	
+TN43	TN	Nilgiris	Udhagamandalam (Ooty)	RTO	
+TN43Z	TN	Nilgiris	Gudalur	Unit Office	
+TN45	TN	Tiruchirappalli	Tiruchirappalli West	RTO	
+TN45Z	TN	Tiruchirappalli	Manapparai	Unit Office	
+TN46	TN	Perambalur	Perambalur	RTO	
+TN47	TN	Karur	Karur	RTO	
+TN47X	TN	Karur	Manmangalam	Unit Office	
+TN47Y	TN	Karur	Aravakurichi	Unit Office	
+TN47Z	TN	Karur	Kulithalai	Unit Office	
+TN48	TN	Tiruchirappalli	Srirangam	RTO	
+TN48X	TN	Tiruchirappalli	Lalgudi	Unit Office	
+TN48Y	TN	Tiruchirappalli	Musiri	Unit Office	
+TN48Z	TN	Tiruchirappalli	Thuraiyur	Unit Office	
+TN49	TN	Thanjavur	Thanjavur	RTO	
+TN49Y	TN	Thanjavur	Pattukkottai	Unit Office	
+TN50	TN	Tiruvarur	Tiruvarur	RTO	
+TN50Y	TN	Tiruvarur	Thiruthuraipoondi	Unit Office	
+TN50Z	TN	Tiruvarur	Mannargudi	Unit Office	
+TN51	TN	Nagapattinam	Nagapattinam	RTO	
+TN52	TN	Salem	Sankagiri	RTO	
+TN54	TN	Salem	Salem East	RTO	
+TN55	TN	Pudukkottai	Pudukkottai	RTO	
+TN55Y	TN	Pudukkottai	Illuppur	Unit Office	
+TN55Z	TN	Pudukkottai	Aranthangi	Unit Office	
+TN56	TN	Erode	Perundurai	RTO	
+TN57	TN	Dindigul	Dindigul	RTO	
+TN57V	TN	Dindigul	Vedasandur	Unit Office	
+TN57W	TN	Dindigul	Batlagundu	Unit Office	
+TN58	TN	Madurai	Madurai South	RTO	
+TN58Y	TN	Madurai	Usilampatti	Unit Office	
+TN58Z	TN	Madurai	Thirumangalam	Unit Office	
+TN59	TN	Madurai	Madurai North	RTO	
+TN59V	TN	Madurai	Vadipatti	Unit Office	
+TN59Z	TN	Madurai	Melur	Unit Office	
+TN60	TN	Theni	Theni	RTO	
+TN60Z	TN	Theni	Uthamapalayam	Unit Office	
+TN61	TN	Ariyalur	Ariyalur	RTO	
+TN63	TN	Sivaganga	Sivaganga	RTO	
+TN63Z	TN	Sivaganga	Karaikudi	Unit Office	
+TN64	TN	Madurai	Madurai Central	RTO	
+TN65	TN	Ramanathapuram	Ramanathapuram	RTO	
+TN65Z	TN	Ramanathapuram	Paramakudi	Unit Office	
+TN66	TN	Coimbatore	Coimbatore Central	RTO	
+TN67	TN	Virudhunagar	Virudhunagar	RTO	
+TN67W	TN	Virudhunagar	Aruppukkottai	Unit Office	
+TN68	TN	Thanjavur	Kumbakonam	RTO	
+TN69	TN	Thoothukudi	Thoothukudi	RTO	
+TN70	TN	Krishnagiri	Hosur	RTO	
+TN72	TN	Tirunelveli	Tirunelveli	RTO	
+TN72V	TN	Tirunelveli	Valliyoor	Unit Office	
+TN73	TN	Ranipet	Ranipet	RTO	
+TN73Z	TN	Ranipet	Arakkonam	Unit Office	
+TN74	TN	Kanyakumari	Nagercoil	RTO	
+TN75	TN	Kanyakumari	Marthandam	RTO	
+TN76	TN	Tenkasi	Tenkasi	RTO	
+TN76V	TN	Tirunelveli	Ambasamudram	Unit Office	
+TN77	TN	Salem	Attur	RTO	
+TN77Z	TN	Salem	Vazhapadi	Unit Office	
+TN78	TN	Tiruppur	Dharapuram	RTO	
+TN78Z	TN	Tiruppur	Udumalpet	Unit Office	
+TN79	TN	Tenkasi	Sankarankovil	RTO	
+TN81	TN	Tiruchirappalli	Tiruchirappalli East	RTO	
+TN81Z	TN	Tiruchirappalli	Thiruverumbur	Unit Office	
+TN82	TN	Mayiladuthurai	Mayiladuthurai	RTO	
+TN82Z	TN	Mayiladuthurai	Sirkazhi	Unit Office	
+TN83	TN	Tirupathur	Vaniyambadi	RTO	
+TN83Y	TN	Tirupathur	Ambur	Unit Office	
+TN83Z	TN	Tirupathur	Tirupathur	Unit Office	
+TN84	TN	Virudhunagar	Srivilliputhur	RTO	
+TN85	TN	Kanchipuram	Kundrathur	RTO	
+TN86	TN	Erode	Erode West	RTO	
+TN87	TN	Kanchipuram	Sriperumbudur	RTO	
+TN88	TN	Namakkal	Namakkal South	RTO	
+TN88Z	TN	Namakkal	Paramathi Velur	Unit Office	
+TN90	TN	Salem	Salem South	RTO	
+TN91	TN	Cuddalore	Chidambaram	RTO	
+TN91Y	TN	Cuddalore	Neyveli	Unit Office	
+TN91Z	TN	Cuddalore	Virudhachalam	Unit Office	
+TN92	TN	Thoothukudi	Tiruchendur	RTO	
+TN93	TN	Salem	Mettur	RTO	
+TN94	TN	Dindigul	Palani	RTO	
+TN94Z	TN	Dindigul	Oddanchatram	Unit Office	
+TN95	TN	Virudhunagar	Sivakasi	RTO	
+TN96	TN	Thoothukudi	Kovilpatti	RTO	
+TN97	TN	Tiruvannamalai	Arni	RTO	
+TN97Z	TN	Tiruvannamalai	Cheyyar	Unit Office	
+TN99	TN	Coimbatore	Coimbatore West	RTO	
+TR01	TR	West Tripura	Agartala (West Tripura)	DTO	
+TR02	TR	Unakoti	Kailashahar (Unakoti)	DTO	
+TR03	TR	Gomati	Udaipur (Gomati)	DTO	
+TR04	TR	Dhalai	Ambassa (Dhalai)	DTO	
+TR05	TR	North Tripura	Dharmanagar (North Tripura)	DTO	
+TR06	TR	Khowai	Khowai	DTO	
+TR07	TR	Sepahijala	Bishramganj (Sepahijala)	DTO	
+TR08	TR	South Tripura	Santirbazar (South Tripura)	DTO	
+UK01	UK	Almora	Almora	ARTO	
+UK02	UK	Bageshwar	Bageshwar	ARTO	
+UK03	UK	Champawat	Champawat	ARTO	
+UK04	UK	Nainital	Haldwani (Nainital)	RTO	
+UK05	UK	Pithoragarh	Pithoragarh	ARTO	
+UK06	UK	Udham Singh Nagar	Rudrapur (Udham Singh Nagar)	ARTO	
+UK07	UK	Dehradun	Dehradun	RTO	
+UK08	UK	Haridwar	Haridwar	ARTO	
+UK09	UK	Tehri Garhwal	Tehri	ARTO	
+UK10	UK	Uttarkashi	Uttarkashi	ARTO	
+UK11	UK	Chamoli	Gopeshwar (Chamoli)	ARTO	
+UK12	UK	Pauri Garhwal	Pauri	RTO	
+UK13	UK	Rudraprayag	Rudraprayag	ARTO	
+UK14	UK	Dehradun	Rishikesh	ARTO	
+UK15	UK	Pauri Garhwal	Kotdwar	ARTO	
+UK16	UK	Dehradun	Vikasnagar	ARTO	
+UK17	UK	Haridwar	Roorkee	ARTO	
+UK18	UK	Udham Singh Nagar	Kashipur	ARTO	
+UK19	UK	Nainital	Ramnagar	ARTO	
+UK20	UK	Almora	Ranikhet	ARTO	
+UP11	UP	Saharanpur	Saharanpur	RTO	
+UP12	UP	Muzaffarnagar	Muzaffarnagar	ARTO	
+UP13	UP	Bulandshahr	Bulandshahr	ARTO	
+UP14	UP	Ghaziabad	Ghaziabad	RTO	
+UP15	UP	Meerut	Meerut	RTO	
+UP16	UP	Gautam Buddha Nagar	Gautam Buddha Nagar (Noida)	ARTO	
+UP17	UP	Baghpat	Baghpat	ARTO	
+UP19	UP	Shamli	Shamli	ARTO	
+UP20	UP	Bijnor	Bijnor	ARTO	
+UP21	UP	Moradabad	Moradabad	RTO	
+UP22	UP	Rampur	Rampur	ARTO	
+UP23	UP	Amroha	Amroha (Jyotiba Phule Nagar)	ARTO	
+UP24	UP	Budaun	Budaun	ARTO	
+UP25	UP	Bareilly	Bareilly	RTO	
+UP26	UP	Pilibhit	Pilibhit	ARTO	
+UP27	UP	Shahjahanpur	Shahjahanpur	ARTO	
+UP30	UP	Hardoi	Hardoi	ARTO	
+UP31	UP	Lakhimpur Kheri	Lakhimpur Kheri	ARTO	
+UP32	UP	Lucknow	Lucknow	RTO	
+UP33	UP	Raebareli	Raebareli	ARTO	
+UP34	UP	Sitapur	Sitapur	ARTO	
+UP35	UP	Unnao	Unnao	ARTO	
+UP36	UP	Amethi	Amethi	ARTO	
+UP37	UP	Hapur	Hapur	ARTO	
+UP38	UP	Sambhal	Sambhal	ARTO	
+UP40	UP	Bahraich	Bahraich	ARTO	
+UP41	UP	Barabanki	Barabanki	ARTO	
+UP42	UP	Ayodhya	Ayodhya (Faizabad)	RTO	
+UP43	UP	Gonda	Gonda	RTO	
+UP44	UP	Sultanpur	Sultanpur	ARTO	
+UP45	UP	Ambedkar Nagar	Ambedkar Nagar	ARTO	
+UP46	UP	Shravasti	Shravasti	ARTO	
+UP47	UP	Balrampur	Balrampur	ARTO	
+UP50	UP	Azamgarh	Azamgarh	RTO	
+UP51	UP	Basti	Basti	RTO	
+UP52	UP	Deoria	Deoria	ARTO	
+UP53	UP	Gorakhpur	Gorakhpur	RTO	
+UP54	UP	Mau	Mau	ARTO	
+UP55	UP	Siddharthnagar	Siddharthnagar	ARTO	
+UP56	UP	Maharajganj	Maharajganj	ARTO	
+UP57	UP	Kushinagar	Kushinagar (Padrauna)	ARTO	
+UP58	UP	Sant Kabir Nagar	Sant Kabir Nagar	ARTO	
+UP60	UP	Ballia	Ballia	ARTO	
+UP61	UP	Ghazipur	Ghazipur	ARTO	
+UP62	UP	Jaunpur	Jaunpur	ARTO	
+UP63	UP	Mirzapur	Mirzapur	RTO	
+UP64	UP	Sonbhadra	Sonbhadra	ARTO	
+UP65	UP	Varanasi	Varanasi	RTO	
+UP66	UP	Bhadohi	Bhadohi (Sant Ravidas Nagar)	ARTO	
+UP67	UP	Chandauli	Chandauli	ARTO	
+UP70	UP	Prayagraj	Prayagraj (Allahabad)	RTO	
+UP71	UP	Fatehpur	Fatehpur	ARTO	
+UP72	UP	Pratapgarh	Pratapgarh	ARTO	
+UP73	UP	Kaushambi	Kaushambi	ARTO	
+UP74	UP	Kannauj	Kannauj	ARTO	
+UP75	UP	Etawah	Etawah	ARTO	
+UP76	UP	Farrukhabad	Farrukhabad	ARTO	
+UP77	UP	Kanpur Dehat	Kanpur Dehat	ARTO	
+UP78	UP	Kanpur Nagar	Kanpur Nagar	RTO	
+UP79	UP	Auraiya	Auraiya	ARTO	
+UP80	UP	Agra	Agra	RTO	
+UP81	UP	Aligarh	Aligarh	RTO	
+UP82	UP	Etah	Etah	ARTO	
+UP83	UP	Firozabad	Firozabad	ARTO	
+UP84	UP	Mainpuri	Mainpuri	ARTO	
+UP85	UP	Mathura	Mathura	ARTO	
+UP86	UP	Hathras	Hathras	ARTO	
+UP87	UP	Kasganj	Kasganj	ARTO	
+UP90	UP	Banda	Banda	RTO	
+UP91	UP	Hamirpur	Hamirpur	ARTO	
+UP92	UP	Jalaun	Jalaun (Orai)	ARTO	
+UP93	UP	Jhansi	Jhansi	RTO	
+UP94	UP	Lalitpur	Lalitpur	ARTO	
+UP95	UP	Mahoba	Mahoba	ARTO	
+UP96	UP	Chitrakoot	Chitrakoot	ARTO	
+WB01	WB	Kolkata	Kolkata Beltala (Two-Wheelers)	RTO	
+WB02	WB	Kolkata	Kolkata Beltala (Private Four-Wheelers)	RTO	
+WB03	WB	Kolkata	Kolkata Beltala (Commercial Goods)	RTO	
+WB04	WB	Kolkata	Kolkata Beltala (Commercial Passenger)	RTO	
+WB05	WB	Kolkata	Kolkata Kasba (Commercial)	RTO	
+WB06	WB	Kolkata	Kolkata Kasba (Private)	RTO	
+WB07	WB	North 24 Parganas	Kolkata Salt Lake (Commercial)	RTO	
+WB08	WB	Kolkata	Kolkata Behala (Private)	RTO	
+WB09	WB	Kolkata	Kolkata Behala (Commercial)	RTO	
+WB10	WB	North 24 Parganas	Kolkata Salt Lake (Private)	RTO	
+WB11	WB	Howrah	Howrah (Commercial)	RTO	
+WB12	WB	Howrah	Howrah (Private)	RTO	
+WB13	WB	Howrah	Uluberia (Commercial)	ARTO	
+WB14	WB	Howrah	Uluberia (Private)	ARTO	
+WB15	WB	Hooghly	Hooghly Chinsurah (Commercial)	RTO	
+WB16	WB	Hooghly	Hooghly Chinsurah (Private)	RTO	
+WB17	WB	Hooghly	Serampore (Commercial)	ARTO	
+WB18	WB	Hooghly	Serampore (Private)	ARTO	
+WB19	WB	South 24 Parganas	Alipore (Commercial)	RTO	
+WB20	WB	South 24 Parganas	Alipore (Private)	RTO	
+WB22	WB	South 24 Parganas	Alipore (Private)	RTO	
+WB23	WB	North 24 Parganas	Barrackpore (Commercial)	ARTO	
+WB24	WB	North 24 Parganas	Barrackpore (Private)	ARTO	
+WB25	WB	North 24 Parganas	Barasat (Commercial)	RTO	
+WB26	WB	North 24 Parganas	Barasat (Private)	RTO	
+WB27	WB	North 24 Parganas	Bangaon (Commercial)	ARTO	
+WB28	WB	North 24 Parganas	Bangaon (Private)	ARTO	
+WB29	WB	Purba Medinipur	Tamluk (Commercial)	RTO	
+WB30	WB	Purba Medinipur	Tamluk (Private)	RTO	
+WB31	WB	Purba Medinipur	Contai (Commercial)	ARTO	
+WB32	WB	Purba Medinipur	Contai (Private)	ARTO	
+WB33	WB	Paschim Medinipur	Midnapore (Commercial)	RTO	
+WB34	WB	Paschim Medinipur	Midnapore (Private)	RTO	
+WB35	WB	Paschim Medinipur	Kharagpur (Commercial)	ARTO	
+WB36	WB	Paschim Medinipur	Kharagpur (Private)	ARTO	
+WB37	WB	Paschim Bardhaman	Asansol (Commercial)	RTO	
+WB38	WB	Paschim Bardhaman	Asansol (Private)	RTO	
+WB39	WB	Paschim Bardhaman	Durgapur (Commercial)	ARTO	
+WB40	WB	Paschim Bardhaman	Durgapur (Private)	ARTO	
+WB41	WB	Purba Bardhaman	Burdwan (Commercial)	RTO	
+WB42	WB	Purba Bardhaman	Burdwan (Private)	RTO	
+WB43	WB	Purba Bardhaman	Kalna (Commercial)	ARTO	
+WB44	WB	Purba Bardhaman	Kalna (Private)	ARTO	
+WB45	WB	Birbhum	Rampurhat (Commercial)	ARTO	
+WB46	WB	Birbhum	Rampurhat (Private)	ARTO	
+WB47	WB	Birbhum	Bolpur (Commercial)	ARTO	
+WB48	WB	Birbhum	Bolpur (Private)	ARTO	
+WB49	WB	Jhargram	Jhargram (Commercial)	RTO	
+WB50	WB	Jhargram	Jhargram (Private)	RTO	
+WB51	WB	Nadia	Krishnanagar (Commercial)	RTO	
+WB52	WB	Nadia	Krishnanagar (Private)	RTO	
+WB53	WB	Birbhum	Birbhum Suri (Commercial)	RTO	
+WB54	WB	Birbhum	Birbhum Suri (Private)	RTO	
+WB55	WB	Purulia	Purulia (Commercial)	RTO	
+WB56	WB	Purulia	Purulia (Private)	RTO	
+WB57	WB	Murshidabad	Murshidabad Berhampore (Commercial)	RTO	
+WB58	WB	Murshidabad	Murshidabad Berhampore (Private)	RTO	
+WB59	WB	Uttar Dinajpur	Raiganj (Commercial)	RTO	
+WB60	WB	Uttar Dinajpur	Raiganj (Private)	RTO	
+WB61	WB	Dakshin Dinajpur	Balurghat (Commercial)	RTO	
+WB62	WB	Dakshin Dinajpur	Balurghat (Private)	RTO	
+WB63	WB	Cooch Behar	Cooch Behar (Commercial)	RTO	
+WB64	WB	Cooch Behar	Cooch Behar (Private)	RTO	
+WB65	WB	Malda	Malda (Commercial)	RTO	
+WB66	WB	Malda	Malda (Private)	RTO	
+WB67	WB	Bankura	Bankura (Commercial)	RTO	
+WB68	WB	Bankura	Bankura (Private)	RTO	
+WB69	WB	Alipurduar	Alipurduar (Commercial)	RTO	
+WB70	WB	Alipurduar	Alipurduar (Private)	RTO	
+WB71	WB	Jalpaiguri	Jalpaiguri (Commercial)	RTO	
+WB72	WB	Jalpaiguri	Jalpaiguri (Private)	RTO	
+WB73	WB	Darjeeling	Siliguri (Commercial)	RTO	
+WB74	WB	Darjeeling	Siliguri (Private)	RTO	
+WB75	WB	Purba Bardhaman	Katwa (Commercial)	ARTO	
+WB76	WB	Darjeeling	Darjeeling (Commercial)	RTO	
+WB77	WB	Darjeeling	Darjeeling (Private)	RTO	
+WB78	WB	Kalimpong	Kalimpong (Commercial)	RTO	
+WB79	WB	Kalimpong	Kalimpong (Private)	RTO	
+WB82	WB	Purulia	Raghunathpur	ARTO	
+WB83	WB	Malda	Chanchal	ARTO	
+WB85	WB	Cooch Behar	Mathabhanga	ARTO	
+WB86	WB	Cooch Behar	Mathabhanga (Private)	ARTO	
+WB87	WB	Bankura	Bishnupur	ARTO	
+WB88	WB	Bankura	Bishnupur (Private)	ARTO	
+WB89	WB	Nadia	Kalyani (Commercial)	ARTO	
+WB90	WB	Nadia	Kalyani (Private)	ARTO	
+WB91	WB	Uttar Dinajpur	Islampur (Commercial)	ARTO	
+WB92	WB	Uttar Dinajpur	Islampur (Private)	ARTO	
+WB93	WB	Murshidabad	Jangipur (Commercial)	ARTO	
+WB94	WB	Murshidabad	Jangipur (Private)	ARTO	
+WB95	WB	South 24 Parganas	Baruipur (Commercial)	ARTO	
+WB96	WB	South 24 Parganas	Baruipur (Private)	ARTO	
+WB97	WB	South 24 Parganas	Diamond Harbour (Commercial)	ARTO	
+WB98	WB	South 24 Parganas	Diamond Harbour (Private)	ARTO	

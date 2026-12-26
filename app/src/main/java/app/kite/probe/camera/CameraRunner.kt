@@ -10,6 +10,7 @@ import app.kite.probe.report.CamerasSection
 import app.kite.probe.report.ScreenCaptureResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -17,7 +18,7 @@ import java.io.File
 
 /** Holds the camera results for the screens and the report. Stills and clips go to <session>/media/. */
 object CameraRunner {
-    private val scope = MainScope()
+    private val scope = MainScope() + app.kite.probe.log.LogErrors
 
     var section by mutableStateOf<CamerasSection?>(null)
         private set
@@ -63,8 +64,23 @@ object CameraRunner {
 
     fun stillFile(context: Context, id: String) = File(mediaDir(context), "cam$id.jpg")
 
+    /** Picture layout per camera id, from its newest still (field report 1: the 360° 2×2 picture). */
+    val layouts = androidx.compose.runtime.mutableStateMapOf<String, app.kite.probe.core.QuadLayout.Result>()
+
     fun onStill(id: String, file: File) {
         update(id) { it.copy(stillFile = "media/${file.name}") }
+        scope.launch {
+            val r = withContext(Dispatchers.Default) { QuadCheck.check(file) } ?: return@launch
+            layouts[id] = r
+            app.kite.probe.log.AppLog.i("camera", "$id still layout: ${r.layout.plain} (${r.reason})")
+            setLayoutNote(id, "Picture layout: ${r.layout.plain} (${r.reason}).")
+        }
+    }
+
+    /** Replaces the "Picture layout" or "Views" line in the camera's notes, for the report. */
+    fun setLayoutNote(id: String, line: String) {
+        val prefix = line.substringBefore(':') + ":"
+        update(id) { c -> c.copy(notes = (c.notes.lines().filterNot { it.startsWith(prefix) } + line).filter { it.isNotBlank() }.joinToString("\n")) }
     }
 
     /** Opens each camera in turn without a preview, lets exposure settle, saves one still. */

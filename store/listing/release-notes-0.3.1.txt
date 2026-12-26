@@ -1,0 +1,5 @@
+<en-IN>
+• OBD: Vgate BLE adapters (IOS-Vlink, iCar Pro BLE) now connect. Kite tries each channel until the adapter answers.
+• Cameras: the car's 360° picture is read as four views.
+• Store icon and stability fixes.
+</en-IN>

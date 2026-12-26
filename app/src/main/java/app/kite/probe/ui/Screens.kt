@@ -11,6 +11,24 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -37,24 +55,32 @@ import app.kite.probe.BuildConfig
 import app.kite.probe.R
 import app.kite.probe.camera.CameraRunner
 import app.kite.probe.core.CodecNames
+import app.kite.probe.core.Show
+import app.kite.probe.domain.model.LampKind
+import app.kite.probe.domain.model.ProfileDecision
+import app.kite.probe.domain.model.ScreenLayoutChoice
+import app.kite.probe.domain.model.UiProfile
+import app.kite.probe.export.Exporter
+import app.kite.probe.location.GpsMonitor
 import app.kite.probe.log.CrashLog
 import app.kite.probe.log.SessionLog
-import app.kite.probe.export.Exporter
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import app.kite.probe.stress.StressRunner
-import app.kite.probe.core.Show
-import app.kite.probe.location.GpsMonitor
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.ObdState
+import app.kite.probe.presentation.home.KiteHome
+import app.kite.probe.presentation.profile.LocalUiProfile
+import app.kite.probe.presentation.settings.choiceName
+import app.kite.probe.presentation.settings.profileName
 import app.kite.probe.report.Codec
 import app.kite.probe.report.Status
+import app.kite.probe.stress.StressRunner
 import app.kite.probe.trip.CrossCheckStore
-import app.kite.probe.trip.ExpensesStore
 import app.kite.probe.trip.Drive
+import app.kite.probe.trip.ExpensesStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 enum class Screen {
-    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES
+    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP, MAPS, BACKUP, PROFILE, FAMILY, FILES, REALITY
 }
 
 /**
@@ -78,6 +104,19 @@ fun ProbeApp(buildLabel: String) {
         return
     }
     StartupPermissions()
+    val appContext = LocalContext.current
+    // First start (plan 2.6): after the welcome, open the OBD connect wizard once.
+    LaunchedEffect(Unit) {
+        if (WelcomeStore.openObdWizard) {
+            WelcomeStore.openObdWizard = false
+            open(Screen.OBD_HELPER)
+        }
+    }
+    // The status bar OBD icon opens the wizard until an adapter is set up, then the OBD screen.
+    val openObd = {
+        val none = ObdManager.state == ObdState.OFF && !ObdManager.isDemo && !ObdManager.hasSavedAdapter(appContext)
+        open(if (none) Screen.OBD_HELPER else Screen.OBD)
+    }
     // Keep the screen on while cameras record: Android takes the camera away
     // when the screen locks (the phone report lost camera 0 after 200 s).
     val view = LocalView.current
@@ -98,20 +137,50 @@ fun ProbeApp(buildLabel: String) {
             tab = tab,
             onTab = selectTab,
             onTheme = { open(Screen.THEMES) },
-            onObd = { open(Screen.OBD) },
+            onObd = openObd,
             onGps = { open(Screen.LOCATION) },
-        ) {
-            when (tab) {
-                Tab.DASH -> DashboardScreen(
-                    onObd = { open(Screen.OBD) },
-                    onCarSettings = { open(Screen.CAR_PROFILE) },
-                    onPapers = { selectTab(Tab.PAPERS) },
-                    onHealth = { selectTab(Tab.HEALTH) },
+        ) { page ->
+            val wide = LocalUiProfile.current.profile != UiProfile.PHONE
+            when (page) {
+                // One Home for every screen (plan 3.10): no scroll on wide screens, one column on phones.
+                Tab.DASH -> KiteHome(
+                    requestedCard = ScreenshotHook.requestedCard,
+                    onRequestTaken = { ScreenshotHook.requestedCard = null },
+                    onTheme = { open(Screen.THEMES) },
+                    onObd = openObd,
+                    onGps = { open(Screen.LOCATION) },
+                    onLamp = { lamp ->
+                        when (lamp) {
+                            LampKind.PAPERS -> selectTab(Tab.PAPERS)
+                            LampKind.SERVICE -> open(Screen.CAR_PROFILE)
+                            else -> selectTab(Tab.HEALTH)
+                        }
+                    },
+                    onMap = { selectTab(Tab.MAP) },
+                    onMaps = { open(Screen.MAPS) },
+                    onReality = { open(Screen.REALITY) },
+                    card = { c, full, onMore ->
+                        HomeCardView(
+                            c, full, onMore,
+                            onCarSettings = { open(Screen.CAR_PROFILE) },
+                            onCameras = { open(Screen.CAMERAS) },
+                            onHealth = { selectTab(Tab.HEALTH) },
+                        )
+                    },
                 )
                 Tab.PAPERS -> PapersScreen(back)
                 Tab.EXPENSES -> ExpensesScreen(back)
-                Tab.HEALTH -> HealthScreen(back) { open(Screen.OBD) }
+                // Swipe pages: Papers live inside Car health (plan 1.4, 3.6).
+                Tab.HEALTH -> if (wide) {
+                    CarHealthPage(toPapers = tab == Tab.PAPERS) { open(Screen.OBD) }
+                } else {
+                    HealthScreen(back) { open(Screen.OBD) }
+                }
                 Tab.MORE -> SettingsScreen(buildLabel, back, open)
+                // Papers, health reports and recordings in one place (D86).
+                Tab.FILES -> FilesScreen(back, onReality = { open(Screen.REALITY) })
+                // The offline trip view (plan 3.9).
+                Tab.MAP -> MapPage(onMaps = { open(Screen.MAPS) }) { MapStatusIcons(onTheme = { open(Screen.THEMES) }, onObd = openObd, onGps = { open(Screen.LOCATION) }) }
             }
         }
         return
@@ -122,15 +191,23 @@ fun ProbeApp(buildLabel: String) {
         Screen.CAMERAS -> CamerasScreen(back)
         Screen.SENSORS -> SensorsScreen(back)
         Screen.LOCATION -> LocationScreen(back)
-        Screen.OBD -> ObdScreen(back) { stack = Screen.DASHBOARD.name }
+        Screen.OBD -> app.kite.probe.presentation.obd.ObdScreen(back, onHelper = { open(Screen.OBD_HELPER) }) { stack = Screen.DASHBOARD.name }
         Screen.CAR_PROFILE -> CarProfileScreen(back)
         Screen.CROSS_CHECK -> CrossCheckScreen(back)
         Screen.STRESS -> StressScreen(back)
         Screen.REPORT -> ReportScreen(back)
         Screen.THEMES -> ThemesScreen(back)
         Screen.LICENCES -> LicencesScreen(back)
+        Screen.MAPS -> MapsScreen(back)
+        Screen.BACKUP -> BackupScreen(back)
+        Screen.PROFILE -> ProfileScreen(back)
+        Screen.FAMILY -> FamilyScreen(back, onBackup = { open(Screen.BACKUP) }, onReport = { open(Screen.REPORT) })
+        Screen.PRIVACY -> PrivacyScreen(back)
+        Screen.REALITY -> RealityScreen(back)
+        Screen.SCREEN_LAYOUT -> app.kite.probe.presentation.settings.ScreenLayoutScreen(back)
+        Screen.OBD_HELPER -> app.kite.probe.presentation.obd.ObdHelperScreen(back, onDashboard = { stack = Screen.DASHBOARD.name }, moving = { app.kite.probe.trip.Drive.isMoving() })
         // Tabs are drawn by the shell above.
-        Screen.DASHBOARD, Screen.SETTINGS, Screen.PAPERS, Screen.EXPENSES, Screen.HEALTH -> Unit
+        Screen.DASHBOARD, Screen.SETTINGS, Screen.PAPERS, Screen.EXPENSES, Screen.HEALTH, Screen.MAP, Screen.FILES -> Unit
     }
 }
 
@@ -146,13 +223,33 @@ private fun StartupPermissions() {
 }
 
 /** One row of the checklist. [note] replaces the status chip for screens that are tools, not tests. */
-private class Check(val title: String, val screen: Screen?, val status: Status?, val running: Boolean, val note: String? = null)
+private fun layoutNote(d: ProfileDecision): String =
+    if (d.choice == ScreenLayoutChoice.AUTO) "Auto: ${profileName(d.profile)}" else choiceName(d.choice)
+
+private class Check(val title: String, val screen: Screen?, val status: Status?, val running: Boolean, val note: String? = null, val icon: ImageVector? = null)
 
 private fun locationStatus(): Status? = when {
     GpsMonitor.fix != null -> Status.OK
     GpsMonitor.problem != null -> Status.FAILED
     GpsMonitor.running -> Status.PARTIAL
     else -> null
+}
+
+private fun familyNote(): String {
+    val n = app.kite.probe.family.FamilyStore.members.size
+    return if (n == 0) "send car data, photos, backups" else "$n member${if (n == 1) "" else "s"}"
+}
+
+private fun mapsNote(): String {
+    val d = app.kite.probe.location.MapDownloads
+    return when {
+        d.running != null -> "downloading…"
+        d.queue.isNotEmpty() && d.enabled -> "${d.queue.size} waiting for Wi-Fi"
+        app.kite.probe.location.MapStore.imported -> "from a file"
+        d.installed.isNotEmpty() -> "${d.installed.size} district${if (d.installed.size == 1) "" else "s"} downloaded"
+        d.enabled -> "download on Wi-Fi"
+        else -> "download a district"
+    }
 }
 
 private fun obdNote(): String? = when {
@@ -169,34 +266,34 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
     var storedMb by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(Unit) { storedMb = withContext(Dispatchers.IO) { Exporter.storedBytes(context) / 1_000_000 } }
     val car = listOf(
-        Check("Dashboard theme", Screen.THEMES, null, false, note = ThemeStore.current.name),
-        Check("Car settings", Screen.CAR_PROFILE, null, false, note = Drive.profile.name),
-        Check("OBD-II adapter", Screen.OBD, obdStatus(), ObdManager.state == ObdState.CONNECTING || ObdManager.state == ObdState.STARTING, note = obdNote()),
-        Check("Cross-check with the car", Screen.CROSS_CHECK, null, false, note = "${CrossCheckStore.entries.size} saved"),
+        Check("My profile", Screen.PROFILE, null, false, note = app.kite.probe.profile.ProfileStore.profile.name.ifBlank { "not filled in" }, icon = Icons.Filled.Person),
+        Check("Connect to family", Screen.FAMILY, null, false, note = familyNote(), icon = Icons.Filled.Favorite),
+        Check("Dashboard theme", Screen.THEMES, null, false, note = ThemeStore.current.name, icon = KiteIcons.Palette),
+        Check("Screen layout", Screen.SCREEN_LAYOUT, null, false, note = layoutNote(LocalUiProfile.current), icon = KiteIcons.Grid),
+        Check("Car settings", Screen.CAR_PROFILE, null, false, note = Drive.profile.name, icon = KiteIcons.Car),
+        Check("Maps", Screen.MAPS, null, false, note = mapsNote(), icon = Icons.Filled.Place),
+        Check("OBD-II adapter", Screen.OBD, obdStatus(), ObdManager.state == ObdState.CONNECTING || ObdManager.state == ObdState.STARTING || ObdManager.state == ObdState.RETRYING, note = obdNote(), icon = KiteIcons.Bluetooth),
+        Check("Cross-check with the car", Screen.CROSS_CHECK, null, false, note = "${CrossCheckStore.entries.size} saved", icon = Icons.Filled.CheckCircle),
+        Check("Backup and restore", Screen.BACKUP, null, false, note = app.kite.probe.backup.Backups.lastBackup?.let { "last ${backupTime(it)}" } ?: "no backup yet", icon = KiteIcons.Download),
     )
     val checks = listOfNotNull(
-        Check("Device", Screen.DEVICE, r.device?.status, r.deviceRunning),
-        Check("Graphics and codecs", Screen.GRAPHICS, r.graphics?.status, r.graphicsRunning),
-        Check("Cameras", Screen.CAMERAS, CameraRunner.section?.status, CameraRunner.running),
-        Check("Sensors and inputs", Screen.SENSORS, r.sensorsAndInputsStatus, r.sensorsRunning || r.rateTestRunning),
-        Check("Location", Screen.LOCATION, locationStatus(), false),
-        Check("Stress test", Screen.STRESS, StressRunner.result?.status, StressRunner.running).takeIf { BuildConfig.FIELD_TEST },
-        Check("Report and logs", Screen.REPORT, null, false, note = storedMb?.let { "export · $it MB stored" } ?: "export"),
+        Check("Device", Screen.DEVICE, r.device?.status, r.deviceRunning, icon = Icons.Filled.Info),
+        Check("Graphics and codecs", Screen.GRAPHICS, r.graphics?.status, r.graphicsRunning, icon = KiteIcons.Memory),
+        Check("Cameras", Screen.CAMERAS, CameraRunner.section?.status, CameraRunner.running, icon = KiteIcons.Camera),
+        Check("Sensors and inputs", Screen.SENSORS, r.sensorsAndInputsStatus, r.sensorsRunning || r.rateTestRunning, icon = KiteIcons.Speed),
+        Check("Location", Screen.LOCATION, locationStatus(), false, icon = KiteIcons.MyLocation),
+        Check("Stress test", Screen.STRESS, StressRunner.result?.status, StressRunner.running, icon = Icons.Filled.Warning).takeIf { BuildConfig.FIELD_TEST },
+        Check("Report and logs", Screen.REPORT, null, false, note = storedMb?.let { "export · $it MB stored" } ?: "export", icon = Icons.Filled.Share),
     )
+    // Swipe pages (plan 3.7): the page is "Settings", with key numbers under the header.
+    val wide = LocalUiProfile.current.profile != UiProfile.PHONE
+    if (wide) {
+        SettingsGridPage(buildLabel, onBack, onOpen, car, checks, crashes.size, crashes.firstOrNull()?.name)
+        return
+    }
     Page(title = "More", onBack = onBack) {
         item {
-            // The app logo (Kite vector, or the Kite PNG in the field-test build).
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-                Image(
-                    painter = painterResource(R.drawable.app_logo),
-                    contentDescription = AppBrand.name,
-                    modifier = Modifier.size(64.dp),
-                )
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text(buildLabel, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Offline. Nothing leaves this device until you export it.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            // The app's logo and name are in the top bar (owner, 18 Dec 2026); the version is under About.
             if (SessionLog.paused) {
                 PlainText("Logging is paused: less than 2 GB free. Export the report, then delete earlier runs.")
             }
@@ -207,7 +304,7 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
         }
         items(car) { check -> CheckRow(check) { check.screen?.let(onOpen) } }
         item {
-            SectionTitle(if (BuildConfig.FIELD_TEST) "Probe checks" else "Device checks")
+            SectionTitle("Device checks")
             PlainText("These run by themselves at start. Cameras and the stress test start when you open them.", muted = true)
         }
         items(checks) { check -> CheckRow(check) { check.screen?.let(onOpen) } }
@@ -215,18 +312,98 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
             BigButton("Run the tablet checks again", enabled = !r.deviceRunning && !r.graphicsRunning && !r.sensorsRunning) {
                 r.runAll(context, withRateTest = BuildConfig.FIELD_TEST)
             }
-            AppSection(onOpen)
+            AppSection(onOpen, buildLabel)
         }
+    }
+}
+
+/**
+ * Settings on tablet and TV (D80, owner 18 Dec 2026): every section is a grid of
+ * medium cards, five to a row and about three rows to a screen, everything
+ * centred: icon, name and the current setting or status. Phones keep the list.
+ */
+@Composable
+private fun SettingsGridPage(
+    buildLabel: String,
+    onBack: () -> Unit,
+    onOpen: (Screen) -> Unit,
+    car: List<Check>,
+    checks: List<Check>,
+    crashCount: Int,
+    latestCrash: String?,
+) {
+    val context = LocalContext.current
+    val r = ProbeRunner
+    val moving = Drive.isMoving()
+    var askDelete by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    fun card(c: Check) = SettingCard(
+        if (c.screen == Screen.CROSS_CHECK) "Cross-check" else c.title, c.note, c.icon, c.status, c.running, enabled = c.screen != null,
+        valueColor = if (c.title == "Backup and restore" && app.kite.probe.backup.Backups.lastBackup == null) DashColors.warn
+        else if (c.screen == Screen.OBD && ObdManager.isDemo) DashColors.warn else null,
+    ) { c.screen?.let(onOpen) }
+    val carCards = car.map(::card).toMutableList().apply {
+        // The pairing helper sits next to the OBD card.
+        add(indexOfFirst { it.title == "OBD-II adapter" } + 1, SettingCard("OBD setup helper", "find, pair and test", Icons.Filled.Search) { onOpen(Screen.OBD_HELPER) })
+    }
+    val checkCards = checks.map(::card) + SettingCard(
+        "Run the checks again", if (r.deviceRunning || r.graphicsRunning || r.sensorsRunning) "running…" else "all tablet checks", Icons.Filled.Refresh,
+        enabled = !r.deviceRunning && !r.graphicsRunning && !r.sensorsRunning,
+    ) { r.runAll(context, withRateTest = BuildConfig.FIELD_TEST) }
+    val appCards = listOf(
+        SettingCard("Privacy policy", "works offline", Icons.Filled.Lock) { onOpen(Screen.PRIVACY) },
+        SettingCard("Open-source licences", "who built the parts", Icons.AutoMirrored.Filled.List) { onOpen(Screen.LICENCES) },
+        SettingCard("Send feedback", "by email", Icons.Filled.Email) { sendFeedback(context) },
+        if (ObdManager.isDemo) {
+            SettingCard("Demo car", "on · tap to stop", Icons.Filled.PlayArrow, enabled = !moving, valueColor = DashColors.warn) { ObdManager.disconnect() }
+        } else {
+            SettingCard("Demo car", "sample data, no car needed", Icons.Filled.PlayArrow, enabled = !moving) { ObdManager.connectDemo(context) }
+        },
+        SettingCard("Delete all my data", if (deleting) "deleting…" else "asks first", Icons.Filled.Delete, enabled = !moving && !deleting, danger = true) { askDelete = true },
+    )
+    Page(title = "Settings", onBack = onBack, maxWidth = 1400.dp) {
+        item {
+            if (SessionLog.paused) CenterNote("Logging is paused: less than 2 GB free. Export the report, then delete earlier runs.", muted = false)
+            if (crashCount > 0) CenterNote("The app crashed $crashCount× before (latest $latestCrash). The report includes it.", muted = false)
+            SectionTitle("Car", center = true)
+            SettingsCardGrid(carCards)
+            SectionTitle("Device checks", center = true)
+            CenterNote("These run by themselves at start. Cameras and the stress test start when you open them.")
+            SettingsCardGrid(checkCards)
+            SectionTitle("App", center = true)
+            SettingsCardGrid(appCards)
+            SectionTitle("About", center = true)
+            CenterNote(buildLabel)
+            CenterNote(
+                if (BuildConfig.FIELD_TEST) "Offline. Nothing leaves this device until you export it."
+                else "Works offline. Nothing about you leaves this device until you export it; the internet is used only to download maps.",
+            )
+        }
+    }
+    if (deleting) LaunchedEffect(Unit) { deleteAllData(context) }
+    if (askDelete) {
+        AlertDialog(
+            onDismissRequest = { askDelete = false },
+            title = { Text("Delete all data?") },
+            text = { Text("This deletes your papers dates, expenses, car settings, cars you added, your profile and photo, the family list, downloaded maps, reminders, recordings, logs and report copies in Documents/Kite. Backup files you saved elsewhere are not touched. It cannot be undone. The app closes afterwards.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    askDelete = false
+                    deleting = true
+                }) { Text("Delete", color = DashColors.bad) }
+            },
+            dismissButton = { TextButton(onClick = { askDelete = false }) { Text("Cancel") } },
+        )
     }
 }
 
 /** Privacy, licences, feedback, demo car and delete-all (D41). Nothing here is usable while moving. */
 @Composable
-private fun AppSection(onOpen: (Screen) -> Unit) {
+private fun AppSection(onOpen: (Screen) -> Unit, buildLabel: String) {
     val context = LocalContext.current
     val moving = Drive.isMoving()
     SectionTitle("App")
-    AppRow("Privacy policy", "opens in the browser") { openLink(context, AppLinks.PRIVACY_URL) }
+    AppRow("Privacy policy", "works offline") { onOpen(Screen.PRIVACY) }
     AppRow("Open-source licences", null) { onOpen(Screen.LICENCES) }
     AppRow("Send feedback", "by email") { sendFeedback(context) }
     if (ObdManager.isDemo) {
@@ -234,8 +411,15 @@ private fun AppSection(onOpen: (Screen) -> Unit) {
     } else {
         AppRow("Demo car", "sample data, no car needed", enabled = !moving) { ObdManager.connectDemo(context) }
     }
-    PlainText("Delete all data removes papers, expenses, car settings, photos, recordings, logs and report copies.", muted = true)
+    PlainText("Delete all data removes papers, files you added, expenses, car settings, cars you added, your profile and photo, the family list, downloaded maps, reminders, recordings, logs and report copies. Backup files you saved elsewhere stay.", muted = true)
     DeleteAllDataRow(enabled = !moving)
+    SectionTitle("About")
+    PlainText(buildLabel, muted = true)
+    PlainText(
+        if (BuildConfig.FIELD_TEST) "Offline. Nothing leaves this device until you export it."
+        else "Works offline. Nothing about you leaves this device until you export it; the internet is used only to download maps.",
+        muted = true,
+    )
 }
 
 @Composable

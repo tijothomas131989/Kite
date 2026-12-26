@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Kite Studio trial: one quad video in; a splat world, comparison pictures and videos out.
+
+    python run.py <video.mp4> --out <folder>
+"""
+
+import argparse
+import json
+import os
+import shutil
+import sys
+import time
+
+import torch
+
+# gsplat builds its renderer with 10 compilers at once unless told otherwise, which can use
+# more memory than a free online machine has.
+os.environ.setdefault("MAX_JOBS", "2")
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from kite_studio import frames, poses, report, rig, train  # noqa: E402
+
+
+def main(argv=None, render=train.gsplat_render, device=None):
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("video")
+    ap.add_argument("--out", default="out")
+    ap.add_argument("--steps", type=int, default=20000)
+    ap.add_argument("--moments", type=int, default=80, help="the most moments of the drive to use")
+    ap.add_argument("--move", type=float, default=3.0, help="picture movement between two moments, pixels")
+    args = ap.parse_args(argv)
+
+    if device is None:
+        if not torch.cuda.is_available():
+            sys.exit("No NVIDIA graphics card. On Kaggle: Settings, Accelerator, GPU T4 x2, then run again.")
+        device = "cuda"
+    os.makedirs(args.out, exist_ok=True)
+    work = os.path.join(args.out, "work")
+    started = time.time()
+
+    def log(message):
+        line = f"[{(time.time() - started) / 60:5.1f} min] {message}"
+        print(line, flush=True)
+        with open(os.path.join(args.out, "log.txt"), "a") as f:  # survives a lost session
+            f.write(line + "\n")
+
+    if render is train.gsplat_render:
+        # Built first, so that a machine that cannot build it says so at once.
+        log("building the renderer (several minutes)")
+        from gsplat.cuda._backend import _C  # noqa: F401
+        log("renderer ready")
+
+    calibration = rig.load()
+    views = rig.make_views(calibration)
+    kept = frames.select(args.video, step=args.move, limit=args.moments)
+    log(f"{len(kept)} moments where the car had moved")
+    scene = poses.solve(work, views, kept, log=log)
+
+    settings = train.Settings(steps=args.steps)
+    learn, test = train.load_samples(scene, views, kept, device)
+    log(f"learning from {len(learn)} pictures, keeping {len(test)} to test with")
+    K = torch.tensor(rig.intrinsics(), dtype=torch.float32, device=device)
+    trainer = train.Trainer(scene, learn, K, settings, render=render, device=device)
+    trainer.run(log=log)
+
+    log("comparing with the pictures it never saw")
+    numbers = report.compare(trainer, test, args.out)
+    numbers.update({"splats": len(trainer.params["means"]), "steps": args.steps, "camera_path": scene.report})
+    report.save_ply(trainer.params, os.path.join(args.out, "splats.ply"))
+    log("making the videos")
+    report.replay(trainer, scene, views, kept, args.out)
+    report.fly_through(trainer, scene, args.out)
+    numbers["minutes"] = round((time.time() - started) / 60, 1)
+    report.write(os.path.join(args.out, "report.json"), numbers)
+    shutil.rmtree(work, ignore_errors=True)
+    log("done")
+    print(json.dumps(numbers, indent=1))
+    return numbers
+
+
+if __name__ == "__main__":
+    main()

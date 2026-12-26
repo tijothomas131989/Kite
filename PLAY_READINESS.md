@@ -1,4 +1,36 @@
-# Play readiness audit: Kite (first Google Play release)
+# Play readiness: Kite (Google Play)
+
+## Status on 18 Dec 2026 (before the closed test, build 0.3.0)
+
+Since the first audit (13 Dec, kept below for history) the Play build gained offline maps with downloads, the Rust world core, the OBD helper (Bluetooth, BLE, USB), profile and car cards, Gemini questions, backup, Connect to family and a crash check on every change. What that changes for Play:
+
+| Item | Status |
+|---|---|
+| Package `app.kite.drive`, compileSdk/targetSdk 36, minSdk 26 | **Done** |
+| Versions: 0.1.0, 0.1.1, 0.2.0 (codes 1–3) in internal testing; **0.3.0 (code 300)** next for the closed test; 1.0.0 (10000) for production (D73) | **Ready** |
+| Signing: upload key `kite-drive-upload.jks` (D44). CI signs once the four secrets exist; until then `unsigned-draft` and Claude signs | **Done** (secrets: owner, optional) |
+| Native code: our own `libkite_core.so` (Rust, D58) for arm64-v8a and armeabi-v7a, 16 KB aligned, native debug symbols in the bundle | **Done** (CI checks) |
+| Permissions: allow-list in `tools/play-permissions.txt`, checked by CI on the release APK. New: INTERNET and ACCESS_NETWORK_STATE, only for map downloads | **Done** |
+| No foreground service, no background location, no high-rate sensors, no AD_ID in the Play build. Map downloads use the job scheduler on Wi-Fi (mobile data only when the user turns it on, D83) | **Done** |
+| Privacy policy (web and in-app, identical, effective 18 Dec): map downloads, family sharing, Gemini, backup, delete-all | **Done** |
+| Data safety: still "no data collected or shared" (reasons in `store/PLAY-CONSOLE.md` §7) | **Done** (owner confirms on Google's help page) |
+| Content rating, target audience 18+, ads none, app access notes with demo car and maps | **Done** (`store/PLAY-CONSOLE.md` §4–6) |
+| Listing texts: title, short (78/80), full (3,968/4000), release notes 0.3.0 and 1.0.0 | **Done** (`store/listing/`) |
+| Icon, feature graphic, TV banner | **Done** |
+| Phone and tablet screenshots, refreshed by CI on every app change | **Done** |
+| Map credits: OpenStreetMap (ODbL), Copernicus DEM and Sentinel-2, ESA WorldCover in Licences and on the map | **Done** |
+| Crash check on phone, tablet, car unit (Android 10) and Android TV, every app change (D72) | **Running** (first results pending) |
+| All-India map catalogue published (the listing promises every district) | **In progress**: Kerala test run, then all states |
+| Real-device pass on the car unit and a phone | **Owner/helper**: install 0.3.0 from the closed test |
+| Closed test: 12 testers opted in for 14 days (personal account) | **Owner** |
+| Android TV form factor in Play | **Off** for now (D55); needs TV screenshots and a TV review |
+
+What only you can do: create the closed-test track, add 12+ testers, upload the signed 0.3.0 `.aab` I send you, and after 14 days apply for production with 1.0.0. Step by step: `store/PLAY-CONSOLE.md`.
+
+---
+
+# Original audit (13 Dec 2026, kept for history)
+
 
 Audit date: 13 Dec 2026. Branch `ccr-0413fcf5-3m0j0x`, commit `101b298`, last CI build 60 (green).
 No code has been changed for this audit.
@@ -13,7 +45,7 @@ Your answers: package `in.Kite.app` (used as `in.kite.app`, see below), name Kit
 | # | Item | Status |
 |---|---|---|
 | 1 | compileSdk/targetSdk 36, minSdk **26**, AGP 8.13, Gradle 8.13 | **Done** |
-| 1 | Package `in.kite.app`; versionName from the tag, versionCode = major×10000+minor×100+patch | **Done** |
+| 1 | Package `app.kite.drive` (D44); first build 0.1.0 / code 1, later versionCode = major×10000+minor×100+patch | **Done** |
 | 1 | Signed .aab, R8 + resource shrinking, keep rules (kotlinx-serialization; no JNI/Filament exists) | **Done** (signed once the 4 secrets exist) |
 | 2 | arm64-v8a + armeabi-v7a, NDK r28, 16 KB check that fails the build | **Done** (passes: `libandroidx.graphics.path.so` aligned 16384) |
 | 2 | Rust release build | **N/A**: no Rust in the repo |
@@ -37,7 +69,7 @@ Your answers: package `in.Kite.app` (used as `in.kite.app`, see below), name Kit
 | 8 | Phone and tablet screenshots | **Done by CI** (`store/screenshots/`) |
 | 8 | Title, short, full, release notes | **Done** (25/30, 79/80, ~2,500/4000, ~350/500) |
 | 8 | Licences screen | **Done** (More → Open-source licences; no Filament or map data in the app) |
-| — | Package case | **Done**: `in.kite.app`, lower case, agreed by you. Permanent after the first upload. |
+| — | Package | **Done**: `app.kite.drive` (D44). Permanent after the first upload. |
 | — | Name "Kite" | **Risk noted**: Zerodha's well-known trading app is "Kite". The listing title is "Kite: Car Dashboard" and says it is not affiliated with Zerodha. Play may still flag a similar name; not checked against trademarks. |
 
 ---

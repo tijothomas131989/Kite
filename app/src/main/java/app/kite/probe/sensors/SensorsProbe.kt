@@ -21,6 +21,17 @@ class SensorsProbe(private val context: Context) {
         for ((type, label) in KEY_SENSORS) {
             if (type !in types) f.skipped(label, "this tablet has no such sensor")
         }
+        // Field report 1: the car unit claims an accelerometer and gyroscope in its
+        // feature list, but Android has no such sensor. Say so plainly.
+        val pm = context.packageManager
+        for ((feature, type, label) in CLAIMED) {
+            if (pm.hasSystemFeature(feature) && type !in types) {
+                f.remark("The system says it has a $label, but there is none in the sensor list. Motion checks will use GPS and OBD speed instead.")
+            }
+        }
+        if (Sensor.TYPE_ACCELEROMETER !in types && Sensor.TYPE_GYROSCOPE !in types) {
+            f.remark("No motion sensors: hard braking and bumps will be judged from GPS and OBD speed. An external Bluetooth motion sensor is an option later.")
+        }
 
         return SensorsSection(
             status = f.status,
@@ -30,6 +41,12 @@ class SensorsProbe(private val context: Context) {
     }
 
     companion object {
+        private val CLAIMED = listOf(
+            Triple(android.content.pm.PackageManager.FEATURE_SENSOR_ACCELEROMETER, Sensor.TYPE_ACCELEROMETER, "accelerometer"),
+            Triple(android.content.pm.PackageManager.FEATURE_SENSOR_GYROSCOPE, Sensor.TYPE_GYROSCOPE, "gyroscope"),
+            Triple(android.content.pm.PackageManager.FEATURE_SENSOR_COMPASS, Sensor.TYPE_MAGNETIC_FIELD, "compass"),
+        )
+
         val KEY_SENSORS = listOf(
             Sensor.TYPE_ACCELEROMETER to "Accelerometer",
             Sensor.TYPE_GYROSCOPE to "Gyroscope (turning)",

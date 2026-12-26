@@ -1,0 +1,73 @@
+name: Crash hunt
+
+# Looks for crashes on phone, tablet, the car unit (Android 10, like field report 1)
+# and TV (owner, 18 Dec 2026; D72): every screen and Home card with and without
+# permissions, Back from every screen, rotation, size and font changes, a restart
+# after Android stops Kite, and thousands of random taps or remote-control keys.
+# Fails with the crash text. Runs when the app changes.
+on:
+  push:
+    paths:
+      - "app/src/**"
+      - "core/**"
+      - "tools/crash_hunt.sh"
+      - "tools/hprof_top.py"
+      - ".github/workflows/crash-hunt.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: crash-hunt-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  hunt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: phone, api: 36, flavor: play, skin: 1080x1920 }
+          - { kind: tablet, api: 36, flavor: play, skin: 1920x1080 }
+          # The car unit: Android 10 (API 29), 1280x720 at 240 dpi = 853x480 dp.
+          - { kind: car, api: 29, flavor: play, skin: 1920x1080 }
+          - { kind: car, api: 29, flavor: fieldtest, skin: 1920x1080 }
+          - { kind: tv, api: 34, flavor: play, skin: 1920x1080, target: android-tv, arch: x86 }
+    name: hunt (${{ matrix.kind }}, ${{ matrix.flavor }}, API ${{ matrix.api }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - uses: ./.github/actions/rust-android
+      - name: Build the debug APK (all ABIs, for the emulator)
+        run: |
+          F=${{ matrix.flavor }}
+          ./gradlew --no-daemon :app:assemble${F^}Debug -PkiteAllAbis
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Crash hunt on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target || 'google_apis' }}
+          arch: ${{ matrix.arch || 'x86_64' }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -skin ${{ matrix.skin }}
+          script: tools/crash_hunt.sh "$(ls app/build/outputs/apk/${{ matrix.flavor }}/debug/*.apk | head -n 1)" hunt/${{ matrix.kind }}-${{ matrix.flavor }} ${{ matrix.kind }} 3000
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hunt-${{ matrix.kind }}-${{ matrix.flavor }}-${{ matrix.api }}
+          path: hunt
+          if-no-files-found: warn

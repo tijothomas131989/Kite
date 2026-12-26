@@ -1,0 +1,5 @@
+<en-IN>
+• Home 3D view is now realistic: sunlight and shadows, sky with clouds, asphalt with lane paint, red-earth roadsides, Kerala houses with tiled roofs, coconut palms, and your car in its own colour.
+• Older tablets keep the simple 3D view.
+• Map downloads: all 14 districts of Kerala are ready in Settings → Maps.
+</en-IN>

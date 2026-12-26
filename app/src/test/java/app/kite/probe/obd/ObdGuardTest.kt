@@ -8,7 +8,7 @@ class ObdGuardTest {
 
     @Test
     fun allowsReadOnlyCommands() {
-        for (c in listOf("ATZ", "atz", "ATE0", "ATS0", "ATH0", "ATH1", "ATSP0", "ATI", "AT@1", "ATRV", "ATDP", "ATDPN",
+        for (c in listOf("ATZ", "atz", "ATD", "ATE0", "ATS0", "ATH0", "ATH1", "ATSP0", "ATI", "AT@1", "ATRV", "ATDP", "ATDPN",
             "0100", "010C", "01 0D", "010C0D11", "010C0D110405", "03", "0902")) {
             assertTrue(c, ObdGuard.isAllowed(c))
         }

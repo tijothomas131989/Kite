@@ -1,0 +1,3590 @@
+AD	07	Andorra la Vella
+AD	02	Canillo
+AD	03	Encamp
+AD	08	Escaldes-Engordany
+AD	04	La Massana
+AD	05	Ordino
+AD	06	Sant Julia de Loria
+AE	AZ	Abu Dhabi
+AE	AJ	Ajman
+AE	DU	Dubai
+AE	FU	Fujairah
+AE	RK	Ras al-Khaimah
+AE	SH	Sharjah
+AE	UQ	Umm al-Quwain
+AF	BDS	Badakhshan
+AF	BDG	Badghis
+AF	BGL	Baghlan
+AF	BAL	Balkh
+AF	BAM	Bamyan
+AF	DAY	Daykundi
+AF	FRA	Farah
+AF	FYB	Faryab
+AF	GHA	Ghazni
+AF	GHO	Ghor
+AF	HEL	Helmand
+AF	HER	Herat
+AF	JOW	Jowzjan
+AF	KAB	Kabul
+AF	KAN	Kandahar
+AF	KAP	Kapisa
+AF	KHO	Khost
+AF	KNR	Kunar
+AF	KDZ	Kunduz
+AF	LAG	Laghman
+AF	LOG	Logar
+AF	WAR	Maidan Wardak
+AF	NAN	Nangarhar
+AF	NIM	Nimruz
+AF	NUR	Nuristan
+AF	PIA	Paktia
+AF	PKA	Paktika
+AF	PAN	Panjshir
+AF	PAR	Parwan
+AF	SAM	Samangan
+AF	SAR	Sar-e Pol
+AF	TAK	Takhar
+AF	URU	Urozgan
+AF	ZAB	Zabul
+AG	10	Barbuda
+AG	11	Redonda
+AG	03	Saint George
+AG	04	Saint John
+AG	05	Saint Mary
+AG	06	Saint Paul
+AG	07	Saint Peter
+AG	08	Saint Philip
+AL	01	Berat County
+AL	09	Diber County
+AL	02	Durres County
+AL	03	Elbasan County
+AL	04	Fier County
+AL	05	Gjirokaster County
+AL	06	Korce County
+AL	07	Kukes County
+AL	08	Lezhe County
+AL	10	Shkoder County
+AL	11	Tirana County
+AL	12	Vlore County
+AM	AG	Aragatsotn
+AM	AR	Ararat
+AM	AV	Armavir
+AM	GR	Gegharkunik
+AM	KT	Kotayk
+AM	LO	Lori
+AM	SH	Shirak
+AM	SU	Syunik
+AM	TV	Tavush
+AM	VD	Vayots Dzor
+AM	ER	Yerevan
+AO	BGO	Bengo
+AO	BGU	Benguela
+AO	BIE	Bie
+AO	CAB	Cabinda
+AO	CCU	Cuando Cubango
+AO	CNO	Cuanza Norte
+AO	CUS	Cuanza Sul
+AO	CNN	Cunene
+AO	HUA	Huambo
+AO	HUI	Huila
+AO	LUA	Luanda
+AO	LNO	Lunda Norte
+AO	LSU	Lunda Sul
+AO	MAL	Malanje
+AO	MOX	Moxico
+AO	NAM	Namibe
+AO	UIG	Uige
+AO	ZAI	Zaire
+AR	C	Buenos Aires
+AR	B	Buenos Aires Province
+AR	K	Catamarca
+AR	H	Chaco
+AR	U	Chubut
+AR	X	Cordoba
+AR	W	Corrientes
+AR	E	Entre Rios
+AR	P	Formosa
+AR	Y	Jujuy
+AR	L	La Pampa
+AR	F	La Rioja
+AR	M	Mendoza
+AR	N	Misiones
+AR	Q	Neuquen
+AR	R	Rio Negro
+AR	A	Salta
+AR	J	San Juan
+AR	D	San Luis
+AR	Z	Santa Cruz
+AR	S	Santa Fe
+AR	G	Santiago del Estero
+AR	V	Tierra del Fuego
+AR	T	Tucuman
+AT	1	Burgenland
+AT	2	Carinthia
+AT	3	Lower Austria
+AT	5	Salzburg
+AT	6	Styria
+AT	7	Tyrol
+AT	4	Upper Austria
+AT	9	Vienna
+AT	8	Vorarlberg
+AU	ACT	Australian Capital Territory
+AU	NSW	New South Wales
+AU	NT	Northern Territory
+AU	QLD	Queensland
+AU	SA	South Australia
+AU	TAS	Tasmania
+AU	VIC	Victoria
+AU	WA	Western Australia
+AZ	ABS	Absheron
+AZ	AGM	Agdam
+AZ	AGS	Agdash
+AZ	AGC	Aghjabadi
+AZ	AGA	Agstafa
+AZ	AGU	Agsu
+AZ	AST	Astara
+AZ	BA	Baku
+AZ	BAL	Balakan
+AZ	BAR	Barda
+AZ	BEY	Beylagan
+AZ	BIL	Bilasuvar
+AZ	DAS	Dashkasan
+AZ	FUZ	Fizuli
+AZ	GAD	Gadabay
+AZ	GA	Ganja
+AZ	QOB	Gobustan
+AZ	GOR	Goranboy
+AZ	GOY	Goychay
+AZ	GYG	Goygol
+AZ	HAC	Hajigabul
+AZ	IMI	Imishli
+AZ	ISM	Ismailli
+AZ	CAB	Jabrayil
+AZ	CAL	Jalilabad
+AZ	KAL	Kalbajar
+AZ	XAC	Khachmaz
+AZ	XIZ	Khizi
+AZ	XCI	Khojali
+AZ	XVD	Khojavend
+AZ	KUR	Kurdamir
+AZ	LAC	Lachin
+AZ	LA	Lankaran
+AZ	LAN	Lankaran District
+AZ	LER	Lerik
+AZ	MAS	Masally
+AZ	MI	Mingachevir
+AZ	NA	Naftalan
+AZ	NX	Nakhchivan AR
+AZ	NEF	Neftchala
+AZ	OGU	Oghuz
+AZ	QAB	Qabala
+AZ	QAX	Qakh
+AZ	QAZ	Qazakh
+AZ	QBA	Quba
+AZ	QBI	Qubadli
+AZ	QUS	Qusar
+AZ	SAT	Saatly
+AZ	SAB	Sabirabad
+AZ	SAL	Salyan
+AZ	SMX	Samukh
+AZ	SBN	Shabran
+AZ	SA	Shaki
+AZ	SAK	Shaki District
+AZ	SMI	Shamakhi
+AZ	SKR	Shamkir
+AZ	SR	Shirvan
+AZ	SUS	Shusha
+AZ	SIY	Siazan
+AZ	XA	Stepanakert
+AZ	SM	Sumqayit
+AZ	TAR	Tartar
+AZ	TOV	Tovuz
+AZ	UCA	Ujar
+AZ	YAR	Yardymli
+AZ	YE	Yevlakh
+AZ	YEV	Yevlakh District
+AZ	ZAN	Zangilan
+AZ	ZAQ	Zaqatala
+AZ	ZAR	Zardab
+BA	BRC	Brcko District
+BA	BIH	Federation of Bosnia and Herzegovina
+BA	SRP	Republika Srpska
+BB	01	Christ Church
+BB	02	Saint Andrew
+BB	03	Saint George
+BB	04	Saint James
+BB	05	Saint John
+BB	06	Saint Joseph
+BB	07	Saint Lucy
+BB	08	Saint Michael
+BB	09	Saint Peter
+BB	10	Saint Philip
+BB	11	Saint Thomas
+BD	A	Barisal
+BD	B	Chittagong Division
+BD	C	Dhaka Division
+BD	D	Khulna Division
+BD	H	Mymensingh Division
+BD	E	Rajshahi Division
+BD	F	Rangpur Division
+BD	G	Sylhet Division
+BE	BRU	Brussels
+BE	VLG	Flanders
+BE	WAL	Wallonia
+BF	01	Boucle du Mouhoun
+BF	02	Cascades
+BF	03	Centre
+BF	04	Centre-Est
+BF	05	Centre-Nord
+BF	06	Centre-Ouest
+BF	07	Centre-Sud
+BF	08	Est
+BF	09	Hauts-Bassins
+BF	10	Nord
+BF	11	Plateau-Central
+BF	12	Sahel
+BF	13	Sud-Ouest
+BG	01	Blagoevgrad
+BG	02	Burgas
+BG	08	Dobrich
+BG	07	Gabrovo
+BG	26	Haskovo
+BG	09	Kardzhali
+BG	10	Kyustendil
+BG	11	Lovech
+BG	12	Montana
+BG	13	Pazardzhik
+BG	14	Pernik
+BG	15	Pleven
+BG	16	Plovdiv
+BG	17	Razgrad
+BG	18	Ruse
+BG	27	Shumen
+BG	19	Silistra
+BG	20	Sliven
+BG	21	Smolyan
+BG	22	Sofia
+BG	23	Sofia District
+BG	24	Stara Zagora
+BG	25	Targovishte
+BG	03	Varna
+BG	04	Veliko Tarnovo
+BG	05	Vidin
+BG	06	Vratsa
+BG	28	Yambol
+BH	13	Capital
+BH	15	Muharraq
+BH	17	Northern
+BH	14	Southern
+BI	BB	Bubanza
+BI	BM	Bujumbura
+BI	BL	Bujumbura Rural
+BI	BR	Bururi
+BI	CA	Cankuzo
+BI	CI	Cibitoke
+BI	GI	Gitega
+BI	KR	Karuzi
+BI	KY	Kayanza
+BI	KI	Kirundo
+BI	MA	Makamba
+BI	MU	Muramvya
+BI	MY	Muyinga
+BI	MW	Mwaro
+BI	NG	Ngozi
+BI	RM	Rumonge
+BI	RT	Rutana
+BI	RY	Ruyigi
+BJ	AL	Alibori
+BJ	AK	Atakora
+BJ	AQ	Atlantique
+BJ	BO	Borgou
+BJ	CO	Collines
+BJ	DO	Donga
+BJ	KO	Kouffo
+BJ	LI	Littoral
+BJ	MO	Mono
+BJ	OU	Oueme
+BJ	PL	Plateau
+BJ	ZO	Zou
+BN	BE	Belait
+BN	BM	Brunei-Muara
+BN	TE	Temburong
+BN	TU	Tutong
+BO	B	Beni
+BO	H	Chuquisaca
+BO	C	Cochabamba
+BO	L	La Paz
+BO	O	Oruro
+BO	N	Pando
+BO	P	Potosi
+BO	S	Santa Cruz
+BO	T	Tarija
+BQ	BO	Bonaire
+BQ	SA	Saba
+BQ	SE	Sint Eustatius
+BR	AC	Acre
+BR	AL	Alagoas
+BR	AP	Amapa
+BR	AM	Amazonas
+BR	BA	Bahia
+BR	CE	Ceara
+BR	ES	Espirito Santo
+BR	DF	Federal District
+BR	GO	Goias
+BR	MA	Maranhao
+BR	MT	Mato Grosso
+BR	MS	Mato Grosso do Sul
+BR	MG	Minas Gerais
+BR	PA	Para
+BR	PB	Paraiba
+BR	PR	Parana
+BR	PE	Pernambuco
+BR	PI	Piaui
+BR	RJ	Rio de Janeiro
+BR	RN	Rio Grande do Norte
+BR	RS	Rio Grande do Sul
+BR	RO	Rondonia
+BR	RR	Roraima
+BR	SC	Santa Catarina
+BR	SP	Sao Paulo
+BR	SE	Sergipe
+BR	TO	Tocantins
+BS	AK	Acklins
+BS	BY	Berry Islands
+BS	BI	Bimini
+BS	BP	Black Point
+BS	CI	Cat Island
+BS	CO	Central Abaco
+BS	CS	Central Andros
+BS	CE	Central Eleuthera
+BS	CK	Crooked Island
+BS	EG	East Grand Bahama
+BS	EX	Exuma
+BS	FP	Freeport
+BS	GC	Grand Cay
+BS	HI	Harbour Island
+BS	HT	Hope Town
+BS	IN	Inagua
+BS	LI	Long Island
+BS	MC	Mangrove Cay
+BS	MG	Mayaguana
+BS	MI	Moore’s Island
+BS	NP	New Providence
+BS	NO	North Abaco
+BS	NS	North Andros
+BS	NE	North Eleuthera
+BS	RI	Ragged Island
+BS	RC	Rum Cay
+BS	SS	San Salvador
+BS	SO	South Abaco
+BS	SA	South Andros
+BS	SE	South Eleuthera
+BS	SW	Spanish Wells
+BS	WG	West Grand Bahama
+BT	33	Bumthang
+BT	12	Chukha
+BT	22	Dagana
+BT	GA	Gasa
+BT	13	Haa
+BT	44	Lhuntse
+BT	42	Mongar
+BT	11	Paro
+BT	43	Pemagatshel
+BT	23	Punakha
+BT	45	Samdrup Jongkhar
+BT	14	Samtse
+BT	31	Sarpang
+BT	15	Thimphu
+BT	41	Trashigang
+BT	TY	Trashiyangtse
+BT	32	Trongsa
+BT	21	Tsirang
+BT	24	Wangdue Phodrang
+BT	34	Zhemgang
+BW	CE	Central
+BW	CH	Chobe
+BW	FR	Francistown
+BW	GA	Gaborone
+BW	GH	Ghanzi
+BW	JW	Jwaneng
+BW	KG	Kgalagadi
+BW	KL	Kgatleng
+BW	KW	Kweneng
+BW	LO	Lobatse
+BW	NE	North East
+BW	NW	North West
+BW	SP	Selibe Phikwe
+BW	SE	South East
+BW	SO	Southern
+BW	ST	Sowa Town
+BY	BR	Brest
+BY	HO	Homel
+BY	HR	Hrodna
+BY	MA	Magileu
+BY	HM	Minsk
+BY	MI	Minsk Region
+BY	VI	Vitebsk
+BZ	BZ	Belize
+BZ	CY	Cayo
+BZ	CZL	Corozal
+BZ	OW	Orange Walk
+BZ	SC	Stann Creek
+BZ	TOL	Toledo
+CA	AB	Alberta
+CA	BC	British Columbia
+CA	MB	Manitoba
+CA	NB	New Brunswick
+CA	NL	Newfoundland and Labrador
+CA	NT	Northwest Territories
+CA	NS	Nova Scotia
+CA	NU	Nunavut
+CA	ON	Ontario
+CA	PE	Prince Edward Island
+CA	QC	Quebec
+CA	SK	Saskatchewan
+CA	YT	Yukon
+CD	BC	Bas-Congo
+CD	BU	Bas-Uele
+CD	EQ	Equateur
+CD	HK	Haut-Katanga
+CD	HL	Haut-Lomami
+CD	HU	Haut-Uele
+CD	IT	Ituri
+CD	KS	Kasai
+CD	KC	Kasai Central
+CD	KE	Kasai-Oriental
+CD	KN	Kinshasa
+CD	KG	Kwango
+CD	KL	Kwilu
+CD	LO	Lomami
+CD	LU	Lualaba
+CD	MN	Mai-Ndombe
+CD	MA	Maniema
+CD	MO	Mongala
+CD	NU	Nord-Ubangi
+CD	NK	North Kivu
+CD	SA	Sankuru
+CD	SK	South Kivu
+CD	SU	Sud-Ubangi
+CD	TA	Tanganyika
+CD	TO	Tshopo
+CD	TU	Tshuapa
+CF	BB	Bamingui-Bangoran
+CF	BGF	Bangui
+CF	BK	Basse-Kotto
+CF	HM	Haut-Mbomou
+CF	HK	Haute-Kotto
+CF	KG	Kemo
+CF	LB	Lobaye
+CF	HS	Mambere-Kadei
+CF	MB	Mbomou
+CF	KB	Nana-Grebizi
+CF	NM	Nana-Mambere
+CF	MP	Ombella-M’Poko
+CF	UK	Ouaka
+CF	AC	Ouham
+CF	OP	Ouham-Pende
+CF	SE	Sangha-Mbaere
+CF	VK	Vakaga
+CG	11	Bouenza
+CG	BZV	Brazzaville
+CG	8	Cuvette
+CG	15	Cuvette-Ouest
+CG	5	Kouilou
+CG	2	Lekoumou
+CG	7	Likouala
+CG	9	Niari
+CG	14	Plateaux
+CG	16	Pointe-Noire
+CG	12	Pool
+CG	13	Sangha
+CH	AG	Aargau
+CH	AR	Appenzell Ausserrhoden
+CH	AI	Appenzell Innerrhoden
+CH	BL	Basel-Landschaft
+CH	BS	Basel-Stadt
+CH	BE	Bern
+CH	FR	Fribourg
+CH	GE	Geneva
+CH	GL	Glarus
+CH	GR	Graubunden
+CH	JU	Jura
+CH	LU	Lucerne
+CH	NE	Neuchatel
+CH	NW	Nidwalden
+CH	OW	Obwalden
+CH	SH	Schaffhausen
+CH	SZ	Schwyz
+CH	SO	Solothurn
+CH	SG	St. Gallen
+CH	TG	Thurgau
+CH	TI	Ticino
+CH	UR	Uri
+CH	VS	Valais
+CH	VD	Vaud
+CH	ZG	Zug
+CH	ZH	Zurich
+CI	AB	Abidjan
+CI	BS	Bas-Sassandra2
+CI	CM	Comoe
+CI	DN	Denguele2
+CI	GD	Goh-Djiboua
+CI	LC	Lacs2
+CI	LG	Lagunes2
+CI	MG	Montagnes
+CI	SM	Sassandra-Marahoue
+CI	SV	Savanes
+CI	VB	Vallee du Bandama2
+CI	WR	Woroba
+CI	YM	Yamoussoukro
+CI	ZZ	Zanzan2
+CL	AN	Antofagasta
+CL	AR	Araucania
+CL	AP	Arica y Parinacota
+CL	AT	Atacama
+CL	AI	Aysen
+CL	BI	Bio Bio
+CL	CO	Coquimbo
+CL	LI	Libertador General Bernardo O’Higgins
+CL	LL	Los Lagos
+CL	LR	Los Rios
+CL	MA	Magallanes Region
+CL	ML	Maule
+CL	NB	Nuble
+CL	RM	Santiago Metropolitan
+CL	TA	Tarapaca
+CL	VS	Valparaiso
+CM	AD	Adamawa
+CM	CE	Centre
+CM	ES	East
+CM	EN	Far North
+CM	LT	Littoral
+CM	NO	North
+CM	NW	Northwest
+CM	SU	South
+CM	SW	Southwest
+CM	OU	West
+CN	AH	Anhui
+CN	BJ	Beijing
+CN	CQ	Chongqing
+CN	FJ	Fujian
+CN	GS	Gansu
+CN	GD	Guangdong
+CN	GX	Guangxi
+CN	GZ	Guizhou
+CN	HI	Hainan
+CN	HE	Hebei
+CN	HL	Heilongjiang
+CN	HA	Henan
+CN	HK	Hong Kong
+CN	HB	Hubei
+CN	HN	Hunan
+CN	NM	Inner Mongolia
+CN	JS	Jiangsu
+CN	JX	Jiangxi
+CN	JL	Jilin
+CN	LN	Liaoning
+CN	MO	Macau
+CN	NX	Ningxia
+CN	QH	Qinghai
+CN	SN	Shaanxi
+CN	SD	Shandong
+CN	SH	Shanghai
+CN	SX	Shanxi
+CN	SC	Sichuan
+CN	TW	Taiwan
+CN	TJ	Tianjin
+CN	XZ	Tibet
+CN	XJ	Xinjiang
+CN	YN	Yunnan
+CN	ZJ	Zhejiang
+CO	AMA	Amazonas
+CO	ANT	Antioquia
+CO	ARA	Arauca
+CO	ATL	Atlantico
+CO	BOL	Bolivar
+CO	BOY	Boyaca
+CO	CAL	Caldas
+CO	DC	Capital District
+CO	CAQ	Caqueta
+CO	CAS	Casanare
+CO	CAU	Cauca
+CO	CES	Cesar
+CO	CHO	Choco
+CO	COR	Cordoba
+CO	CUN	Cundinamarca
+CO	GUA	Guainia
+CO	GUV	Guaviare
+CO	HUI	Huila
+CO	LAG	La Guajira
+CO	MAG	Magdalena
+CO	MET	Meta
+CO	NAR	Narino
+CO	NSA	Norte de Santander
+CO	PUT	Putumayo
+CO	QUI	Quindio
+CO	RIS	Risaralda
+CO	SAP	San Andres & Providencia
+CO	SAN	Santander
+CO	SUC	Sucre
+CO	TOL	Tolima
+CO	VAC	Valle del Cauca
+CO	VAU	Vaupes
+CO	VID	Vichada
+CR	A	Alajuela
+CR	C	Cartago
+CR	G	Guanacaste
+CR	H	Heredia
+CR	L	Limon
+CR	P	Puntarenas
+CR	SJ	San Jose
+CU	15	Artemisa
+CU	09	Camaguey
+CU	08	Ciego de Avila
+CU	06	Cienfuegos
+CU	12	Granma
+CU	14	Guantanamo
+CU	03	Havana
+CU	11	Holguin
+CU	99	Isla de la Juventud
+CU	10	Las Tunas
+CU	04	Matanzas
+CU	16	Mayabeque
+CU	01	Pinar del Rio
+CU	07	Sancti Spiritus
+CU	13	Santiago de Cuba
+CU	05	Villa Clara
+CV	B	Barlavento Islands
+CV	S	Sotavento Islands
+CY	04	Famagusta
+CY	06	Kyrenia
+CY	03	Larnaca
+CY	02	Limassol
+CY	01	Nicosia
+CY	05	Paphos
+CZ	31	Jihocesky
+CZ	64	Jihomoravsky
+CZ	41	Karlovarsky
+CZ	52	Kralovehradecky
+CZ	51	Liberecky
+CZ	80	Moravskoslezsky
+CZ	71	Olomoucky
+CZ	53	Pardubicky
+CZ	32	Plzensky
+CZ	10	Prague, Hlavni mesto
+CZ	20	Stredocesky
+CZ	42	Ustecky
+CZ	63	Vysocina
+CZ	72	Zlinsky
+DE	BW	Baden-Wurttemberg
+DE	BY	Bavaria
+DE	BE	Berlin
+DE	BB	Brandenburg
+DE	HB	Bremen
+DE	HH	Hamburg
+DE	HE	Hesse
+DE	NI	Lower Saxony
+DE	MV	Mecklenburg-Vorpommern
+DE	NW	North Rhine-Westphalia
+DE	RP	Rhineland-Palatinate
+DE	SL	Saarland
+DE	SN	Saxony
+DE	ST	Saxony-Anhalt
+DE	SH	Schleswig-Holstein
+DE	TH	Thuringia
+DJ	AS	Ali Sabieh
+DJ	AR	Arta
+DJ	DI	Dikhil
+DJ	DJ	Djibouti
+DJ	OB	Obock
+DJ	TA	Tadjourah
+DK	84	Capital Region
+DK	82	Central Denmark
+DK	81	Northern Denmark
+DK	83	Southern Denmark
+DK	85	Zealand
+DM	02	Saint Andrew
+DM	03	Saint David
+DM	04	Saint George
+DM	05	Saint John
+DM	06	Saint Joseph
+DM	07	Saint Luke
+DM	08	Saint Mark
+DM	09	Saint Patrick
+DM	10	Saint Paul
+DM	11	Saint Peter
+DO	33	Cibao Nordeste
+DO	34	Cibao Noroeste
+DO	35	Cibao Norte
+DO	36	Cibao Sur
+DO	37	El Valle
+DO	38	Enriquillo
+DO	39	Higuamo
+DO	40	Ozama
+DO	41	Valdesia
+DO	42	Yuma
+DZ	01	Adrar
+DZ	44	Ain Defla
+DZ	46	Ain Temouchent
+DZ	16	Algiers
+DZ	23	Annaba
+DZ	05	Batna
+DZ	08	Bechar
+DZ	06	Bejaia
+DZ	52	Beni Abbes
+DZ	07	Biskra
+DZ	09	Blida
+DZ	50	Bordj Badji Mokhtar
+DZ	34	Bordj Bou Arreridj
+DZ	10	Bouira
+DZ	35	Boumerdes
+DZ	02	Chlef
+DZ	25	Constantine
+DZ	56	Djanet
+DZ	17	Djelfa
+DZ	32	El Bayadh
+DZ	57	El Meghaier
+DZ	58	El Meniaa
+DZ	39	El Oued
+DZ	36	El Tarf
+DZ	47	Ghardaia
+DZ	24	Guelma
+DZ	33	Illizi
+DZ	54	In Guezzam
+DZ	53	In Salah
+DZ	18	Jijel
+DZ	40	Khenchela
+DZ	03	Laghouat
+DZ	28	M’Sila
+DZ	29	Mascara
+DZ	26	Medea
+DZ	43	Mila
+DZ	27	Mostaganem
+DZ	45	Naama
+DZ	31	Oran
+DZ	30	Ouargla
+DZ	51	Ouled Djellal
+DZ	04	Oum El Bouaghi
+DZ	48	Relizane
+DZ	20	Saida
+DZ	19	Setif
+DZ	22	Sidi Bel Abbes
+DZ	21	Skikda
+DZ	41	Souk Ahras
+DZ	11	Tamanghasset
+DZ	12	Tebessa
+DZ	14	Tiaret
+DZ	49	Timimoun
+DZ	37	Tindouf
+DZ	42	Tipasa
+DZ	38	Tissemsilt
+DZ	15	Tizi Ouzou
+DZ	13	Tlemcen
+DZ	55	Touggourt
+EC	A	Azuay
+EC	B	Bolivar
+EC	F	Canar
+EC	C	Carchi
+EC	H	Chimborazo
+EC	X	Cotopaxi
+EC	O	El Oro
+EC	E	Esmeraldas
+EC	W	Galapagos
+EC	G	Guayas
+EC	I	Imbabura
+EC	L	Loja
+EC	R	Los Rios
+EC	M	Manabi
+EC	S	Morona-Santiago
+EC	N	Napo
+EC	D	Orellana
+EC	Y	Pastaza
+EC	P	Pichincha
+EC	SE	Santa Elena
+EC	SD	Santo Domingo de los Tsachilas
+EC	U	Sucumbios
+EC	T	Tungurahua
+EC	Z	Zamora-Chinchipe
+EE	37	Harju
+EE	39	Hiiu
+EE	45	Ida-Virumaa
+EE	52	Jarvamaa
+EE	50	Jogevamaa
+EE	60	Laane-Virumaa
+EE	56	Laanemaa
+EE	68	Parnumaa
+EE	64	Polvamaa
+EE	71	Raplamaa
+EE	74	Saare
+EE	79	Tartumaa
+EE	81	Valgamaa
+EE	84	Viljandi
+EE	87	Vorumaa
+EG	SHR	Al Sharqia
+EG	ALX	Alexandria
+EG	ASN	Aswan
+EG	AST	Asyut
+EG	BH	Beheira
+EG	BNS	Beni Suef
+EG	C	Cairo
+EG	DK	Dakahlia
+EG	DT	Damietta
+EG	FYM	Faiyum
+EG	GH	Gharbia
+EG	GZ	Giza
+EG	IS	Ismailia
+EG	KFS	Kafr el-Sheikh
+EG	LX	Luxor
+EG	MT	Matrouh
+EG	MN	Minya
+EG	MNF	Monufia
+EG	WAD	New Valley
+EG	SIN	North Sinai
+EG	PTS	Port Said
+EG	KB	Qalyubia
+EG	KN	Qena
+EG	BA	Red Sea
+EG	SHG	Sohag
+EG	JS	South Sinai
+EG	SUZ	Suez
+ER	AN	Anseba
+ER	DU	Debub
+ER	GB	Gash-Barka
+ER	MA	Maekel
+ER	SK	Northern Red Sea
+ER	DK	Southern Red Sea
+ES	AN	Andalusia
+ES	AR	Aragon
+ES	AS	Asturias
+ES	IB	Balearic Islands
+ES	PV	Basque Country
+ES	CN	Canary Islands
+ES	CB	Cantabria
+ES	CL	Castile and Leon
+ES	CM	Castile-La Mancha
+ES	CT	Catalonia
+ES	CE	Ceuta
+ES	EX	Extremadura
+ES	GA	Galicia
+ES	RI	La Rioja
+ES	MD	Madrid Autonomous Community
+ES	ML	Melilla
+ES	MC	Murcia Region
+ES	NC	Navarra Chartered Community
+ES	VC	Valencian Community
+ET	AA	Addis Ababa
+ET	AF	Afar
+ET	AM	Amhara
+ET	BE	Benishangul-Gumuz
+ET	DD	Dire Dawa
+ET	GA	Gambela
+ET	HA	Harari
+ET	OR	Oromia
+ET	SI	Sidama
+ET	SO	Somali
+ET	SN	Southern Nations, Nationalities, and Peoples
+ET	SW	Southwest Ethiopia Peoples
+ET	TI	Tigray
+FI	01	Aland Islands
+FI	08	Central Finland
+FI	07	Central Ostrobothnia
+FI	05	Kainuu
+FI	09	Kymenlaakso
+FI	10	Lapland
+FI	13	North Karelia
+FI	14	Northern Ostrobothnia
+FI	15	Northern Savonia
+FI	12	Ostrobothnia
+FI	16	Paijanne Tavastia
+FI	11	Pirkanmaa
+FI	17	Satakunta
+FI	02	South Karelia
+FI	03	Southern Ostrobothnia
+FI	04	Southern Savonia
+FI	19	Southwest Finland
+FI	06	Tavastia Proper
+FI	18	Uusimaa
+FJ	C	Central
+FJ	E	Eastern
+FJ	N	Northern
+FJ	R	Rotuma
+FJ	W	Western
+FM	TRK	Chuuk
+FM	KSA	Kosrae
+FM	PNI	Pohnpei
+FM	YAP	Yap
+FR	ARA	Auvergne-Rhone-Alpes
+FR	BRE	Brittany
+FR	BFC	Burgundy-Franche-Comte
+FR	CVL	Centre-Val de Loire
+FR	CP	Clipperton Island
+FR	20R	Corse
+FR	PF	French Polynesia
+FR	TF	French Southern and Antarctic Lands
+FR	GES	Grand-Est
+FR	971	Guadeloupe
+FR	973	Guyane (francaise)
+FR	HDF	Hauts-de-France
+FR	IDF	Ile-de-France2
+FR	974	La Reunion
+FR	972	Martinique
+FR	976	Mayotte
+FR	NC	New Caledonia
+FR	NOR	Normandie
+FR	NAQ	Nouvelle-Aquitaine
+FR	OCC	Occitanie
+FR	PDL	Pays-de-la-Loire
+FR	PAC	Provence-Alpes-Cote-d’Azur
+FR	BL	St. Barthelemy
+FR	MF	St. Martin
+FR	PM	St. Pierre & Miquelon
+FR	WF	Wallis & Futuna
+GA	1	Estuaire
+GA	2	Haut-Ogooue
+GA	3	Moyen-Ogooue
+GA	4	Ngounie
+GA	5	Nyanga
+GA	6	Ogooue-Ivindo
+GA	7	Ogooue-Lolo
+GA	8	Ogooue-Maritime
+GA	9	Woleu-Ntem
+GB	ENG	England
+GB	NIR	Northern Ireland
+GB	SCT	Scotland
+GB	WLS	Wales
+GD	10	Carriacou and Petite Martinique
+GD	01	Saint Andrew
+GD	02	Saint David
+GD	03	Saint George
+GD	04	Saint John
+GD	05	Saint Mark
+GD	06	Saint Patrick
+GE	AB	Abkhazia
+GE	AJ	Adjara
+GE	GU	Guria
+GE	IM	Imereti
+GE	KA	Kakheti
+GE	KK	Kvemo Kartli
+GE	MM	Mtskheta-Mtianeti
+GE	RL	Racha-Lechkhumi and Kvemo Svaneti
+GE	SZ	Samegrelo-Zemo Svaneti
+GE	SJ	Samtskhe-Javakheti
+GE	SK	Shida Kartli
+GE	TB	Tbilisi
+GH	AF	Ahafo
+GH	AH	Ashanti
+GH	BO	Bono
+GH	BE	Bono East
+GH	CP	Central
+GH	EP	Eastern
+GH	AA	Greater Accra
+GH	NE	North East
+GH	NP	Northern
+GH	OT	Oti
+GH	SV	Savannah
+GH	UE	Upper East
+GH	UW	Upper West
+GH	TV	Volta
+GH	WP	Western
+GH	WN	Western North
+GL	AV	Avannaata Kommunia
+GL	QT	Kommune Qeqertalik
+GL	KU	Kujalleq
+GL	QE	Qeqqata
+GL	SM	Sermersooq
+GM	B	Banjul
+GM	M	Central River Division
+GM	L	Lower River Division
+GM	N	North Bank Division
+GM	U	Upper River Division
+GM	W	West Coast Division
+GN	B	Boke Region
+GN	C	Conakry
+GN	F	Faranah Region
+GN	K	Kankan Region
+GN	D	Kindia Region
+GN	L	Labe Region
+GN	M	Mamou Region
+GN	N	Nzerekore Region
+GQ	I	Insular
+GQ	C	Rio Muni
+GR	I	Attica
+GR	H	Central Greece
+GR	B	Central Macedonia
+GR	M	Crete
+GR	A	East Macedonia and Thrace
+GR	D	Epirus
+GR	F	Ionian Islands
+GR	69	Mount Athos
+GR	K	North Aegean
+GR	J	Peloponnese
+GR	L	South Aegean
+GR	E	Thessaly
+GR	G	West Greece
+GR	C	West Macedonia
+GT	16	Alta Verapaz
+GT	15	Baja Verapaz
+GT	04	Chimaltenango
+GT	20	Chiquimula
+GT	02	El Progreso
+GT	05	Escuintla
+GT	01	Guatemala
+GT	13	Huehuetenango
+GT	18	Izabal
+GT	21	Jalapa
+GT	22	Jutiapa
+GT	17	Peten
+GT	09	Quetzaltenango
+GT	14	Quiche
+GT	11	Retalhuleu
+GT	03	Sacatepequez
+GT	12	San Marcos
+GT	06	Santa Rosa
+GT	07	Solola
+GT	10	Suchitepequez
+GT	08	Totonicapan
+GT	19	Zacapa
+GW	BS	Bissau
+GW	L	Leste
+GW	N	Norte
+GW	S	Sul
+GY	BA	Barima-Waini
+GY	CU	Cuyuni-Mazaruni
+GY	DE	Demerara-Mahaica
+GY	EB	East Berbice-Corentyne
+GY	ES	Essequibo Islands-West Demerara
+GY	MA	Mahaica-Berbice
+GY	PM	Pomeroon-Supenaam
+GY	PT	Potaro-Siparuni
+GY	UD	Upper Demerara-Berbice
+GY	UT	Upper Takutu-Upper Essequibo
+HN	AT	Atlantida
+HN	IB	Bay Islands
+HN	CH	Choluteca
+HN	CL	Colon
+HN	CM	Comayagua
+HN	CP	Copan
+HN	CR	Cortes
+HN	EP	El Paraiso
+HN	FM	Francisco Morazan
+HN	GD	Gracias a Dios
+HN	IN	Intibuca
+HN	LP	La Paz
+HN	LE	Lempira
+HN	OC	Ocotepeque
+HN	OL	Olancho
+HN	SB	Santa Barbara
+HN	VA	Valle
+HN	YO	Yoro
+HR	07	Bjelovar-Bilogora
+HR	12	Brod-Posavina
+HR	19	Dubrovnik-Neretva
+HR	18	Istria
+HR	04	Karlovac
+HR	06	Koprivnica-Krizevci
+HR	02	Krapina-Zagorje
+HR	09	Lika-Senj
+HR	20	Međimurje
+HR	14	Osijek-Baranja
+HR	11	Pozega-Slavonia
+HR	08	Primorje-Gorski Kotar
+HR	15	Sibenik-Knin
+HR	03	Sisak-Moslavina
+HR	17	Split-Dalmatia
+HR	05	Varazdin
+HR	10	Virovitica-Podravina
+HR	16	Vukovar-Syrmia
+HR	13	Zadar
+HR	21	Zagreb
+HR	01	Zagreb County
+HT	AR	Artibonite
+HT	CE	Centre
+HT	GA	Grand’Anse
+HT	NI	Nippes
+HT	ND	Nord
+HT	NE	Nord-Est
+HT	NO	Nord-Ouest
+HT	OU	Ouest
+HT	SD	Sud
+HT	SE	Sud-Est
+HU	BK	Bacs-Kiskun
+HU	BA	Baranya
+HU	BE	Bekes
+HU	BC	Bekescsaba
+HU	BZ	Borsod-Abauj-Zemplen
+HU	BU	Budapest
+HU	CS	Csongrad
+HU	DE	Debrecen
+HU	DU	Dunaujvaros
+HU	EG	Eger
+HU	ER	Erd
+HU	FE	Fejer
+HU	GY	Gyor
+HU	GS	Gyor-Moson-Sopron
+HU	HB	Hajdu-Bihar
+HU	HE	Heves
+HU	HV	Hodmezovasarhely
+HU	JN	Jasz-Nagykun-Szolnok
+HU	KV	Kaposvar
+HU	KM	Kecskemet
+HU	KE	Komarom-Esztergom
+HU	MI	Miskolc
+HU	NK	Nagykanizsa
+HU	NO	Nograd
+HU	NY	Nyiregyhaza
+HU	PS	Pecs
+HU	PE	Pest
+HU	ST	Salgotarjan
+HU	SO	Somogy
+HU	SN	Sopron
+HU	SZ	Szabolcs-Szatmar-Bereg
+HU	SD	Szeged
+HU	SF	Szekesfehervar
+HU	SS	Szekszard
+HU	SK	Szolnok
+HU	SH	Szombathely
+HU	TB	Tatabanya
+HU	TO	Tolna
+HU	VA	Vas
+HU	VM	Veszprem
+HU	VE	Veszprem County
+HU	ZA	Zala
+HU	ZE	Zalaegerszeg
+ID	JW	Java
+ID	KA	Kalimantan
+ID	NU	Lesser Sunda Islands
+ID	ML	Maluku Islands
+ID	PP	Papua Islands
+ID	SL	Sulawesi
+ID	SM	Sumatra
+IE	C	Connacht
+IE	L	Leinster
+IE	M	Munster
+IE	U	Ulster
+IL	M	Central District
+IL	HA	Haifa District
+IL	JM	Jerusalem
+IL	Z	Northern District
+IL	D	Southern District
+IL	TA	Tel Aviv District
+IN	AN	Andaman and Nicobar Islands
+IN	AP	Andhra Pradesh
+IN	AR	Arunachal Pradesh
+IN	AS	Assam
+IN	BR	Bihar
+IN	CH	Chandigarh
+IN	CG	Chhattisgarh
+IN	DH	Dadra and Nagar Haveli and Daman and Diu
+IN	DL	Delhi
+IN	GA	Goa
+IN	GJ	Gujarat
+IN	HR	Haryana
+IN	HP	Himachal Pradesh
+IN	JK	Jammu and Kashmir
+IN	JH	Jharkhand
+IN	KA	Karnataka
+IN	KL	Kerala
+IN	LA	Ladakh
+IN	LD	Lakshadweep
+IN	MP	Madhya Pradesh
+IN	MH	Maharashtra
+IN	MN	Manipur
+IN	ML	Meghalaya
+IN	MZ	Mizoram
+IN	NL	Nagaland
+IN	OD	Odisha
+IN	PY	Puducherry
+IN	PB	Punjab
+IN	RJ	Rajasthan
+IN	SK	Sikkim
+IN	TN	Tamil Nadu
+IN	TS	Telangana
+IN	TR	Tripura
+IN	UP	Uttar Pradesh
+IN	UK	Uttarakhand
+IN	WB	West Bengal
+IQ	AN	Al Anbar
+IQ	MU	Al Muthanna
+IQ	QA	Al-Qadisiyyah
+IQ	BB	Babylon
+IQ	BG	Baghdad
+IQ	BA	Basra
+IQ	DQ	Dhi Qar
+IQ	DI	Diyala
+IQ	KA	Karbala
+IQ	KI	Kirkuk
+IQ	KR	Kurdistan
+IQ	MA	Maysan
+IQ	NA	Najaf
+IQ	NI	Nineveh
+IQ	SD	Saladin
+IQ	WA	Wasit
+IR	03	Ardabil
+IR	06	Bushehr
+IR	08	Chaharmahal and Bakhtiari
+IR	01	East Azerbaijan
+IR	14	Fars
+IR	19	Gilan
+IR	27	Golestan
+IR	24	Hamadan
+IR	23	Hormozgan
+IR	05	Ilam
+IR	04	Isfahan
+IR	15	Kerman
+IR	17	Kermanshah
+IR	09	Khorasan-e Razavi
+IR	10	Khuzestan
+IR	18	Kohgiluyeh and Boyer-Ahmad
+IR	16	Kurdistan
+IR	20	Lorestan
+IR	00	Markazi
+IR	22	Markazi
+IR	21	Mazandaran
+IR	28	Qazvin
+IR	26	Qom
+IR	30	Razavi Khorasan
+IR	12	Semnan
+IR	13	Sistan and Baluchestan
+IR	29	South Khorasan
+IR	07	Tehran
+IR	02	West Azarbaijan
+IR	25	Yazd
+IR	11	Zanjan
+IS	1	Capital
+IS	7	Eastern
+IS	6	Northeastern
+IS	5	Northwestern
+IS	8	Southern
+IS	2	Southern Peninsula
+IS	3	Western
+IS	4	Westfjords
+IT	65	Abruzzo
+IT	23	Aosta Valley
+IT	75	Apulia
+IT	77	Basilicata
+IT	78	Calabria
+IT	72	Campania
+IT	45	Emilia-Romagna
+IT	36	Friuli–Venezia Giulia
+IT	62	Lazio
+IT	42	Liguria
+IT	25	Lombardy
+IT	57	Marche
+IT	67	Molise
+IT	21	Piedmont
+IT	88	Sardinia
+IT	82	Sicily
+IT	32	Trentino-South Tyrol
+IT	52	Tuscany
+IT	55	Umbria
+IT	34	Veneto
+JM	13	Clarendon
+JM	09	Hanover
+JM	01	Kingston
+JM	12	Manchester
+JM	04	Portland
+JM	02	Saint Andrew
+JM	06	Saint Ann
+JM	14	Saint Catherine
+JM	11	Saint Elizabeth
+JM	08	Saint James
+JM	05	Saint Mary
+JM	03	Saint Thomas
+JM	07	Trelawny
+JM	10	Westmoreland
+JO	AJ	Ajloun
+JO	AM	Amman
+JO	AQ	Aqaba
+JO	BA	Balqa
+JO	IR	Irbid
+JO	JA	Jerash
+JO	KA	Karak
+JO	MN	Ma’an
+JO	MD	Madaba
+JO	MA	Mafraq
+JO	AT	Tafilah
+JO	AZ	Zarqa
+JP	23	Aichi
+JP	05	Akita
+JP	02	Aomori
+JP	12	Chiba
+JP	38	Ehime
+JP	18	Fukui
+JP	40	Fukuoka
+JP	07	Fukushima
+JP	21	Gifu
+JP	10	Gunma
+JP	34	Hiroshima
+JP	01	Hokkaido
+JP	28	Hyogo
+JP	08	Ibaraki
+JP	17	Ishikawa
+JP	03	Iwate
+JP	37	Kagawa
+JP	46	Kagoshima
+JP	14	Kanagawa
+JP	39	Kochi
+JP	43	Kumamoto
+JP	26	Kyoto
+JP	24	Mie
+JP	04	Miyagi
+JP	45	Miyazaki
+JP	20	Nagano
+JP	42	Nagasaki
+JP	29	Nara
+JP	15	Niigata
+JP	44	Oita
+JP	33	Okayama
+JP	47	Okinawa
+JP	27	Osaka
+JP	41	Saga
+JP	11	Saitama
+JP	25	Shiga
+JP	32	Shimane
+JP	22	Shizuoka
+JP	09	Tochigi
+JP	36	Tokushima
+JP	13	Tokyo
+JP	31	Tottori
+JP	16	Toyama
+JP	30	Wakayama
+JP	06	Yamagata
+JP	35	Yamaguchi
+JP	19	Yamanashi
+KE	01	Baringo
+KE	02	Bomet
+KE	03	Bungoma
+KE	04	Busia
+KE	05	Elgeyo-Marakwet
+KE	06	Embu
+KE	07	Garissa
+KE	08	Homa Bay
+KE	09	Isiolo
+KE	10	Kajiado
+KE	11	Kakamega
+KE	12	Kericho
+KE	13	Kiambu
+KE	14	Kilifi
+KE	15	Kirinyaga
+KE	16	Kisii
+KE	17	Kisumu
+KE	18	Kitui
+KE	19	Kwale
+KE	20	Laikipia
+KE	21	Lamu
+KE	22	Machakos
+KE	23	Makueni
+KE	24	Mandera
+KE	25	Marsabit
+KE	26	Meru
+KE	27	Migori
+KE	28	Mombasa
+KE	29	Murang’a
+KE	30	Nairobi County
+KE	31	Nakuru
+KE	32	Nandi
+KE	33	Narok
+KE	34	Nyamira
+KE	35	Nyandarua
+KE	36	Nyeri
+KE	37	Samburu
+KE	38	Siaya
+KE	39	Taita-Taveta
+KE	40	Tana River
+KE	41	Tharaka-Nithi
+KE	42	Trans Nzoia
+KE	43	Turkana
+KE	44	Uasin Gishu
+KE	45	Vihiga
+KE	46	Wajir
+KE	47	West Pokot
+KG	B	Batken
+KG	GB	Bishkek
+KG	C	Chuy
+KG	Y	Issyk-Kul
+KG	J	Jalal-Abad
+KG	N	Naryn
+KG	GO	Osh
+KG	O	Osh Region
+KG	T	Talas
+KH	1	Banteay Meanchey
+KH	2	Battambang
+KH	3	Kampong Cham
+KH	4	Kampong Chhnang
+KH	5	Kampong Speu
+KH	6	Kampong Thom
+KH	7	Kampot
+KH	8	Kandal
+KH	23	Kep
+KH	9	Koh Kong
+KH	10	Kratie
+KH	11	Mondulkiri
+KH	22	Oddar Meanchey
+KH	24	Pailin
+KH	12	Phnom Penh
+KH	13	Preah Vihear
+KH	14	Prey Veng
+KH	15	Pursat
+KH	16	Ratanakiri
+KH	17	Siem Reap
+KH	18	Sihanoukville
+KH	19	Stung Treng
+KH	20	Svay Rieng
+KH	21	Takeo
+KH	25	Tbong Khmum
+KI	G	Gilbert Islands
+KI	L	Line Islands
+KI	P	Phoenix Islands
+KM	A	Anjouan
+KM	G	Grande Comore
+KM	M	Moheli
+KN	N	Nevis
+KN	K	Saint Kitts
+KP	04	Chagang
+KP	15	Kaeseong
+KP	07	Kangwon
+KP	14	Nampho
+KP	09	North Hamgyong
+KP	06	North Hwanghae
+KP	03	North Pyongan
+KP	01	Pyongyang
+KP	13	Rason
+KP	10	Ryanggang
+KP	08	South Hamgyong
+KP	05	South Hwanghae
+KP	02	South Pyongan
+KR	26	Busan
+KR	27	Daegu
+KR	30	Daejeon
+KR	42	Gangwon
+KR	29	Gwangju City
+KR	41	Gyeonggi
+KR	28	Incheon
+KR	49	Jeju
+KR	43	North Chungcheong
+KR	47	North Gyeongsang
+KR	45	North Jeolla
+KR	50	Sejong
+KR	11	Seoul
+KR	44	South Chungcheong
+KR	48	South Gyeongsang
+KR	46	South Jeolla
+KR	31	Ulsan
+KW	AH	Al Ahmadi
+KW	KU	Al Asimah
+KW	FA	Al Farwaniyah
+KW	JA	Al Jahra
+KW	HA	Hawalli
+KW	MU	Mubarak Al-Kabeer
+KZ	10	Abay oblysy
+KZ	75	Almaty
+KZ	19	Almaty oblysy
+KZ	11	Aqmola oblysy
+KZ	15	Aqtobe oblysy
+KZ	71	Astana
+KZ	23	Atyrau oblysy
+KZ	27	Batys Qazaqstan oblysy
+KZ	47	Mangghystau oblysy
+KZ	55	Pavlodar oblysy
+KZ	35	Qaraghandy oblysy
+KZ	39	Qostanay oblysy
+KZ	43	Qyzylorda oblysy
+KZ	63	Shyghys Qazaqstan oblysy
+KZ	79	Shymkent
+KZ	59	Soltustik Qazaqstan oblysy
+KZ	61	Turkistan oblysy
+KZ	62	Ulytau oblysy
+KZ	31	Zhambyl oblysy
+KZ	33	Zhetisu oblysy
+LA	AT	Attapeu
+LA	BK	Bokeo
+LA	BL	Bolikhamsai
+LA	CH	Champasak
+LA	HO	Houaphanh
+LA	KH	Khammouane
+LA	LM	Luang Namtha
+LA	LP	Luang Prabang
+LA	OU	Oudomxay
+LA	PH	Phongsaly
+LA	XA	Sainyabuli
+LA	SL	Salavan
+LA	SV	Savannakhet
+LA	XE	Sekong
+LA	VT	Vientiane
+LA	VI	Vientiane Province
+LA	XS	Xaisomboun
+LA	XI	Xiangkhouang
+LB	AK	Akkar
+LB	BH	Baalbek-Hermel
+LB	BA	Beirut
+LB	BI	Beqaa
+LB	JL	Mount Lebanon
+LB	NA	Nabatieh
+LB	AS	North
+LB	JA	South
+LC	01	Anse la Raye
+LC	12	Canaries
+LC	02	Castries
+LC	03	Choiseul
+LC	05	Dennery
+LC	06	Gros Islet
+LC	07	Laborie
+LC	08	Micoud
+LC	10	Soufriere
+LC	11	Vieux Fort
+LI	01	Balzers
+LI	02	Eschen
+LI	03	Gamprin
+LI	04	Mauren
+LI	05	Planken
+LI	06	Ruggell
+LI	07	Schaan
+LI	08	Schellenberg
+LI	09	Triesen
+LI	10	Triesenberg
+LI	11	Vaduz
+LK	2	Central
+LK	5	Eastern
+LK	7	North Central
+LK	6	North Western
+LK	4	Northern
+LK	9	Sabaragamuwa
+LK	3	Southern
+LK	8	Uva
+LK	1	Western
+LR	BM	Bomi
+LR	BG	Bong
+LR	GP	Gbarpolu
+LR	GB	Grand Bassa
+LR	CM	Grand Cape Mount
+LR	GG	Grand Gedeh
+LR	GK	Grand Kru
+LR	LO	Lofa
+LR	MG	Margibi
+LR	MY	Maryland
+LR	MO	Montserrado
+LR	NI	Nimba
+LR	RG	River Gee
+LR	RI	Rivercess
+LR	SI	Sinoe
+LS	D	Berea
+LS	B	Butha-Buthe
+LS	C	Leribe
+LS	E	Mafeteng
+LS	A	Maseru
+LS	F	Mohale’s Hoek
+LS	J	Mokhotlong
+LS	H	Qacha’s Nek
+LS	G	Quthing
+LS	K	Thaba-Tseka
+LT	AL	Alytus County
+LT	KU	Kaunas County
+LT	KL	Klaipeda County
+LT	MR	Marijampole County
+LT	PN	Panevezys County
+LT	SA	Siauliai County
+LT	TA	Taurage County
+LT	TE	Telsiai County
+LT	UT	Utena County
+LT	VL	Vilnius County
+LU	CA	Capellen
+LU	CL	Clervaux
+LU	DI	Diekirch
+LU	EC	Echternach
+LU	ES	Esch-sur-Alzette
+LU	GR	Grevenmacher
+LU	LU	Luxembourg
+LU	ME	Mersch
+LU	RD	Redange
+LU	RM	Remich
+LU	VD	Vianden
+LU	WI	Wiltz
+LV	011	Adazi
+LV	002	Aizkraukle
+LV	007	Aluksne
+LV	111	Augsdaugavas novads
+LV	015	Balvi
+LV	016	Bauska
+LV	022	Cesis
+LV	DGV	Daugavpils
+LV	112	Dienvidkurzemes Novads
+LV	026	Dobele
+LV	033	Gulbene
+LV	042	Jekabpils Municipality
+LV	JEL	Jelgava
+LV	041	Jelgava Municipality
+LV	JUR	Jurmala
+LV	052	Kekava
+LV	047	Kraslava
+LV	050	Kuldiga
+LV	LPX	Liepaja
+LV	054	Limbazi
+LV	056	Livani
+LV	058	Ludza
+LV	059	Madona
+LV	062	Marupe
+LV	067	Ogre
+LV	068	Olaine
+LV	073	Preili
+LV	REZ	Rezekne
+LV	077	Rezekne Municipality
+LV	RIX	Riga
+LV	080	Ropazi
+LV	087	Salaspils
+LV	088	Saldus
+LV	089	Saulkrasti
+LV	091	Sigulda
+LV	094	Smiltene
+LV	097	Talsi
+LV	099	Tukums
+LV	101	Valka
+LV	113	Valmieras Novads
+LV	102	Varaklani
+LV	VEN	Ventspils
+LV	106	Ventspils Municipality
+LY	WA	Al Wahat
+LY	BA	Benghazi
+LY	BU	Butnan
+LY	DR	Derna
+LY	GT	Ghat
+LY	JA	Jabal al Akhdar
+LY	JG	Jabal al Gharbi
+LY	JI	Jafara
+LY	JU	Jufra
+LY	KF	Kufra
+LY	MJ	Marj
+LY	MI	Misrata
+LY	MB	Murqub
+LY	MQ	Murzuq
+LY	NL	Nalut
+LY	NQ	Nuqat al Khams
+LY	SB	Sabha
+LY	SR	Sirte
+LY	TB	Tripoli
+LY	WD	Wadi al Hayaa
+LY	WS	Wadi al Shatii
+LY	ZA	Zawiya
+MA	09	Chaouia-Ouardigha
+MA	10	Doukkala-Abda
+MA	05	Fes-Boulemane
+MA	02	Gharb-Chrarda-Beni Hssen
+MA	08	Grand Casablanca
+MA	11	Marrakesh-Tensift-El Haouz
+MA	06	Meknes-Tafilalet
+MA	04	Oriental
+MA	07	Rabat-Sale-Zemmour-Zaer
+MA	12	Tadla-Azilal
+MA	01	Tangier-Tetouan
+MA	03	Taza-Al Hoceima-Taounate
+MC	FO	Fontvieille
+MC	JE	Jardin Exotique de Monaco
+MC	CL	La Colle
+MC	CO	La Condamine
+MC	GA	La Gare
+MC	SO	La Source
+MC	LA	Larvotto
+MC	MA	Malbousquet
+MC	MO	Monaco-Ville
+MC	MG	Moneghetti
+MC	MC	Monte Carlo
+MC	MU	Moulins
+MC	PH	Port Hercules
+MC	SR	Saint Roman
+MC	SD	Sainte-Devote Chapel
+MC	SP	Spelugues
+MC	VR	Vallon de la Rousse
+MD	AN	Anenii Noi
+MD	BA	Balti
+MD	BS	Basarabeasca
+MD	BD	Bender
+MD	BR	Briceni
+MD	CA	Cahul
+MD	CL	Calarasi
+MD	CT	Cantemir
+MD	CS	Causeni
+MD	CU	Chisinau
+MD	CM	Cimislia
+MD	CR	Criuleni
+MD	DO	Donduseni
+MD	DR	Drochia
+MD	DU	Dubasari
+MD	ED	Edinet
+MD	FA	Falesti
+MD	FL	Floresti
+MD	GA	Gagauzia
+MD	GL	Glodeni
+MD	HI	Hincesti
+MD	IA	Ialoveni
+MD	LE	Leova
+MD	NI	Nisporeni
+MD	OC	Ocnita
+MD	OR	Orhei
+MD	RE	Rezina
+MD	RI	Riscani
+MD	SI	Singerei
+MD	SD	Soldanesti
+MD	SO	Soroca
+MD	SV	Stefan Voda
+MD	ST	Straseni
+MD	TA	Taraclia
+MD	TE	Telenesti
+MD	SN	Transnistria
+MD	UN	Ungheni
+ME	01	Andrijevica
+ME	02	Bar
+ME	03	Berane
+ME	04	Bijelo Polje
+ME	05	Budva
+ME	06	Cetinje
+ME	07	Danilovgrad
+ME	22	Gusinje
+ME	08	Herceg Novi
+ME	09	Kolasin
+ME	10	Kotor
+ME	11	Mojkovac
+ME	12	Niksic
+ME	23	Petnjica
+ME	13	Plav
+ME	14	Pljevlja
+ME	15	Pluzine
+ME	16	Podgorica
+ME	17	Rozaje
+ME	18	Savnik
+ME	19	Tivat
+ME	24	Tuzi
+ME	20	Ulcinj
+ME	21	Zabljak
+ME	25	Zeta
+MG	T	Antananarivo
+MG	D	Antsiranana
+MG	F	Fianarantsoa
+MG	M	Mahajanga
+MG	A	Toamasina
+MG	U	Toliara
+MH	L	Ralik Chain
+MH	T	Ratak Chain
+MK	801	Aerodrom †
+MK	802	Aracinovo
+MK	201	Berovo
+MK	501	Bitola
+MK	401	Bogdanci
+MK	601	Bogovinje
+MK	402	Bosilovo
+MK	602	Brvenica
+MK	803	Butel †
+MK	815	Cair †
+MK	109	Caska
+MK	814	Centar †
+MK	313	Centar Zupa
+MK	210	Cesinovo-Oblesevo
+MK	816	Cucer-Sandevo
+MK	303	Debar
+MK	304	Debrca
+MK	203	Delcevo
+MK	502	Demir Hisar
+MK	103	Demir Kapija
+MK	406	Dojran
+MK	503	Dolneni
+MK	804	Gazi Baba †
+MK	405	Gevgelija
+MK	805	Gjorce Petrov †
+MK	604	Gostivar
+MK	102	Gradsko
+MK	807	Ilinden
+MK	606	Jegunovce
+MK	205	Karbinci
+MK	808	Karpos †
+MK	104	Kavadarci
+MK	307	Kicevo
+MK	809	Kisela Voda †
+MK	206	Kocani
+MK	407	Konce
+MK	701	Kratovo
+MK	702	Kriva Palanka
+MK	504	Krivogastani
+MK	505	Krusevo
+MK	703	Kumanovo
+MK	704	Lipkovo
+MK	105	Lozovo
+MK	207	Makedonska Kamenica
+MK	308	Makedonski Brod
+MK	607	Mavrovo i Rostuse
+MK	506	Mogila
+MK	106	Negotino
+MK	507	Novaci
+MK	408	Novo Selo
+MK	310	Ohrid
+MK	208	Pehcevo
+MK	810	Petrovec
+MK	311	Plasnica
+MK	508	Prilep
+MK	209	Probistip
+MK	409	Radovis
+MK	705	Rankovce
+MK	509	Resen
+MK	107	Rosoman
+MK	811	Saraj †
+MK	812	Sopiste
+MK	706	Staro Nagoricane
+MK	211	Stip
+MK	312	Struga
+MK	410	Strumica
+MK	813	Studenicani
+MK	817	Suto Orizari †
+MK	108	Sveti Nikole
+MK	608	Tearce
+MK	609	Tetovo
+MK	403	Valandovo
+MK	404	Vasilevo
+MK	101	Veles
+MK	301	Vevcani
+MK	202	Vinica
+MK	603	Vrapciste
+MK	806	Zelenikovo
+MK	605	Zelino
+MK	204	Zrnovci
+ML	BKO	Bamako
+ML	7	Gao
+ML	1	Kayes
+ML	8	Kidal
+ML	2	Koulikoro
+ML	9	Menaka
+ML	5	Mopti
+ML	4	Segou
+ML	3	Sikasso
+ML	10	Taoudenit
+ML	6	Tombouctou
+MM	07	Ayeyarwady
+MM	02	Bago
+MM	14	Chin
+MM	11	Kachin
+MM	12	Kayah
+MM	13	Kayin
+MM	03	Magway
+MM	04	Mandalay
+MM	15	Mon
+MM	18	Naypyidaw
+MM	16	Rakhine
+MM	01	Sagaing
+MM	17	Shan
+MM	05	Tanintharyi
+MM	06	Yangon
+MN	073	Arkhangai
+MN	071	Bayan-Olgii
+MN	069	Bayankhongor
+MN	067	Bulgan
+MN	037	Darkhan-Uul
+MN	061	Dornod
+MN	063	Dornogovi
+MN	059	Dundgovi
+MN	065	Govi-Altai
+MN	064	Govisumber
+MN	039	Khentii
+MN	043	Khovd
+MN	041	Khovsgol
+MN	053	Omnogovi
+MN	035	Orkhon
+MN	055	Ovorkhangai
+MN	049	Selenge
+MN	051	Sukhbaatar
+MN	047	Tov
+MN	1	Ulaanbaatar
+MN	046	Uvs
+MN	057	Zavkhan
+MR	07	Adrar
+MR	03	Assaba
+MR	05	Brakna
+MR	08	Dakhlet Nouadhibou
+MR	04	Gorgol
+MR	10	Guidimaka
+MR	01	Hodh Ech Chargui
+MR	02	Hodh El Gharbi
+MR	12	Inchiri
+MR	14	Nouakchott Nord
+MR	13	Nouakchott Ouest
+MR	15	Nouakchott Sud
+MR	09	Tagant
+MR	11	Tiris Zemmour
+MR	06	Trarza
+MT	18	Ħamrun
+MT	01	Attard
+MT	02	Balzan
+MT	03	Birgu
+MT	04	Birkirkara
+MT	05	Birzebbuga
+MT	06	Cospicua
+MT	07	Dingli
+MT	08	Fgura
+MT	09	Floriana
+MT	10	Fontana
+MT	13	Għajnsielem
+MT	14	Għarb
+MT	15	Għargħur
+MT	16	Għasri
+MT	17	Għaxaq
+MT	11	Gudja
+MT	12	Gzira
+MT	19	Iklin
+MT	35	Imtarfa
+MT	21	Kalkara
+MT	22	Kercem
+MT	23	Kirkop
+MT	24	Lija
+MT	25	Luqa
+MT	26	Marsa
+MT	27	Marsaskala
+MT	28	Marsaxlokk
+MT	29	Mdina
+MT	30	Mellieħa
+MT	31	Mgarr
+MT	32	Mosta
+MT	33	Mqabba
+MT	34	Msida
+MT	36	Munxar
+MT	37	Nadur
+MT	38	Naxxar
+MT	39	Paola
+MT	40	Pembroke
+MT	41	Pieta
+MT	42	Qala
+MT	43	Qormi
+MT	44	Qrendi
+MT	46	Rabat
+MT	47	Safi
+MT	50	Saint Lawrence
+MT	49	San Gwann
+MT	52	Sannat
+MT	53	Santa Lucija
+MT	54	Santa Venera
+MT	20	Senglea
+MT	55	Siggiewi
+MT	56	Sliema
+MT	48	St. Julian’s
+MT	51	St. Paul’s Bay
+MT	57	Swieqi
+MT	58	Ta’ Xbiex
+MT	59	Tarxien
+MT	60	Valletta
+MT	45	Victoria
+MT	61	Xagħra
+MT	62	Xewkija
+MT	63	Xgħajra
+MT	64	Zabbar
+MT	66	Zebbug
+MT	65	Zebbug Gozo
+MT	67	Zejtun
+MT	68	Zurrieq
+MU	AG	Agalega
+MU	CC	Cargados Carajos
+MU	FL	Flacq
+MU	GP	Grand Port
+MU	MO	Moka
+MU	PA	Pamplemousses
+MU	PW	Plaines Wilhems
+MU	PL	Port Louis District
+MU	RR	Riviere du Rempart
+MU	BL	Riviere Noire
+MU	RO	Rodrigues
+MU	SA	Savanne
+MV	01	Addu
+MV	02	Alif Alif
+MV	00	Alif Dhaal
+MV	20	Baa
+MV	17	Dhaalu
+MV	14	Faafu
+MV	27	Gaafu Alif
+MV	28	Gaafu Dhaalu
+MV	29	Gnaviyani
+MV	07	Haa Alif
+MV	23	Haa Dhaalu
+MV	26	Kaafu
+MV	05	Laamu
+MV	03	Lhaviyani
+MV	MLE	Male
+MV	12	Meemu
+MV	25	Noonu
+MV	13	Raa
+MV	24	Shaviyani
+MV	08	Thaa
+MV	04	Vaavu
+MW	C	Central
+MW	N	Northern
+MW	S	Southern
+MX	AGU	Aguascalientes
+MX	BCN	Baja California
+MX	BCS	Baja California Sur
+MX	CAM	Campeche
+MX	CHP	Chiapas
+MX	CHH	Chihuahua
+MX	CMX	Ciudad de Mexico
+MX	COA	Coahuila
+MX	COL	Colima
+MX	DUR	Durango
+MX	GUA	Guanajuato
+MX	GRO	Guerrero
+MX	HID	Hidalgo
+MX	JAL	Jalisco
+MX	MEX	Mexico State
+MX	MIC	Michoacan
+MX	MOR	Morelos
+MX	NAY	Nayarit
+MX	NLE	Nuevo Leon
+MX	OAX	Oaxaca
+MX	PUE	Puebla
+MX	QUE	Queretaro
+MX	ROO	Quintana Roo
+MX	SLP	San Luis Potosi
+MX	SIN	Sinaloa
+MX	SON	Sonora
+MX	TAB	Tabasco
+MX	TAM	Tamaulipas
+MX	TLA	Tlaxcala
+MX	VER	Veracruz
+MX	YUC	Yucatan
+MX	ZAC	Zacatecas
+MY	01	Johor
+MY	02	Kedah
+MY	03	Kelantan
+MY	14	Kuala Lumpur
+MY	15	Labuan
+MY	04	Malacca
+MY	05	Negeri Sembilan
+MY	06	Pahang
+MY	07	Penang
+MY	08	Perak
+MY	09	Perlis
+MY	16	Putrajaya
+MY	12	Sabah
+MY	13	Sarawak
+MY	10	Selangor
+MY	11	Terengganu
+MZ	P	Cabo Delgado
+MZ	G	Gaza
+MZ	I	Inhambane
+MZ	B	Manica
+MZ	MPM	Maputo
+MZ	L	Maputo Province
+MZ	N	Nampula
+MZ	A	Niassa
+MZ	S	Sofala
+MZ	T	Tete
+MZ	Q	Zambezia
+NA	ER	Erongo
+NA	HA	Hardap
+NA	KA	Karas
+NA	KE	Kavango East
+NA	KW	Kavango West
+NA	KH	Khomas
+NA	KU	Kunene
+NA	OW	Ohangwena
+NA	OH	Omaheke
+NA	OS	Omusati
+NA	ON	Oshana
+NA	OT	Oshikoto
+NA	OD	Otjozondjupa
+NA	CA	Zambezi
+NE	1	Agadez
+NE	2	Diffa
+NE	3	Dosso
+NE	4	Maradi
+NE	8	Niamey
+NE	5	Tahoua
+NE	6	Tillaberi
+NE	7	Zinder
+NG	AB	Abia
+NG	AD	Adamawa
+NG	AK	Akwa Ibom
+NG	AN	Anambra
+NG	BA	Bauchi
+NG	BY	Bayelsa
+NG	BE	Benue
+NG	BO	Borno
+NG	CR	Cross River
+NG	DE	Delta
+NG	EB	Ebonyi
+NG	ED	Edo
+NG	EK	Ekiti
+NG	EN	Enugu
+NG	FC	Federal Capital Territory
+NG	GO	Gombe
+NG	IM	Imo
+NG	JI	Jigawa
+NG	KD	Kaduna
+NG	KN	Kano
+NG	KT	Katsina
+NG	KE	Kebbi
+NG	KO	Kogi
+NG	KW	Kwara
+NG	LA	Lagos
+NG	NA	Nasarawa
+NG	NI	Niger
+NG	OG	Ogun
+NG	ON	Ondo
+NG	OS	Osun
+NG	OY	Oyo
+NG	PL	Plateau
+NG	RI	Rivers
+NG	SO	Sokoto
+NG	TA	Taraba
+NG	YO	Yobe
+NG	ZA	Zamfara
+NI	AN	Atlantico Norte
+NI	AS	Atlantico Sur
+NI	BO	Boaco
+NI	CA	Carazo
+NI	CI	Chinandega
+NI	CO	Chontales
+NI	ES	Esteli
+NI	GR	Granada
+NI	JI	Jinotega
+NI	LE	Leon
+NI	MD	Madriz
+NI	MN	Managua
+NI	MS	Masaya
+NI	MT	Matagalpa
+NI	NS	Nueva Segovia
+NI	SJ	Rio San Juan
+NI	RI	Rivas
+NL	AW	Aruba
+NL	BQ1	Bonaire
+NL	CW	Curacao
+NL	DR	Drenthe
+NL	FL	Flevoland
+NL	FR	Friesland
+NL	GE	Gelderland
+NL	GR	Groningen
+NL	LI	Limburg
+NL	NB	North Brabant
+NL	NH	North Holland
+NL	OV	Overijssel
+NL	BQ2	Saba
+NL	BQ3	Sint Eustatius
+NL	SX	Sint Maarten
+NL	ZH	South Holland
+NL	UT	Utrecht
+NL	ZE	Zeeland
+NO	42	Agder
+NO	34	Innlandet
+NO	22	Jan Mayen
+NO	15	Møre og Romsdal
+NO	18	Nordland
+NO	03	Oslo
+NO	11	Rogaland
+NO	21	Svalbard
+NO	50	Trøndelag
+NO	54	Tromssan ja Finmarkun
+NO	38	Vestfold og Telemark
+NO	46	Vestland
+NO	30	Viken
+NP	P4	Gandaki2
+NP	P6	Karnali2
+NP	P1	Province 1
+NP	P2	Province 2
+NP	P3	Province 3
+NP	P5	Province 5
+NP	P7	Province 7
+NR	01	Aiwo
+NR	02	Anabar
+NR	03	Anetan
+NR	04	Anibare
+NR	05	Baiti
+NR	06	Boe
+NR	07	Buada
+NR	08	Denigomodu
+NR	09	Ewa
+NR	10	Ijuw
+NR	11	Meneng
+NR	12	Nibok
+NR	13	Uaboe
+NR	14	Yaren
+NZ	AUK	Auckland
+NZ	BOP	Bay of Plenty
+NZ	CAN	Canterbury
+NZ	CIT	Chatham Islands
+NZ	GIS	Gisborne
+NZ	HKB	Hawke’s Bay
+NZ	MWT	Manawatu-Wanganui
+NZ	MBH	Marl
+NZ	NSN	Nelson
+NZ	NTL	Northland
+NZ	OTA	Otago
+NZ	STL	Southland
+NZ	TKI	Taranaki
+NZ	TAS	Tasman
+NZ	WKO	Waikato
+NZ	WGN	Wellington
+NZ	WTC	West Coast
+OM	DA	Ad Dakhiliyah
+OM	ZA	Ad Dhahirah
+OM	BU	Al Buraimi
+OM	WU	Al Wusta
+OM	ZU	Dhofar
+OM	BJ	Janub al Batinah
+OM	SJ	Janub ash Sharqiyah
+OM	MU	Musandam
+OM	MA	Muscat
+OM	BS	Shamal al Batinah
+OM	SS	Shamal ash Sharqiyah
+PA	1	Bocas del Toro
+PA	4	Chiriqui
+PA	2	Cocle
+PA	3	Colon
+PA	5	Darien
+PA	EM	Embera
+PA	KY	Guna Yala
+PA	6	Herrera
+PA	7	Los Santos
+PA	NT	Naso Tjer Di
+PA	NB	Ngobe-Bugle
+PA	8	Panama
+PA	9	Veraguas
+PA	10	West Panama
+PE	AMA	Amazonas
+PE	ANC	Ancash
+PE	APU	Apurimac
+PE	ARE	Arequipa
+PE	AYA	Ayacucho
+PE	CAJ	Cajamarca
+PE	CUS	Cusco
+PE	CAL	El Callao
+PE	HUV	Huancavelica
+PE	HUC	Huanuco
+PE	ICA	Ica
+PE	JUN	Junin
+PE	LAL	La Libertad
+PE	LAM	Lambayeque
+PE	LMA	Lima
+PE	LIM	Lima Region
+PE	LOR	Loreto
+PE	MDD	Madre de Dios
+PE	MOQ	Moquegua
+PE	PAS	Pasco
+PE	PIU	Piura
+PE	PUN	Puno
+PE	SAM	San Martin
+PE	TAC	Tacna
+PE	TUM	Tumbes
+PE	UCA	Ucayali
+PG	NSB	Bougainville
+PG	CPM	Central
+PG	CPK	Chimbu
+PG	EBR	East New Britain
+PG	ESW	East Sepik
+PG	EHG	Eastern Highlands
+PG	EPW	Enga
+PG	GPK	Gulf
+PG	HLA	Hela
+PG	JWK	Jiwaka
+PG	MPM	Madang
+PG	MRL	Manus
+PG	MBA	Milne Bay
+PG	MPL	Morobe
+PG	NIK	New Ireland
+PG	NPP	Oro
+PG	NCD	Port Moresby
+PG	SAN	Sandaun
+PG	SHM	Southern Highlands
+PG	WBK	West New Britain
+PG	WPD	Western
+PG	WHM	Western Highlands
+PH	05	Bicol
+PH	02	Cagayan Valley
+PH	40	Calabarzon
+PH	13	Caraga
+PH	03	Central Luzon
+PH	07	Central Visayas
+PH	15	Cordillera Administrative
+PH	11	Davao
+PH	08	Eastern Visayas
+PH	01	Ilocos
+PH	00	Metro Manila
+PH	41	Mimaropa
+PH	14	Muslim Mindanao
+PH	10	Northern Mindanao
+PH	12	Soccsksargen
+PH	06	Western Visayas
+PH	09	Zamboanga Peninsula
+PK	JK	Azad Kashmir
+PK	BA	Balochistan
+PK	GB	Gilgit-Baltistan
+PK	IS	Islamabad
+PK	KP	Khyber Pakhtunkhwa
+PK	PB	Punjab
+PK	SD	Sindh
+PL	30	Greater Poland
+PL	26	Holy Cross
+PL	04	Kuyavia-Pomerania
+PL	12	Lesser Poland
+PL	02	Lower Silesia
+PL	06	Lublin
+PL	08	Lubusz
+PL	14	Mazovia
+PL	10	Łodz
+PL	16	Opole
+PL	20	Podlachia
+PL	22	Pomerania
+PL	24	Silesia
+PL	18	Subcarpathia
+PL	28	Warmia-Masuria
+PL	32	West Pomerania
+PS	BTH	Bethlehem
+PS	DEB	Deir al-Balah
+PS	GZA	Gaza
+PS	HBN	Hebron
+PS	JEN	Jenin
+PS	JRH	Jericho
+PS	JEM	Jerusalem
+PS	KYS	Khan Yunis
+PS	NBS	Nablus
+PS	NGZ	North Gaza
+PS	QQA	Qalqilya
+PS	RFH	Rafah
+PS	RBH	Ramallah and al-Bireh
+PS	SLT	Salfit
+PS	TBS	Tubas
+PS	TKM	Tulkarm
+PT	01	Aveiro
+PT	20	Azores
+PT	02	Beja
+PT	03	Braga
+PT	04	Braganca
+PT	05	Castelo Branco
+PT	06	Coimbra
+PT	07	Evora
+PT	08	Faro
+PT	09	Guarda
+PT	10	Leiria
+PT	11	Lisbon
+PT	30	Madeira
+PT	12	Portalegre
+PT	13	Porto
+PT	14	Santarem
+PT	15	Setubal
+PT	16	Viana do Castelo
+PT	17	Vila Real
+PT	18	Viseu
+PW	002	Aimeliik
+PW	004	Airai
+PW	010	Angaur
+PW	050	Hatohobei
+PW	100	Kayangel
+PW	150	Koror
+PW	212	Melekeok
+PW	214	Ngaraard
+PW	218	Ngarchelong
+PW	222	Ngardmau
+PW	224	Ngatpang
+PW	226	Ngchesar
+PW	227	Ngeremlengui
+PW	228	Ngiwal
+PW	350	Peleliu
+PW	370	Sonsorol
+PY	16	Alto Paraguay
+PY	10	Alto Parana
+PY	13	Amambay
+PY	ASU	Asuncion
+PY	19	Boqueron
+PY	5	Caaguazu
+PY	6	Caazapa
+PY	14	Canindeyu
+PY	11	Central
+PY	1	Concepcion
+PY	3	Cordillera
+PY	4	Guaira
+PY	7	Itapua
+PY	8	Misiones
+PY	12	Neembucu
+PY	9	Paraguari
+PY	15	Presidente Hayes
+PY	2	San Pedro
+QA	ZA	Al Daayen
+QA	KH	Al Khor
+QA	RA	Al Rayyan
+QA	WA	Al Wakrah
+QA	SH	Ash Shihaniyah
+QA	DA	Doha
+QA	MS	Madinat ash Shamal
+QA	US	Umm Salal
+RO	AB	Alba
+RO	AR	Arad
+RO	AG	Arges
+RO	BC	Bacau
+RO	BH	Bihor
+RO	BN	Bistrita-Nasaud
+RO	BT	Botosani
+RO	BR	Braila
+RO	BV	Brasov
+RO	B	Bucharest
+RO	BZ	Buzau
+RO	CL	Calarasi
+RO	CS	Caras-Severin
+RO	CJ	Cluj
+RO	CT	Constanta
+RO	CV	Covasna
+RO	DB	Dambovita
+RO	DJ	Dolj
+RO	GL	Galati
+RO	GR	Giurgiu
+RO	GJ	Gorj
+RO	HR	Harghita
+RO	HD	Hunedoara
+RO	IL	Ialomita
+RO	IS	Iasi
+RO	IF	Ilfov
+RO	MM	Maramures
+RO	MH	Mehedinti
+RO	MS	Mures
+RO	NT	Neamt
+RO	OT	Olt
+RO	PH	Prahova
+RO	SJ	Salaj
+RO	SM	Satu Mare
+RO	SB	Sibiu
+RO	SV	Suceava
+RO	TR	Teleorman
+RO	TM	Timis
+RO	TL	Tulcea
+RO	VL	Valcea
+RO	VS	Vaslui
+RO	VN	Vrancea
+RS	00	Beograd
+RS	14	Bor
+RS	11	Branicevo
+RS	23	Jablanica
+RS	09	Kolubara
+RS	KM	Kosovo-Metohija
+RS	08	Macva
+RS	17	Moravica
+RS	20	Nisava
+RS	24	Pcinja
+RS	22	Pirot
+RS	10	Podunavlje
+RS	13	Pomoravlje
+RS	19	Rasina
+RS	18	Raska
+RS	12	Sumadija
+RS	21	Toplica
+RS	VO	Vojvodina
+RS	15	Zajecar
+RS	16	Zlatibor
+RU	AD	Adygea
+RU	AL	Altai
+RU	ALT	Altai Krai
+RU	AMU	Amur
+RU	ARK	Arkhangelsk
+RU	AST	Astrakhan
+RU	BA	Bashkortostan
+RU	BEL	Belgorod
+RU	BRY	Bryansk
+RU	BU	Buryat
+RU	CE	Chechen
+RU	CHE	Chelyabinsk
+RU	CHU	Chukotka Okrug
+RU	CU	Chuvash
+RU	DA	Dagestan
+RU	IN	Ingushetia
+RU	IRK	Irkutsk
+RU	IVA	Ivanovo
+RU	YEV	Jewish
+RU	KB	Kabardino-Balkar
+RU	KGD	Kaliningrad
+RU	KL	Kalmykia
+RU	KLU	Kaluga
+RU	KAM	Kamchatka Krai
+RU	KC	Karachay-Cherkess
+RU	KR	Karelia
+RU	KEM	Kemerovo
+RU	KHA	Khabarovsk Krai
+RU	KK	Khakassia
+RU	KHM	Khanty-Mansi
+RU	KIR	Kirov
+RU	KO	Komi
+RU	KOS	Kostroma
+RU	KDA	Krasnodar Krai
+RU	KYA	Krasnoyarsk Krai
+RU	KGN	Kurgan
+RU	KRS	Kursk
+RU	LEN	Leningrad
+RU	LIP	Lipetsk
+RU	MAG	Magadan
+RU	ME	Mari El
+RU	MO	Mordovia
+RU	MOW	Moscow
+RU	MOS	Moscow Province
+RU	MUR	Murmansk
+RU	NEN	Nenets
+RU	NIZ	Nizhny Novgorod
+RU	SE	North Ossetia-Alania
+RU	NGR	Novgorod
+RU	NVS	Novosibirsk
+RU	OMS	Omsk
+RU	ORE	Orenburg
+RU	ORL	Oryol
+RU	PNZ	Penza
+RU	PER	Perm Krai
+RU	PRI	Primorsky Krai
+RU	PSK	Pskov
+RU	ROS	Rostov
+RU	RYA	Ryazan
+RU	SPE	Saint Petersburg
+RU	SA	Sakha
+RU	SAK	Sakhalin
+RU	SAM	Samara
+RU	SAR	Saratov
+RU	SMO	Smolensk
+RU	STA	Stavropol Krai
+RU	SVE	Sverdlovsk
+RU	TAM	Tambov
+RU	TA	Tatarstan
+RU	TOM	Tomsk
+RU	TUL	Tula
+RU	TY	Tuva
+RU	TVE	Tver
+RU	TYU	Tyumen
+RU	UD	Udmurt
+RU	ULY	Ulyanovsk
+RU	VLA	Vladimir
+RU	VGG	Volgograd
+RU	VLG	Vologda
+RU	VOR	Voronezh
+RU	YAN	Yamalo-Nenets Okrug
+RU	YAR	Yaroslavl
+RU	ZAB	Zabaykalsky Krai
+RW	02	Eastern
+RW	01	Kigali
+RW	03	Northern
+RW	05	Southern
+RW	04	Western
+SA	11	Al Bahah
+SA	12	Al Jawf
+SA	03	Al Madinah
+SA	05	Al-Qassim
+SA	14	Asir
+SA	04	Eastern
+SA	06	Ha’il
+SA	09	Jizan
+SA	02	Makkah
+SA	10	Najran
+SA	08	Northern Borders
+SA	01	Riyadh
+SA	07	Tabuk
+SB	CE	Central
+SB	CH	Choiseul
+SB	GU	Guadalcanal
+SB	CT	Honiara
+SB	IS	Isabel
+SB	MK	Makira-Ulawa
+SB	ML	Malaita
+SB	RB	Rennell and Bellona
+SB	TE	Temotu
+SB	WE	Western
+SC	01	Anse aux Pins
+SC	02	Anse Boileau
+SC	03	Anse Etoile
+SC	05	Anse Royale
+SC	04	Au Cap
+SC	06	Baie Lazare
+SC	07	Baie Sainte Anne
+SC	08	Beau Vallon
+SC	09	Bel Air
+SC	10	Bel Ombre
+SC	11	Cascade
+SC	12	Glacis
+SC	13	Grand’Anse Mahe
+SC	14	Grand’Anse Praslin
+SC	26	Ile Perseverance I
+SC	27	Ile Perseverance II
+SC	15	La Digue
+SC	16	La Riviere Anglaise
+SC	24	Les Mamelles
+SC	17	Mont Buxton
+SC	18	Mont Fleuri
+SC	19	Plaisance
+SC	20	Pointe La Rue
+SC	21	Port Glaud
+SC	25	Roche Caiman
+SC	22	Saint Louis
+SC	23	Takamaka
+SD	GZ	Al Jazirah
+SD	GD	Al Qadarif
+SD	NB	Blue Nile
+SD	DC	Central Darfur
+SD	DE	East Darfur
+SD	KA	Kassala
+SD	KH	Khartoum
+SD	DN	North Darfur
+SD	KN	North Kurdufan
+SD	NO	Northern
+SD	RS	Red Sea
+SD	NR	River Nile
+SD	SI	Sennar
+SD	DS	South Darfur
+SD	KS	South Kurdufan
+SD	DW	West Darfur
+SD	GK	West Kurdufan
+SD	NW	White Nile
+SE	K	Blekinge
+SE	W	Dalarna
+SE	X	Gavleborg
+SE	I	Gotland
+SE	N	Halland
+SE	Z	Jamtland
+SE	F	Jonkoping
+SE	H	Kalmar
+SE	G	Kronoberg
+SE	BD	Norrbotten
+SE	T	Orebro
+SE	E	Ostergotland
+SE	M	Skane
+SE	D	Sodermanland
+SE	AB	Stockholm
+SE	C	Uppsala
+SE	S	Varmland
+SE	AC	Vasterbotten
+SE	Y	Vasternorrland
+SE	U	Vastmanland
+SE	O	Vastra Gotaland
+SG	01	Central Singapore
+SG	02	North East
+SG	03	North West
+SG	04	South East
+SG	05	South West
+SH	AC	Ascension Island
+SH	HL	Saint Helena
+SH	TA	Tristan da Cunha
+SI	001	Ajdovscina
+SI	213	Ankaran
+SI	195	Apace
+SI	002	Beltinci
+SI	148	Benedikt
+SI	149	Bistrica ob Sotli
+SI	003	Bled
+SI	150	Bloke
+SI	004	Bohinj
+SI	005	Borovnica
+SI	006	Bovec
+SI	151	Braslovce
+SI	007	Brda
+SI	009	Brezice
+SI	008	Brezovica
+SI	152	Cankova
+SI	011	Celje
+SI	012	Cerklje na Gorenjskem
+SI	013	Cerknica
+SI	014	Cerkno
+SI	153	Cerkvenjak
+SI	196	Cirkulane
+SI	015	Crensovci
+SI	016	Crna na Koroskem
+SI	017	Crnomelj
+SI	018	Destrnik
+SI	019	Divaca
+SI	154	Dobje
+SI	020	Dobrepolje
+SI	155	Dobrna
+SI	021	Dobrova–Polhov Gradec
+SI	156	Dobrovnik
+SI	022	Dol pri Ljubljani
+SI	157	Dolenjske Toplice
+SI	023	Domzale
+SI	024	Dornava
+SI	025	Dravograd
+SI	026	Duplek
+SI	027	Gorenja Vas–Poljane
+SI	028	Gorisnica
+SI	207	Gorje
+SI	029	Gornja Radgona
+SI	030	Gornji Grad
+SI	031	Gornji Petrovci
+SI	158	Grad
+SI	032	Grosuplje
+SI	159	Hajdina
+SI	160	Hoce–Slivnica
+SI	161	Hodos
+SI	162	Horjul
+SI	034	Hrastnik
+SI	035	Hrpelje–Kozina
+SI	036	Idrija
+SI	037	Ig
+SI	038	Ilirska Bistrica
+SI	039	Ivancna Gorica
+SI	040	Izola
+SI	041	Jesenice
+SI	163	Jezersko
+SI	042	Jursinci
+SI	043	Kamnik
+SI	044	Kanal
+SI	045	Kidricevo
+SI	046	Kobarid
+SI	047	Kobilje
+SI	048	Kocevje
+SI	049	Komen
+SI	164	Komenda
+SI	050	Koper
+SI	197	Kostanjevica na Krki
+SI	165	Kostel
+SI	051	Kozje
+SI	052	Kranj
+SI	053	Kranjska Gora
+SI	166	Krizevci
+SI	054	Krsko
+SI	055	Kungota
+SI	056	Kuzma
+SI	057	Lasko
+SI	058	Lenart
+SI	059	Lendava
+SI	060	Litija
+SI	061	Ljubljana
+SI	062	Ljubno
+SI	063	Ljutomer
+SI	208	Log–Dragomer
+SI	064	Logatec
+SI	065	Loska Dolina
+SI	066	Loski Potok
+SI	167	Lovrenc na Pohorju
+SI	067	Luce
+SI	068	Lukovica
+SI	069	Majsperk
+SI	198	Makole
+SI	070	Maribor
+SI	168	Markovci
+SI	071	Medvode
+SI	072	Menges
+SI	073	Metlika
+SI	074	Mezica
+SI	169	Miklavz na Dravskem Polju
+SI	075	Miren–Kostanjevica
+SI	212	Mirna
+SI	170	Mirna Pec
+SI	076	Mislinja
+SI	199	Mokronog–Trebelno
+SI	077	Moravce
+SI	078	Moravske Toplice
+SI	079	Mozirje
+SI	080	Murska Sobota
+SI	081	Muta
+SI	082	Naklo
+SI	083	Nazarje
+SI	084	Nova Gorica
+SI	085	Novo Mesto
+SI	086	Odranci
+SI	171	Oplotnica
+SI	087	Ormoz
+SI	088	Osilnica
+SI	089	Pesnica
+SI	090	Piran
+SI	091	Pivka
+SI	092	Podcetrtek
+SI	172	Podlehnik
+SI	093	Podvelka
+SI	200	Poljcane
+SI	173	Polzela
+SI	094	Postojna
+SI	174	Prebold
+SI	095	Preddvor
+SI	175	Prevalje
+SI	096	Ptuj
+SI	097	Puconci
+SI	098	Race–Fram
+SI	099	Radece
+SI	100	Radenci
+SI	101	Radlje ob Dravi
+SI	102	Radovljica
+SI	103	Ravne na Koroskem
+SI	176	Razkrizje
+SI	209	Recica ob Savinji
+SI	201	Rence–Vogrsko
+SI	104	Ribnica
+SI	177	Ribnica na Pohorju
+SI	106	Rogaska Slatina
+SI	105	Rogasovci
+SI	107	Rogatec
+SI	108	Ruse
+SI	033	Salovci
+SI	178	Selnica ob Dravi
+SI	109	Semic
+SI	183	Sempeter–Vrtojba
+SI	117	Sencur
+SI	118	Sentilj
+SI	119	Sentjernej
+SI	120	Sentjur
+SI	211	Sentrupert
+SI	110	Sevnica
+SI	111	Sezana
+SI	121	Skocjan
+SI	122	Skofja Loka
+SI	123	Skofljica
+SI	112	Slovenj Gradec
+SI	113	Slovenska Bistrica
+SI	114	Slovenske Konjice
+SI	124	Smarje pri Jelsah
+SI	206	Smarjeske Toplice
+SI	125	Smartno ob Paki
+SI	194	Smartno pri Litiji
+SI	179	Sodrazica
+SI	180	Solcava
+SI	126	Sostanj
+SI	202	Sredisce ob Dravi
+SI	115	Starse
+SI	127	Store
+SI	203	Straza
+SI	181	Sveta Ana
+SI	204	Sveta Trojica v Slovenskih Goricah
+SI	182	Sveti Andraz v Slovenskih Goricah
+SI	116	Sveti Jurij
+SI	210	Sveti Jurij v Slovenskih Goricah
+SI	205	Sveti Tomaz
+SI	184	Tabor
+SI	010	Tisina
+SI	128	Tolmin
+SI	129	Trbovlje
+SI	130	Trebnje
+SI	185	Trnovska Vas
+SI	131	Trzic
+SI	186	Trzin
+SI	132	Turnisce
+SI	133	Velenje
+SI	187	Velika Polana
+SI	134	Velike Lasce
+SI	188	Verzej
+SI	135	Videm
+SI	136	Vipava
+SI	137	Vitanje
+SI	138	Vodice
+SI	139	Vojnik
+SI	189	Vransko
+SI	140	Vrhnika
+SI	141	Vuzenica
+SI	142	Zagorje ob Savi
+SI	190	Zalec
+SI	143	Zavrc
+SI	146	Zelezniki
+SI	191	Zetale
+SI	147	Ziri
+SI	192	Zirovnica
+SI	144	Zrece
+SI	193	Zuzemberk
+SK	BC	Banska Bystrica
+SK	BL	Bratislava
+SK	KI	Kosice
+SK	NI	Nitra
+SK	PV	Presov
+SK	TC	Trencin
+SK	TA	Trnava
+SK	ZI	Zilina
+SL	E	Eastern
+SL	NW	North Western
+SL	N	Northern
+SL	S	Southern
+SL	W	Western Area
+SM	01	Acquaviva
+SM	06	Borgo Maggiore
+SM	02	Chiesanuova
+SM	03	Domagnano
+SM	04	Faetano
+SM	05	Fiorentino
+SM	08	Montegiardino
+SM	07	San Marino
+SM	09	Serravalle
+SN	DK	Dakar
+SN	DB	Diourbel
+SN	FK	Fatick
+SN	KA	Kaffrine
+SN	KL	Kaolack
+SN	KE	Kedougou
+SN	KD	Kolda
+SN	LG	Louga
+SN	MT	Matam
+SN	SL	Saint-Louis
+SN	SE	Sedhiou
+SN	TC	Tambacounda
+SN	TH	Thies
+SN	ZG	Ziguinchor
+SO	AW	Awdal
+SO	BK	Bakool
+SO	BN	Banaadir
+SO	BR	Bari
+SO	BY	Bay, Somalia
+SO	GA	Galguduud
+SO	GE	Gedo
+SO	HI	Hiran
+SO	JH	Lower Juba
+SO	SH	Lower Shebelle
+SO	JD	Middle Juba
+SO	SD	Middle Shebelle
+SO	MU	Mudug
+SO	NU	Nugal
+SO	SA	Sanaag
+SO	SO	Sool
+SO	TO	Togdheer
+SO	WO	Woqooyi Galbeed
+SR	BR	Brokopondo
+SR	CM	Commewijne
+SR	CR	Coronie
+SR	MA	Marowijne
+SR	NI	Nickerie
+SR	PR	Para
+SR	PM	Paramaribo
+SR	SA	Saramacca
+SR	SI	Sipaliwini
+SR	WA	Wanica
+SS	EC	Central Equatoria
+SS	EE	Eastern Equatoria
+SS	JG	Jonglei
+SS	LK	Lakes
+SS	BN	Northern Bahr el Ghazal
+SS	UY	Unity
+SS	NU	Upper Nile
+SS	WR	Warrap
+SS	BW	Western Bahr el Ghazal
+SS	EW	Western Equatoria
+ST	01	Agua Grande
+ST	02	Cantagalo
+ST	03	Caue
+ST	04	Lemba
+ST	05	Lobata
+ST	06	Me-Zochi
+ST	P	Principe
+SV	AH	Ahuachapan
+SV	CA	Cabanas
+SV	CH	Chalatenango
+SV	CU	Cuscatlan
+SV	LI	La Libertad
+SV	PA	La Paz
+SV	UN	La Union
+SV	MO	Morazan
+SV	SM	San Miguel
+SV	SS	San Salvador
+SV	SV	San Vicente
+SV	SA	Santa Ana
+SV	SO	Sonsonate
+SV	US	Usulutan
+SY	HA	Al-Hasakah
+SY	HL	Aleppo
+SY	RA	Ar-Raqqah
+SY	SU	As-Suwayda
+SY	DI	Damascus
+SY	DR	Daraa
+SY	DY	Deir ez-Zor
+SY	HM	Hama
+SY	HI	Homs
+SY	ID	Idlib
+SY	LA	Latakia
+SY	QU	Quneitra
+SY	RD	Rif Dimashq
+SY	TA	Tartus
+SZ	HH	Hhohho
+SZ	LU	Lubombo
+SZ	MA	Manzini
+SZ	SH	Shiselweni
+TD	BG	Bahr el Gazel
+TD	BA	Batha
+TD	BO	Borkou
+TD	CB	Chari-Baguirmi
+TD	EE	Ennedi-Est
+TD	EO	Ennedi-Ouest
+TD	GR	Guera
+TD	HL	Hadjer-Lamis
+TD	KA	Kanem
+TD	LC	Lac
+TD	LO	Logone Occidental
+TD	LR	Logone Oriental
+TD	MA	Mandoul
+TD	ME	Mayo-Kebbi Est
+TD	MO	Mayo-Kebbi Ouest
+TD	MC	Moyen-Chari
+TD	ND	N’Djamena
+TD	OD	Ouaddai
+TD	SA	Salamat
+TD	SI	Sila
+TD	TA	Tandjile
+TD	TI	Tibesti
+TD	WF	Wadi Fira
+TG	C	Centrale
+TG	K	Kara
+TG	M	Maritime
+TG	P	Plateaux
+TG	S	Savanes
+TH	37	Amnat Charoen
+TH	15	Ang Thong
+TH	10	Bangkok
+TH	38	Bueng Kan
+TH	31	Buri Ram
+TH	24	Chachoengsao
+TH	18	Chai Nat
+TH	36	Chaiyaphum
+TH	22	Chanthaburi
+TH	50	Chiang Mai
+TH	57	Chiang Rai
+TH	20	Chon Buri
+TH	86	Chumphon
+TH	46	Kalasin
+TH	62	Kamphaeng Phet
+TH	71	Kanchanaburi
+TH	40	Khon Kaen
+TH	81	Krabi
+TH	52	Lampang
+TH	51	Lamphun
+TH	42	Loei
+TH	16	Lopburi
+TH	58	Mae Hong Son
+TH	44	Maha Sarakham
+TH	49	Mukdahan
+TH	26	Nakhon Nayok
+TH	73	Nakhon Pathom
+TH	48	Nakhon Phanom
+TH	30	Nakhon Ratchasima
+TH	60	Nakhon Sawan
+TH	80	Nakhon Si Thammarat
+TH	55	Nan
+TH	96	Narathiwat
+TH	39	Nong Bua Lam Phu
+TH	43	Nong Khai
+TH	12	Nonthaburi
+TH	13	Pathum Thani
+TH	94	Pattani
+TH	S	Pattaya
+TH	82	Phang Nga
+TH	93	Phatthalung
+TH	56	Phayao
+TH	67	Phetchabun
+TH	76	Phetchaburi
+TH	66	Phichit
+TH	65	Phitsanulok
+TH	14	Phra Nakhon Si Ayutthaya
+TH	54	Phrae
+TH	83	Phuket
+TH	25	Prachin Buri
+TH	77	Prachuap Khiri Khan
+TH	85	Ranong
+TH	70	Ratchaburi
+TH	21	Rayong
+TH	45	Roi Et
+TH	27	Sa Kaeo
+TH	47	Sakon Nakhon
+TH	11	Samut Prakan
+TH	74	Samut Sakhon
+TH	75	Samut Songkhram
+TH	19	Saraburi
+TH	91	Satun
+TH	33	Si Sa Ket
+TH	17	Sing Buri
+TH	90	Songkhla
+TH	64	Sukhothai
+TH	72	Suphanburi
+TH	84	Surat Thani
+TH	32	Surin
+TH	63	Tak
+TH	92	Trang
+TH	23	Trat
+TH	34	Ubon Ratchathani
+TH	41	Udon Thani
+TH	61	Uthai Thani
+TH	53	Uttaradit
+TH	95	Yala
+TH	35	Yasothon
+TJ	DU	Dushanbe
+TJ	GB	Gorno-Badakhshan
+TJ	KT	Khatlon
+TJ	RA	Nohiyahoi Tobei Jumhuri
+TJ	SU	Sughd
+TL	AL	Aileu
+TL	AN	Ainaro
+TL	BA	Baucau
+TL	BO	Bobonaro
+TL	CO	Cova Lima
+TL	DI	Dili
+TL	ER	Ermera
+TL	LA	Lautem
+TL	LI	Liquica
+TL	MT	Manatuto
+TL	MF	Manufahi
+TL	OE	Oecusse
+TL	VI	Viqueque
+TM	A	Ahal
+TM	S	Asgabat
+TM	B	Balkan
+TM	D	Dasoguz
+TM	L	Lebap
+TM	M	Mary
+TN	12	Ariana
+TN	31	Beja
+TN	13	Ben Arous
+TN	23	Bizerte
+TN	81	Gabes
+TN	71	Gafsa
+TN	32	Jendouba
+TN	41	Kairouan
+TN	42	Kasserine
+TN	73	Kebili
+TN	33	Kef
+TN	53	Mahdia
+TN	14	Manouba
+TN	82	Medenine
+TN	52	Monastir
+TN	21	Nabeul
+TN	61	Sfax
+TN	43	Sidi Bouzid
+TN	34	Siliana
+TN	51	Sousse
+TN	83	Tataouine
+TN	72	Tozeur
+TN	11	Tunis
+TN	22	Zaghouan
+TO	01	ʻEua
+TO	02	Haʻapai
+TO	03	Niuas
+TO	04	Tongatapu
+TO	05	Vavaʻu
+TR	02	Adıyaman
+TR	01	Adana
+TR	03	Afyonkarahisar
+TR	04	Agrı
+TR	68	Aksaray
+TR	05	Amasya
+TR	06	Ankara
+TR	07	Antalya
+TR	75	Ardahan
+TR	08	Artvin
+TR	09	Aydın
+TR	10	Balıkesir
+TR	74	Bartın
+TR	72	Batman
+TR	69	Bayburt
+TR	11	Bilecik
+TR	12	Bingol
+TR	13	Bitlis
+TR	14	Bolu
+TR	15	Burdur
+TR	16	Bursa
+TR	17	Canakkale
+TR	18	Cankırı
+TR	19	Corum
+TR	20	Denizli
+TR	21	Diyarbakır
+TR	81	Duzce
+TR	22	Edirne
+TR	23	Elazıg
+TR	24	Erzincan
+TR	25	Erzurum
+TR	26	Eskisehir
+TR	27	Gaziantep
+TR	28	Giresun
+TR	29	Gumushane
+TR	30	Hakkari
+TR	31	Hatay
+TR	76	Igdır
+TR	32	Isparta
+TR	34	Istanbul
+TR	35	Izmir
+TR	71	Kırıkkale
+TR	39	Kırklareli
+TR	40	Kırsehir
+TR	46	Kahramanmaras
+TR	78	Karabuk
+TR	70	Karaman
+TR	36	Kars
+TR	37	Kastamonu
+TR	38	Kayseri
+TR	79	Kilis
+TR	41	Kocaeli
+TR	42	Konya
+TR	43	Kutahya
+TR	44	Malatya
+TR	45	Manisa
+TR	47	Mardin
+TR	33	Mersin
+TR	48	Mugla
+TR	49	Mus
+TR	50	Nevsehir
+TR	51	Nigde
+TR	52	Ordu
+TR	80	Osmaniye
+TR	53	Rize
+TR	73	Sırnak
+TR	54	Sakarya
+TR	55	Samsun
+TR	63	Sanlıurfa
+TR	56	Siirt
+TR	57	Sinop
+TR	58	Sivas
+TR	59	Tekirdag
+TR	60	Tokat
+TR	61	Trabzon
+TR	62	Tunceli
+TR	64	Usak
+TR	65	Van
+TR	77	Yalova
+TR	66	Yozgat
+TR	67	Zonguldak
+TT	ARI	Arima
+TT	CHA	Chaguanas
+TT	CTT	Couva-Tabaquite-Talparo
+TT	DMN	Diego Martin
+TT	MRC	Mayaro-Rio Claro
+TT	PED	Penal-Debe
+TT	PTF	Point Fortin
+TT	POS	Port of Spain
+TT	PRT	Princes Town
+TT	SFO	San Fernando
+TT	SJL	San Juan-Laventille
+TT	SGE	Sangre Grande
+TT	SIP	Siparia
+TT	TOB	Tobago
+TT	TUP	Tunapuna-Piarco
+TV	FUN	Funafuti
+TV	NMG	Nanumanga
+TV	NMA	Nanumea
+TV	NIT	Niutao
+TV	NUI	Nui
+TV	NKF	Nukufetau
+TV	NKL	Nukulaelae
+TV	VAI	Vaitupu
+TW	CHA	Changhua
+TW	CYQ	Chiayi
+TW	CYI	Chiayi County
+TW	HSZ	Hsinchu
+TW	HSQ	Hsinchu County
+TW	HUA	Hualien
+TW	KHH	Kaohsiung
+TW	KEE	Keelung
+TW	KIN	Kinmen
+TW	LIE	Lienchiang
+TW	MIA	Miaoli
+TW	NAN	Nantou
+TW	NWT	New Taipei
+TW	PEN	Penghu
+TW	PIF	Pingtung
+TW	TXG	Taichung
+TW	TNN	Tainan
+TW	TPE	Taipei
+TW	TTT	Taitung
+TW	TAO	Taoyuan
+TW	ILA	Yilan
+TW	YUN	Yunlin
+TZ	01	Arusha
+TZ	02	Dar es Salaam
+TZ	03	Dodoma
+TZ	27	Geita
+TZ	04	Iringa
+TZ	05	Kagera
+TZ	28	Katavi
+TZ	08	Kigoma
+TZ	09	Kilimanjaro
+TZ	12	Lindi
+TZ	26	Manyara
+TZ	13	Mara
+TZ	14	Mbeya
+TZ	16	Morogoro
+TZ	17	Mtwara
+TZ	18	Mwanza
+TZ	29	Njombe
+TZ	06	North Pemba
+TZ	19	Pwani
+TZ	20	Rukwa
+TZ	21	Ruvuma
+TZ	22	Shinyanga
+TZ	30	Simiyu
+TZ	23	Singida
+TZ	31	Songwe
+TZ	10	South Pemba
+TZ	24	Tabora
+TZ	25	Tanga
+TZ	11	Zanzibar Central/South
+TZ	07	Zanzibar North
+TZ	15	Zanzibar Urban/West
+UA	71	Cherkashchyna
+UA	74	Chernihivshchyna
+UA	77	Chernivtsi Oblast
+UA	43	Crimea
+UA	12	Dnipropetrovshchyna
+UA	14	Donechchyna
+UA	63	Kharkivshchyna
+UA	65	Khersonshchyna
+UA	68	Khmelnychchyna
+UA	35	Kirovohradschyna
+UA	30	Kyiv
+UA	32	Kyivshchyna
+UA	09	Luhanshchyna
+UA	46	Lvivshchyna
+UA	48	Mykolayivschyna
+UA	51	Odeshchyna
+UA	53	Poltavshchyna
+UA	26	Prykarpattia
+UA	56	Rivnenshchyna
+UA	40	Sevastopol
+UA	59	Sumshchyna
+UA	61	Ternopilshchyna
+UA	05	Vinnychchyna
+UA	07	Volyn
+UA	21	Zakarpattia
+UA	23	Zaporizhzhya
+UA	18	Zhytomyrshchyna
+UG	C	Central
+UG	E	Eastern
+UG	N	Northern
+UG	W	Western
+UM	81	Baker Island
+UM	84	Howland Island
+UM	86	Jarvis Island
+UM	67	Johnston Atoll
+UM	89	Kingman Reef
+UM	71	Midway Atoll
+UM	76	Navassa Island
+UM	95	Palmyra Atoll
+UM	79	Wake Island
+US	AL	Alabama
+US	AK	Alaska
+US	AS	American Samoa
+US	AZ	Arizona
+US	AR	Arkansas
+US	CA	California
+US	CO	Colorado
+US	CT	Connecticut
+US	DE	Delaware
+US	FL	Florida
+US	GA	Georgia
+US	GU	Guam
+US	HI	Hawaii
+US	ID	Idaho
+US	IL	Illinois
+US	IN	Indiana
+US	IA	Iowa
+US	KS	Kansas
+US	KY	Kentucky
+US	LA	Louisiana
+US	ME	Maine
+US	MD	Maryland
+US	MA	Massachusetts
+US	MI	Michigan
+US	MN	Minnesota
+US	MS	Mississippi
+US	MO	Missouri
+US	MT	Montana
+US	NE	Nebraska
+US	NV	Nevada
+US	NH	New Hampshire
+US	NJ	New Jersey
+US	NM	New Mexico
+US	NY	New York
+US	NC	North Carolina
+US	ND	North Dakota
+US	MP	Northern Mariana Islands
+US	OH	Ohio
+US	OK	Oklahoma
+US	OR	Oregon
+US	PA	Pennsylvania
+US	PR	Puerto Rico
+US	RI	Rhode Island
+US	SC	South Carolina
+US	SD	South Dakota
+US	TN	Tennessee
+US	TX	Texas
+US	UM	U.S. Outlying Islands
+US	VI	U.S. Virgin Islands
+US	UT	Utah
+US	VT	Vermont
+US	VA	Virginia
+US	WA	Washington
+US	DC	Washington DC
+US	WV	West Virginia
+US	WI	Wisconsin
+US	WY	Wyoming
+UY	AR	Artigas
+UY	CA	Canelones
+UY	CL	Cerro Largo
+UY	CO	Colonia
+UY	DU	Durazno
+UY	FS	Flores
+UY	FD	Florida
+UY	LA	Lavalleja
+UY	MA	Maldonado
+UY	MO	Montevideo
+UY	PA	Paysandu
+UY	RN	Rio Negro
+UY	RV	Rivera
+UY	RO	Rocha
+UY	SA	Salto
+UY	SJ	San Jose
+UY	SO	Soriano
+UY	TA	Tacuarembo
+UY	TT	Treinta y Tres
+UZ	AN	Andijan
+UZ	BU	Bukhara
+UZ	FA	Fergana
+UZ	JI	Jizzakh
+UZ	QR	Karakalpakstan
+UZ	NG	Namangan
+UZ	NW	Navoiy
+UZ	QA	Qashqadaryo
+UZ	SA	Samarqand
+UZ	SI	Sirdaryo
+UZ	SU	Surxondaryo
+UZ	TK	Tashkent
+UZ	TO	Tashkent Province
+UZ	XO	Xorazm
+VC	01	Charlotte
+VC	06	Grenadines
+VC	02	Saint Andrew
+VC	03	Saint David
+VC	04	Saint George
+VC	05	Saint Patrick
+VE	Z	Amazonas
+VE	B	Anzoategui
+VE	C	Apure
+VE	D	Aragua
+VE	E	Barinas
+VE	F	Bolivar
+VE	A	Capital
+VE	G	Carabobo
+VE	H	Cojedes
+VE	Y	Delta Amacuro
+VE	I	Falcon
+VE	W	Federal Dependencies
+VE	J	Guarico
+VE	K	Lara
+VE	L	Merida
+VE	M	Miranda
+VE	N	Monagas
+VE	O	Nueva Esparta
+VE	P	Portuguesa
+VE	R	Sucre
+VE	S	Tachira
+VE	T	Trujillo
+VE	X	Vargas
+VE	U	Yaracuy
+VE	V	Zulia
+VN	33	Đak Lak
+VN	72	Đak Nong
+VN	44	An Giang
+VN	43	Ba Ria–Vung Tau
+VN	54	Bac Giang
+VN	53	Bac Kan
+VN	55	Bac Lieu
+VN	56	Bac Ninh
+VN	50	Ben Tre
+VN	57	Binh Duong
+VN	31	Binh Đinh
+VN	58	Binh Phuoc
+VN	40	Binh Thuan
+VN	59	Ca Mau
+VN	CT	Can Tho
+VN	04	Cao Bang
+VN	DN	Da Nang
+VN	30	Gia Lai
+VN	03	Ha Giang
+VN	63	Ha Nam
+VN	23	Ha Tinh
+VN	61	Hai Duong
+VN	HP	Haiphong
+VN	HN	Hanoi
+VN	73	Hau Giang
+VN	SG	Ho Chi Minh City
+VN	14	Hoa Binh
+VN	66	Hung Yen
+VN	71	Đien Bien
+VN	34	Khanh Hoa
+VN	47	Kien Giang
+VN	28	Kon Tum
+VN	01	Lai Chau
+VN	35	Lam Đong
+VN	09	Lang Son
+VN	02	Lao Cai
+VN	41	Long An
+VN	67	Nam Đinh
+VN	22	Nghe An
+VN	18	Ninh Binh
+VN	36	Ninh Thuan
+VN	39	Đong Nai
+VN	45	Đong Thap
+VN	68	Phu Tho
+VN	32	Phu Yen
+VN	24	Quang Binh
+VN	27	Quang Nam
+VN	29	Quang Ngai
+VN	13	Quang Ninh
+VN	25	Quang Tri
+VN	52	Soc Trang
+VN	05	Son La
+VN	37	Tay Ninh
+VN	20	Thai Binh
+VN	69	Thai Nguyen
+VN	21	Thanh Hoa
+VN	26	Thua Thien–Hue
+VN	46	Tien Giang
+VN	51	Tra Vinh
+VN	07	Tuyen Quang
+VN	49	Vinh Long
+VN	70	Vinh Phuc
+VN	06	Yen Bai
+VU	MAP	Malampa
+VU	PAM	Penama
+VU	SAM	Sanma
+VU	SEE	Shefa
+VU	TAE	Tafea
+VU	TOB	Torba
+WF	AL	Alo
+WF	SG	Sigave
+WF	UV	Uvea
+WS	AA	A’ana
+WS	AL	Aiga-i-le-Tai
+WS	AT	Atua
+WS	FA	Fa’asaleleaga
+WS	GE	Gaga’emauga
+WS	GI	Gaga’ifomauga
+WS	PA	Palauli
+WS	SA	Satupa’itea
+WS	TU	Tuamasaga
+WS	VF	Va’a-o-Fonoti
+WS	VS	Vaisigano
+YE	AB	Abyan
+YE	AD	’Adan
+YE	BA	Al Bayda
+YE	HU	Al Hudaydah
+YE	JA	Al Jawf
+YE	MR	Al Mahrah
+YE	MW	Al Mahwit
+YE	SA	Amanat Al Asimah
+YE	AM	Amran
+YE	SU	Arkhabil Suqutra
+YE	DA	Dhale
+YE	DH	Dhamar
+YE	HD	Hadramaut
+YE	HJ	Hajjah
+YE	IB	Ibb
+YE	LA	Lahij
+YE	MA	Ma’rib
+YE	RA	Raymah
+YE	SD	Sa’dah
+YE	SN	Sana’a
+YE	SH	Shabwah
+YE	TA	Taiz
+ZA	EC	Eastern Cape
+ZA	FS	Free State
+ZA	GP	Gauteng
+ZA	KZN	KwaZulu-Natal
+ZA	LP	Limpopo
+ZA	MP	Mpumalanga
+ZA	NW	North West
+ZA	NC	Northern Cape
+ZA	WC	Western Cape
+ZM	02	Central
+ZM	08	Copperbelt
+ZM	03	Eastern
+ZM	04	Luapula
+ZM	09	Lusaka
+ZM	10	Muchinga
+ZM	06	North-Western
+ZM	05	Northern
+ZM	07	Southern
+ZM	01	Western
+ZW	BU	Bulawayo
+ZW	HA	Harare
+ZW	MA	Manicaland
+ZW	MC	Mashonaland Central
+ZW	ME	Mashonaland East
+ZW	MW	Mashonaland West
+ZW	MV	Masvingo
+ZW	MN	Matabeleland North
+ZW	MS	Matabeleland South
+ZW	MI	Midlands

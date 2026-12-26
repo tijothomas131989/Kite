@@ -12,7 +12,8 @@ from PIL import Image
 
 def main() -> int:
     src, dst, w, h = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
-    shots = sorted(src.glob("*.png"))
+    # The reality view (in development, D86) is for the docs only, not the store listing.
+    shots = sorted(f for f in src.glob("*.png") if "reality" not in f.name)
     if not shots:
         print(f"::warning::No screenshots in {src}")
         return 0

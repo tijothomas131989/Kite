@@ -1,0 +1,12 @@
+# CI only (depth-model.yml); none of this is in the app. Pinned so the model file is rebuilt the same way.
+tensorflow==2.19.0
+tf_keras==2.19.0
+onnx==1.17.0
+onnxsim==0.9.0
+onnx2tf==1.28.8
+onnx_graphsurgeon==0.6.1
+sng4onnx==2.0.1
+psutil==7.2.2
+onnxruntime==1.32.0
+ai-edge-litert==1.4.0
+numpy==2.1.3
