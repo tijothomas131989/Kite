@@ -1613,11 +1613,17 @@ private class RealityThread(
         const val BOWL_TOP_M = 4f
         /** …into which it fades from this height, m. */
         const val BOWL_SOFT_M = 2.2f
+        /** High up the picture fades into the sky over this many camera pixels before the lens ends (D133). */
+        const val SKY_EDGE_PX = 80f
+        /** …and ends this far from the lens's centre, before its black rim, camera pixels. */
+        const val SKY_RIM_PX = 285f
         /** On the viewer's side, past our car by these distances, m, the picture fades to the road's colour. */
         const val NEAR_FADE0_M = 2f
         const val NEAR_FADE1_M = 5f
         /** Half the width of the seam between two cameras on the bowl, radians (D130). */
         const val SEAM_RAD = 0.07f
+        /** …and this up high, where a narrow one showed as a cut edge (D133). */
+        const val SEAM_HIGH_RAD = 0.3f
         /** The seam from each corner of our car runs between these angles (radians from straight ahead or behind)… */
         const val SEAM_MIN = 0.25f
         const val SEAM_MAX = 1.32f
@@ -2797,7 +2803,9 @@ vec4 bowlSee(vec3 p) {
     float a = atan(dx, max(dy, 1e-3));
     vec4 sm = texelFetch(uSeam, ivec2((p.x < 0.0 ? 0 : 1) + (p.y > 0.0 ? 0 : 2), 0), 0);
     float seam = mix(${SEAM_MIN}, ${SEAM_MAX}, sm.r);
-    float ends = 1.0 - smoothstep(seam - ${SEAM_RAD}, seam + ${SEAM_RAD}, a);
+    // Up high, where the two cameras see quite different things, the seam is wide (D133).
+    float band = mix(${SEAM_RAD}, ${SEAM_HIGH_RAD}, smoothstep(0.5, 1.8, p.z));
+    float ends = 1.0 - smoothstep(seam - band, seam + band, a);
     // Exposure evened out across the seam, fading away from it.
     vec3 gain = (sm.gba * 2.0 - 1.0) * 0.5 * (1.0 - smoothstep(0.0, 0.6, abs(a - seam)));
     float sector[4];
@@ -2811,12 +2819,36 @@ vec4 bowlSee(vec3 p) {
     for (int i = 0; i < 4; i++) {
         vec2 uv; float edge; float len; float th;
         if (!see(i, p, uv, edge, len, th)) continue;
-        float w = sector[i] * edge + 1e-3 * edge * edge * edge;
+        // High up the picture ends where the lens or its quarter does (D133): a wide soft edge
+        // there, into the sky, not a cut one. Low down only the usual narrow one.
+        float high = smoothstep(0.4, 1.8, p.z);
+        vec2 at = uv * vec2(${QuadRig.FRAME_W}, ${QuadRig.FRAME_H}) - uCamA[i].xy;
+        float room = min(min(at.x, ${QuadRig.QUARTER_W} - at.x), min(at.y, ${QuadRig.QUARTER_H} - at.y));
+        // The lens's black rim starts before the picture ends.
+        room = min(room, ${SKY_RIM_PX} - length(at - uCamA[i].zw));
+        float soft = mix(1.0, smoothstep(0.0, ${SKY_EDGE_PX}, room), high);
+        // The same wide edge where one camera takes over from another up there.
+        float w = sector[i] * edge * (0.02 + 0.98 * soft) + 1e-3 * edge * edge * edge;
         s += (grade(i, lens(pick(uFrame, uv), th)) + (i < 2 ? -gain : gain)) * w;
         ws += w;
-        cover = max(cover, edge * (1.0 - smoothstep(1.20, 1.55, th)));
+        cover = max(cover, edge * soft * (1.0 - smoothstep(mix(1.20, 0.95, high), 1.55, th)));
     }
     return ws > 0.0 ? vec4(s / ws, cover) : vec4(0.0);
+}
+
+// What shows where no lens reaches, up above (D133): a sky, pale in the measured horizon colour
+// where it meets the picture and deepening to a soft blue at the top of the screen. The view looks
+// down, so this goes by the height on the screen (up, 0..1), not by the ray.
+vec3 skyAbove(vec3 d, float up) {
+    vec3 low = skyOf(vec3(d.xy, 0.0));
+    float lum = dot(low, vec3(0.299, 0.587, 0.114));
+    // Bright enough to read as sky also where the horizon is dark trees or walls.
+    low = mix(vec3(max(lum, 0.72)), vec3(0.80, 0.85, 0.90), 0.6);
+    vec3 sky = mix(low, vec3(0.53, 0.67, 0.84), smoothstep(0.55, 1.0, up));
+    // At dusk and night the sky the cameras see is dark, and so is this one.
+    vec4 z = texelFetch(uSky, ivec2(0, 1), 0);
+    float day = z.a < 0.5 ? 1.0 : smoothstep(0.10, 0.50, dot(z.rgb, vec3(0.299, 0.587, 0.114)));
+    return sky * mix(0.18, 1.0, day);
 }
 
 // The mean colour of the ground round the car, as all four cameras see it, graded (D120).
@@ -2852,7 +2884,8 @@ void main() {
             // Where the lenses' cover ends, high up, the edge is wide and soft.
             float known = max(smoothstep(0.0, mix(0.2, 0.9, smoothstep(0.4, 1.8, p.z)), c.a), mem);
             // Where no lens reaches: the ground's own colour low down, the sky's higher up.
-            vec3 none = mix(groundHaze(), skyOf(d), smoothstep(0.3, 2.5, p.z));
+            vec3 above = skyAbove(d, vUv.y);
+            vec3 none = mix(groundHaze(), above, smoothstep(0.3, 2.5, p.z));
             col = mix(none, seen, known);
             // A soft shade where our car stands, not a black ring.
             col *= mix(0.75, 1.0, smoothstep(0.0, 0.45, length(q)));
@@ -2861,10 +2894,10 @@ void main() {
             float behind = dot(p.xy, -normalize(uFw.xy)) - ${QuadRig.BODY_Y};
             col = mix(col, groundHaze(), smoothstep(${NEAR_FADE0_M}, ${NEAR_FADE1_M}, behind));
             // The top of the bowl goes softly into the sky, with no cut edge.
-            col = mix(col, skyOf(d), smoothstep(${BOWL_SOFT_M}, ${BOWL_TOP_M}, p.z));
+            col = mix(col, above, smoothstep(${BOWL_SOFT_M}, ${BOWL_TOP_M}, p.z));
             tp = tb; td = tb;
         } else {
-            col = skyOf(d);
+            col = skyAbove(d, vUv.y);
         }
     } else {
     float tg = d.z < -1e-4 ? -e.z / d.z : 1e9;
