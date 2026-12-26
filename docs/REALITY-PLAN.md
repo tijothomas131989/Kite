@@ -1,5 +1,7 @@
 # Reality view, version 3: a real 3D world from the 360° footage (D93)
 
+**Replaced by `WORLD3D-PLAN.md` (D139, 26 Dec 2026).** Kept as history.
+
 Owner, 24 Dec 2026: "too many glitches… fine-tune the reality view like a real surround view… make inbuilt depth analysis… deep research… picture memories to fill the unknown areas (under the car, both sides up, sky)… strong foundation, backend and frontend, no patchwork."
 
 ## 1. What the tablet recording shows (0:21–0:42 of the 2:59 video)

@@ -1,6 +1,7 @@
 # Kite's own model: filled space first, then names
 
 Status: **detailed plan, 26 Dec 2026. Nothing here is built.**
+The whole 3D pipeline around it is `WORLD3D-PLAN.md`.
 Owner's request: no outside model; a new model of Kite's own that learns by itself; first a cube or box for each thing the cameras see, standing where it is; only when that works exactly, roads, buildings and trees; then vehicles and people.
 
 ## 1. What we take from the video

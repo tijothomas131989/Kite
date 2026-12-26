@@ -34,6 +34,10 @@ Do not build anything beyond R0 (no 3D, no ML, no maps, no iOS) until the owner 
 7. **Small and boring.** Kotlin, Jetpack Compose, kotlinx-serialization, coroutines. Rust only in the world core `core/` (D58). Few dependencies. Avoid allocations in per-frame or per-sample loops (preallocate buffers), because the target is a 4 GB budget tablet.
 8. **Never commit secrets** (keystores, tokens, `local.properties`).
 
+## Locked, and what comes next (D139)
+
+The app as of build 466 (commit `0d9820a`) is **locked**: change the existing screens and code only to fix crashes, security or privacy faults, or when the owner asks for that change. The new 3D world is built apart from it, to `docs/WORLD3D-PLAN.md`. That plan is **not approved to build yet**: wait for the owner to say start.
+
 ## Build order (whole product, for context)
 
 R0 Probe → R1 Recorder → R2 Desktop replay → R3 Calibration → R4 Export → R5 In-app player → R6 World track and player (`.kite`) → R7 Live 3D dashboard. Only R0 is open.

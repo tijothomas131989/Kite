@@ -1,5 +1,7 @@
 # Kite world from the car's 360° cameras: plan
 
+**Replaced by `WORLD3D-PLAN.md` (D139, 26 Dec 2026).** Kept as history.
+
 Status: **plan, 18 Dec 2026** (owner request, from a still of the car unit's 360° camera). Nothing here is built yet. Per `CLAUDE.md`, 3D and on-device ML wait until the owner has reviewed the field report; this plan says what to build, in which order, and what the helper must do. It follows the product order R1 Recorder → R2 Desktop replay → R3 Calibration → R6 World track → R7 Live 3D.
 
 ## 0. Already on Home: the map-based world view (D76)
