@@ -90,6 +90,8 @@ def rig_config(views):
 
 
 def solve(work, views, kept, log=print):
+    # COLMAP prints a line for every picture; on a phone that buries the progress and the result.
+    pycolmap.logging.minloglevel = pycolmap.logging.Level.ERROR.value
     frames = [n for n, _ in kept]
     write_images(work, views, kept)
     database = os.path.join(work, "colmap.db")
