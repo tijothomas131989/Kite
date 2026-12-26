@@ -13,6 +13,10 @@ import time
 
 import torch
 
+# gsplat builds its renderer with 10 compilers at once unless told otherwise, which can use
+# more memory than a free online machine has.
+os.environ.setdefault("MAX_JOBS", "2")
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kite_studio import frames, poses, report, rig, train  # noqa: E402
 
@@ -35,7 +39,16 @@ def main(argv=None, render=train.gsplat_render, device=None):
     started = time.time()
 
     def log(message):
-        print(f"[{(time.time() - started) / 60:5.1f} min] {message}", flush=True)
+        line = f"[{(time.time() - started) / 60:5.1f} min] {message}"
+        print(line, flush=True)
+        with open(os.path.join(args.out, "log.txt"), "a") as f:  # survives a lost session
+            f.write(line + "\n")
+
+    if render is train.gsplat_render:
+        # Built first, so that a machine that cannot build it says so at once.
+        log("building the renderer (several minutes)")
+        from gsplat.cuda._backend import _C  # noqa: F401
+        log("renderer ready")
 
     calibration = rig.load()
     views = rig.make_views(calibration)
