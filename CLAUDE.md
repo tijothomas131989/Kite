@@ -36,7 +36,7 @@ Do not build anything beyond R0 (no 3D, no ML, no maps, no iOS) until the owner 
 
 ## Locked, and what comes next (D139)
 
-The app as of build 466 (commit `0d9820a`) is **locked**: change the existing screens and code only to fix crashes, security or privacy faults, or when the owner asks for that change. The new 3D world is built apart from it, to `docs/WORLD3D-PLAN.md`. That plan is **not approved to build yet**: wait for the owner to say start.
+The app as of build 466 (commit `0d9820a`) is **locked**: change the existing screens and code only to fix crashes, security or privacy faults, or when the owner asks for that change. The new 3D world is built apart from it, to `docs/WORLD3D-PLAN.md`. The owner said start on 26 Dec 2026 (D140): build it stage by stage, each behind its gate. `studio/` (Python) is its off-device part; it never ships in the app, and the app stays offline.
 
 ## Build order (whole product, for context)
 
