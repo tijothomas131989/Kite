@@ -11,7 +11,6 @@ on:
       - "app/src/**"
       - "core/**"
       - "tools/crash_hunt.sh"
-      - "tools/hprof_top.py"
       - ".github/workflows/crash-hunt.yml"
   workflow_dispatch:
 
