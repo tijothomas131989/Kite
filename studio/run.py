@@ -9,16 +9,37 @@ import json
 import os
 import shutil
 import sys
+import threading
 import time
 
 import torch
 
-# gsplat builds its renderer with 10 compilers at once unless told otherwise, which can use
-# more memory than a free online machine has.
-os.environ.setdefault("MAX_JOBS", "2")
+# gsplat builds its renderer with 10 compilers at once unless told otherwise; use one a core.
+os.environ.setdefault("MAX_JOBS", str(min(os.cpu_count() or 2, 4)))
+# Its "please wait" animation writes hundreds of lines into a notebook. A plain terminal gets none.
+os.environ["TERM"] = "dumb"
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kite_studio import frames, poses, report, rig, train  # noqa: E402
+
+
+def build_renderer(log, every=60):
+    """gsplat compiles itself on first use. Say once a minute that it is still going."""
+    log("building the renderer (took 4 minutes on a 4-core test machine)")
+    built = threading.Event()
+
+    def tick():
+        minutes = 0
+        while not built.wait(every):
+            minutes += 1
+            log(f"still building the renderer, {minutes} min so far")
+
+    threading.Thread(target=tick, daemon=True).start()
+    try:
+        from gsplat.cuda._backend import _C  # noqa: F401
+    finally:
+        built.set()
+    log("renderer ready")
 
 
 def main(argv=None, render=train.gsplat_render, device=None):
@@ -46,9 +67,7 @@ def main(argv=None, render=train.gsplat_render, device=None):
 
     if render is train.gsplat_render:
         # Built first, so that a machine that cannot build it says so at once.
-        log("building the renderer (several minutes)")
-        from gsplat.cuda._backend import _C  # noqa: F401
-        log("renderer ready")
+        build_renderer(log)
 
     calibration = rig.load()
     views = rig.make_views(calibration)

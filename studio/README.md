@@ -10,7 +10,9 @@ State: **trial** (stage 2 of the plan). It answers whether the cameras are good 
 1. On kaggle.com: **Create → New Notebook → File → Import Notebook**, then give it
    `studio/kite-splat-trial.ipynb` (upload the file, or paste its GitHub address).
 2. Session options: **Accelerator GPU T4 x2**, **Internet On**.
-3. **Run All**.
+3. **Save Version → Save & Run All**. It then runs in the background. Do not use ▷ for the
+   whole run: Kaggle stops a live session that is left alone, and its results are lost.
+4. When the version shows as successful, its files are under **Output → trial**.
 
 ## What it does
 
