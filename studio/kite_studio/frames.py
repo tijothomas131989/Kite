@@ -1,0 +1,58 @@
+"""Reads a quad video and keeps a moment each time the car has moved far enough.
+
+A still car gives no new viewpoints, so those frames are skipped.
+"""
+
+import cv2
+import numpy as np
+
+
+def motion(prev, cur):
+    """How far the picture moved between two 320x180 grey quad frames, in pixels.
+
+    Looks at the lower half of the front and rear quarters and takes the larger median: what
+    the cameras looking along the road see of our own movement.
+    """
+    moved = []
+    for x0 in (0, 160):  # front, rear quarters of the small frame (top row)
+        a = prev[30:80, x0 + 25 : x0 + 135]
+        b = cur[30:80, x0 + 25 : x0 + 135]
+        flow = cv2.calcOpticalFlowFarneback(a, b, None, 0.5, 3, 15, 3, 5, 1.1, 0)
+        moved.append(float(np.median(np.hypot(flow[..., 0], flow[..., 1]))))
+    return max(moved)
+
+
+def select(path, step=3.0, limit=90):
+    """Returns [(frame number, 1280x720 BGR picture)] for the moments worth keeping.
+
+    step: how much the small picture must have moved since the last kept moment.
+    limit: the most moments kept; when more qualify, they are thinned evenly.
+    """
+    video = cv2.VideoCapture(path)
+    if not video.isOpened():
+        raise ValueError(f"cannot open the video {path}")
+    kept, prev, moved, n = [], None, 0.0, 0
+    while True:
+        ok, frame = video.read()
+        if not ok:
+            break
+        if frame.shape[1] != 1280 or frame.shape[0] != 720:
+            frame = cv2.resize(frame, (1280, 720), interpolation=cv2.INTER_AREA)
+        small = cv2.cvtColor(cv2.resize(frame, (320, 180), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+        if prev is None:
+            kept.append((n, frame))
+        else:
+            d = motion(prev, small)
+            moved += d if d > 0.15 else 0.0  # less than this is noise on a standing car
+            if moved >= step:
+                kept.append((n, frame))
+                moved = 0.0
+        prev = small
+        n += 1
+    video.release()
+    if not kept:
+        raise ValueError(f"no frames in {path}")
+    if len(kept) > limit:
+        pick = np.linspace(0, len(kept) - 1, limit).round().astype(int)
+        kept = [kept[i] for i in pick]
+    return kept
