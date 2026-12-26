@@ -14,6 +14,17 @@ PKG=$(basename "$APK" | grep -q fieldtest && echo app.kite.probe || echo app.kit
 ACT=$PKG/app.kite.probe.MainActivity
 mkdir -p "$OUT"
 adb wait-for-device
+# The car unit runs with a 16 MB heap limit, the tightest a run has had (D137). Set here, not
+# left to the emulator image, so every run is as strict: some runs had far more and passed
+# what others failed. Real car units give an app much more.
+if [ "$KIND" = car ]; then
+  adb root > /dev/null; adb wait-for-device
+  adb shell setprop dalvik.vm.heapgrowthlimit 16m
+  adb shell stop; adb shell setprop sys.boot_completed 0; adb shell start
+  until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
+  sleep 15
+fi
+echo "Heap limit: $(adb shell getprop dalvik.vm.heapgrowthlimit) (largest $(adb shell getprop dalvik.vm.heapsize))"
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
@@ -44,8 +55,7 @@ alive() { adb shell pidof $PKG > /dev/null; }
 crashed() { adb logcat -d -b crash | grep -q "Process: $PKG"; }
 check() { # what was just done
   if alive && ! crashed; then
-    # The app's heap in use ("Heap Alloc", what the growth limit counts), so a screen that
-    # creeps toward the limit shows early.
+    # The app's heap in use ("Heap Alloc"), so a screen that creeps toward the limit shows early.
     local pid heap; pid=$(adb shell pidof $PKG | awk '{ print $1 }')
     heap=$(adb shell dumpsys meminfo "$pid" 2>/dev/null | awk '/Dalvik Heap/ { print int($(NF-1) / 1024); exit }')
     echo "ok   $1 (heap ${heap:-?} MB)"; return 0
@@ -76,6 +86,8 @@ pass() { # label
 
 echo "== First start, welcome screen, no permissions"
 adb shell am start -W -n "$ACT" > /dev/null; sleep 6; check "first start"
+# What the app itself sees as its limit (StartupCheck writes it to the log).
+adb logcat -d | grep -m1 -o "app uses [0-9]* of [0-9]* MB (class [0-9]* MB)"
 pass "No permissions"
 
 # The Back key from every screen: closing pages must not crash either.
