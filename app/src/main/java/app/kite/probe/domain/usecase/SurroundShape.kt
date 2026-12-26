@@ -141,6 +141,69 @@ class SurroundShape {
 }
 
 /**
+ * Whether the close-up of one side camera is up (D132): something stands very near that side
+ * ([side] −1 left, +1 right). The surround surface cannot draw so near a thing without
+ * stretching it, so the camera's own picture is shown beside it.
+ */
+class CloseSide(private val side: Int) {
+    var shown = false
+        private set
+    private var nearAt = 0f
+
+    /** Where the near thing is, radians from straight out of that side, clockwise seen from above. */
+    var turn = 0f
+        private set
+
+    fun clear() { shown = false; turn = 0f }
+
+    /** [profile] as [SurroundShape.profile] writes it, at [nowSec] of the video. */
+    fun update(profile: FloatArray, nowSec: Float): Boolean {
+        // Staying takes less than arriving, so it does not flicker at the limit.
+        val limit = if (shown) OUT_M else IN_M
+        var near = 0
+        var sum = 0f
+        var weight = 0f
+        // The directions facing that side, its corners with them.
+        val from = if (side > 0) FIRST else SurroundShape.BINS / 2 + FIRST
+        for (k in 0 until SPAN) {
+            val b = from + k
+            if (profile[2 * b + 1] > 0.5f && profile[2 * b] < limit) {
+                near++
+                // The nearer, the more it counts.
+                val w = limit - profile[2 * b]
+                sum += w * (k + 0.5f - SPAN / 2f)
+                weight += w
+            }
+        }
+        if (near >= MIN_BINS) {
+            val at = (sum / weight * (2.0 * Math.PI).toFloat() / SurroundShape.BINS).coerceIn(-MAX_TURN, MAX_TURN)
+            turn = if (shown) turn + EASE * (at - turn) else at
+            shown = true
+            nearAt = nowSec
+        } else if (shown && (nowSec - nearAt > HOLD_S || nowSec < nearAt - HOLD_S)) {
+            shown = false
+        }
+        return shown
+    }
+
+    companion object {
+        /** It comes up when the side is this near, m from our car, and goes when farther than [OUT_M]. */
+        const val IN_M = 1.5f
+        const val OUT_M = 2.0f
+        /** Directions that must be near: a lone one may be a stray. */
+        const val MIN_BINS = 3
+        /** It stays at least this long after the last near look, seconds of video. */
+        const val HOLD_S = 1f
+        /** The view turns at most this far from straight out, radians. */
+        const val MAX_TURN = 0.7f
+        private const val EASE = 0.08f
+        /** The right side's first direction (34° from ahead) and how many it has (to 146°). */
+        private const val FIRST = SurroundShape.BINS * 3 / 32
+        private const val SPAN = SurroundShape.BINS * 5 / 16
+    }
+}
+
+/**
  * The standing things in one flat view's depth (D131): for every few columns, the nearest run of
  * pixels well above the road at about one distance. One thread at a time.
  */

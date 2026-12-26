@@ -18,6 +18,7 @@ import android.view.TextureView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.kite.probe.domain.usecase.CloseSide
 import app.kite.probe.domain.usecase.DepthView
 import app.kite.probe.domain.usecase.DepthViews
 import app.kite.probe.domain.usecase.KWorld
@@ -41,6 +42,7 @@ import java.nio.IntBuffer
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
@@ -377,6 +379,9 @@ private class RealityThread(
     private var vbo = 0; private var vao = 0
     private lateinit var copyProg: Prog
     private lateinit var droneProg: Prog
+    private lateinit var sideProg: Prog
+    private val closeLeft = CloseSide(-1)
+    private val closeRight = CloseSide(1)
     private lateinit var splatProg: Prog
     private lateinit var composeProg: Prog
     private lateinit var meshProg: Prog
@@ -636,6 +641,7 @@ private class RealityThread(
         statProg = Prog(VS300, COMMON + STAT_FS)
         seamProg = Prog(VS300, COMMON + SEAM_FS)
         shapeProg = Prog(VS300, SHAPE_VIEW_FS)
+        sideProg = Prog(VS300, SIDE_FS)
         envProg = Prog(VS300, COMMON + ENV_FS)
         occProg = Prog(VS300, COMMON + OCC_FS)
         obsProg = Prog(VS300, COMMON + OBS_FS)
@@ -730,6 +736,40 @@ private class RealityThread(
         val pw = (w * 0.26f).toInt(); val phh = pw * 9 / 16
         val pad = (w * 0.012f).toInt()
         raw(pad, pad, pw, phh)
+        if (view.bowl && shapeOn) {
+            // Seen from the front, the car's left is on the screen's right.
+            val turned = cos(Math.toRadians(view.orbitDeg.toDouble())) < 0.0
+            if (showSide(closeLeft, "left", pt)) closeUp(w, h, pad, closeLeft.turn, left = true, atRight = turned)
+            if (showSide(closeRight, "right", pt)) closeUp(w, h, pad, closeRight.turn, left = false, atRight = !turned)
+        }
+    }
+
+    private fun showSide(side: CloseSide, name: String, pt: Float): Boolean {
+        val was = side.shown
+        val now = side.update(shapeShown, pt)
+        if (now != was) AppLog.i("reality", "Close-up $name ${if (now) "on" else "off"} at $pt s")
+        return now
+    }
+
+    /**
+     * A side camera's own picture, straightened, at that side of the screen (D132): a very near
+     * car keeps its true shape there, which no surface round our car can give it.
+     */
+    private fun closeUp(w: Int, h: Int, pad: Int, turn: Float, left: Boolean, atRight: Boolean) {
+        val pw = (w * SIDE_W).toInt()
+        val phh = minOf((pw * SIDE_ASPECT).toInt(), h - 2 * pad)
+        val x = if (atRight) w - pad - pw else pad
+        val y = (h - phh) / 2
+        GLES30.glViewport(x, y, pw, phh)
+        sideProg.use()
+        rig(sideProg)
+        sideProg.int("uCam", if (left) 2 else 3)
+        sideProg.vec4("uPanel", x.toFloat(), y.toFloat(), pw.toFloat(), phh.toFloat())
+        // Looking out of that side towards the near thing, as from a window.
+        val az = (if (left) -PI.toFloat() / 2f else PI.toFloat() / 2f) + turn
+        sideProg.vec3("uSide", sin(az), cos(az), 0f)
+        sideProg.vec3("uRight", cos(az), -sin(az), 0f)
+        tri()
     }
 
     /**
@@ -807,6 +847,7 @@ private class RealityThread(
         if (pt < shapeSec - 0.25f || pt > shapeSec + 1.5f) {
             // A jump in the video: what was seen is somewhere else.
             shape.clear()
+            closeLeft.clear(); closeRight.clear()
             shapeViewSec.fill(Float.NaN)
             shapeOn = false
         }
@@ -1562,6 +1603,12 @@ private class RealityThread(
         const val SHAPE_EASE_S = 0.12f
         /** The texture unit of the shape, free in the drone and seam passes. */
         const val PROFILE_UNIT = 9
+        /** The side close-up (D132): width as a share of the screen, height as a share of that,
+         * angle across (radians) and how far down it looks (slope of the middle row). */
+        const val SIDE_W = 0.3f
+        const val SIDE_ASPECT = 0.66f
+        const val SIDE_HFOV = 2.27f
+        const val SIDE_DOWN = 0.5f
         /** …up to this height, m: higher, no lens sees it (grey blobs); the sky shows there. */
         const val BOWL_TOP_M = 4f
         /** …into which it fades from this height, m. */
@@ -1764,6 +1811,29 @@ float clearSplat(vec2 uv, float len) { return clearBy(uv, len, ${OCCL_SPLAT_M}, 
 
         // One flat view for the depth model (D131), cut from the frame as GlFrames cuts it from the
         // video: mid grey with alpha 0 where the camera cannot see. Row 0 is the view's top.
+        /** The side close-up (D132): a cylinder round the camera, so uprights stay straight and the edges are not pulled out. */
+        val SIDE_FS = """
+${CAMS}
+uniform int uCam;
+uniform vec4 uPanel;
+uniform vec3 uSide, uRight;
+out vec4 o;
+void main() {
+    vec2 at = gl_FragCoord.xy - uPanel.xy;
+    float az = (at.x / uPanel.z - 0.5) * ${SIDE_HFOV};
+    float up = -${SIDE_DOWN} + (at.y - 0.5 * uPanel.w) / uPanel.z * ${SIDE_HFOV};
+    vec3 ray = normalize(cos(az) * uSide + sin(az) * uRight + vec3(0.0, 0.0, up));
+    vec3 col = vec3(0.07, 0.08, 0.1);
+    vec2 uv;
+    float edge, len, th;
+    if (see(uCam, uCamB[uCam].yzw + ray * 10.0, uv, edge, len, th))
+        col = mix(col, grade(uCam, lens(pick(uFrame, uv), th)), smoothstep(0.0, 0.25, edge));
+    vec2 in2 = min(at, uPanel.zw - at);
+    if (min(in2.x, in2.y) < 2.0) col = vec3(0.85);
+    o = vec4(col, 1.0);
+}
+"""
+
         val SHAPE_VIEW_FS = """
 ${CAMS}
 uniform int uCam;

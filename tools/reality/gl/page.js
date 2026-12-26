@@ -122,7 +122,7 @@ void main() {
 
   if (opts.dbg) SH.DRONE_FS = SH.DRONE_FS.replace('    o = vec4(col, 1.0);', '    o = vec4(col, 1.0); if (tw > 0.0) { vec3 hp = e + tw * d; o = vec4(1.0, solid(hp.xy), fract(tw), 1.0); } else o = vec4(0.0, 0.0, tg < 1e8 ? 0.3 : 0.0, 1.0);');
   const P = k => prog(SH.VS300, SH.COMMON + SH[k]);
-  const drone = P('DRONE_FS'), memP = P('MEM_FS'), statP = P('STAT_FS'), envP = P('ENV_FS'), occP = P('OCC_FS'), obsP = P('OBS_FS'), wallP = P('WALLS_FS'), skyRawP = P('SKY_RAW_FS'), skyP = P('SKY_FS'), rawP = prog(SH.VS300, SH.RAW_FS);
+  const drone = P('DRONE_FS'), memP = P('MEM_FS'), statP = P('STAT_FS'), envP = P('ENV_FS'), occP = P('OCC_FS'), obsP = P('OBS_FS'), wallP = P('WALLS_FS'), skyRawP = P('SKY_RAW_FS'), skyP = P('SKY_FS'), rawP = prog(SH.VS300, SH.RAW_FS), sideP = SH.SIDE_FS ? prog(SH.VS300, SH.SIDE_FS) : null;
   const CAMS = opts.cams; const camA = [], camB = [], camD = [], camR = [], camU = [];
   for (const c of CAMS) {
     const [, ox, oy, cx, cy, f, px, py, pz, yaw, pitch, roll] = c; const y = yaw * Math.PI / 180, p = pitch * Math.PI / 180, ro = roll * Math.PI / 180;
@@ -265,6 +265,11 @@ void main() {
         gl.disable(gl.DEPTH_TEST);
         const pw = Math.floor(W * 0.26), phh = Math.floor(pw * 9 / 16), pad = Math.floor(W * 0.012);
         gl.viewport(pad, pad, pw, phh); rawP.use(); bind(0, frameTex); rawP.i('uFrame', 0); tri();
+        for (const side of (opts.side || [])) {
+          const turned = Math.cos(a) < 0, atRight = side > 0 ? !turned : turned;
+          const sw = Math.floor(W * 0.3), sh = Math.min(Math.floor(sw * 0.72), H - 2 * pad), sx = atRight ? W - pad - sw : pad, sy = Math.floor((H - sh) / 2);
+          gl.viewport(sx, sy, sw, sh); sideP.use(); rig(sideP); sideP.i('uCam', side < 0 ? 2 : 3); sideP.v4('uPanel', sx, sy, sw, sh); const az = side * Math.PI / 2 + ((opts.turn || [])[side < 0 ? 0 : 1] || 0); sideP.v3('uSide', Math.sin(az), Math.cos(az), 0); sideP.v3('uRight', Math.cos(az), -Math.sin(az), 0); tri();
+        }
         if (opts.occlShow) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); occlShowP.use(); bind(14, occlT); occlShowP.i('uOccl', 14); bind(0, frameTex); occlShowP.i('uFrame', 0); tri(); }
         gl.finish(); shots[s + '_' + orbit] = cv.toDataURL('image/png');
       }

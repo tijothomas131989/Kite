@@ -1,6 +1,7 @@
 package app.kite.probe.domain.usecase
 
 import java.nio.ByteBuffer
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -74,5 +75,43 @@ class SurroundShapeTest {
         assertTrue(out[2 * beside + 1] > 0.5f)
         shape.profile(0f, 0f, 0f, 5f + SurroundShape.KEEP_S + 0.1f, out)
         assertEquals(0f, out[2 * beside + 1], 0.01f)
+    }
+
+    private fun profile(side: Int, metres: Float): FloatArray {
+        val p = FloatArray(2 * SurroundShape.BINS) { if (it % 2 == 0) SurroundShape.FLAT_M else 0f }
+        val from = if (side > 0) SurroundShape.BINS / 8 else SurroundShape.BINS * 5 / 8
+        for (b in from until from + 6) { p[2 * b] = metres; p[2 * b + 1] = 1f }
+        return p
+    }
+
+    @Test
+    fun closeUpComesForTheNearSideOnly() {
+        val left = CloseSide(-1)
+        val right = CloseSide(1)
+        val near = profile(1, 1.2f)
+        assertTrue(right.update(near, 1f))
+        assertFalse(left.update(near, 1f))
+        assertTrue(left.update(profile(-1, 1.2f), 1f))
+    }
+
+    @Test
+    fun closeUpStaysAMomentAndThenGoes() {
+        val right = CloseSide(1)
+        assertFalse(right.update(profile(1, 1.8f), 1f))
+        assertTrue(right.update(profile(1, 1.2f), 2f))
+        // A little farther still counts while it is up.
+        assertTrue(right.update(profile(1, 1.8f), 5f))
+        assertTrue(right.update(profile(1, 4f), 5.5f))
+        assertFalse(right.update(profile(1, 4f), 6.5f))
+    }
+
+    @Test
+    fun closeUpTurnsTowardsTheNearThing() {
+        val right = CloseSide(1)
+        // Bins 20 to 25 are behind the right corner (clockwise from ahead).
+        val p = FloatArray(2 * SurroundShape.BINS) { if (it % 2 == 0) SurroundShape.FLAT_M else 0f }
+        for (b in 20 until 26) { p[2 * b] = 1f; p[2 * b + 1] = 1f }
+        assertTrue(right.update(p, 1f))
+        assertTrue(right.turn > 0.3f)
     }
 }
