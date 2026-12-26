@@ -8,14 +8,14 @@ It replaces `REALITY-PLAN.md` and `WORLD-PLAN.md`. `OWN-MODEL-PLAN.md` stays as 
 | | Live world | Photo world |
 |---|---|---|
 | When | while driving | after the drive |
-| Made on | the car unit | a computer with a graphics card |
+| Made on | the car unit | a free online graphics card (section 4.3) |
 | Looks like | cubes and boxes, the road, simple colour | photorealistic Gaussian splats |
 | Seen on | the car unit | car unit (parked), phone, tablet, TV |
 
 A **splat** is a tiny soft coloured blob. Millions of them, fitted until they reproduce the camera pictures, make a picture that looks like a photo and can be viewed from a new place.
 
 **What cannot be done, so nobody expects it:**
-- A photo world cannot be made while driving on this car unit (MT6768, Mali-G52). Making splats means adjusting millions of numbers thousands of times; it needs a graphics card.
+- A photo world cannot be made while driving on this car unit (MT6768, Mali-G52). Making splats means adjusting millions of numbers thousands of times; it needs a far stronger graphics card.
 - It looks real **near where the car drove and near camera height**. Far to the side, high above, or behind a wall the cameras never saw, there is nothing to show.
 - The cameras give 640×360 a view, compressed. The result looks like good video, not like a DSLR photo.
 - Moving people and vehicles are the hardest part and will be the last to look right.
@@ -30,7 +30,7 @@ Everything built up to **build 466 (commit `0d9820a`)** is locked: dashboard, ca
 ### 3.1 The layers
 
 ```
- CAR UNIT                                   COMPUTER (Kite Studio)
+ CAR UNIT                                   KITE STUDIO (online GPU)
  recordings ─► IMPORT ─► CHECK ─► POSE ──drive folder──► POSE REFINE ─► MASKS ─► SPLAT TRAIN ─► PACK
  (GPS, OBD)                       │                                                              │
                                   └─► BOXES ─► live world                                        │
@@ -49,7 +49,7 @@ Everything built up to **build 466 (commit `0d9820a`)** is locked: dashboard, ca
 | `world/engine` | Kotlin + JNI | import, check, pose, boxes, the job queue | format, core |
 | `world/view` | Kotlin, OpenGL ES 3.1 | renderer, world screens | format, core |
 | `app` | Kotlin, Compose | only joins them: navigation and wiring | all of the above |
-| `studio/` | Python | the computer side | the format spec |
+| `studio/` | Python | the making of photo worlds | the format spec |
 
 The build system refuses a dependency that is not in this table. `world/view` cannot call `world/engine`: they meet only through files.
 
@@ -107,7 +107,7 @@ Every piece of work is a job with a visible state: `waiting → running → done
 | Boxes | filled cubes and boxes (`OWN-MODEL-PLAN.md`), first by geometry, later by Kite's model |
 | Library | list of drives and worlds, space used, delete |
 
-### 4.2 On the computer (`studio/`, one command)
+### 4.2 Kite Studio (`studio/`, one command)
 
 | Step | Work |
 |---|---|
@@ -121,6 +121,19 @@ Every piece of work is a job with a visible state: `waiting → running → done
 | 8 Report | held-out pictures side by side with the real ones, and the numbers |
 
 No pretrained model is used anywhere. The loss uses only pixel differences (no borrowed "perception" network), and start points come from geometry (not from a depth model).
+
+### 4.3 Where Studio runs
+
+The owner has no computer with an NVIDIA card (26 Dec 2026).
+
+| Way | Cost | Where the video goes | Judgement |
+|---|---|---|---|
+| **Kaggle notebook** (online, two T4 cards) | free; third-party guides report about 30 hours a week, after phone verification | to Kaggle (Google), as a private dataset | **proposed**; needs the owner's yes |
+| Any computer with AMD, Intel or Apple graphics, using Brush instead of gsplat | free | stays on that computer | if someone has one; slower, not yet tried |
+| No graphics card at all | free | stays | about 100 times slower (OpenSplat's figure); a tiny trial only, not a product |
+| Rented cloud card | paid by the hour | to the company | only if the free one is not enough |
+
+Kaggle works from a phone browser: open the notebook, add the drive folder, press Run all, download the `.kite` file. Studio is written as ordinary scripts with the notebook only calling them, so it can move to another machine without change.
 
 ## 5. Frontend
 
@@ -184,11 +197,11 @@ Each stage has a gate. The next does not start until it passes.
 |---|---|---|---|
 | **0 Foundations** | modules, the two file formats, routes with empty screens, job queue, test fixtures, CI checks | CI green; a made-up drive goes in and an empty world comes out, through every layer | nothing |
 | **1 Viewer** | splat renderer with a test scene Kite generates itself | on the car unit, 200,000 splats at 1280×720 and 20 frames a second (measured, then the budget is fixed) | helper installs a test build |
-| **2 Proof of quality** | a rough studio run on the existing clip and one new slow drive | held-out pictures look like the video; the marks in section 6 are reset to what is real | **graphics card**, one recording |
+| **2 Proof of quality** | a rough studio run on the existing clip (already public), then one new slow drive | held-out pictures look like the video; the marks in section 6 are reset to what is real | online GPU, one recording |
 | **3 Import and pose** | import, check, path, calibration check, send and bring back | path error under 2% of distance; a .kite world makes the round trip | recordings |
 | **4 Boxes** | cubes and boxes by geometry; live world screen | `OWN-MODEL-PLAN.md` step 1 marks | the tape-measured scene |
-| **5 Still world** | 5a road → 5b walls → 5c buildings → 5d trees and poles → 5e sky and far → 5f parked vehicles | section 6, one element at a time | graphics card, drives |
-| **6 Moving things** | 6a vehicles → 6b people and animals | section 6 | graphics card, drives |
+| **5 Still world** | 5a road → 5b walls → 5c buildings → 5d trees and poles → 5e sky and far → 5f parked vehicles | section 6, one element at a time | online GPU, drives |
+| **6 Moving things** | 6a vehicles → 6b people and animals | section 6 | online GPU, drives |
 | **7 Own model** | Kite's model and self-learning (`OWN-MODEL-PLAN.md` steps 2–6) | beats geometry on unseen roads | about 2 hours of drives |
 | **8 Finished product** | one press to process, long drives, TV, blur for sharing, storage limits | a 10-minute drive from recording to viewing with no manual fix | field tests |
 | **9 Better live world** | the live view takes surfaces and colour from the model | 20 frames a second on the car unit, no heat stop | |
@@ -213,8 +226,9 @@ Why boxes (4) come before the photo world (5): the owner asked for that order, a
 
 | Tool | For | Licence |
 |---|---|---|
-| gsplat | splat training, computer only | Apache-2.0 |
-| COLMAP | camera places, computer only | BSD (its parts are licensed separately; check the build) |
+| gsplat | splat training, Studio only | Apache-2.0 |
+| Brush | splat training without NVIDIA, if used | Apache-2.0 |
+| COLMAP | camera places, Studio only | BSD (its parts are licensed separately; check the build) |
 | fused-ssim | training loss | MIT |
 | original Inria gaussian-splatting | **not used** | non-commercial only |
 
@@ -222,7 +236,7 @@ Each goes into `LICENCES-AND-LEGAL.md` when first used.
 
 ## 10. What is needed from the owner
 
-1. **A computer with an NVIDIA graphics card (8 GB or more)**: the owner's, the helper's or a friend's. Without it Stages 0, 1, 3 and 4 can be built, but no photo world. Renting one online is possible; it costs money and the video leaves your hands.
+1. **A yes or no to Kaggle** (section 4.3), and then a Kaggle account. Without any graphics card, Stages 0, 1, 3 and 4 can still be built, but no photo world.
 2. Recordings from the helper: the tape-measured scene and the drives in `OWN-MODEL-PLAN.md` section 7, plus **one slow drive (10–20 km/h) along a short street, then the same street again**.
 3. Test builds tried on the car unit at the Stage 1 and 4 gates.
 
@@ -237,4 +251,5 @@ The repository is public: recordings, drive folders and worlds stay out of it. W
 | Camera places wrong (little texture, many moving things) | Stage 3 | OBD speed and GPS; Kite's own recorder with sensors |
 | The four cameras differ in exposure and timing | Stage 2 | learn each camera's brightness; calibrate again with a printed board |
 | Moving things leave ghosts | Stage 6 | hide them rather than show them wrong |
-| No graphics card | now | build Stages 0, 1, 3, 4 first |
+| Free GPU limits change, or a run is cut off | Stage 2 | training saves as it goes and continues; short drives first; move to another machine |
+| Faces and plates leave the owner's hands with Kaggle | Stage 2 | private dataset, delete after the run; the owner decides for each drive |
