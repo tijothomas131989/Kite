@@ -1,0 +1,138 @@
+"""Studio's own checks. No graphics card and no real footage needed.
+
+    python -m unittest discover -s studio/tests
+"""
+
+import os
+import re
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+import torch
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, HERE)
+
+import slow_raster  # noqa: E402
+from kite_studio import poses, report, rig, train  # noqa: E402
+
+KOTLIN = os.path.join(HERE, "..", "..", "app", "src", "main", "java", "app", "kite", "probe", "domain", "usecase", "QuadRig.kt")
+
+
+class CalibrationTest(unittest.TestCase):
+    def test_same_numbers_as_the_app(self):
+        """QuadRig.kt is x right, y forward; Studio is x forward, y left."""
+        source = open(KOTLIN).read()
+        cameras = {c["name"]: c for c in rig.load()["cameras"]}
+        found = re.findall(r'Cam\("(\w+)",\s*([^)]*)\)', source)
+        self.assertEqual(4, len(found))
+        for name, numbers in found:
+            ox, oy, cx, cy, f, px, py, pz, yaw, pitch, roll = [float(x.strip().rstrip("f")) for x in numbers.split(",")]
+            c = cameras[name]
+            self.assertEqual([ox, oy], c["quarter"])
+            self.assertEqual([cx, cy], c["centre"])
+            self.assertEqual(f, c["focal"])
+            np.testing.assert_allclose([py, -px, pz], c["position"])
+            np.testing.assert_allclose([-yaw, pitch, roll], [c["yaw_left_deg"], c["pitch_down_deg"], c["roll_deg"]])
+
+    def test_each_camera_looks_its_own_way(self):
+        cameras = {c["name"]: c for c in rig.load()["cameras"]}
+        want = {"front": [1, 0], "rear": [-1, 0], "left": [0, 1], "right": [0, -1]}
+        for name, direction in want.items():
+            d, _, _ = rig.basis(cameras[name]["yaw_left_deg"], cameras[name]["pitch_down_deg"])
+            self.assertGreater(float(d[:2] @ direction), 0.3, name)
+
+
+class ViewsTest(unittest.TestCase):
+    def test_a_marker_on_the_road_lands_where_the_geometry_says(self):
+        calibration = rig.load()
+        views = {v.name: v for v in rig.make_views(calibration)}
+        frame = np.zeros((720, 1280, 3), np.uint8)
+        front = calibration["cameras"][0]
+        point = np.array([[6.0, 1.0, 0.0]])
+        x, y, _, ok = rig.project(calibration, front, point)
+        self.assertTrue(ok[0])
+        xi, yi = int(x[0]), int(y[0])
+        frame[yi - 3 : yi + 4, xi - 3 : xi + 4] = 255
+        for view in (views["front_l"], views["front_r"]):
+            image = rig.render_view(view, frame)
+            cam = view.rotation @ (point[0] - view.position)
+            if cam[2] <= 0:
+                continue
+            u, v = (rig.intrinsics() @ (cam / cam[2]))[:2]
+            if 8 < u < rig.VIEW_W - 8 and 8 < v < rig.VIEW_H - 8 and view.valid[int(v), int(u)]:
+                lit = image[..., 0] > 160
+                vs, us = np.nonzero(lit & view.valid)
+                self.assertLess(np.hypot(us.mean() - u, vs.mean() - v), 4, view.name)
+
+    def test_views_are_mostly_picture(self):
+        for view in rig.make_views(rig.load()):
+            self.assertGreater(view.valid.mean(), 0.6, view.name)
+
+
+def toy_scene(width=48, height=36):
+    """A car driving 3 m along x past coloured splats, seen by one camera ahead."""
+    torch.manual_seed(0)
+    rng = np.random.default_rng(0)
+    K = torch.tensor([[30.0, 0, width / 2], [0, 30.0, height / 2], [0, 0, 1]])
+    car, truth_means = {}, np.concatenate([rng.uniform([4, -3, 0], [10, 3, 2], (60, 3))])
+    truth = {
+        "means": torch.tensor(truth_means, dtype=torch.float32),
+        "scales": torch.full((60, 3), np.log(0.35), dtype=torch.float32),
+        "quats": torch.tensor([[1.0, 0, 0, 0]]).repeat(60, 1),
+        "opacities": torch.full((60,), 3.0),
+        "colors": torch.tensor(rng.uniform(-2, 2, (60, 3)), dtype=torch.float32),
+    }
+    samples, shots = [], []
+    for i in range(12):
+        pose = np.eye(4)
+        pose[0, 3] = i * 0.25
+        car[i] = pose
+        viewmat = report.look_at(pose[:3, 3] + [0, 0, 1.0], pose[:3, 3] + [5, 0, 0.8])
+        m = torch.tensor(viewmat, dtype=torch.float32)
+        image, _, _ = slow_raster.render(truth, m, K, width, height)
+        samples.append(train.Sample(f"a/{i:06d}.png", "a", i, m, image.clamp(0, 1), torch.ones(height, width, dtype=bool)))
+        shots.append(poses.Shot(f"a/{i:06d}.png", "a", i, viewmat))
+    points = (truth_means + rng.normal(0, 0.1, truth_means.shape)).astype(np.float32)
+    scene = poses.Scene(shots, points, np.full((60, 3), 128.0, np.float32), car, {})
+    return scene, samples, K
+
+
+class TrainingTest(unittest.TestCase):
+    def test_the_picture_gets_closer_and_the_report_is_written(self):
+        scene, samples, K = toy_scene()
+        held, learn = samples[5:6], samples[:5] + samples[6:]
+        settings = train.Settings(steps=160, road_spacing=1.0, road_reach=2.0, sky_size=16, refine_from=40, refine_every=40)
+        trainer = train.Trainer(scene, learn, K, settings, render=slow_raster.render, device="cpu")
+
+        def error():
+            s = held[0]
+            image = trainer.picture(s.viewmat, K, 48, 36, trainer.exposure_for(s))
+            return float(((image - s.image) ** 2).mean())
+
+        before = error()
+        trainer.run(log=lambda m: None)
+        after = error()
+        self.assertLess(after, before * 0.5, f"{before} -> {after}")
+        with tempfile.TemporaryDirectory() as out:
+            numbers = report.compare(trainer, held, out)
+            self.assertEqual(1, numbers["held_out_pictures"])
+            self.assertIsNotNone(numbers["psnr_db"])
+            report.save_ply(trainer.params, os.path.join(out, "a.ply"))
+            report.fly_through(trainer, scene, out, width=48, height=36, frames_out=3)
+            for name in ("compare.jpg", "a.ply", "free.mp4"):
+                self.assertGreater(os.path.getsize(os.path.join(out, name)), 100, name)
+
+
+class MovementTest(unittest.TestCase):
+    def test_scaling_the_movement_keeps_the_cameras_on_the_car(self):
+        matrix = report.look_at(np.array([1.0, 2.0, 1.5]), [3.0, 2.0, 1.0])
+        np.testing.assert_allclose(matrix[:3, :3] @ matrix[:3, :3].T, np.eye(3), atol=1e-9)
+        np.testing.assert_allclose(-matrix[:3, :3].T @ matrix[:3, 3], [1.0, 2.0, 1.5], atol=1e-9)
+
+
+if __name__ == "__main__":
+    unittest.main()
