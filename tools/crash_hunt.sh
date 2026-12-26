@@ -128,6 +128,20 @@ adb shell input keyevent KEYCODE_HOME; sleep 2
 adb shell am kill $PKG; sleep 1
 adb shell am start -W -n "$ACT" > /dev/null; sleep 5; check "back after being stopped"
 
+# An OutOfMemoryError's trace shows only the last straw. On the car unit, snapshot the heap
+# once it is past what any screen uses, and again as it grows, so a crash says what piled up.
+watch_heap() {
+  local next=40 pid heap
+  while sleep 2; do
+    pid=$(adb shell pidof $PKG | awk '{ print $1 }'); [ -n "$pid" ] || continue
+    heap=$(adb shell dumpsys meminfo "$pid" 2>/dev/null | awk '/Dalvik Heap/ { print int($(NF-1) / 1024); exit }')
+    [ "${heap:-0}" -ge "$next" ] || continue
+    echo "monkey: heap ${heap} MB"
+    adb shell am dumpheap -g "$pid" /data/local/tmp/kite.hprof > /dev/null 2>&1; sleep 5
+    adb pull /data/local/tmp/kite.hprof "$OUT/heap.tmp" > /dev/null 2>&1 && mv "$OUT/heap.tmp" "$OUT/heap.hprof" && next=$((heap + 12))
+  done
+}
+
 echo "== Monkey: $EVENTS random events"
 adb shell am start -W -n "$ACT" > /dev/null; sleep 4
 if [ "$KIND" = tv ]; then
@@ -135,14 +149,21 @@ if [ "$KIND" = tv ]; then
 else
   MIX="--pct-touch 55 --pct-motion 20 --pct-nav 5 --pct-majornav 10 --pct-syskeys 0 --pct-appswitch 5 --pct-anyevent 5"
 fi
+WATCH=
+if [ "$KIND" = car ]; then watch_heap & WATCH=$!; fi
 adb shell monkey -p $PKG -s 4242 --throttle 120 $MIX --ignore-security-exceptions --monitor-native-crashes -v "$EVENTS" > "$OUT/monkey.txt" 2>&1
+[ -z "$WATCH" ] || kill $WATCH
 tail -5 "$OUT/monkey.txt"
 if grep -q "// CRASH: $PKG" "$OUT/monkey.txt" || crashed; then
   grep -A30 "// CRASH" "$OUT/monkey.txt" | head -40
   echo "::error::Kite crashed during the monkey test on $KIND"
   report "monkey"
   echo "----- Kite's last log lines -----"
-  grep -E "Kite/|Clamp target|Forcing collection" "$OUT/logcat.txt" | tail -40
+  grep -E "Kite/" "$OUT/logcat.txt" | tail -40
+  if [ -f "$OUT/heap.hprof" ]; then
+    echo "----- what filled the heap -----"
+    python3 "$(dirname "$0")/hprof_top.py" "$OUT/heap.hprof"
+  fi
   FAILS=$((FAILS + 1))
 else
   echo "ok   monkey ($EVENTS events)"
