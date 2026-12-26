@@ -1,6 +1,7 @@
 package app.kite.probe.ui
 
 import android.annotation.SuppressLint
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
@@ -23,6 +24,7 @@ import app.kite.probe.domain.usecase.DepthView
 import app.kite.probe.domain.usecase.DepthViews
 import app.kite.probe.domain.usecase.FootageMotion
 import app.kite.probe.domain.usecase.KWorld
+import app.kite.probe.domain.usecase.LookAround
 import app.kite.probe.domain.usecase.LiveMesh
 import app.kite.probe.domain.usecase.MeshGeometry
 import app.kite.probe.domain.usecase.MeshMoment
@@ -92,9 +94,12 @@ class RealityPose {
     @Volatile var heading = 0f
     @Volatile var timeSec = 0f
     @Volatile var set = false
+    /** Where the viewer looks from the car in the real view (D136): degrees clockwise from ahead, and how wide. */
+    @Volatile var lookYaw = 0f
+    @Volatile var lookFov = LookAround.FOV_DEG
 }
 
-/** Plays the video and draws it as the drone view or as recorded; drag to fly round the car. */
+/** Plays the video and draws it as the real view, the drone view or as recorded; drag to look round. */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 internal class RealityVideoView(
     context: Context,
@@ -105,6 +110,10 @@ internal class RealityVideoView(
 ) : TextureView(context), TextureView.SurfaceTextureListener {
     @Volatile var drone = true
         set(v) { field = v; thread?.requestRender() }
+    /** With [drone]: the real view (D136), looking out from the car, not the car from outside. */
+    @Volatile var real = true
+        set(v) { field = v; thread?.requestRender() }
+    private var turning: ValueAnimator? = null
     /** The surround bowl (D129) as the drone view; false: the measured 3D world (splats, mesh, walls). */
     @Volatile var bowl = true
         set(v) { field = v; thread?.requestRender() }
@@ -135,20 +144,41 @@ internal class RealityVideoView(
     init {
         surfaceTextureListener = this
         isOpaque = true
-        contentDescription = "Reality view: the 360° video as a 3D world. Drag to look round the car."
+        contentDescription = "Reality view of the 360° video. Drag to look round."
         var lx = 0f; var ly = 0f
         setOnTouchListener { _, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { lx = e.x; ly = e.y; parent?.requestDisallowInterceptTouchEvent(true) }
+                MotionEvent.ACTION_DOWN -> { lx = e.x; ly = e.y; turning?.cancel(); parent?.requestDisallowInterceptTouchEvent(true) }
                 MotionEvent.ACTION_MOVE -> {
-                    orbitDeg -= (e.x - lx) / width.coerceAtLeast(1) * 220f
-                    zoom = (zoom + (e.y - ly) / height.coerceAtLeast(1) * 0.8f).coerceIn(0.3f, 0.86f)
+                    if (real) {
+                        // The picture follows the finger; up comes closer, down sees wider.
+                        pose.lookYaw = (pose.lookYaw - (e.x - lx) / width.coerceAtLeast(1) * pose.lookFov) % 360f
+                        pose.lookFov = (pose.lookFov + (e.y - ly) / height.coerceAtLeast(1) * 60f).coerceIn(LookAround.MIN_FOV_DEG, LookAround.MAX_FOV_DEG)
+                    } else {
+                        orbitDeg -= (e.x - lx) / width.coerceAtLeast(1) * 220f
+                        zoom = (zoom + (e.y - ly) / height.coerceAtLeast(1) * 0.8f).coerceIn(0.3f, 0.86f)
+                    }
                     lx = e.x; ly = e.y
                     thread?.requestRender()
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> parent?.requestDisallowInterceptTouchEvent(false)
             }
             true
+        }
+    }
+
+    /** Turns the real view to [yaw] degrees clockwise from ahead, the short way round. */
+    fun lookTo(yaw: Float) {
+        turning?.cancel()
+        val from = pose.lookYaw
+        val by = ((yaw - from) % 360f + 540f) % 360f - 180f
+        turning = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = TURN_MS
+            addUpdateListener {
+                pose.lookYaw = from + by * it.animatedFraction
+                thread?.requestRender()
+            }
+            start()
         }
     }
 
@@ -255,6 +285,8 @@ internal class RealityVideoView(
         /** Draw at a lower resolution; the view scales it up. Kind to budget GPUs. */
         const val RENDER_SCALE = 0.6f
         const val DEFAULT_ZOOM = 0.76f
+        /** A turn to a named way in the real view. */
+        private const val TURN_MS = 350L
         /** MediaPlayer's "called at the wrong moment" (INVALID_OPERATION). */
         private const val INVALID_CALL = -38
     }
@@ -386,6 +418,11 @@ private class RealityThread(
     private lateinit var copyProg: Prog
     private lateinit var droneProg: Prog
     private lateinit var sideProg: Prog
+    private lateinit var realProg: Prog
+    private var stale = false
+    private val lookAxes = FloatArray(9)
+    private val lookHalf = FloatArray(2)
+    private val lookCams = FloatArray(4)
     private val closeLeft = CloseSide(-1)
     private val closeRight = CloseSide(1)
     private lateinit var splatProg: Prog
@@ -654,6 +691,7 @@ private class RealityThread(
         seamProg = Prog(VS300, COMMON + SEAM_FS)
         shapeProg = Prog(VS300, SHAPE_VIEW_FS)
         sideProg = Prog(VS300, SIDE_FS)
+        realProg = Prog(VS300, REAL_FS)
         envProg = Prog(VS300, COMMON + ENV_FS)
         occProg = Prog(VS300, COMMON + OCC_FS)
         obsProg = Prog(VS300, COMMON + OBS_FS)
@@ -691,10 +729,19 @@ private class RealityThread(
         }
 
         val px = pose.x; val py = pose.y; val ph = pose.heading; val pt = pose.timeSec
+        if (view.drone && view.real) {
+            stale = stale || fresh
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            realView(w, h)
+            inset(w, h)
+            return
+        }
         // The splats first: what they hide from each camera is known before anything is painted from the cameras.
         if (view.drone && !view.bowl && pose.set) { uploadSplats(px, py); uploadMesh(pt, px, py) }
         if (view.drone && view.bowl && pose.set && frameSeen) measure(px, py, ph, pt)
-        if (view.drone && fresh) {
+        // A frame that came while the real view was shown still has to be taken in by the 3D view.
+        if (view.drone && (fresh || stale)) {
+            stale = false
             if (pose.set) occlusion(px, py, ph)
             val jump = !worldReady || jumped(pt)
             stats(if (jump || !statsReady) 1f else 0.12f)
@@ -744,18 +791,39 @@ private class RealityThread(
             drone(w, h, px, py, ph, 0)
         }
         if (!view.bowl && meshCount > 0 && pose.set) drawMesh(w, h, px, py, ph)
-        // The cameras as recorded, small, bottom left.
-        val pw = (w * 0.26f).toInt(); val phh = pw * 9 / 16
+        inset(w, h)
         val pad = (w * 0.012f).toInt()
-        // Above the controls, where they lie over the picture.
-        val inset = view.bottomInset * h / view.height.coerceAtLeast(1)
-        raw(pad, pad + inset, pw, phh)
         if (view.bowl && shapeOn) {
             // Seen from the front, the car's left is on the screen's right.
             val turned = cos(Math.toRadians(view.orbitDeg.toDouble())) < 0.0
             if (showSide(closeLeft, "left", pt)) closeUp(w, h, pad, closeLeft.turn, left = true, atRight = turned)
             if (showSide(closeRight, "right", pt)) closeUp(w, h, pad, closeRight.turn, left = false, atRight = !turned)
         }
+    }
+
+    /** The cameras as recorded, small, bottom left; above the controls where they lie over the picture. */
+    private fun inset(w: Int, h: Int) {
+        val pw = (w * 0.26f).toInt()
+        val pad = (w * 0.012f).toInt()
+        val lift = view.bottomInset * h / view.height.coerceAtLeast(1)
+        raw(pad, pad + lift, pw, pw * 9 / 16)
+    }
+
+    /** Looking out from the car (D136): the cameras' own pictures with the lens's curve taken out. */
+    private fun realView(w: Int, h: Int) {
+        GLES30.glViewport(0, 0, w, h)
+        val yaw = pose.lookYaw
+        LookAround.frame(yaw, pose.lookFov, w.toFloat() / h.coerceAtLeast(1), lookAxes, lookHalf)
+        LookAround.weights(yaw, lookCams)
+        realProg.use()
+        // The cameras' own colours: matching them to each other (D89) only washes a single one out.
+        rig(realProg, grade = false)
+        realProg.vec3("uFw", lookAxes[0], lookAxes[1], lookAxes[2])
+        realProg.vec3("uRt", lookAxes[3], lookAxes[4], lookAxes[5])
+        realProg.vec3("uUp", lookAxes[6], lookAxes[7], lookAxes[8])
+        realProg.vec2("uHalf", lookHalf[0], lookHalf[1])
+        realProg.vec4("uMain", lookCams[0], lookCams[1], lookCams[2], lookCams[3])
+        tri()
     }
 
     private fun showSide(side: CloseSide, name: String, pt: Float): Boolean {
@@ -1851,6 +1919,54 @@ void main() {
     vec2 in2 = min(at, uPanel.zw - at);
     if (min(in2.x, in2.y) < 2.0) col = vec3(0.85);
     o = vec4(col, 1.0);
+}
+"""
+
+        val REAL_FS = """
+${CAMS}
+uniform vec3 uFw, uRt, uUp;
+uniform vec2 uHalf;
+uniform vec4 uMain;
+in vec2 vUv;
+out vec4 o;
+// Camera i's picture straight along d: a turn of the eye only, so nothing need be known of how far
+// things are. a: how well inside the lens's picture.
+vec4 along(int i, vec3 d) {
+    vec2 ab = vec2(dot(d, uCamR[i]), dot(d, uCamU[i]));
+    float th = atan(length(ab), dot(d, uCamD[i]));
+    if (th > ${QuadRig.MAX_THETA}) return vec4(0.0);
+    vec2 dir = normalize(ab + vec2(1e-7, 0.0));
+    vec2 q = uCamA[i].zw + uCamB[i].x * th * vec2(dir.x, -dir.y);
+    float e = (1.0 - smoothstep(${QuadRig.MAX_RADIUS - 25f}, ${QuadRig.MAX_RADIUS}, length(q - uCamA[i].zw)))
+        * smoothstep(0.0, 12.0, min(q.x, ${QuadRig.QUARTER_W} - q.x)) * smoothstep(0.0, 12.0, min(q.y, ${QuadRig.QUARTER_H} - q.y));
+    if (e <= 0.0) return vec4(0.0);
+    vec2 uv = (q + uCamA[i].xy) / vec2(${QuadRig.FRAME_W}, ${QuadRig.FRAME_H});
+    return vec4(lens(pick(uFrame, uv), th), e);
+}
+void main() {
+    vec2 s = vUv * 2.0 - 1.0;
+    vec3 d = normalize(uFw + s.x * uHalf.x * uRt + s.y * uHalf.y * uUp);
+    vec3 sum = vec3(0.0);
+    float w = 0.0;
+    for (int i = 0; i < 4; i++) {
+        if (uMain[i] <= 0.0) continue;
+        vec4 c = along(i, d);
+        sum += c.rgb * c.a * uMain[i];
+        w += c.a * uMain[i];
+    }
+    // A corner the camera of this way cannot reach comes from the nearest that can.
+    if (w < 0.999) {
+        vec3 fill = vec3(0.0);
+        float fw = 0.0;
+        for (int i = 0; i < 4; i++) {
+            vec4 c = along(i, d);
+            float m = c.a * exp(12.0 * dot(d, uCamD[i]));
+            fill += c.rgb * m;
+            fw += m;
+        }
+        if (fw > 0.0) { sum += (1.0 - w) * fill / fw; w = 1.0; }
+    }
+    o = vec4(w > 0.0 ? sum / w : vec3(0.07, 0.08, 0.1), 1.0);
 }
 """
 

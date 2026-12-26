@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ContextWrapper
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -202,7 +203,9 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
     val playback = remember(uri) { Playback() }
     val gpu = remember { RealityGl.supported(context) } && !RealityGl.failed
     var drone by remember { mutableStateOf(true) }
-    // D129: the drone view is the surround bowl; the measured 3D world (splats, mesh) is a test.
+    // D136: looking out from the car is the main view. D129: the drone view is the surround bowl;
+    // the measured 3D world (splats, mesh) is a test.
+    var real by rememberSaveable { mutableStateOf(true) }
     val measured = RealityState.wantWorld
     var durationMs by remember(uri) { mutableIntStateOf(0) }
     var positionMs by remember(uri) { mutableIntStateOf(0) }
@@ -423,7 +426,7 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
     val pane = remember(uri, gpu) {
         movableContentOf { m: Modifier ->
             if (gpu) {
-                RealityPane(uri, pose, drone, !measured, if (full) barPx else 0, m, playback, onPrepared = { durationMs = it }, onError = { videoError = it })
+                RealityPane(uri, pose, drone, real, !measured, if (full) barPx else 0, m, playback, onPrepared = { durationMs = it }, onError = { videoError = it })
             } else {
                 VideoPane(uri, m, playback, onPrepared = { durationMs = it }, onError = { videoError = it })
             }
@@ -445,6 +448,7 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             pane(Modifier.fillMaxSize())
             if (drone) ViewLabel(readout, Modifier.align(Alignment.TopStart))
+            if (gpu && drone && real) LookButtons(playback, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
             CornerButton(expand = false, onClick = { setFull(false) }, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -465,7 +469,15 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
                     modifier = Modifier.weight(1f),
                 )
                 if (gpu) {
-                    FilterChip(selected = drone, onClick = { drone = !drone }, label = { Text(if (drone) "3D" else "Cameras", color = Color.White) }, modifier = Modifier.padding(start = 10.dp))
+                    // One button steps through the views.
+                    FilterChip(
+                        selected = drone,
+                        onClick = {
+                            if (!drone) { drone = true; real = true } else if (real) real = false else drone = false
+                        },
+                        label = { Text(if (!drone) "Cameras" else if (real) "Real" else "3D", color = Color.White) },
+                        modifier = Modifier.padding(start = 10.dp),
+                    )
                 }
             }
         }
@@ -487,6 +499,7 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
             Box(Modifier.width(w).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) {
                 pane(Modifier.fillMaxSize())
                 if (drone) ViewLabel(readout, Modifier.align(Alignment.TopStart))
+                if (gpu && drone && real) LookButtons(playback, Modifier.align(Alignment.BottomEnd).padding(6.dp))
                 CornerButton(expand = true, onClick = { setFull(true) }, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
             }
         }
@@ -509,13 +522,15 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
         }
         if (gpu) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = drone && !measured, onClick = { drone = true; RealityState.wantWorld = false }, label = { Text("3D drone view") })
-                FilterChip(selected = drone && measured, onClick = { drone = true; RealityState.wantWorld = true }, label = { Text("3D world (test)") })
+                FilterChip(selected = drone && real, onClick = { drone = true; real = true; RealityState.wantWorld = false }, label = { Text("Real view") })
+                FilterChip(selected = drone && !real && !measured, onClick = { drone = true; real = false; RealityState.wantWorld = false }, label = { Text("3D drone view") })
+                FilterChip(selected = drone && !real && measured, onClick = { drone = true; real = false; RealityState.wantWorld = true }, label = { Text("3D world (test)") })
                 FilterChip(selected = !drone, onClick = { drone = false }, label = { Text("Cameras as recorded") })
                 FilterChip(selected = false, onClick = { setFull(true) }, label = { Text("Full screen") })
                 Text(
                     when {
                         !drone -> "The 2×2 picture exactly as the camera recorded it."
+                        real -> "Looking out from the car: the cameras' own pictures with the lens curve taken out. Drag to look round; up and down to zoom."
                         measured -> "Test: a 3D world measured from the video (depth model). Drag to fly round the car."
                         else -> "The cameras' own pictures wrapped round the car, as a 360° camera does. Drag to fly round it; up and down to come closer."
                     },
@@ -645,6 +660,7 @@ private fun RealityPane(
     uri: android.net.Uri,
     pose: RealityPose,
     drone: Boolean,
+    real: Boolean,
     bowl: Boolean,
     bottomInset: Int,
     modifier: Modifier,
@@ -664,7 +680,7 @@ private fun RealityPane(
                     playback.gl = it
                 }
             },
-            update = { it.drone = drone; it.bowl = bowl; it.bottomInset = bottomInset },
+            update = { it.drone = drone; it.real = real; it.bowl = bowl; it.bottomInset = bottomInset },
             modifier = Modifier.fillMaxSize(),
             onRelease = { v -> if (playback.gl === v) playback.gl = null },
         )
@@ -683,6 +699,21 @@ private fun ViewLabel(readout: Readout, modifier: Modifier) {
 }
 
 /** Four corner marks: open full screen ([expand]) or close it. Drawn, so no icon library is needed. */
+/** Turns the real view to one of the four ways round the car. */
+@Composable
+private fun LookButtons(playback: Playback, modifier: Modifier) {
+    Row(modifier.clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.45f))) {
+        for ((label, yaw) in listOf("Front" to 0f, "Left" to -90f, "Right" to 90f, "Back" to 180f)) {
+            Text(
+                label,
+                fontSize = 14.sp,
+                color = Color.White,
+                modifier = Modifier.clickable { playback.gl?.lookTo(yaw) }.padding(horizontal = 10.dp, vertical = 9.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun CornerButton(expand: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val label = if (expand) "Full screen" else "Leave full screen"

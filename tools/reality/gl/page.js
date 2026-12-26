@@ -122,7 +122,7 @@ void main() {
 
   if (opts.dbg) SH.DRONE_FS = SH.DRONE_FS.replace('    o = vec4(col, 1.0);', '    o = vec4(col, 1.0); if (tw > 0.0) { vec3 hp = e + tw * d; o = vec4(1.0, solid(hp.xy), fract(tw), 1.0); } else o = vec4(0.0, 0.0, tg < 1e8 ? 0.3 : 0.0, 1.0);');
   const P = k => prog(SH.VS300, SH.COMMON + SH[k]);
-  const drone = P('DRONE_FS'), memP = P('MEM_FS'), statP = P('STAT_FS'), envP = P('ENV_FS'), occP = P('OCC_FS'), obsP = P('OBS_FS'), wallP = P('WALLS_FS'), skyRawP = P('SKY_RAW_FS'), skyP = P('SKY_FS'), rawP = prog(SH.VS300, SH.RAW_FS), sideP = SH.SIDE_FS ? prog(SH.VS300, SH.SIDE_FS) : null;
+  const drone = P('DRONE_FS'), memP = P('MEM_FS'), statP = P('STAT_FS'), envP = P('ENV_FS'), occP = P('OCC_FS'), obsP = P('OBS_FS'), wallP = P('WALLS_FS'), skyRawP = P('SKY_RAW_FS'), skyP = P('SKY_FS'), rawP = prog(SH.VS300, SH.RAW_FS), sideP = SH.SIDE_FS ? prog(SH.VS300, SH.SIDE_FS) : null, realP = SH.REAL_FS ? prog(SH.VS300, SH.REAL_FS) : null;
   const CAMS = opts.cams; const camA = [], camB = [], camD = [], camR = [], camU = [];
   for (const c of CAMS) {
     const [, ox, oy, cx, cy, f, px, py, pz, yaw, pitch, roll] = c; const y = yaw * Math.PI / 180, p = pitch * Math.PI / 180, ro = roll * Math.PI / 180;
@@ -269,6 +269,16 @@ void main() {
           const turned = Math.cos(a) < 0, atRight = side > 0 ? !turned : turned;
           const sw = Math.floor(W * 0.3), sh = Math.min(Math.floor(sw * 0.72), H - 2 * pad), sx = atRight ? W - pad - sw : pad, sy = Math.floor((H - sh) / 2);
           gl.viewport(sx, sy, sw, sh); sideP.use(); rig(sideP); sideP.i('uCam', side < 0 ? 2 : 3); sideP.v4('uPanel', sx, sy, sw, sh); const az = side * Math.PI / 2 + ((opts.turn || [])[side < 0 ? 0 : 1] || 0); sideP.v3('uSide', Math.sin(az), Math.cos(az), 0); sideP.v3('uRight', Math.cos(az), -Math.sin(az), 0); tri();
+        }
+        if (opts.real) {  // the real view (D136): LookAround.frame and weights, [orbit] the way looked
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); realP.use(); rig(realP);
+          const off = Math.abs(((orbit % 360) + 540) % 360 - 180), t = Math.min(1, Math.max(0, off <= 90 ? (off - 38) / 14 : (180 - off - 28) / 14)), p = (4 + 21 * t * t * (3 - 2 * t)) * Math.PI / 180;
+          const half = Math.min(Math.tan(85 * Math.PI / 360) * H / W, Math.tan(32 * Math.PI / 180));
+          realP.v3('uFw', sa * Math.cos(p), ca * Math.cos(p), -Math.sin(p)); realP.v3('uRt', ca, -sa, 0); realP.v3('uUp', sa * Math.sin(p), ca * Math.sin(p), Math.cos(p)); realP.v2('uHalf', half * W / H, half);
+          const from = [-55, 55, 128, 232], order = [0, 3, 1, 2], into = ((orbit + 55) % 360 + 360) % 360, m = [0, 0, 0, 0];
+          for (let k2 = 0; k2 < 4; k2++) { const lo = from[k2] + 55, hi = k2 < 3 ? from[k2 + 1] + 55 : 360; if (into < lo || into >= hi) continue; const c = order[k2]; m[c] = 1; if (into - lo < 2) { m[c] = 0.5 + 0.5 * (into - lo) / 2; m[order[(k2 + 3) % 4]] = 1 - m[c]; } else if (hi - into < 2) { m[c] = 0.5 + 0.5 * (hi - into) / 2; m[order[(k2 + 1) % 4]] = 1 - m[c]; } }
+          realP.v4('uMain', m[0], m[1], m[2], m[3]); tri();
+          gl.viewport(pad, pad, pw, phh); rawP.use(); bind(0, frameTex); rawP.i('uFrame', 0); tri();
         }
         if (opts.occlShow) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); occlShowP.use(); bind(14, occlT); occlShowP.i('uOccl', 14); bind(0, frameTex); occlShowP.i('uFrame', 0); tri(); }
         gl.finish(); shots[s + '_' + orbit] = cv.toDataURL('image/png');
