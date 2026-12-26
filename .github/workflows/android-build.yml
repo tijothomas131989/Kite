@@ -7,6 +7,13 @@ name: Android build
 on:
   push:
     branches: ["**"]
+    # Kite Studio and documents change nothing in the app: no rebuild, and the test-build
+    # page keeps the build that is on it.
+    paths-ignore:
+      - "studio/**"
+      - "docs/**"
+      - "**.md"
+      - ".github/workflows/studio.yml"
   pull_request:
   workflow_dispatch:
 
