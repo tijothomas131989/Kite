@@ -44,8 +44,10 @@ alive() { adb shell pidof $PKG > /dev/null; }
 crashed() { adb logcat -d -b crash | grep -q "Process: $PKG"; }
 check() { # what was just done
   if alive && ! crashed; then
-    # The app's Java heap in use, so a screen that creeps toward the limit shows early.
-    local heap; heap=$(adb shell dumpsys meminfo $PKG 2>/dev/null | awk '/Java Heap:/ { print int($3 / 1024); exit }')
+    # The app's heap in use ("Heap Alloc", what the growth limit counts), so a screen that
+    # creeps toward the limit shows early.
+    local pid heap; pid=$(adb shell pidof $PKG | awk '{ print $1 }')
+    heap=$(adb shell dumpsys meminfo "$pid" 2>/dev/null | awk '/Dalvik Heap/ { print int($(NF-1) / 1024); exit }')
     echo "ok   $1 (heap ${heap:-?} MB)"; return 0
   fi
   echo "::error::Kite died on $KIND at: $1"
