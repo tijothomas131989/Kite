@@ -1,6 +1,6 @@
 # Kite World: the 3D pipeline, to photorealistic Gaussian splats
 
-Status: **building since 26 Dec 2026 (D140).** Built: the Stage 2 quality trial (`studio/`), not yet run on a graphics card.
+Status: **building since 26 Dec 2026 (D140).** Built: the Stage 2 quality trial (`studio/`). First run on a graphics card: it finished, but fogged; the cause is fixed (D141) and the next run judges the cameras.
 It replaces `REALITY-PLAN.md` and `WORLD-PLAN.md`. `OWN-MODEL-PLAN.md` stays as the detail of Kite's own model.
 
 ## 1. The short picture
