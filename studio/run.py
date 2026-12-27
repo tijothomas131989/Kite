@@ -50,6 +50,8 @@ def main(argv=None, render=train.gsplat_render, device=None):
     ap.add_argument("--steps", type=int, help="training steps; set from the number of pictures when left out")
     ap.add_argument("--moments", type=int, default=360, help="the most moments of the drive to use")
     ap.add_argument("--move", type=float, default=3.0, help="picture movement between two moments, pixels")
+    ap.add_argument("--start", type=float, default=0.0, help="begin this many seconds into the drive")
+    ap.add_argument("--seconds", type=float, help="use only this much of it; all of it when left out")
     args = ap.parse_args(argv)
 
     if device is None:
@@ -74,7 +76,9 @@ def main(argv=None, render=train.gsplat_render, device=None):
     views = rig.make_views(calibration)
     files = frames.videos(args.video)
     log("videos, in this order: " + ", ".join(os.path.basename(f) for f in files))
-    kept = frames.select(files, step=args.move, limit=args.moments)
+    if args.start or args.seconds:
+        log(f"only part of the drive: from second {args.start:g}, " + (f"{args.seconds:g} seconds" if args.seconds else "to the end"))
+    kept = frames.select(files, step=args.move, limit=args.moments, start=args.start, seconds=args.seconds)
     log(f"{len(kept)} moments where the car had moved")
     scene = poses.solve(work, views, kept, log=log)
 

@@ -3,6 +3,7 @@
 A still car gives no new viewpoints, so those frames are skipped.
 """
 
+import itertools
 import os
 
 import cv2
@@ -41,8 +42,20 @@ def motion(prev, cur):
     return max(moved)
 
 
-def read(paths):
-    """The frames of one drive: one video, or several that follow on from each other."""
+def read(paths, start=0.0, seconds=None):
+    """The frames of one drive: one video, or several that follow on from each other.
+
+    start and seconds pick a part of it, for a drive too long to build in one go.
+    """
+    video = cv2.VideoCapture(paths[0])
+    rate = video.get(cv2.CAP_PROP_FPS) or 25.0
+    video.release()
+    first = round(start * rate)
+    last = None if seconds is None else first + round(seconds * rate)
+    return itertools.islice(_frames(paths), first, last)
+
+
+def _frames(paths):
     for path in paths:
         video = cv2.VideoCapture(path)
         if not video.isOpened():
@@ -67,7 +80,7 @@ def due(moved, since, step, soonest=4, latest=6):
     return moved >= step or (since >= latest and moved >= step / 3)
 
 
-def select(paths, step=3.0, limit=360):
+def select(paths, step=3.0, limit=360, start=0.0, seconds=None):
     """Returns [(frame number, 1280x720 BGR picture)] for the moments worth keeping.
 
     Frame numbers run on from one video to the next.
@@ -76,7 +89,7 @@ def select(paths, step=3.0, limit=360):
     limit: the most moments kept; when more qualify, they are thinned evenly.
     """
     kept, prev, moved, last = [], None, 0.0, 0
-    for n, frame in enumerate(read([paths] if isinstance(paths, str) else paths)):
+    for n, frame in enumerate(read([paths] if isinstance(paths, str) else paths, start, seconds)):
         small = cv2.cvtColor(cv2.resize(frame, (320, 180), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
         if prev is None:
             kept.append((n, frame))

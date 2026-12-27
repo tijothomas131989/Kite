@@ -196,6 +196,17 @@ class ShadowTest(unittest.TestCase):
                 open(os.path.join(folder, name), "w").close()
             self.assertEqual([os.path.basename(p) for p in frames.videos([folder])], ["195940.MP4", "195942.mp4"])
 
+    def test_a_part_of_a_long_drive_can_be_picked(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "long.avi")
+            video = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"MJPG"), 25, (1280, 720))
+            for i in range(60):
+                video.write(np.full((720, 1280, 3), i * 4, np.uint8))
+            video.release()
+            part = list(frames.read([path], start=1.0, seconds=0.4))
+            self.assertEqual(len(part), 10)
+            self.assertAlmostEqual(float(part[0].mean()), 100, delta=3)  # frame 25
+
     def test_several_videos_make_one_drive(self):
         with tempfile.TemporaryDirectory() as folder:
             paths = []

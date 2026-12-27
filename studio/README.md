@@ -23,6 +23,9 @@ Videos of your own stay private: never add them to this repository.
    It takes every video there as one drive, sorted by file name (the car unit names its files by
    the time). The videos must follow on from each other with no gap.
 
+About a minute of driving is the most that stays sharp. For a longer video, build one part:
+`--start 70 --seconds 30` takes 30 seconds from 1:10. Choose slow, quiet road in even light.
+
 A drive of about a minute takes around an hour. **Output → trial → results.zip** holds the
 pictures, numbers and videos; `splats.ply` is the 3D world itself and is large.
 
