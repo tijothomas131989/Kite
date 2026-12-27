@@ -76,7 +76,7 @@ def main(argv=None, render=train.gsplat_render, device=None):
     scene = poses.solve(work, views, kept, log=log)
 
     learn, test = train.load_samples(scene, views, kept, device)
-    settings = train.Settings.for_drive(len(learn), args.steps)
+    settings = train.Settings.for_drive(len(learn), scene.report["path_length_m"], args.steps)
     log(f"learning from {len(learn)} pictures, keeping {len(test)} to test with")
     K = torch.tensor(rig.intrinsics(), dtype=torch.float32, device=device)
     trainer = train.Trainer(scene, learn, K, settings, render=render, device=device)

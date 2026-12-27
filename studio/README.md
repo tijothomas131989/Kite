@@ -14,11 +14,23 @@ State: **trial** (stage 2 of the plan). It answers whether the cameras are good 
    whole run: Kaggle stops a live session that is left alone, and its results are lost.
 4. When the version shows as successful, its files are under **Output → trial**.
 
+## Your own drive
+
+Videos of your own stay private: never add them to this repository.
+
+1. In the notebook: **Add Input → Upload → New Dataset**, choose the videos, keep it **Private**.
+2. Run the Studio on all of them as one drive, in the order they were filmed:
+   `python run.py $(find /kaggle/input -name '*.mp4' | sort) --out /kaggle/working/trial`
+   (sorted by name, which is the time on the car unit's files). The videos must follow on from
+   each other with no gap.
+
+A drive of about a minute takes around two hours.
+
 ## What it does
 
-`run.py` → moments where the car moved (`frames.py`) → eight flat views of each (`rig.py`, the
+`run.py` → moments while the car moves (`frames.py`) → eight flat views of each (`rig.py`, the
 calibration in `calibration/quad-rig.json`, the same numbers as the app's `QuadRig.kt`) → camera
-path with COLMAP, the four cameras held as one rig, scale read from the road (`poses.py`) → splat
+path with COLMAP (global mapper), the four cameras held as one rig, scale read from the road (`poses.py`) → splat
 training with gsplat (`train.py`) → comparison pictures, numbers, videos, `.ply` (`report.py`).
 
 No pretrained network: the loss compares pixels, the start points come from geometry.

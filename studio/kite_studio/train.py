@@ -34,11 +34,14 @@ class Settings:
     lens_clear: float = 0.45  # nor this close to where a lens has been
 
     @classmethod
-    def for_drive(cls, pictures, steps=None):
-        """A longer drive has more pictures, so it gets more steps and room for more splats."""
+    def for_drive(cls, pictures, metres, steps=None):
+        """A longer drive has more road and more pictures: more room for splats, more steps.
+
+        The limits are what a 16 GB graphics card holds, and about two hours of its time.
+        """
         return cls(
-            steps=steps or int(min(40000, max(20000, 24 * pictures))),
-            max_splats=3_000_000 if pictures > 1000 else 1_500_000,
+            steps=steps or int(min(60000, max(20000, 28 * pictures))),
+            max_splats=int(min(4_000_000, max(1_500_000, 30_000 * metres))),
         )
 
 
