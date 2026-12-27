@@ -208,7 +208,7 @@ def initial_splats(scene, samples, K, settings, device):
     )
 
 
-def path_between(car_path, spacing=0.2, gap=3.0):
+def path_between(car_path, spacing=0.2, gap=8.0):
     """The car's poses along its path, close enough together that it leaves no holes."""
     order = sorted(car_path)
     out = []
@@ -239,27 +239,34 @@ class CarSpace:
         self.lens_clear = settings.lens_clear
         poses = path_between(car_path)
         lenses = np.array([c["position"] for c in calibration["cameras"]])
-        centres = np.concatenate([lenses @ p[:3, :3].T + p[:3, 3] for p in poses])
+        # lens by lens, each along the whole path
+        centres = np.concatenate([np.array([p[:3, :3] @ lens + p[:3, 3] for p in poses]) for lens in lenses])
         self.rotations = torch.tensor(poses[:, :3, :3], dtype=torch.float32, device=device)
         self.origins = torch.tensor(poses[:, :3, 3], dtype=torch.float32, device=device)
         self.lenses = torch.tensor(centres, dtype=torch.float32, device=device)
 
     @torch.no_grad()
-    def inside(self, points):
+    def inside(self, points, stretch=40, reach=3.0):
+        """Looks at a stretch of the path at a time, and only at the points near it."""
         out = torch.zeros(len(points), dtype=torch.bool, device=points.device)
-        for start in range(0, len(self.origins), 8):
-            local = torch.einsum(
-                "pni,pij->pnj",
-                points[None] - self.origins[start : start + 8, None],
-                self.rotations[start : start + 8],
-            )
-            x, y, z = local.unbind(-1)
-            hit = (x.abs() < self.half[0]) & (y.abs() < self.half[1]) & (z > self.z[0]) & (z < self.z[1])
-            out |= hit.any(0)
-        chunk = max(1024, 32_000_000 // len(self.lenses))  # keeps memory level on long drives
-        for start in range(0, len(points), chunk):
-            near = torch.cdist(points[start : start + chunk], self.lenses).amin(1)
-            out[start : start + chunk] |= near < self.lens_clear
+        lenses = len(self.lenses) // len(self.origins)
+        by_pose = self.lenses.reshape(lenses, len(self.origins), 3)
+        for start in range(0, len(self.origins), stretch):
+            origins = self.origins[start : start + stretch]
+            near = ((points > origins.amin(0) - reach) & (points < origins.amax(0) + reach)).all(1).nonzero()[:, 0]
+            if not len(near):
+                continue
+            here = points[near]
+            hit = torch.zeros(len(near), dtype=torch.bool, device=points.device)
+            for i in range(start, start + len(origins), 8):
+                j = min(i + 8, start + len(origins))
+                local = torch.einsum("pni,pij->pnj", here[None] - self.origins[i:j, None], self.rotations[i:j])
+                x, y, z = local.unbind(-1)
+                hit |= ((x.abs() < self.half[0]) & (y.abs() < self.half[1]) & (z > self.z[0]) & (z < self.z[1])).any(0)
+            close = by_pose[:, start : start + stretch].reshape(-1, 3)
+            for i in range(0, len(here), 100_000):
+                hit[i : i + 100_000] |= torch.cdist(here[i : i + 100_000], close).amin(1) < self.lens_clear
+            out[near] |= hit
         return out
 
 

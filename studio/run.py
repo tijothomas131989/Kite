@@ -47,7 +47,7 @@ def main(argv=None, render=train.gsplat_render, device=None):
     ap.add_argument("video", nargs="+", help="one drive: a video, or several that follow on, in order")
     ap.add_argument("--out", default="out")
     ap.add_argument("--steps", type=int, help="training steps; set from the number of pictures when left out")
-    ap.add_argument("--moments", type=int, default=240, help="the most moments of the drive to use")
+    ap.add_argument("--moments", type=int, default=360, help="the most moments of the drive to use")
     ap.add_argument("--move", type=float, default=3.0, help="picture movement between two moments, pixels")
     args = ap.parse_args(argv)
 

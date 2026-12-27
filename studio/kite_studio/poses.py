@@ -123,21 +123,11 @@ def solve(work, views, kept, log=print):
     pairing.match_list_path = listing
     pycolmap.match_image_pairs(database, pairing_options=pairing)
 
-    options = pycolmap.IncrementalPipelineOptions()
-    options.ba_refine_focal_length = False
-    options.ba_refine_extra_params = False
-    options.ba_refine_principal_point = False
-    options.ba_refine_sensor_from_rig = False
-    options.mapper.init_min_tri_angle = 4.0  # a car moves mostly straight
-    options.mapper.init_max_forward_motion = 1.0
-    options.mapper.abs_pose_refine_focal_length = False
-    options.mapper.abs_pose_refine_extra_params = False
-    options.random_seed = 1
     sparse = os.path.join(work, "sparse")
     shutil.rmtree(sparse, ignore_errors=True)
     os.makedirs(sparse)
     log("solving the camera path")
-    models = pycolmap.incremental_mapping(database, images, sparse, options=options)
+    models = pycolmap.global_mapping(database, images, sparse, options=_global_options())
     if not models:
         raise RuntimeError("no camera path found: too little texture, or the pictures do not overlap")
     best = max(models.values(), key=lambda m: m.num_reg_images())
@@ -151,6 +141,12 @@ def solve(work, views, kept, log=print):
         fixed = os.path.join(work, "rescaled")
         shutil.rmtree(fixed, ignore_errors=True)
         os.makedirs(fixed)
+        options = pycolmap.IncrementalPipelineOptions()
+        options.ba_refine_focal_length = False
+        options.ba_refine_extra_params = False
+        options.ba_refine_principal_point = False
+        options.ba_refine_sensor_from_rig = False
+        options.random_seed = 1
         options.fix_existing_frames = True
         options.mapper.fix_existing_frames = True
         best = pycolmap.triangulate_points(best, database, images, fixed, clear_points=True, options=options)
@@ -160,6 +156,38 @@ def solve(work, views, kept, log=print):
     scene.report["scale_left_over"] = None if after is None else round(after, 3)
     log(f"path: {scene.report}")
     return scene
+
+
+def _global_options():
+    """All moments are solved together (COLMAP's global mapper). Adding them one at a time lost
+    most of a fast drive: each spot on the road is in too few pictures to carry the path on."""
+    options = pycolmap.GlobalPipelineOptions()
+    options.random_seed = 1
+    mapper = options.mapper
+    mapper.refine_sensor_from_rig = False  # the rig is measured
+    mapper.rotation_averaging.refine_sensor_from_rig = False
+    mapper.global_positioning.refine_sensor_from_rig = False
+    mapper.global_positioning.use_gpu = False
+    mapper.global_positioning.random_seed = 1
+    mapper.bundle_adjustment.refine_sensor_from_rig = False
+    mapper.bundle_adjustment.refine_focal_length = False
+    mapper.bundle_adjustment.refine_extra_params = False
+    mapper.bundle_adjustment.ceres.use_gpu = False
+    return options
+
+
+def unbroken(car, fastest=1.6):
+    """The longest stretch of the path with no impossible jump, and the number of jumps.
+
+    car: frame number -> pose. fastest: metres per video frame (1.6 at 25 a second is 144 km/h).
+    """
+    order = sorted(car)
+    parts = [[order[0]]]
+    for a, b in zip(order, order[1:]):
+        if np.linalg.norm(car[b][:3, 3] - car[a][:3, 3]) > fastest * (b - a):
+            parts.append([])
+        parts[-1].append(b)
+    return max(parts, key=len), len(parts) - 1
 
 
 def _car_poses(model, views):
@@ -227,15 +255,21 @@ def _matrix(rigid):
 
 def level(model, views, frames, parts, log=print):
     """Turns COLMAP's arbitrary frame into the world frame and checks it against the road."""
-    shots = []
-    for image in model.images.values():
+    car = _car_poses(model, views)
+    order, breaks = unbroken(car)
+    if breaks:
+        log(f"the camera path breaks in {breaks} place(s): using the longest stretch, {len(order)} of {len(car)} moments")
+    car = {f: car[f] for f in order}
+    shots, used = [], set()
+    for number, image in model.images.items():
         if not image.has_pose:
             continue
         view_name, file = image.name.split("/")
-        shots.append(Shot(image.name, view_name, int(file.split(".")[0]), _matrix(image.cam_from_world())))
-    car = _car_poses(model, views)
+        frame = int(file.split(".")[0])
+        if frame in car:
+            used.add(number)
+            shots.append(Shot(image.name, view_name, frame, _matrix(image.cam_from_world())))
 
-    order = sorted(car)
     up = np.mean([car[f][:3, 2] for f in order], axis=0)
     up /= np.linalg.norm(up)
     ahead = car[order[0]][:3, 0]
@@ -255,7 +289,7 @@ def level(model, views, frames, parts, log=print):
 
     xyz, rgb = [], []
     for p in model.points3D.values():
-        if p.error < 2.0 and p.track.length() >= 3:
+        if p.error < 2.0 and p.track.length() >= 3 and any(e.image_id in used for e in p.track.elements):
             xyz.append(p.xyz)
             rgb.append(p.color)
     if len(xyz) < 100:
@@ -271,6 +305,7 @@ def level(model, views, frames, parts, log=print):
         "pictures": len(frames) * len(views),
         "pictures_placed": len(shots),
         "separate_parts": parts,
+        "path_breaks": breaks,
         "points": len(points),
         "reprojection_error_px": round(float(model.compute_mean_reprojection_error()), 3),
         "path_length_m": round(float(np.linalg.norm(np.diff(path, axis=0), axis=1).sum()), 2),

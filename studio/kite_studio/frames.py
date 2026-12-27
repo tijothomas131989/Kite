@@ -36,7 +36,19 @@ def read(paths):
         video.release()
 
 
-def select(paths, step=3.0, limit=90):
+def due(moved, since, step, soonest=4, latest=6):
+    """Whether to keep this frame: the picture moved `moved` pixels in `since` frames.
+
+    A sunlit plain road shows little movement even at speed, so while the car moves at all a
+    moment is also kept every `latest` frames (a quarter of a second). On a fast road the
+    picture moves enough every frame or two, so moments are at least `soonest` frames apart.
+    """
+    if since < soonest:
+        return False
+    return moved >= step or (since >= latest and moved >= step / 3)
+
+
+def select(paths, step=3.0, limit=360):
     """Returns [(frame number, 1280x720 BGR picture)] for the moments worth keeping.
 
     Frame numbers run on from one video to the next.
@@ -44,7 +56,7 @@ def select(paths, step=3.0, limit=90):
     step: how much the small picture must have moved since the last kept moment.
     limit: the most moments kept; when more qualify, they are thinned evenly.
     """
-    kept, prev, moved = [], None, 0.0
+    kept, prev, moved, last = [], None, 0.0, 0
     for n, frame in enumerate(read([paths] if isinstance(paths, str) else paths)):
         small = cv2.cvtColor(cv2.resize(frame, (320, 180), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
         if prev is None:
@@ -52,9 +64,9 @@ def select(paths, step=3.0, limit=90):
         else:
             d = motion(prev, small)
             moved += d if d > 0.15 else 0.0  # less than this is noise on a standing car
-            if moved >= step:
+            if due(moved, n - last, step):
                 kept.append((n, frame))
-                moved = 0.0
+                moved, last = 0.0, n
         prev = small
     if not kept:
         raise ValueError(f"no frames in {paths}")

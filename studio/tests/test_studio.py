@@ -202,6 +202,32 @@ class ShadowTest(unittest.TestCase):
             self.assertEqual(sum(1 for _ in frames.read(paths)), 6)
 
 
+class LongDriveTest(unittest.TestCase):
+    def test_a_moment_is_kept_at_least_every_quarter_second_while_moving(self):
+        self.assertFalse(frames.due(9.0, 2, 3.0))  # too soon after the last one
+        self.assertTrue(frames.due(9.0, 4, 3.0))
+        self.assertFalse(frames.due(1.5, 4, 3.0))
+        self.assertTrue(frames.due(1.5, 6, 3.0))  # a plain sunlit road shows little movement
+        self.assertFalse(frames.due(0.2, 100, 3.0))  # standing still
+
+    def test_an_impossible_jump_ends_a_stretch_of_the_path(self):
+        car = {}
+        for i, x in enumerate([0, 1, 2, 200, 201, 202, 203]):
+            car[i * 5] = np.eye(4)
+            car[i * 5][0, 3] = x
+        longest, breaks = poses.unbroken(car)
+        self.assertEqual((longest, breaks), ([15, 20, 25, 30], 1))
+
+    def test_car_space_is_cleared_along_a_long_bent_path(self):
+        path = {}
+        for i in range(120):  # out 60 m and back on a lane 10 m away
+            path[i] = np.eye(4)
+            path[i][:3, 3] = [i, 0, 0] if i < 60 else [119 - i, 10, 0]
+        space = train.CarSpace(path, rig.load(), train.Settings(), "cpu")
+        points = torch.tensor([[5.0, 0, 0.8], [55.0, 10, 0.8], [30.0, 5, 0.8], [30.0, 0, 3.0], [62.0, 10, 0.8]])
+        self.assertEqual(space.inside(points).tolist(), [True, True, False, False, False])
+
+
 class MovementTest(unittest.TestCase):
     def test_scaling_the_movement_keeps_the_cameras_on_the_car(self):
         matrix = report.look_at(np.array([1.0, 2.0, 1.5]), [3.0, 2.0, 1.0])
