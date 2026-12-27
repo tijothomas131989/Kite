@@ -3,8 +3,27 @@
 A still car gives no new viewpoints, so those frames are skipped.
 """
 
+import os
+
 import cv2
 import numpy as np
+
+VIDEO_TYPES = (".mp4", ".mov", ".mkv", ".avi", ".ts")
+
+
+def videos(paths):
+    """The video files named, in order. A folder stands for every video in it or below it,
+    sorted by file name (the car unit names its files by the time)."""
+    out = []
+    for path in paths:
+        if not os.path.isdir(path):
+            out.append(path)
+            continue
+        found = [os.path.join(d, f) for d, _, files in os.walk(path) for f in files if f.lower().endswith(VIDEO_TYPES)]
+        out.extend(sorted(found, key=os.path.basename))
+    if not out:
+        raise ValueError(f"no videos in {paths}")
+    return out
 
 
 def motion(prev, cur):

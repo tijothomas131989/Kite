@@ -44,7 +44,7 @@ def build_renderer(log, every=60):
 
 def main(argv=None, render=train.gsplat_render, device=None):
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("video", nargs="+", help="one drive: a video, or several that follow on, in order")
+    ap.add_argument("video", nargs="+", help="one drive: a video, several that follow on, or a folder of them")
     ap.add_argument("--out", default="out")
     ap.add_argument("--steps", type=int, help="training steps; set from the number of pictures when left out")
     ap.add_argument("--moments", type=int, default=360, help="the most moments of the drive to use")
@@ -71,7 +71,9 @@ def main(argv=None, render=train.gsplat_render, device=None):
 
     calibration = rig.load()
     views = rig.make_views(calibration)
-    kept = frames.select(args.video, step=args.move, limit=args.moments)
+    files = frames.videos(args.video)
+    log("videos, in this order: " + ", ".join(os.path.basename(f) for f in files))
+    kept = frames.select(files, step=args.move, limit=args.moments)
     log(f"{len(kept)} moments where the car had moved")
     scene = poses.solve(work, views, kept, log=log)
 

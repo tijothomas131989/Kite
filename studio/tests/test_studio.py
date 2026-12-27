@@ -189,6 +189,13 @@ class ShadowTest(unittest.TestCase):
         got = rig.beside_car(calibration, front, rays, 1.0)[0]
         self.assertEqual(got.tolist(), [True, False, False])  # just ahead, further off, the sky
 
+    def test_a_folder_of_videos_is_taken_in_name_order(self):
+        with tempfile.TemporaryDirectory() as folder:
+            os.makedirs(os.path.join(folder, "a"))
+            for name in ("195942.mp4", os.path.join("a", "195940.MP4"), "notes.txt"):
+                open(os.path.join(folder, name), "w").close()
+            self.assertEqual([os.path.basename(p) for p in frames.videos([folder])], ["195940.MP4", "195942.mp4"])
+
     def test_several_videos_make_one_drive(self):
         with tempfile.TemporaryDirectory() as folder:
             paths = []

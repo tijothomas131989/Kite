@@ -19,10 +19,9 @@ State: **trial** (stage 2 of the plan). It answers whether the cameras are good 
 Videos of your own stay private: never add them to this repository.
 
 1. In the notebook: **Add Input → Upload → New Dataset**, choose the videos, keep it **Private**.
-2. Run the Studio on all of them as one drive, in the order they were filmed:
-   `python run.py $(find /kaggle/input -name '*.mp4' | sort) --out /kaggle/working/trial`
-   (sorted by name, which is the time on the car unit's files). The videos must follow on from
-   each other with no gap.
+2. Run the Studio on the folder: `python run.py /kaggle/input --out /kaggle/working/trial`.
+   It takes every video there as one drive, sorted by file name (the car unit names its files by
+   the time). The videos must follow on from each other with no gap.
 
 A drive of about a minute takes around two hours.
 
