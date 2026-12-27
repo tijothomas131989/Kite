@@ -263,8 +263,26 @@ def ssim_map(a, b, window=11):
     return out[0].mean(0)
 
 
-def render_full(params, sky, viewmat, K, width, height, render):
-    rgb, alpha, info = render(params, viewmat, K, width, height)
+def in_view(means, viewmat, K, width, height, near, wide=2.0):
+    """Which splats one camera may draw: in front of the lens, and in or close to its view.
+
+    Splat drawing is only a good approximation there. A splat just beside a lens, level with it,
+    comes out stretched over the whole picture as a haze, although it is nowhere near the view.
+    """
+    cam = means @ viewmat[:3, :3].T + viewmat[:3, 3]
+    z = cam[:, 2]
+    across = torch.maximum(K[0, 2], width - K[0, 2]) / K[0, 0] * wide
+    down = torch.maximum(K[1, 2], height - K[1, 2]) / K[1, 1] * wide
+    return (z > near) & (cam[:, 0].abs() < z * across) & (cam[:, 1].abs() < z * down)
+
+
+def render_full(params, sky, viewmat, K, width, height, render, near):
+    with torch.no_grad():
+        keep = in_view(params["means"], viewmat, K, width, height, near)
+    seen = dict(params)
+    seen["opacities"] = torch.where(keep, params["opacities"], torch.full_like(params["opacities"], -30.0))
+    rgb, alpha, info = render(seen, viewmat, K, width, height)
+    info["radii"] = info["radii"] * keep[None, :, None]  # not drawn, so not counted
     return rgb + (1 - alpha) * sky(viewmat, K, width, height), alpha, info
 
 
@@ -306,7 +324,9 @@ class Trainer:
         index = self.order.pop()
         sample = self.train_samples[index]
         h, w = sample.mask.shape
-        image, _, info = render_full(self.params, self.sky, sample.viewmat, self.K, w, h, self.render)
+        image, _, info = render_full(
+            self.params, self.sky, sample.viewmat, self.K, w, h, self.render, self.settings.lens_clear
+        )
         image = image * torch.exp(self.exposure[index, 0]) + self.exposure[index, 1]
         self.strategy.step_pre_backward(self.params, self.optimizers, self.state, step, info)
 
@@ -363,7 +383,9 @@ class Trainer:
 
     @torch.no_grad()
     def picture(self, viewmat, K, width, height, exposure=None):
-        image, _, _ = render_full(self.params, self.sky, viewmat, K, width, height, self.render)
+        image, _, _ = render_full(
+            self.params, self.sky, viewmat, K, width, height, self.render, self.settings.lens_clear
+        )
         if exposure is not None:
             image = image * torch.exp(exposure[0]) + exposure[1]
         return image.clamp(0, 1)

@@ -146,6 +146,23 @@ class CarSpaceTest(unittest.TestCase):
             self.assertEqual(got, expected, name)
 
 
+class InViewTest(unittest.TestCase):
+    def test_only_splats_before_the_lens_are_drawn(self):
+        K = torch.tensor(rig.intrinsics(), dtype=torch.float32)
+        points = {
+            "ahead": ((0.0, 0.0, 5.0), True),
+            "just outside the edge": ((7.0, 0.0, 5.0), True),
+            "beside the lens, level with it": ((1.5, 0.3, 0.1), False),
+            "far off to the side": ((12.0, 0.0, 1.0), False),
+            "closer than anything can be": ((0.0, 0.0, 0.2), False),
+            "behind": ((0.0, 0.0, -3.0), False),
+        }
+        means = torch.tensor([p for p, _ in points.values()], dtype=torch.float32)
+        got = train.in_view(means, torch.eye(4), K, rig.VIEW_W, rig.VIEW_H, near=0.45)
+        for (name, (_, expected)), value in zip(points.items(), got.tolist()):
+            self.assertEqual(value, expected, name)
+
+
 class MovementTest(unittest.TestCase):
     def test_scaling_the_movement_keeps_the_cameras_on_the_car(self):
         matrix = report.look_at(np.array([1.0, 2.0, 1.5]), [3.0, 2.0, 1.0])
