@@ -119,7 +119,22 @@ def intrinsics():
     return np.array([[VIEW_F, 0, VIEW_W / 2], [0, VIEW_F, VIEW_H / 2], [0, 0, 1.0]])
 
 
-def make_views(rig):
+def beside_car(rig, position, rays, within):
+    """True where a ray meets the ground within this many metres of the car's body.
+
+    The car's own shadow lies there and travels with it, so it is not part of the world. The same
+    ground is seen from further off at other moments.
+    """
+    b = rig["body"]
+    down = rays[..., 2] < -1e-3
+    t = np.where(down, -position[2] / np.where(down, rays[..., 2], -1.0), 0.0)
+    hit = position[:2] + rays[..., :2] * t[..., None]
+    dx = np.maximum(np.abs(hit[..., 0]) - b["x"], 0)
+    dy = np.maximum(np.abs(hit[..., 1]) - b["y"], 0)
+    return down & (np.hypot(dx, dy) < within)
+
+
+def make_views(rig, shadow_reach=1.0):
     mask = car_mask(rig)
     xs = (np.arange(VIEW_W) + 0.5 - VIEW_W / 2) / VIEW_F
     ys = (np.arange(VIEW_H) + 0.5 - VIEW_H / 2) / VIEW_F
@@ -138,6 +153,7 @@ def make_views(rig):
             xi = np.clip(np.round(x).astype(int), 0, rig["frame"][0] - 1)
             yi = np.clip(np.round(y).astype(int), 0, rig["frame"][1] - 1)
             ok &= ~mask[yi, xi]
+            ok &= ~beside_car(rig, position, rays, shadow_reach)
             g = rig["lens_gain"]
             gain = np.minimum(np.exp(g["a"] * theta**2 + g["b"] * theta**4), g["max"])
             views.append(

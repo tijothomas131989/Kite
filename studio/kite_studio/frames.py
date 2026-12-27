@@ -22,22 +22,30 @@ def motion(prev, cur):
     return max(moved)
 
 
-def select(path, step=3.0, limit=90):
+def read(paths):
+    """The frames of one drive: one video, or several that follow on from each other."""
+    for path in paths:
+        video = cv2.VideoCapture(path)
+        if not video.isOpened():
+            raise ValueError(f"cannot open the video {path}")
+        while True:
+            ok, frame = video.read()
+            if not ok:
+                break
+            yield frame if frame.shape[:2] == (720, 1280) else cv2.resize(frame, (1280, 720), interpolation=cv2.INTER_AREA)
+        video.release()
+
+
+def select(paths, step=3.0, limit=90):
     """Returns [(frame number, 1280x720 BGR picture)] for the moments worth keeping.
+
+    Frame numbers run on from one video to the next.
 
     step: how much the small picture must have moved since the last kept moment.
     limit: the most moments kept; when more qualify, they are thinned evenly.
     """
-    video = cv2.VideoCapture(path)
-    if not video.isOpened():
-        raise ValueError(f"cannot open the video {path}")
-    kept, prev, moved, n = [], None, 0.0, 0
-    while True:
-        ok, frame = video.read()
-        if not ok:
-            break
-        if frame.shape[1] != 1280 or frame.shape[0] != 720:
-            frame = cv2.resize(frame, (1280, 720), interpolation=cv2.INTER_AREA)
+    kept, prev, moved = [], None, 0.0
+    for n, frame in enumerate(read([paths] if isinstance(paths, str) else paths)):
         small = cv2.cvtColor(cv2.resize(frame, (320, 180), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
         if prev is None:
             kept.append((n, frame))
@@ -48,10 +56,8 @@ def select(path, step=3.0, limit=90):
                 kept.append((n, frame))
                 moved = 0.0
         prev = small
-        n += 1
-    video.release()
     if not kept:
-        raise ValueError(f"no frames in {path}")
+        raise ValueError(f"no frames in {paths}")
     if len(kept) > limit:
         pick = np.linspace(0, len(kept) - 1, limit).round().astype(int)
         kept = [kept[i] for i in pick]

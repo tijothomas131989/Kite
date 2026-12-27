@@ -182,8 +182,6 @@ def road_scale(model, views):
     """
     by_view = {v.name: v for v in views}
     car = _car_poses(model, views)
-    up = np.mean([c[:3, 2] for c in car.values()], axis=0)
-    up /= np.linalg.norm(up)
     ratios = []
     for image in model.images.values():
         if not image.has_pose:
@@ -198,7 +196,7 @@ def road_scale(model, views):
             xyz = model.points3D[point.point3D_id].xyz
             local = (xyz - pose[:3, 3]) @ pose[:3, :3]
             if abs(local[0]) < 5 and abs(local[1]) < 3.5 and -1.2 < local[2] < 0.35:
-                ratios.append(float((centre - xyz) @ up) / view.position[2])
+                ratios.append(float((centre - xyz) @ pose[:3, 2]) / view.position[2])  # the road may slope
     return float(np.median(ratios)) if len(ratios) > 200 else None
 
 

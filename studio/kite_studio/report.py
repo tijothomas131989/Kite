@@ -17,16 +17,21 @@ from .train import ssim_map
 
 
 def road_pixels(sample, K, reach=8.0):
-    """True where the picture shows road within reach metres (the ray meets z = 0 there)."""
+    """True where the picture shows road within reach metres (the ray meets the road there)."""
     h, w = sample.mask.shape
     device = sample.viewmat.device
     vv, uu = torch.meshgrid(torch.arange(h, device=device) + 0.5, torch.arange(w, device=device) + 0.5, indexing="ij")
     rays = torch.stack([(uu - K[0, 2]) / K[0, 0], (vv - K[1, 2]) / K[1, 1], torch.ones_like(uu)], -1)
     world = rays @ sample.viewmat[:3, :3]
     centre = -sample.viewmat[:3, :3].T @ sample.viewmat[:3, 3]
-    t = -centre[2] / world[..., 2].clamp(max=-1e-6)
+    if sample.ground is None:
+        point, up = torch.zeros(3, device=device), torch.tensor([0.0, 0.0, 1.0], device=device)
+    else:
+        point, up = sample.ground
+    towards = world @ up
+    t = ((point - centre) @ up) / towards.clamp(max=-1e-6)
     ground = (world[..., :2] * t[..., None]).norm(dim=-1)
-    return (world[..., 2] < -1e-3) & (ground < reach) & sample.mask
+    return (towards < -1e-3) & (ground < reach) & sample.mask
 
 
 def psnr(a, b, mask):
@@ -123,11 +128,15 @@ class Video:
         os.replace(self.raw, self.path)
 
 
-def fly_through(trainer, scene, out, width=960, height=540, frames_out=150):
+def fly_through(trainer, scene, out, width=960, height=540, frames_out=None):
     """free.mp4: views from places no camera ever was, behind and above, following the drive."""
     device = trainer.K.device
     K = torch.tensor([[width / 2, 0, width / 2], [0, width / 2, height / 2], [0, 0, 1]], dtype=torch.float32, device=device)
     video = Video(os.path.join(out, "free.mp4"), width, height)
+    if frames_out is None:  # about 5 m of road a second
+        order = sorted(scene.car_path)
+        length = np.linalg.norm(np.diff([scene.car_path[f][:3, 3] for f in order], axis=0), axis=1).sum()
+        frames_out = max(150, int(length * 5))
     position, heading = path_poses(scene, frames_out)
     for i, (p, h) in enumerate(zip(position, heading)):
         side = np.cross([0, 0, 1.0], h)

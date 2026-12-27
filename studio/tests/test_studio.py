@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 
+import cv2
 import numpy as np
 import torch
 
@@ -17,7 +18,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
 
 import slow_raster  # noqa: E402
-from kite_studio import poses, report, rig, train  # noqa: E402
+from kite_studio import frames, poses, report, rig, train  # noqa: E402
 
 KOTLIN = os.path.join(HERE, "..", "..", "app", "src", "main", "java", "app", "kite", "probe", "domain", "usecase", "QuadRig.kt")
 
@@ -161,6 +162,44 @@ class InViewTest(unittest.TestCase):
         got = train.in_view(means, torch.eye(4), K, rig.VIEW_W, rig.VIEW_H, near=0.45)
         for (name, (_, expected)), value in zip(points.items(), got.tolist()):
             self.assertEqual(value, expected, name)
+
+
+class RoadTest(unittest.TestCase):
+    def test_the_road_follows_a_climbing_path(self):
+        rise = np.radians(5.7)  # one metre up in ten
+        tilt = np.array([[np.cos(rise), 0, -np.sin(rise)], [0, 1, 0], [np.sin(rise), 0, np.cos(rise)]])
+        path = {}
+        for i in range(11):
+            path[i] = np.eye(4)
+            path[i][:3, :3] = tilt
+            path[i][:3, 3] = tilt @ [float(i), 0, 0]
+        road = train.Road(path)
+        beside = np.array([[2.0, 3.0], [8.0, -3.0]])
+        np.testing.assert_allclose(road.height(beside), beside[:, 0] * np.tan(rise), atol=0.08)
+        points = torch.tensor([[2.0, 3.0, 9.0], [8.0, -3.0, -9.0]])
+        np.testing.assert_allclose(road.under(points).numpy(), beside[:, 0] * np.tan(rise), atol=0.08)
+
+
+class ShadowTest(unittest.TestCase):
+    def test_the_ground_beside_the_car_is_left_out(self):
+        calibration = rig.load()
+        front = np.array(calibration["cameras"][0]["position"])
+        rays = np.array([[[1.0, 0, -1.0], [4.0, 0, -0.55], [1.0, 0, 0.1]]])
+        rays /= np.linalg.norm(rays, axis=-1, keepdims=True)
+        got = rig.beside_car(calibration, front, rays, 1.0)[0]
+        self.assertEqual(got.tolist(), [True, False, False])  # just ahead, further off, the sky
+
+    def test_several_videos_make_one_drive(self):
+        with tempfile.TemporaryDirectory() as folder:
+            paths = []
+            for n in range(2):
+                path = os.path.join(folder, f"{n}.avi")
+                video = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"MJPG"), 25, (1280, 720))
+                for _ in range(3):
+                    video.write(np.zeros((720, 1280, 3), np.uint8))
+                video.release()
+                paths.append(path)
+            self.assertEqual(sum(1 for _ in frames.read(paths)), 6)
 
 
 class MovementTest(unittest.TestCase):

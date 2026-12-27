@@ -33,6 +33,14 @@ class Settings:
     body_margin: float = 0.05  # no splats this close to the car's body, anywhere it drove
     lens_clear: float = 0.45  # nor this close to where a lens has been
 
+    @classmethod
+    def for_drive(cls, pictures, steps=None):
+        """A longer drive has more pictures, so it gets more steps and room for more splats."""
+        return cls(
+            steps=steps or int(min(40000, max(20000, 24 * pictures))),
+            max_splats=3_000_000 if pictures > 1000 else 1_500_000,
+        )
+
 
 @dataclass
 class Sample:
@@ -42,6 +50,7 @@ class Sample:
     viewmat: torch.Tensor  # 4x4, world -> camera
     image: torch.Tensor  # HxWx3, RGB 0..1
     mask: torch.Tensor  # HxW bool
+    ground: torch.Tensor = None  # the road under the car then: a point on it and its upward direction
 
 
 def gsplat_render(params, viewmat, K, width, height):
@@ -82,13 +91,45 @@ def load_samples(scene, views, kept, device):
             torch.tensor(shot.cam_from_world, dtype=torch.float32, device=device),
             torch.tensor(image, dtype=torch.float32, device=device) / 255.0,
             torch.tensor(view.valid, device=device),
+            torch.tensor(scene.car_path[shot.frame][:3, [3, 2]].T, dtype=torch.float32, device=device),
         )
         (test if shot.frame in held else train).append(sample)
     return train, test
 
 
+class Road:
+    """The height of the road under and beside the path: it climbs, dips and leans."""
+
+    def __init__(self, car_path, device="cpu", reach=12.0, cell=0.5):
+        poses = path_between(car_path, cell)
+        origin, up = poses[:, :3, 3], poses[:, :3, 2]
+        self.low = origin[:, :2].min(0) - reach
+        self.cell = cell
+        size = np.ceil((origin[:, :2].max(0) + reach - self.low) / cell).astype(int) + 1
+        xs, ys = (self.low[i] + cell * np.arange(size[i]) for i in (0, 1))
+        grid = np.stack(np.meshgrid(xs, ys), -1).reshape(-1, 2)
+        _, nearest = cKDTree(origin[:, :2]).query(grid)
+        away = grid - origin[nearest, :2]
+        height = origin[nearest, 2] - (up[nearest, :2] * away).sum(1) / up[nearest, 2]
+        self.heights = height.reshape(size[1], size[0]).astype(np.float32)
+        self.table = torch.tensor(self.heights, device=device)
+
+    def height(self, xy):
+        """For an (N, 2) numpy array."""
+        i = np.rint((xy - self.low) / self.cell).astype(int)
+        rows, cols = self.heights.shape
+        return self.heights[i[:, 1].clip(0, rows - 1), i[:, 0].clip(0, cols - 1)]
+
+    def under(self, points):
+        """For an (N, 3) tensor: the road's height under each point."""
+        low = torch.as_tensor(self.low, dtype=points.dtype, device=points.device)
+        i = ((points[:, :2] - low) / self.cell).round().long()
+        rows, cols = self.table.shape
+        return self.table[i[:, 1].clamp(0, rows - 1), i[:, 0].clamp(0, cols - 1)]
+
+
 def road_points(scene, samples, K, settings):
-    """A carpet of points on the road (z = 0) near the car's path, coloured from the pictures."""
+    """A carpet of points on the road near the car's path, coloured from the pictures."""
     path = np.array([p[:3, 3] for p in scene.car_path.values()])[:, :2]
     lo = path.min(0) - settings.road_reach
     hi = path.max(0) + settings.road_reach
@@ -97,7 +138,7 @@ def road_points(scene, samples, K, settings):
     grid = np.stack(np.meshgrid(xs, ys), -1).reshape(-1, 2)
     distance, _ = cKDTree(path).query(grid)
     grid = grid[distance < settings.road_reach]
-    points = np.concatenate([grid, np.zeros((len(grid), 1))], 1)
+    points = np.concatenate([grid, Road(scene.car_path).height(grid)[:, None]], 1)
     return colour_points(points, samples, K)
 
 
@@ -131,8 +172,9 @@ def initial_splats(scene, samples, K, settings, device):
     """Splats to start from: flat ones on the road, round ones on the path's triangulated points."""
     road, road_colour = road_points(scene, samples, K, settings)
     # The road carpet covers the ground; triangulated points are for what stands on it.
-    above = np.abs(scene.points[:, 2]) > 0.15
-    near = np.linalg.norm(scene.points[:, :2], axis=1) < 150
+    above = np.abs(scene.points[:, 2] - Road(scene.car_path).height(scene.points[:, :2])) > 0.15
+    path = np.array([p[:2, 3] for p in scene.car_path.values()])
+    near = cKDTree(path).query(scene.points[:, :2])[0] < 100
     other = scene.points[above & near].astype(np.float64)
     other_colour = scene.colours[above & near] / 255.0
     if len(other) > 3:
@@ -214,9 +256,10 @@ class CarSpace:
             x, y, z = local.unbind(-1)
             hit = (x.abs() < self.half[0]) & (y.abs() < self.half[1]) & (z > self.z[0]) & (z < self.z[1])
             out |= hit.any(0)
-        for start in range(0, len(points), 65536):
-            near = torch.cdist(points[start : start + 65536], self.lenses).amin(1)
-            out[start : start + 65536] |= near < self.lens_clear
+        chunk = max(1024, 32_000_000 // len(self.lenses))  # keeps memory level on long drives
+        for start in range(0, len(points), chunk):
+            near = torch.cdist(points[start : start + chunk], self.lenses).amin(1)
+            out[start : start + chunk] |= near < self.lens_clear
         return out
 
 
@@ -296,6 +339,7 @@ class Trainer:
         self.render = render
         self.params = initial_splats(scene, train, K, settings, device)
         self.car_space = CarSpace(scene.car_path, rigs.load(), settings, device)
+        self.road = Road(scene.car_path, device)
         keep = ~self.car_space.inside(self.params["means"])
         self.params = torch.nn.ParameterDict({k: torch.nn.Parameter(v[keep].detach()) for k, v in self.params.items()})
         self.sky = Sky(settings.sky_size, device)
@@ -337,7 +381,8 @@ class Trainer:
         ssim = ssim_map(both, sample.image)[sample.mask].mean()
         loss = 0.8 * l1 + 0.2 * (1 - ssim)
         # Splats on the road are kept flat.
-        road = self.params["means"][:, 2].detach().abs() < 0.12
+        means = self.params["means"].detach()
+        road = (means[:, 2] - self.road.under(means)).abs() < 0.12
         if road.any():
             loss = loss + 0.2 * torch.exp(self.params["scales"][road]).min(dim=1).values.mean()
         loss = loss + 0.01 * (self.exposure[index] ** 2).mean()
@@ -373,13 +418,11 @@ class Trainer:
             if step % 500 == 0 or step == self.settings.steps - 1:
                 log(f"step {step}: loss {loss:.4f}, pixel error {l1:.4f}, {len(self.params['means'])} splats")
 
-    def exposure_for(self, sample):
-        """A held-out picture has no learned brightness: take the same view's nearest moment."""
-        best, out = None, None
-        for i, s in enumerate(self.train_samples):
-            if s.view == sample.view and (best is None or abs(s.frame - sample.frame) < best):
-                best, out = abs(s.frame - sample.frame), self.exposure[i].detach()
-        return out
+    def exposure_for(self, sample, neighbours=8):
+        """A held-out picture has no learned brightness: the average of the same view's nearest
+        moments. One neighbour's alone can carry a colour cast."""
+        near = sorted((abs(s.frame - sample.frame), i) for i, s in enumerate(self.train_samples) if s.view == sample.view)
+        return self.exposure[[i for _, i in near[:neighbours]]].mean(0).detach() if near else None
 
     @torch.no_grad()
     def picture(self, viewmat, K, width, height, exposure=None):

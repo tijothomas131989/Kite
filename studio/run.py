@@ -44,10 +44,10 @@ def build_renderer(log, every=60):
 
 def main(argv=None, render=train.gsplat_render, device=None):
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("video")
+    ap.add_argument("video", nargs="+", help="one drive: a video, or several that follow on, in order")
     ap.add_argument("--out", default="out")
-    ap.add_argument("--steps", type=int, default=20000)
-    ap.add_argument("--moments", type=int, default=80, help="the most moments of the drive to use")
+    ap.add_argument("--steps", type=int, help="training steps; set from the number of pictures when left out")
+    ap.add_argument("--moments", type=int, default=240, help="the most moments of the drive to use")
     ap.add_argument("--move", type=float, default=3.0, help="picture movement between two moments, pixels")
     args = ap.parse_args(argv)
 
@@ -75,8 +75,8 @@ def main(argv=None, render=train.gsplat_render, device=None):
     log(f"{len(kept)} moments where the car had moved")
     scene = poses.solve(work, views, kept, log=log)
 
-    settings = train.Settings(steps=args.steps)
     learn, test = train.load_samples(scene, views, kept, device)
+    settings = train.Settings.for_drive(len(learn), args.steps)
     log(f"learning from {len(learn)} pictures, keeping {len(test)} to test with")
     K = torch.tensor(rig.intrinsics(), dtype=torch.float32, device=device)
     trainer = train.Trainer(scene, learn, K, settings, render=render, device=device)
@@ -84,7 +84,7 @@ def main(argv=None, render=train.gsplat_render, device=None):
 
     log("comparing with the pictures it never saw")
     numbers = report.compare(trainer, test, args.out)
-    numbers.update({"splats": len(trainer.params["means"]), "steps": args.steps, "camera_path": scene.report})
+    numbers.update({"splats": len(trainer.params["means"]), "steps": settings.steps, "camera_path": scene.report})
     report.save_ply(trainer.params, os.path.join(args.out, "splats.ply"))
     log("making the videos")
     report.replay(trainer, scene, views, kept, args.out)
