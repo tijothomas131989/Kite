@@ -235,6 +235,17 @@ class LongDriveTest(unittest.TestCase):
         self.assertEqual(space.inside(points).tolist(), [True, True, False, False, False])
 
 
+class StepSizeTest(unittest.TestCase):
+    def test_a_long_drive_does_not_change_how_far_splats_move(self):
+        scene, samples, K = toy_scene()
+        far = samples + [train.Sample(s.name, s.view, s.frame + 1000, s.viewmat.clone(), s.image, s.mask) for s in samples]
+        for s in far[len(samples):]:
+            s.viewmat[0, 3] -= 500.0  # the same pictures again, half a kilometre on
+        settings = train.Settings(steps=10, road_spacing=1.0, road_reach=2.0, sky_size=16)
+        trainer = train.Trainer(scene, far, K, settings, render=slow_raster.render, device="cpu")
+        self.assertEqual(trainer.scene_scale, settings.extent)
+
+
 class MovementTest(unittest.TestCase):
     def test_scaling_the_movement_keeps_the_cameras_on_the_car(self):
         matrix = report.look_at(np.array([1.0, 2.0, 1.5]), [3.0, 2.0, 1.0])

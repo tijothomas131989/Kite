@@ -32,6 +32,10 @@ class Settings:
     reset_share: float = 0.15  # fade every splat this often, as a share of all steps
     body_margin: float = 0.05  # no splats this close to the car's body, anywhere it drove
     lens_clear: float = 0.45  # nor this close to where a lens has been
+    # Metres. How far a splat moves in a step, and at what size it is split or removed, follow from
+    # this. It is about the street around the car, not the drive: taken from the drive's length, a
+    # 300 m drive threw splats about and ended as a blur.
+    extent: float = 22.0
 
     @classmethod
     def for_drive(cls, pictures, metres, steps=None):
@@ -353,8 +357,7 @@ class Trainer:
         keep = ~self.car_space.inside(self.params["means"])
         self.params = torch.nn.ParameterDict({k: torch.nn.Parameter(v[keep].detach()) for k, v in self.params.items()})
         self.sky = Sky(settings.sky_size, device)
-        cameras = np.array([np.linalg.inv(s.viewmat.cpu().numpy())[:3, 3] for s in train])
-        self.scene_scale = float(np.linalg.norm(cameras - cameras.mean(0), axis=1).max()) or 1.0
+        self.scene_scale = settings.extent
         rates = {"means": 1.6e-4 * self.scene_scale, "scales": 5e-3, "quats": 1e-3, "opacities": 5e-2, "colors": 1e-2}
         self.optimizers = {
             k: torch.optim.Adam([{"params": self.params[k], "lr": lr, "name": k}], eps=1e-15) for k, lr in rates.items()
@@ -419,7 +422,8 @@ class Trainer:
         # Fading every splat now and then lets those that help only one picture die out. The
         # strategy means to do this itself, but in gsplat 1.5.3 its condition is never true.
         every = max(1, int(self.settings.steps * self.settings.reset_share))
-        if step > 0 and step % every == 0 and step < self.strategy.refine_stop_iter:
+        # Not so late that faded splats have no time to show they are needed.
+        if step > 0 and step % every == 0 and step + every // 2 <= self.strategy.refine_stop_iter:
             reset_opa(self.params, self.optimizers, self.state, value=self.strategy.prune_opa * 2)
 
     def run(self, log=print):

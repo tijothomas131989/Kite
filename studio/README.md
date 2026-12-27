@@ -23,7 +23,8 @@ Videos of your own stay private: never add them to this repository.
    It takes every video there as one drive, sorted by file name (the car unit names its files by
    the time). The videos must follow on from each other with no gap.
 
-A drive of about a minute takes around two hours.
+A drive of about a minute takes around an hour. **Output → trial → results.zip** holds the
+pictures, numbers and videos; `splats.ply` is the 3D world itself and is large.
 
 ## What it does
 

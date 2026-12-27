@@ -11,6 +11,7 @@ import shutil
 import sys
 import threading
 import time
+import zipfile
 
 import torch
 
@@ -95,6 +96,10 @@ def main(argv=None, render=train.gsplat_render, device=None):
     report.write(os.path.join(args.out, "report.json"), numbers)
     shutil.rmtree(work, ignore_errors=True)
     log("done")
+    # One small file to fetch on a phone: everything but the splats.
+    with zipfile.ZipFile(os.path.join(args.out, "results.zip"), "w") as z:
+        for name in ("compare.jpg", "report.json", "log.txt", "replay.mp4", "free.mp4"):
+            z.write(os.path.join(args.out, name), name)
     print(json.dumps(numbers, indent=1))
     return numbers
 
