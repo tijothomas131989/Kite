@@ -33,6 +33,7 @@ class Settings:
     reset_share: float = 0.15  # fade every splat this often, as a share of all steps
     body_margin: float = 0.05  # no splats this close to the car's body, anywhere it drove
     lens_clear: float = 0.45  # nor this close to where a lens has been
+    least_seen: float = 0.05  # a picture with less of it left to learn from than this is not used
     # Metres. How far a splat moves in a step, and at what size it is split or removed, follow from
     # this. It is about the street around the car, not the drive: taken from the drive's length, a
     # 300 m drive threw splats about and ended as a blur.
@@ -92,13 +93,16 @@ def load_samples(scene, views, kept, device, hidden=None):
     for shot in sorted(scene.shots, key=lambda s: s.name):
         view = by_view[shot.view]
         image = cv2.cvtColor(rigs.render_view(view, frames[shot.frame]), cv2.COLOR_BGR2RGB)
+        usable = movers.usable(view, shot.frame, hidden or {})
+        if usable.mean() < Settings.least_seen:  # a truck alongside, say
+            continue
         sample = Sample(
             shot.name,
             shot.view,
             shot.frame,
             torch.tensor(shot.cam_from_world, dtype=torch.float32, device=device),
             torch.tensor(image, dtype=torch.float32, device=device) / 255.0,
-            torch.tensor(movers.usable(view, shot.frame, hidden or {}), device=device),
+            torch.tensor(usable, device=device),
             torch.tensor(scene.car_path[shot.frame][:3, [3, 2]].T, dtype=torch.float32, device=device),
         )
         (test if shot.frame in held else train).append(sample)
@@ -375,6 +379,7 @@ class Trainer:
         self.strategy.check_sanity(self.params, self.optimizers)
         self.state = self.strategy.initialize_state(scene_scale=self.scene_scale)
         self.order = []
+        self.broken = 0
 
     def step(self, step):
         if not self.order:
@@ -389,10 +394,10 @@ class Trainer:
         self.strategy.step_pre_backward(self.params, self.optimizers, self.state, step, info)
 
         mask = sample.mask[..., None]
-        count = mask.sum() * 3
+        count = (mask.sum() * 3).clamp(min=1)  # nothing to see must not mean a division by zero
         l1 = ((image - sample.image).abs() * mask).sum() / count
         both = torch.where(mask, image, sample.image)
-        ssim = ssim_map(both, sample.image)[sample.mask].mean()
+        ssim = ssim_map(both, sample.image)[sample.mask].mean() if sample.mask.any() else torch.ones((), device=image.device)
         loss = 0.8 * l1 + 0.2 * (1 - ssim)
         # Splats on the road are kept flat.
         means = self.params["means"].detach()
@@ -400,7 +405,17 @@ class Trainer:
         if road.any():
             loss = loss + 0.2 * torch.exp(self.params["scales"][road]).min(dim=1).values.mean()
         loss = loss + 0.01 * (self.exposure[index] ** 2).mean()
+        if not torch.isfinite(loss):
+            # Better to stop with the reason than to go on for an hour and draw black pictures.
+            self.broken += 1
+            if self.broken > 20:
+                raise RuntimeError(f"training broke down at step {step} (picture {sample.name}): the numbers are no longer finite")
+            return float(loss.detach()), float(l1.detach())
         loss.backward()
+        # One bad number from one splat must not reach the rest.
+        for value in [*self.params.values(), self.exposure, *self.sky.parameters(), info["means2d"]]:
+            if value.grad is not None:
+                value.grad.nan_to_num_(0.0, 0.0, 0.0)
 
         for optimizer in list(self.optimizers.values()) + [self.other]:
             optimizer.step()

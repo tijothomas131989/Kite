@@ -97,7 +97,9 @@ def main(argv=None, render=train.gsplat_render, device=None):
 
     learn, test = train.load_samples(scene, views, kept, device, hidden)
     settings = train.Settings.for_drive(len(learn), scene.report["path_length_m"], args.steps)
-    log(f"learning from {len(learn)} pictures, keeping {len(test)} to test with")
+    unused = len(scene.shots) - len(learn) - len(test)
+    log(f"learning from {len(learn)} pictures, keeping {len(test)} to test with"
+        + (f"; {unused} not used, almost all of them hidden" if unused else ""))
     K = torch.tensor(rig.intrinsics(), dtype=torch.float32, device=device)
     trainer = train.Trainer(scene, learn, K, settings, render=render, device=device)
     trainer.run(log=log)

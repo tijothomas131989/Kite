@@ -301,6 +301,27 @@ class DrivesTest(unittest.TestCase):
             self.assertEqual(frames.drives(paths), [paths[:2], paths[2:]])
 
 
+class HiddenPictureTest(unittest.TestCase):
+    def test_a_picture_with_everything_hidden_does_not_break_training(self):
+        scene, samples, K = toy_scene()
+        for s in samples[:6]:  # a truck alongside: nothing left to learn from
+            s.mask = torch.zeros_like(s.mask)
+        settings = train.Settings(steps=24, road_spacing=1.0, road_reach=2.0, sky_size=16)
+        trainer = train.Trainer(scene, samples, K, settings, render=slow_raster.render, device="cpu")
+        trainer.run(log=lambda m: None)
+        for name, value in trainer.params.items():
+            self.assertTrue(bool(torch.isfinite(value).all()), name)
+
+    def test_nearly_hidden_pictures_are_not_used(self):
+        views = rig.make_views(rig.load())[:1]
+        shot = poses.Shot("front_l/000000.png", "front_l", 0, np.eye(4))
+        scene = poses.Scene([shot], np.zeros((0, 3)), np.zeros((0, 3)), {0: np.eye(4)}, {})
+        kept = [(0, np.zeros((720, 1280, 3), np.uint8))]
+        hidden = {("front_l", 0): np.ones(views[0].valid.shape, bool)}
+        self.assertEqual(train.load_samples(scene, views, kept, "cpu", hidden), ([], []))
+        self.assertEqual(len(train.load_samples(scene, views, kept, "cpu")[0]), 1)
+
+
 class MovementTest(unittest.TestCase):
     def test_scaling_the_movement_keeps_the_cameras_on_the_car(self):
         matrix = report.look_at(np.array([1.0, 2.0, 1.5]), [3.0, 2.0, 1.0])
