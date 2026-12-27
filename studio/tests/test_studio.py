@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
 
 import slow_raster  # noqa: E402
-from kite_studio import frames, poses, report, rig, train  # noqa: E402
+from kite_studio import frames, movers, poses, report, rig, train  # noqa: E402
 
 KOTLIN = os.path.join(HERE, "..", "..", "app", "src", "main", "java", "app", "kite", "probe", "domain", "usecase", "QuadRig.kt")
 
@@ -255,6 +255,50 @@ class StepSizeTest(unittest.TestCase):
         settings = train.Settings(steps=10, road_spacing=1.0, road_reach=2.0, sky_size=16)
         trainer = train.Trainer(scene, far, K, settings, render=slow_raster.render, device="cpu")
         self.assertEqual(trainer.scene_scale, settings.extent)
+
+
+class MoversTest(unittest.TestCase):
+    def test_the_detector_output_is_read(self):
+        raw = np.zeros((8400, 85), np.float32)
+        cell = 10 * 80 + 20  # stride 8: the cell in column 20, row 10
+        raw[cell, 2:4] = np.log([10.0, 5.0])  # 80 x 40 pixels
+        raw[cell, 4] = 0.9
+        raw[cell, 5 + 2] = 0.8  # a car
+        raw[cell + 300, 2:4] = np.log([4.0, 4.0])
+        raw[cell + 300, 4] = 0.9
+        raw[cell + 300, 5 + 62] = 0.9  # a television: not something that moves
+        got = movers.decode(raw.copy(), scale=2.0)
+        self.assertEqual(len(got), 1)
+        np.testing.assert_allclose(got[0], [60, 30, 100, 50, 0.72, 2], atol=0.01)
+
+    def test_a_box_hides_a_little_more_than_the_thing(self):
+        hidden = movers.cover((100, 200), [(50.0, 20.0, 150.0, 70.0)])
+        self.assertTrue(hidden[75, 100])  # its shadow below
+        self.assertTrue(hidden[40, 46])
+        self.assertFalse(hidden[10, 100])
+        self.assertFalse(hidden[40, 30])
+
+    def test_hidden_parts_are_not_learned_from(self):
+        view = rig.make_views(rig.load())[0]
+        hidden = {(view.name, 5): np.ones(view.valid.shape, bool)}
+        self.assertEqual(int(movers.usable(view, 5, hidden).sum()), 0)
+        np.testing.assert_array_equal(movers.usable(view, 6, hidden), view.valid)
+
+
+class DrivesTest(unittest.TestCase):
+    def test_videos_that_carry_on_are_one_drive_and_others_are_not(self):
+        rng = np.random.default_rng(0)
+        first, second = (cv2.resize(rng.integers(0, 255, (9, 16, 3), np.uint8), (1280, 720)) for _ in range(2))
+        with tempfile.TemporaryDirectory() as folder:
+            paths = []
+            for n, picture in enumerate([first, first, second]):
+                path = os.path.join(folder, f"{n}.avi")
+                video = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"MJPG"), 25, (1280, 720))
+                for _ in range(3):
+                    video.write(picture)
+                video.release()
+                paths.append(path)
+            self.assertEqual(frames.drives(paths), [paths[:2], paths[2:]])
 
 
 class MovementTest(unittest.TestCase):

@@ -13,6 +13,7 @@ import cv2
 import numpy as np
 import pycolmap
 
+from . import movers
 from . import rig as rigs
 
 
@@ -33,15 +34,15 @@ class Scene:
     report: dict
 
 
-def write_images(work, views, kept):
+def write_images(work, views, kept, hidden=None):
     """work/images/<view>/<frame>.png and work/masks/<view>/<frame>.png.png (COLMAP's naming)."""
     for view in views:
         os.makedirs(os.path.join(work, "images", view.name), exist_ok=True)
         os.makedirs(os.path.join(work, "masks", view.name), exist_ok=True)
-        mask = view.valid.astype(np.uint8) * 255
-        # Keep feature points away from the edge between picture and grey.
-        mask = cv2.erode(mask, np.ones((7, 7), np.uint8))
         for number, frame in kept:
+            # Keep feature points off things that move, and away from the edge to the grey.
+            mask = movers.usable(view, number, hidden or {}).astype(np.uint8) * 255
+            mask = cv2.erode(mask, np.ones((7, 7), np.uint8))
             name = f"{number:06d}.png"
             cv2.imwrite(os.path.join(work, "images", view.name, name), rigs.render_view(view, frame))
             cv2.imwrite(os.path.join(work, "masks", view.name, name + ".png"), mask)
@@ -89,11 +90,11 @@ def rig_config(views):
     return config
 
 
-def solve(work, views, kept, log=print):
+def solve(work, views, kept, log=print, hidden=None):
     # COLMAP prints a line for every picture; on a phone that buries the progress and the result.
     pycolmap.logging.minloglevel = pycolmap.logging.Level.ERROR.value
     frames = [n for n, _ in kept]
-    write_images(work, views, kept)
+    write_images(work, views, kept, hidden)
     database = os.path.join(work, "colmap.db")
     if os.path.exists(database):
         os.remove(database)

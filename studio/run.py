@@ -21,7 +21,7 @@ os.environ.setdefault("MAX_JOBS", str(min(os.cpu_count() or 2, 4)))
 os.environ["TERM"] = "dumb"
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kite_studio import frames, poses, report, rig, train  # noqa: E402
+from kite_studio import frames, movers, poses, report, rig, train  # noqa: E402
 
 
 def build_renderer(log, every=60):
@@ -50,7 +50,9 @@ def main(argv=None, render=train.gsplat_render, device=None):
     ap.add_argument("--steps", type=int, help="training steps; set from the number of pictures when left out")
     ap.add_argument("--moments", type=int, default=360, help="the most moments of the drive to use")
     ap.add_argument("--move", type=float, default=3.0, help="picture movement between two moments, pixels")
+    ap.add_argument("--drive", type=int, default=1, help="which drive to build, when the videos hold several")
     ap.add_argument("--start", type=float, default=0.0, help="begin this many seconds into the drive")
+    ap.add_argument("--keep-moving", action="store_true", help="do not leave out people, vehicles and animals")
     ap.add_argument("--seconds", type=float, help="use only this much of it; all of it when left out")
     args = ap.parse_args(argv)
 
@@ -74,15 +76,26 @@ def main(argv=None, render=train.gsplat_render, device=None):
 
     calibration = rig.load()
     views = rig.make_views(calibration)
-    files = frames.videos(args.video)
-    log("videos, in this order: " + ", ".join(os.path.basename(f) for f in files))
+    found = frames.drives(frames.videos(args.video))
+    for number, group in enumerate(found, 1):
+        log(f"drive {number}: " + ", ".join(os.path.basename(f) for f in group))
+    if not 1 <= args.drive <= len(found):
+        sys.exit(f"There is no drive {args.drive}: the videos hold {len(found)}.")
+    files = found[args.drive - 1]
+    if len(found) > 1:
+        log(f"building drive {args.drive} only; add --drive with its number for another")
     if args.start or args.seconds:
         log(f"only part of the drive: from second {args.start:g}, " + (f"{args.seconds:g} seconds" if args.seconds else "to the end"))
     kept = frames.select(files, step=args.move, limit=args.moments, start=args.start, seconds=args.seconds)
     log(f"{len(kept)} moments where the car had moved")
-    scene = poses.solve(work, views, kept, log=log)
+    hidden, hidden_share = {}, 0.0
+    if not args.keep_moving:
+        detector = movers.Detector(movers.fetch(work))
+        hidden, hidden_share = movers.find(views, kept, detector, rig.render_view, log=log)
+        log(f"left out {100 * hidden_share:.1f}% of the picture area: people, vehicles and animals")
+    scene = poses.solve(work, views, kept, log=log, hidden=hidden)
 
-    learn, test = train.load_samples(scene, views, kept, device)
+    learn, test = train.load_samples(scene, views, kept, device, hidden)
     settings = train.Settings.for_drive(len(learn), scene.report["path_length_m"], args.steps)
     log(f"learning from {len(learn)} pictures, keeping {len(test)} to test with")
     K = torch.tensor(rig.intrinsics(), dtype=torch.float32, device=device)
@@ -91,7 +104,7 @@ def main(argv=None, render=train.gsplat_render, device=None):
 
     log("comparing with the pictures it never saw")
     numbers = report.compare(trainer, test, args.out)
-    numbers.update({"splats": len(trainer.params["means"]), "steps": settings.steps, "camera_path": scene.report})
+    numbers.update({"splats": len(trainer.params["means"]), "steps": settings.steps, "left_out_percent": round(100 * hidden_share, 1), "camera_path": scene.report})
     report.save_ply(trainer.params, os.path.join(args.out, "splats.ply"))
     log("making the videos")
     report.replay(trainer, scene, views, kept, args.out)

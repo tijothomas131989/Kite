@@ -8,6 +8,7 @@ Working notes, not legal advice. Have a lawyer in India confirm before any publi
 |-------|---------|----------------|--------|
 | Depth Anything V2 **Small** | Apache-2.0 | Yes | Allowed |
 | Depth Anything V2 Base, Large, Giant | CC-BY-NC-4.0 | No | **Forbidden** |
+| YOLOX-s (OpenCV model zoo file `object_detection_yolox_2022nov.onnx`, from Megvii's YOLOX; trained on the COCO pictures), Studio only, finds people, vehicles and animals (D144). Checked 2026-12-27: `models/object_detection_yolox/README.md` and LICENSE in github.com/opencv/opencv_zoo, and LICENSE of github.com/Megvii-BaseDetection/YOLOX | Apache-2.0 | Yes | Allowed; downloaded at run time, fingerprint checked, not in the app |
 | Lite-Mono (depth) | Not checked | ? | Check the repository licence before use |
 | OCR / sign reading (candidates: PaddleOCR, Google ML Kit text recognition, Tesseract) | Not checked | ? | Check the licence and the model-file licence separately before use |
 

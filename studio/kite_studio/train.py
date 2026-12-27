@@ -15,6 +15,7 @@ from gsplat.strategy import DefaultStrategy
 from gsplat.strategy.ops import remove, reset_opa
 from scipy.spatial import cKDTree
 
+from . import movers
 from . import rig as rigs
 
 
@@ -81,7 +82,7 @@ def gsplat_render(params, viewmat, K, width, height):
     return rgb[0], alpha[0], info
 
 
-def load_samples(scene, views, kept, device):
+def load_samples(scene, views, kept, device, hidden=None):
     """The placed pictures, split into those to learn from and those held out."""
     by_view = {v.name: v for v in views}
     frames = dict(kept)
@@ -97,7 +98,7 @@ def load_samples(scene, views, kept, device):
             shot.frame,
             torch.tensor(shot.cam_from_world, dtype=torch.float32, device=device),
             torch.tensor(image, dtype=torch.float32, device=device) / 255.0,
-            torch.tensor(view.valid, device=device),
+            torch.tensor(movers.usable(view, shot.frame, hidden or {}), device=device),
             torch.tensor(scene.car_path[shot.frame][:3, [3, 2]].T, dtype=torch.float32, device=device),
         )
         (test if shot.frame in held else train).append(sample)

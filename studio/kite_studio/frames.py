@@ -27,6 +27,41 @@ def videos(paths):
     return out
 
 
+def _ends(path):
+    """The first and the last frame of a video, small and grey."""
+    video = cv2.VideoCapture(path)
+    if not video.isOpened():
+        raise ValueError(f"cannot open the video {path}")
+    ok, first = video.read()
+    if not ok:
+        raise ValueError(f"no frames in {path}")
+    last = first
+    while video.grab():
+        ok, frame = video.retrieve()
+        if ok:
+            last = frame
+    video.release()
+    return [cv2.cvtColor(cv2.resize(f, (160, 90), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY) for f in (first, last)]
+
+
+def drives(files, alike=0.75):
+    """Groups videos that carry on from one another. A video that begins with a different picture
+    from the one the last ended with is a drive of its own.
+
+    Measured: two files of one drive, 0.9 to 1.0; unrelated recordings, 0.5 to 0.65.
+    """
+    out, previous = [], None
+    for path in files:
+        first, last = _ends(path)
+        joins = previous is not None and np.corrcoef(previous.ravel(), first.ravel())[0, 1] >= alike
+        if joins:
+            out[-1].append(path)
+        else:
+            out.append([path])
+        previous = last
+    return out
+
+
 def motion(prev, cur):
     """How far the picture moved between two 320x180 grey quad frames, in pixels.
 
@@ -101,7 +136,7 @@ def select(paths, step=3.0, limit=360, start=0.0, seconds=None):
                 moved, last = 0.0, n
         prev = small
     if not kept:
-        raise ValueError(f"no frames in {paths}")
+        raise ValueError(f"no frames in {paths} from second {start:g}: is the start past the end of this drive?")
     if len(kept) > limit:
         pick = np.linspace(0, len(kept) - 1, limit).round().astype(int)
         kept = [kept[i] for i in pick]

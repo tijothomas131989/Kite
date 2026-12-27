@@ -120,7 +120,7 @@ Every piece of work is a job with a visible state: `waiting → running → done
 | 7 Pack | squares, levels of detail, the .kite file |
 | 8 Report | held-out pictures side by side with the real ones, and the numbers |
 
-No pretrained model is used anywhere. The loss uses only pixel differences (no borrowed "perception" network), and start points come from geometry (not from a depth model).
+One pretrained model is used, in Studio only (D144): a detector that finds people, vehicles and animals so the still world is not built from them. No other. The loss uses only pixel differences (no borrowed "perception" network), and start points come from geometry (not from a depth model).
 
 ### 4.3 Where Studio runs
 
