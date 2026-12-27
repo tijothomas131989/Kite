@@ -39,15 +39,21 @@ def psnr(a, b, mask):
 def compare(trainer, test, out, shown=8):
     """Numbers over all held-out pictures, and compare.jpg: real on the left, splats on the right."""
     rows, numbers = [], {"all": [], "road": [], "ssim": []}
-    step = max(1, len(test) // shown)
-    for i, sample in enumerate(test):
+    by_view = {}
+    for sample in test:
+        by_view.setdefault(sample.view, []).append(sample)
+    # One picture of each view, each from a different part of the drive.
+    picked = {by_view[v][(2 * i + 1) % len(by_view[v])].name for i, v in enumerate(sorted(by_view)[:shown])}
+    views = {}
+    for sample in test:
         h, w = sample.mask.shape
         image = trainer.picture(sample.viewmat, trainer.K, w, h, trainer.exposure_for(sample))
         numbers["all"].append(psnr(image, sample.image, sample.mask))
         numbers["road"].append(psnr(image, sample.image, road_pixels(sample, trainer.K)))
         both = torch.where(sample.mask[..., None], image, sample.image)
         numbers["ssim"].append(round(float(ssim_map(both, sample.image)[sample.mask].mean()), 3))
-        if i % step == 0 and len(rows) < shown:
+        views.setdefault(sample.view, []).append(numbers["all"][-1])
+        if sample.name in picked:
             drawn = torch.where(sample.mask[..., None], image, torch.full_like(image, 0.5))
             pair = torch.cat([sample.image, torch.ones((h, 6, 3), device=image.device), drawn], 1)
             picture = cv2.cvtColor((pair.cpu().numpy() * 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
@@ -65,6 +71,7 @@ def compare(trainer, test, out, shown=8):
         "psnr_db": mean(numbers["all"]),
         "road_psnr_db": mean(numbers["road"]),
         "ssim": mean(numbers["ssim"]),
+        "psnr_db_by_view": {v: mean(values) for v, values in sorted(views.items())},
     }
 
 

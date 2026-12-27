@@ -12,6 +12,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from gsplat.strategy import DefaultStrategy
+from gsplat.strategy.ops import remove, reset_opa
 from scipy.spatial import cKDTree
 
 from . import rig as rigs
@@ -28,6 +29,9 @@ class Settings:
     seed: int = 1
     refine_from: int = 500
     refine_every: int = 100
+    reset_share: float = 0.15  # fade every splat this often, as a share of all steps
+    body_margin: float = 0.05  # no splats this close to the car's body, anywhere it drove
+    lens_clear: float = 0.45  # nor this close to where a lens has been
 
 
 @dataclass
@@ -162,6 +166,60 @@ def initial_splats(scene, samples, K, settings, device):
     )
 
 
+def path_between(car_path, spacing=0.2, gap=3.0):
+    """The car's poses along its path, close enough together that it leaves no holes."""
+    order = sorted(car_path)
+    out = []
+    for a, b in zip(order, order[1:]):
+        first, second = car_path[a], car_path[b]
+        length = np.linalg.norm(second[:3, 3] - first[:3, 3])
+        count = max(1, math.ceil(length / spacing)) if length < gap else 1
+        for i in range(count):
+            t = i / count
+            pose = (first if t < 0.5 else second).copy()
+            pose[:3, 3] = (1 - t) * first[:3, 3] + t * second[:3, 3]
+            out.append(pose)
+    out.append(car_path[order[-1]])
+    return np.array(out)
+
+
+class CarSpace:
+    """Where the car itself has been. Nothing that stands still can be there, so no splat may be.
+
+    Without this, splats gather just in front of a lens and paint that one camera's picture, and
+    every other view looks through them as through fog.
+    """
+
+    def __init__(self, car_path, calibration, settings, device):
+        body = calibration["body"]
+        self.half = (body["x"] + settings.body_margin, body["y"] + settings.body_margin)
+        self.z = (body["z0"], body["z1"] + settings.body_margin)  # z0 is above the road
+        self.lens_clear = settings.lens_clear
+        poses = path_between(car_path)
+        lenses = np.array([c["position"] for c in calibration["cameras"]])
+        centres = np.concatenate([lenses @ p[:3, :3].T + p[:3, 3] for p in poses])
+        self.rotations = torch.tensor(poses[:, :3, :3], dtype=torch.float32, device=device)
+        self.origins = torch.tensor(poses[:, :3, 3], dtype=torch.float32, device=device)
+        self.lenses = torch.tensor(centres, dtype=torch.float32, device=device)
+
+    @torch.no_grad()
+    def inside(self, points):
+        out = torch.zeros(len(points), dtype=torch.bool, device=points.device)
+        for start in range(0, len(self.origins), 8):
+            local = torch.einsum(
+                "pni,pij->pnj",
+                points[None] - self.origins[start : start + 8, None],
+                self.rotations[start : start + 8],
+            )
+            x, y, z = local.unbind(-1)
+            hit = (x.abs() < self.half[0]) & (y.abs() < self.half[1]) & (z > self.z[0]) & (z < self.z[1])
+            out |= hit.any(0)
+        for start in range(0, len(points), 65536):
+            near = torch.cdist(points[start : start + 65536], self.lenses).amin(1)
+            out[start : start + 65536] |= near < self.lens_clear
+        return out
+
+
 class Sky(torch.nn.Module):
     """What lies behind the splats: one picture of the sky and the far distance, all round."""
 
@@ -219,6 +277,9 @@ class Trainer:
         self.settings = settings
         self.render = render
         self.params = initial_splats(scene, train, K, settings, device)
+        self.car_space = CarSpace(scene.car_path, rigs.load(), settings, device)
+        keep = ~self.car_space.inside(self.params["means"])
+        self.params = torch.nn.ParameterDict({k: torch.nn.Parameter(v[keep].detach()) for k, v in self.params.items()})
         self.sky = Sky(settings.sky_size, device)
         cameras = np.array([np.linalg.inv(s.viewmat.cpu().numpy())[:3, 3] for s in train])
         self.scene_scale = float(np.linalg.norm(cameras - cameras.mean(0), axis=1).max()) or 1.0
@@ -270,7 +331,21 @@ class Trainer:
         if len(self.params["means"]) >= self.settings.max_splats:
             self.strategy.refine_stop_iter = min(self.strategy.refine_stop_iter, step)
         self.strategy.step_post_backward(self.params, self.optimizers, self.state, step, info, packed=False)
+        self.tidy(step)
         return float(loss.detach()), float(l1.detach())
+
+    def tidy(self, step):
+        """Takes out fog: splats that drifted into the car's space, and ones no second view needs."""
+        last = step == self.settings.steps - 1
+        if step % self.settings.refine_every == 0 or last:
+            gone = self.car_space.inside(self.params["means"])
+            if gone.any():
+                remove(self.params, self.optimizers, self.state, gone)
+        # Fading every splat now and then lets those that help only one picture die out. The
+        # strategy means to do this itself, but in gsplat 1.5.3 its condition is never true.
+        every = max(1, int(self.settings.steps * self.settings.reset_share))
+        if step > 0 and step % every == 0 and step < self.strategy.refine_stop_iter:
+            reset_opa(self.params, self.optimizers, self.state, value=self.strategy.prune_opa * 2)
 
     def run(self, log=print):
         for step in range(self.settings.steps):

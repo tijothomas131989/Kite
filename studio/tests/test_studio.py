@@ -127,6 +127,25 @@ class TrainingTest(unittest.TestCase):
                 self.assertGreater(os.path.getsize(os.path.join(out, name)), 100, name)
 
 
+class CarSpaceTest(unittest.TestCase):
+    def test_no_splat_stays_where_the_car_has_been(self):
+        path = {0: np.eye(4), 3: np.eye(4)}
+        path[3][0, 3] = 2.0  # two metres straight ahead
+        space = train.CarSpace(path, rig.load(), train.Settings(), "cpu")
+        points = {
+            "road under the car": ((1.0, 0.0, 0.0), False),
+            "between two places the car was": ((1.0, 0.5, 0.8), True),
+            "just in front of the front lens at the end": ((4.1, 0.0, 0.6), True),
+            "beside the left lens": ((0.75, 1.3, 1.2), True),
+            "a wall beside the lane": ((1.0, 1.8, 0.8), False),
+            "a branch over the roof": ((1.0, 0.0, 2.4), False),
+            "well ahead of the car": ((8.0, 0.0, 0.8), False),
+        }
+        inside = space.inside(torch.tensor([p for p, _ in points.values()], dtype=torch.float32))
+        for (name, (_, expected)), got in zip(points.items(), inside.tolist()):
+            self.assertEqual(got, expected, name)
+
+
 class MovementTest(unittest.TestCase):
     def test_scaling_the_movement_keeps_the_cameras_on_the_car(self):
         matrix = report.look_at(np.array([1.0, 2.0, 1.5]), [3.0, 2.0, 1.0])
