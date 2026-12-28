@@ -300,6 +300,21 @@ class DrivesTest(unittest.TestCase):
             self.assertEqual(frames.drives(paths), [paths[:2], paths[2:]])
 
 
+class CarViewTest(unittest.TestCase):
+    def test_the_car_is_drawn_ahead_of_the_camera_and_can_be_seen_through(self):
+        body = rig.load()["body"]
+        K = np.array([[480.0, 0, 480], [0, 480, 270], [0, 0, 1]])
+        viewmat = report.look_at(np.array([-5.5, 0, 2.3]), [3.0, 0, 0.5])
+        grey = np.full((540, 960, 3), 80, np.uint8)
+        drawn = report.draw_car(grey.copy(), report.car_faces(body), viewmat, K)
+        changed = np.argwhere((drawn != grey).any(2))
+        (top, left), (bottom, right) = changed.min(0), changed.max(0)
+        self.assertTrue(250 < left < 480 < right < 710, (left, right))  # in the middle, not filling it
+        self.assertTrue(120 < top < bottom < 540, (top, bottom))
+        middle = drawn[int((top + bottom) / 2), 480]
+        self.assertTrue((middle < 250).all() and (middle != 80).any())  # tinted, the road still shows
+
+
 class SpacingTest(unittest.TestCase):
     def test_pictures_too_close_together_are_left_out_but_the_path_stays(self):
         path = {}

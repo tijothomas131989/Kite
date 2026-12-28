@@ -105,6 +105,83 @@ def path_poses(scene, frames_out=150):
     return position, heading / np.linalg.norm(heading, axis=1, keepdims=True)
 
 
+def car_faces(body):
+    """Our car as flat faces in the car frame: (corners, colour BGR, how solid). body: rig's box."""
+    x, y, roof = body["x"], body["y"], body["z1"]
+    paint, glass, tyre = (235, 225, 215), (150, 110, 70), (25, 25, 25)
+
+    def prism(plan_low, z_low, plan_high, z_high, side, top, solid):
+        low = [(px, py, z_low) for px, py in plan_low]
+        high = [(px, py, z_high) for px, py in plan_high]
+        n = len(low)
+        faces = [([low[i], low[(i + 1) % n], high[(i + 1) % n], high[i]], side, solid) for i in range(n)]
+        return faces + [(high, top, solid)]
+
+    waist = 0.95
+    shell = [(x, y - 0.22), (x - 0.23, y), (0.18 - x, y), (-x, y - 0.17)]
+    shell += [(px, -py) for px, py in shell[::-1]]
+    faces = prism(shell, 0.35, shell, waist, paint, paint, 0.4)
+    wide, narrow = y - 0.04, y - 0.16
+    cabin_low = [(0.75, wide), (0.13 - x, wide), (0.13 - x, -wide), (0.75, -wide)]
+    cabin_high = [(0.15, narrow), (0.38 - x, narrow), (0.38 - x, -narrow), (0.15, -narrow)]
+    faces += prism(cabin_low, waist, cabin_high, roof, glass, paint, 0.45)
+    for side in (1, -1):  # tail and head lights
+        for end, colour in ((-x - 0.01, (40, 40, 220)), (x + 0.01, (200, 245, 255))):
+            lamp = [(end, side * (y - 0.45), 0.7), (end, side * (y - 0.2), 0.7), (end, side * (y - 0.2), 0.85), (end, side * (y - 0.45), 0.85)]
+            faces.append((lamp, colour, 0.9))
+    for wx in (x - 0.6, 0.6 - x):
+        for wy in (y - 0.02, 0.02 - y):
+            inner = wy - math.copysign(0.22, wy)
+            ring = [(wx + 0.31 * math.cos(a), 0.31 + 0.31 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 9)[:-1]]
+            for at in (inner, wy):
+                faces.append(([(px, at, pz) for px, pz in ring], tyre, 0.75))
+    return faces
+
+
+def draw_car(image, faces, cam_from_car, K):
+    """Draws the car over the picture, see-through, far faces first. K: 3x3 numpy."""
+    shapes = []
+    for corners, colour, solid in faces:
+        seen = np.array(corners, float) @ cam_from_car[:3, :3].T + cam_from_car[:3, 3]
+        if (seen[:, 2] < 0.2).any():
+            continue
+        pixels = seen[:, :2] / seen[:, 2:] * [K[0, 0], K[1, 1]] + [K[0, 2], K[1, 2]]
+        shapes.append((float(seen[:, 2].mean()), np.int32(np.round(pixels)), colour, solid))
+    for _, pixels, colour, solid in sorted(shapes, key=lambda s: -s[0]):
+        glass = image.copy()
+        cv2.fillPoly(glass, [pixels], colour, cv2.LINE_AA)
+        image = cv2.addWeighted(glass, solid, image, 1 - solid, 0)
+        cv2.polylines(image, [pixels], True, (215, 215, 215), 1, cv2.LINE_AA)
+    return image
+
+
+def chase(trainer, scene, body, out, width=960, height=540, frames_out=None):
+    """car.mp4: the drive seen from behind and above, the splat world around a see-through car."""
+    device = trainer.K.device
+    K = torch.tensor([[width / 2, 0, width / 2], [0, width / 2, height / 2], [0, 0, 1]], dtype=torch.float32, device=device)
+    faces = car_faces(body)
+    video = Video(os.path.join(out, "car.mp4"), width, height)
+    position, heading = path_poses(scene, frames_out or path_frames(scene))
+    for p, h in zip(position, heading):
+        level = np.array([h[0], h[1], 0.0]) / math.hypot(h[0], h[1])
+        world_from_car = np.eye(4)
+        world_from_car[:3, :3] = np.stack([level, np.cross([0, 0, 1.0], level), [0, 0, 1.0]], 1)
+        world_from_car[:3, 3] = p
+        # low and close: the world is sharpest near the height the cameras were at
+        viewmat = look_at(p - level * 5.5 + [0, 0, 2.3], p + level * 3.0 + [0, 0, 0.5])
+        picture = trainer.picture(torch.tensor(viewmat, dtype=torch.float32, device=device), K, width, height)
+        picture = cv2.cvtColor((picture.cpu().numpy() * 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
+        video.add(draw_car(picture, faces, viewmat @ world_from_car, K.cpu().numpy()))
+    video.close()
+
+
+def path_frames(scene):
+    """Frames for a video along the path: about 5 m of road a second."""
+    order = sorted(scene.car_path)
+    length = np.linalg.norm(np.diff([scene.car_path[f][:3, 3] for f in order], axis=0), axis=1).sum()
+    return max(150, int(length * 5))
+
+
 class Video:
     """An H.264 video when ffmpeg is there (it plays on phones), else whatever OpenCV can write."""
 
@@ -133,10 +210,7 @@ def fly_through(trainer, scene, out, width=960, height=540, frames_out=None):
     device = trainer.K.device
     K = torch.tensor([[width / 2, 0, width / 2], [0, width / 2, height / 2], [0, 0, 1]], dtype=torch.float32, device=device)
     video = Video(os.path.join(out, "free.mp4"), width, height)
-    if frames_out is None:  # about 5 m of road a second
-        order = sorted(scene.car_path)
-        length = np.linalg.norm(np.diff([scene.car_path[f][:3, 3] for f in order], axis=0), axis=1).sum()
-        frames_out = max(150, int(length * 5))
+    frames_out = frames_out or path_frames(scene)
     position, heading = path_poses(scene, frames_out)
     for i, (p, h) in enumerate(zip(position, heading)):
         side = np.cross([0, 0, 1.0], h)
