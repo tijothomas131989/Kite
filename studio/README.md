@@ -31,7 +31,8 @@ About a minute of driving is the most that stays sharp. For a longer video, buil
 `--start 70 --seconds 30` takes 30 seconds from 1:10. Choose slow, quiet road in even light.
 
 A drive of about a minute takes around an hour. **Output → trial → results.zip** holds the
-pictures, numbers and videos (`car.mp4` is the drive seen from behind a see-through car); `splats.ply` is the 3D world itself and is large.
+pictures, numbers and videos (`car.mp4` is the drive seen from behind a see-through car; in `around.mp4` the
+camera circles the car at three places, with the real camera's picture in the corner); `splats.ply` is the 3D world itself and is large.
 
 ## What it does
 

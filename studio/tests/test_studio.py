@@ -315,6 +315,22 @@ class CarViewTest(unittest.TestCase):
         self.assertTrue((middle < 250).all() and (middle != 80).any())  # tinted, the road still shows
 
 
+class OrbitTest(unittest.TestCase):
+    def test_the_camera_goes_all_round_and_the_real_picture_faces_the_same_way(self):
+        car, level = np.array([10.0, 5.0, 0.0]), np.array([0.0, 1.0, 0.0])
+        eyes = []
+        for turn in np.linspace(0, 2 * np.pi, 4, endpoint=False):
+            viewmat = report.orbit(car, level, turn)
+            eyes.append(-viewmat[:3, :3].T @ viewmat[:3, 3] - car)
+            self.assertGreater((viewmat[:3, :3] @ car + viewmat[:3, 3])[2], 3.0)  # the car is in front
+        # behind, at the right side, in front, at the left side (the car points along +y)
+        np.testing.assert_allclose([e[:2] for e in eyes], [[0, -6], [3.5, 0], [0, 6], [-3.5, 0]], atol=1e-9)
+        calibration = rig.load()
+        picked = [report.facing(calibration, yaw) for yaw in (0, 90, 180, -90)]
+        self.assertEqual([camera["name"] for camera, _ in picked], ["front", "left", "rear", "right"])
+        self.assertEqual([round(yaw) for _, yaw in picked], [0, 90, -180, -90])
+
+
 class SpacingTest(unittest.TestCase):
     def test_pictures_too_close_together_are_left_out_but_the_path_stays(self):
         path = {}

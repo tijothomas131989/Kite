@@ -455,9 +455,10 @@ class Trainer:
         return self.exposure[[i for _, i in near[:neighbours]]].mean(0).detach() if near else None
 
     @torch.no_grad()
-    def picture(self, viewmat, K, width, height, exposure=None):
+    def picture(self, viewmat, K, width, height, exposure=None, near=None):
+        """near: splats closer to the camera than this are not drawn (metres)."""
         image, _, _ = render_full(
-            self.params, self.sky, viewmat, K, width, height, self.render, self.settings.lens_clear
+            self.params, self.sky, viewmat, K, width, height, self.render, near or self.settings.lens_clear
         )
         if exposure is not None:
             image = image * torch.exp(exposure[0]) + exposure[1]

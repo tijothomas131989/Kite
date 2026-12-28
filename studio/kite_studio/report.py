@@ -175,6 +175,77 @@ def chase(trainer, scene, body, out, width=960, height=540, frames_out=None):
     video.close()
 
 
+def orbit(position, level, turn):
+    """World -> camera for a camera on its way round the car. turn: radians, 0 is behind the car.
+
+    The ring is long and narrow and rises at the sides, to stay over the road and out of the walls.
+    """
+    left = np.cross([0, 0, 1.0], level)
+    eye = position - level * 6.0 * math.cos(turn) - left * 3.5 * math.sin(turn)
+    eye = eye + [0, 0, 2.4 + 1.4 * math.sin(turn) ** 2]
+    return look_at(eye, position + [0, 0, 0.6])
+
+
+def facing(calibration, yaw_deg):
+    """The camera that looks most nearly this way (degrees, left of straight ahead), and the way
+    to aim a straight view from it: as asked, unless that is too far off its own axis."""
+
+    def off(cam):
+        return (yaw_deg - cam["yaw_left_deg"] + 180) % 360 - 180
+
+    camera = min(calibration["cameras"], key=lambda c: abs(off(c)))
+    return camera, camera["yaw_left_deg"] + max(-40.0, min(40.0, off(camera)))
+
+
+def real_view(calibration, frame, yaw_deg, width=240, height=180):
+    """What the car's own camera saw looking this way, as a flat picture."""
+    camera, yaw = facing(calibration, yaw_deg)
+    d, r, u = rigs.basis(yaw, 18.0)
+    f = width / 2 / math.tan(math.radians(35))
+    xs, ys = np.meshgrid((np.arange(width) + 0.5 - width / 2) / f, (np.arange(height) + 0.5 - height / 2) / f)
+    rays = xs[..., None] * r - ys[..., None] * u + d
+    rays /= np.linalg.norm(rays, axis=-1, keepdims=True)
+    x, y, _, ok = rigs.project(calibration, camera, np.array(camera["position"]) + rays * 10.0)
+    picture = cv2.remap(frame, (x - 0.5).astype(np.float32), (y - 0.5).astype(np.float32), cv2.INTER_LINEAR)
+    picture[~ok] = 40
+    return picture
+
+
+def around(trainer, scene, kept, calibration, out, width=960, height=540, places=3, turn_frames=200):
+    """around.mp4: at a few places on the drive the car stops and the camera goes once round it.
+
+    In the corner, what the car's own camera saw in that direction at that moment, to compare.
+    """
+    device = trainer.K.device
+    K = torch.tensor([[width / 2, 0, width / 2], [0, width / 2, height / 2], [0, 0, 1]], dtype=torch.float32, device=device)
+    faces = car_faces(calibration["body"])
+    frames = dict(kept)
+    order = sorted(scene.car_path)
+    video = Video(os.path.join(out, "around.mp4"), width, height)
+    for place in range(places):
+        frame = order[len(order) * (2 * place + 1) // (2 * places)]
+        pose = scene.car_path[frame]
+        level = np.array([pose[0, 0], pose[1, 0], 0.0]) / math.hypot(pose[0, 0], pose[1, 0])
+        world_from_car = np.eye(4)
+        world_from_car[:3, :3] = np.stack([level, np.cross([0, 0, 1.0], level), [0, 0, 1.0]], 1)
+        world_from_car[:3, 3] = pose[:3, 3]
+        for i in range(turn_frames):
+            viewmat = orbit(pose[:3, 3], level, 2 * math.pi * i / turn_frames)
+            picture = trainer.picture(
+                torch.tensor(viewmat, dtype=torch.float32, device=device), K, width, height, near=1.5
+            )
+            picture = cv2.cvtColor((picture.cpu().numpy() * 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
+            picture = draw_car(picture, faces, viewmat @ world_from_car, K.cpu().numpy())
+            ahead = world_from_car[:3, :3].T @ viewmat[2, :3]  # where this camera looks, seen from the car
+            small = real_view(calibration, frames[frame], math.degrees(math.atan2(ahead[1], ahead[0])))
+            picture[10 : 10 + small.shape[0], 10 : 10 + small.shape[1]] = small
+            for text, at in (("real camera", (16, 30)), (f"place {place + 1} of {places}", (width - 170, 30))):
+                cv2.putText(picture, text, at, cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 0, 0), 3, cv2.LINE_AA)
+                cv2.putText(picture, text, at, cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 1, cv2.LINE_AA)
+            video.add(picture)
+    video.close()
+
+
 def path_frames(scene):
     """Frames for a video along the path: about 5 m of road a second."""
     order = sorted(scene.car_path)
