@@ -54,6 +54,8 @@ def pairs(views, frames):
     forward = {v.name: v.rotation[2] for v in views}
     names = [v.name for v in views]
     near = 8
+    # Moments taken a few frames apart cover little road each, so the far ties must reach further.
+    thick = max(1, round(5 / float(np.median(np.diff(frames))))) if len(frames) > 1 else 1
     for i, a in enumerate(names):
         for b in names[i:]:
             angle = np.degrees(np.arccos(np.clip(forward[a] @ forward[b], -1, 1)))
@@ -67,9 +69,25 @@ def pairs(views, frames):
     # The same view far apart in time, to tie the whole drive together.
     for a in names:
         for x in range(0, len(frames), 3):
-            for y in range(x + near + 3, min(len(frames), x + 30), 6):
+            for y in range(x + near + 3, min(len(frames), x + 30 * thick), 6 * thick):
                 out.append((f"{a}/{frames[x]:06d}.png", f"{a}/{frames[y]:06d}.png"))
     return out
+
+
+def spaced(scene, apart=0.6):
+    """Leaves out pictures from moments less than `apart` metres after the last one used.
+
+    The camera path keeps every moment; only the pictures to learn from and test with are thinned.
+    """
+    used, last = set(), None
+    for frame in sorted({s.frame for s in scene.shots}):
+        here = scene.car_path[frame][:3, 3]
+        if last is None or np.linalg.norm(here - last) >= apart:
+            used.add(frame)
+            last = here
+    scene.shots = [s for s in scene.shots if s.frame in used]
+    scene.report["moments_used"] = len(used)
+    return scene
 
 
 def rig_config(views):

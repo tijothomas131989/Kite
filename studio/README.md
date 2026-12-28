@@ -35,7 +35,7 @@ pictures, numbers and videos; `splats.ply` is the 3D world itself and is large.
 
 ## What it does
 
-`run.py` → moments while the car moves (`frames.py`) → eight flat views of each (`rig.py`, the
+`run.py` → moments while the car moves, every second frame, later thinned to 0.6 m apart (`frames.py`, `poses.py`) → eight flat views of each (`rig.py`, the
 calibration in `calibration/quad-rig.json`, the same numbers as the app's `QuadRig.kt`) → camera
 path with COLMAP (global mapper), the four cameras held as one rig, scale read from the road (`poses.py`) → splat
 training with gsplat (`train.py`) → comparison pictures, numbers, videos, `.ply` (`report.py`).

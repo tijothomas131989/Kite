@@ -48,7 +48,7 @@ def main(argv=None, render=train.gsplat_render, device=None):
     ap.add_argument("video", nargs="+", help="one drive: a video, several that follow on, or a folder of them")
     ap.add_argument("--out", default="out")
     ap.add_argument("--steps", type=int, help="training steps; set from the number of pictures when left out")
-    ap.add_argument("--moments", type=int, default=360, help="the most moments of the drive to use")
+    ap.add_argument("--moments", type=int, default=400, help="the most moments of the drive to use")
     ap.add_argument("--move", type=float, default=3.0, help="picture movement between two moments, pixels")
     ap.add_argument("--drive", type=int, default=1, help="which drive to build, when the videos hold several")
     ap.add_argument("--start", type=float, default=0.0, help="begin this many seconds into the drive")
@@ -93,7 +93,8 @@ def main(argv=None, render=train.gsplat_render, device=None):
         detector = movers.Detector(movers.fetch(work))
         hidden, hidden_share = movers.find(views, kept, detector, rig.render_view, log=log)
         log(f"left out {100 * hidden_share:.1f}% of the picture area: people, vehicles and animals")
-    scene = poses.solve(work, views, kept, log=log, hidden=hidden)
+    scene = poses.spaced(poses.solve(work, views, kept, log=log, hidden=hidden))
+    log(f"pictures used from {scene.report['moments_used']} moments, at least 0.6 m apart")
 
     learn, test = train.load_samples(scene, views, kept, device, hidden)
     settings = train.Settings.for_drive(len(learn), scene.report["path_length_m"], args.steps)

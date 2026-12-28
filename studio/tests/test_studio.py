@@ -222,10 +222,9 @@ class ShadowTest(unittest.TestCase):
 
 class LongDriveTest(unittest.TestCase):
     def test_a_moment_is_kept_at_least_every_quarter_second_while_moving(self):
-        self.assertFalse(frames.due(9.0, 2, 3.0))  # too soon after the last one
-        self.assertTrue(frames.due(9.0, 4, 3.0))
-        self.assertFalse(frames.due(1.5, 4, 3.0))
-        self.assertTrue(frames.due(1.5, 6, 3.0))  # a plain sunlit road shows little movement
+        self.assertFalse(frames.due(9.0, 1, 3.0))  # too soon after the last one
+        self.assertTrue(frames.due(9.0, 2, 3.0))
+        self.assertTrue(frames.due(1.5, 2, 3.0))  # a plain sunlit road shows little movement
         self.assertFalse(frames.due(0.2, 100, 3.0))  # standing still
 
     def test_an_impossible_jump_ends_a_stretch_of_the_path(self):
@@ -299,6 +298,26 @@ class DrivesTest(unittest.TestCase):
                 video.release()
                 paths.append(path)
             self.assertEqual(frames.drives(paths), [paths[:2], paths[2:]])
+
+
+class SpacingTest(unittest.TestCase):
+    def test_pictures_too_close_together_are_left_out_but_the_path_stays(self):
+        path = {}
+        for i, metres in enumerate([0.0, 0.2, 0.4, 0.7, 0.9, 1.4, 3.6]):
+            path[2 * i] = np.eye(4)
+            path[2 * i][0, 3] = metres
+        shots = [poses.Shot(f"{v}/{n:06d}.png", v, n, np.eye(4)) for n in path for v in ("front_l", "rear_l")]
+        scene = poses.spaced(poses.Scene(shots, np.zeros((0, 3)), np.zeros((0, 3)), path, {}))
+        self.assertEqual(sorted({s.frame for s in scene.shots}), [0, 6, 10, 12])
+        self.assertEqual((len(scene.shots), len(scene.car_path), scene.report["moments_used"]), (8, 7, 4))
+
+    def test_far_ties_reach_further_when_moments_are_close(self):
+        views = rig.make_views(rig.load())[:1]
+        reach = lambda gap: max(
+            abs(int(a[-10:-4]) - int(b[-10:-4])) // gap
+            for a, b in poses.pairs(views, list(range(0, 200 * gap, gap))))
+        self.assertEqual(reach(5), 29)
+        self.assertEqual(reach(2), 59)
 
 
 class HiddenPictureTest(unittest.TestCase):

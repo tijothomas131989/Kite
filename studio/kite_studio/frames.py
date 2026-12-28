@@ -103,19 +103,20 @@ def _frames(paths):
         video.release()
 
 
-def due(moved, since, step, soonest=4, latest=6):
+def due(moved, since, step, soonest=2, latest=2):
     """Whether to keep this frame: the picture moved `moved` pixels in `since` frames.
 
-    A sunlit plain road shows little movement even at speed, so while the car moves at all a
-    moment is also kept every `latest` frames (a quarter of a second). On a fast road the
-    picture moves enough every frame or two, so moments are at least `soonest` frames apart.
+    How far the picture moved says nothing about the metres driven (a sunlit plain road shows
+    little movement even at speed), and a world built from a picture every 2 m is much blurrier
+    than one from a picture every 0.6 m. So while the car moves at all, a moment is kept every
+    `latest` frames; poses.spaced drops those that turn out to be too close together.
     """
     if since < soonest:
         return False
     return moved >= step or (since >= latest and moved >= step / 3)
 
 
-def select(paths, step=3.0, limit=360, start=0.0, seconds=None):
+def select(paths, step=3.0, limit=400, start=0.0, seconds=None):
     """Returns [(frame number, 1280x720 BGR picture)] for the moments worth keeping.
 
     Frame numbers run on from one video to the next.
