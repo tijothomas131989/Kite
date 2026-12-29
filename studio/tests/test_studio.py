@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
 
+import batch  # noqa: E402
 import slow_raster  # noqa: E402
 from kite_studio import frames, movers, poses, report, rig, train  # noqa: E402
 
@@ -329,6 +330,58 @@ class OrbitTest(unittest.TestCase):
         picked = [report.facing(calibration, yaw) for yaw in (0, 90, 180, -90)]
         self.assertEqual([camera["name"] for camera, _ in picked], ["front", "left", "rear", "right"])
         self.assertEqual([round(yaw) for _, yaw in picked], [0, 90, -180, -90])
+
+
+class BatchTest(unittest.TestCase):
+    def make(self, root, *paths):
+        for path in paths:
+            os.makedirs(os.path.dirname(os.path.join(root, path)), exist_ok=True)
+            open(os.path.join(root, path), "w").close()
+
+    def test_videos_are_found_by_name_however_it_is_written(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.make(root, "a/b/Drive1.ts", "a/b/drive 2.MP4", "a/b/Drive10.ts", "drive4/N0001.ts", "drive5/Drive1 copy.txt")
+            names = lambda name: [os.path.basename(f) for f in batch.find(root, name)]
+            self.assertEqual(names("Drive1"), ["Drive1.ts"])
+            self.assertEqual(names("Drive2"), ["drive 2.MP4"])
+            self.assertEqual(names("Drive4"), ["N0001.ts"])  # a folder of that name
+            self.assertEqual(names("Drive3"), [])
+
+    def test_one_folder_holding_drive_1_to_5(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.make(root, "drive-1-to-5/N0002.ts", "drive-1-to-5/N0001.ts")
+            names = lambda name: [os.path.basename(f) for f in batch.find(root, name)]
+            self.assertEqual(names("Drive1"), ["N0001.ts"])
+            self.assertEqual(names("Drive2"), ["N0002.ts"])
+            self.assertEqual(names("Drive5"), [])
+
+    def test_one_failure_does_not_stop_the_rest_and_time_is_watched(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.make(root, "in/Drive1.ts", "in/Drive2.ts", "in/Drive3.ts", "in/Drive4.ts")
+            out, now, asked = os.path.join(root, "out"), [0.0], []
+
+            def run(command):
+                asked.append((os.path.basename(command[2]), command[4], command[6]))
+                now[0] += 3600
+                folder = command[-1]
+                os.makedirs(os.path.join(folder, "work"))
+                if "Drive1" in command[2]:
+                    return 1
+                with open(os.path.join(folder, "report.json"), "w") as f:
+                    f.write('{"minutes": 60, "psnr_db": 19.0, "road_psnr_db": 21.0}')
+                open(os.path.join(folder, "results.zip"), "w").close()
+                return 0
+
+            lines = batch.main(
+                [os.path.join(root, "in"), "Drive1", "Drive2:90", "Drive9", "Drive3", "Drive4", "--out", out, "--hours", "3"],
+                run=run, clock=lambda: now[0])
+            self.assertEqual(asked, [("Drive1.ts", "60", "15"), ("Drive2.ts", "90", "15")])
+            self.assertIn("failed", lines[0])
+            self.assertIn("19.0 dB", lines[1])
+            self.assertIn("no video", lines[2])
+            self.assertTrue(all("too little time" in line for line in lines[3:]), lines)
+            self.assertTrue(os.path.exists(os.path.join(out, "Drive2-results.zip")))
+            self.assertFalse(os.path.exists(os.path.join(out, "Drive1", "work")))
 
 
 class SpacingTest(unittest.TestCase):

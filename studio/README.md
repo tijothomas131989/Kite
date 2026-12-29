@@ -34,6 +34,16 @@ A drive of about a minute takes around an hour. **Output → trial → results.z
 pictures, numbers and videos (`car.mp4` is the drive seen from behind a see-through car; in `around.mp4` the
 camera circles the car at three places, with the real camera's picture in the corner); `splats.ply` is the 3D world itself and is large.
 
+## Several videos in one run
+
+`python batch.py /kaggle/input Drive1 Drive2 Drive3 Drive4:90 Drive5 --seconds 15 --out /kaggle/working`
+
+Each name finds a video (`Drive1` also finds `drive 1.ts`, a folder called `drive1`, or the first
+video in a folder called `Drive 1 to 5`) and builds 15 seconds of it, from second 60
+or from the number after the colon. Each one's results are `Drive1-results.zip` and so on, and
+`summary.txt` says how each went. A video that fails does not stop the others. No new one is begun
+if it would not finish before `--hours` (11; Kaggle stops a run at 12).
+
 ## What it does
 
 `run.py` → moments while the car moves, every second frame, later thinned to 0.6 m apart (`frames.py`, `poses.py`) → eight flat views of each (`rig.py`, the
