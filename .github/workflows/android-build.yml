@@ -89,6 +89,12 @@ jobs:
             echo "::notice::No upload key secrets yet. The Play bundle is unsigned. Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD."
           fi
 
+      # Play refuses a second upload with the same number: minutes since 1 Jan 2026 (D155).
+      - name: Version of this build
+        run: |
+          echo "KITE_VERSION_NAME=1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          echo "KITE_VERSION_CODE=$(( ($(date -u +%s) - 1767225600) / 60 ))" >> "$GITHUB_ENV"
+
       - name: Build the Play release (Kite, R8 on)
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}

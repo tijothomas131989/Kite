@@ -2,8 +2,8 @@
 
 Everything here is ready to copy. Files: `store/listing/` (texts), `store/graphics/` (icon, feature graphic), `store/screenshots/` (phone and tablet).
 Package: `app.kite.drive` (D44, permanent after the first upload).
-Builds so far (internal testing): 0.1.0 (code 1), 0.1.1 (code 2), 0.2.0 (code 3). Next: **0.3.0 (code 300)** for the closed test (D73), then **1.0.0 (code 10000)** for production.
-Privacy policy: https://tijothomas131989.github.io/Kite/privacy.html (effective 18 Dec 2026)
+Builds so far (internal testing): 0.1.0 (code 1), 0.1.1 (code 2), 0.2.0 (code 3). Version codes now come from the clock, so every build is higher than the one before (D155). Upload the `.aab` from the test-build page, or one from the Release workflow.
+Privacy policy: https://tijothomas131989.github.io/Kite/privacy.html (effective 29 Dec 2026)
 
 ## 0. Before every upload (checklist)
 
@@ -61,7 +61,7 @@ Until the four signing secrets exist, Claude builds 0.3.0 and later with `unsign
 | Financial features | **None**. An expense list is not a financial service. |
 | Health | No health features. |
 | Advertising ID | **No**. The app does not use it, and CI checks that no library adds the AD_ID permission. |
-| Foreground service | Not used in the Play build, so no declaration is needed. Map downloads use Android's job scheduler (Wi-Fi only, or any network when the user turns on "Also use mobile data", D83), which needs no declaration. |
+| Foreground service | **Declare two types**: camera and location. See section 6b. Map downloads use Android's job scheduler, which needs no declaration. |
 | Location permissions / precise location | See section 6. |
 | Data safety | See section 7. |
 
@@ -97,7 +97,16 @@ If Play Console asks why the app needs precise location:
 
 > Kite shows the car's speed, compass heading and position on its offline map, and measures trip distance, from GPS while the app is open. Approximate location (about 1 to 3 km) cannot measure speed, distance or the road the car is on. Location is used only while the app is visible, never in the background, is never sent off the device, and is not used for ads.
 
-No background location is requested.
+No background location permission is requested. During a recording, location continues under the foreground service, with its notice.
+
+## 6b. Foreground service declaration (recording)
+
+Play Console → App content → Foreground service permissions. Play asks for a short video: record your phone screen while you open Settings → Recording, tap Record now, leave Kite, open the notice and tap Stop.
+
+- **Camera:** "Dash camera. When the user taps Record, or turns on 'Record by itself' for a car unit, Kite records the car's camera to the user's pendrive. The recording must continue while another screen is in front (navigation, radio, the car's reverse view). A notification with a Stop button is shown the whole time."
+- **Location:** "While that recording runs, Kite writes the GPS position and speed into a file beside the video, so the user knows where each recording was made. It stops when the recording stops."
+
+Also update the store description: it now records drives (with video), gives offline directions and can be the car unit's home screen.
 
 ## 7. Data safety form
 

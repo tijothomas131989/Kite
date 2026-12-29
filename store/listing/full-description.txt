@@ -5,12 +5,21 @@ LIVE DASHBOARD
 • A step-by-step helper finds, pairs and tests the adapter for you.
 • Speed and compass heading from GPS when no adapter is connected.
 • 10 dashboard themes with their own colours, dials and fonts, from Midnight and Daylight to Kerala Green.
-• Works on phones, tablets and car head units, in portrait and landscape. On a big screen every card fits without scrolling, with a More page for the full details.
+• Works on phones, tablets, TVs and car head units.
 
 OFFLINE MAPS
 • Maps for every district of India, listed state by state. Download your district, or a whole state, on Wi-Fi.
-• A download queue with pause and resume. Downloads continue on Wi-Fi in the background and never use mobile data.
-• Roads, places, fuel stations and more from OpenStreetMap, with ground height and optional satellite pictures. The map works without any connection once downloaded.
+• Downloads use Wi-Fi (mobile data only if you turn it on), with pause and resume.
+• Roads and places from OpenStreetMap. No connection needed once downloaded.
+
+DIRECTIONS
+• Search a place or a road, or press and hold on the map. Next turn on screen and spoken, a new route if you miss it.
+• A note when you go the wrong way on a one-way road. The maps have no turn restrictions: follow the road signs.
+
+DRIVE RECORDING AND HOME SCREEN
+• Records the car's camera to your pendrive, without sound, with a file of your route. Only when you tap Record or switch it on.
+• View buttons on Home: map, cameras, straightened and bowl views of a 360° camera. Many car units keep their cameras to their own app.
+• Kite can be your car unit's home screen.
 
 CAR PAPERS AND REMINDERS
 • Due dates for PUC, insurance, registration (RC), driving licence, FASTag check and service.
@@ -30,22 +39,19 @@ CAR HEALTH
 • Read-only: the app never clears codes or changes anything in your car.
 
 YOUR CAR AND YOUR PROFILE
-• Pick your car from a built-in list of Indian models, or type the exact variant (for example "ZXi AMT"). Kite can copy a ready question about that variant for the Gemini app, and you paste the answer back.
+• Pick your car from a list of Indian models, or add your variant with help from the Gemini app.
 • A profile card for you and one for your car, with your colour and registration details.
 
 FAMILY AND BACKUP
 • Connect to family: send car data, a health summary, photos and videos, or the diagnostic report to your family's phones through Android's share menu, for example Quick Share without the internet.
 • Backup and restore to a file you choose, with an optional password.
 
-CAMERAS
-• Preview and photos from cameras that Android makes available to apps, such as a USB camera or the device's own cameras. Many car units keep their built-in cameras for their own app only; the Cameras screen tells you what your device allows.
-
 DEMO CAR
 • No car nearby? Turn on the demo car in Settings to see every screen with sample data.
 
 PRIVATE BY DESIGN
 • No sign-in, no analytics, no ads, no servers of ours.
-• The internet is used for one thing only: downloading the maps you choose, on Wi-Fi.
+• The internet is used only to download the maps you choose.
 • Other data leaves your device only when you share or export it yourself. Reports leave out the VIN and blur location by default.
 • Delete all your data from Settings at any time.
 

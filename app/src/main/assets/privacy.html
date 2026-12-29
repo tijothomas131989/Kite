@@ -28,7 +28,7 @@
 <p>Kite is made by an individual developer, Thomas K. Contact: <a href="mailto:tijothomas13@gmail.com">tijothomas13@gmail.com</a>.</p>
 
 <h2>What the app does</h2>
-<p>Kite shows your car's live data on a dashboard (through an OBD-II Bluetooth adapter and the device's GPS), reminds you about car papers (PUC, insurance, registration, licence, FASTag, service), keeps a list of car expenses, explains engine fault codes, and can show the car's cameras where the device allows it. If you switch recording on, it records the car's camera to your pendrive, and it can be the car unit's home screen. It also includes a demo car with sample data.</p>
+<p>Kite shows your car's live data on a dashboard (through an OBD-II Bluetooth adapter and the device's GPS), reminds you about car papers (PUC, insurance, registration, licence, FASTag, service), keeps a list of car expenses, explains engine fault codes, and can show the car's cameras where the device allows it. It gives directions on the offline map. If you switch recording on, it records the car's camera to your pendrive, and it can be the car unit's home screen. It also includes a demo car with sample data.</p>
 
 <h2>No accounts, no tracking, internet only for maps</h2>
 <ul>
@@ -42,6 +42,7 @@
 <table>
   <tr><th>Data</th><th>Why</th><th>Where it stays</th></tr>
   <tr><td><strong>Precise location</strong> (GPS), while the app is open and while it is recording</td><td>Speed, trip distance and GPS quality on the dashboard, and where each recording was made.</td><td>On the device, in trip and log files; while recording, also in the data file beside the video on your pendrive. Off screen only during a recording, with a notice on screen.</td></tr>
+  <tr><td><strong>Places you choose to drive to</strong>: the name and position of the last 8, and words you type in the search box</td><td>Directions. The search and the route are worked out inside the app from the offline map; nothing is sent anywhere. Turns are spoken by the device's own text-to-speech engine, under that engine's terms.</td><td>The last places stay on the device, not in backups ("Forget these places" removes them). Search words are not kept.</td></tr>
   <tr><td><strong>Camera</strong> pictures and short recordings, when you open the Cameras screen, Car check or a camera view on Home</td><td>Preview and photos of the car's cameras, camera views, and a check of which cameras the device can reach.</td><td>On the device. A camera view on Home is not saved.</td></tr>
   <tr><td><strong>Drive recordings</strong>, only if you tap Record or turn on "Record by itself": video from the car's camera (no sound), with a file of GPS positions and speed, a file of OBD values (speed, engine speed, coolant, fuel, voltage; no VIN) and a log. The video shows people, number plates and places.</td><td>To keep a record of your drives, like a dash camera.</td><td>In the <code>Kite/Recordings</code> folder of the pendrive you choose; without one, inside the device (about the last 1 GB). Never uploaded, and not in backups. When the pendrive is nearly full Kite deletes its own oldest recordings, or stops, as you choose. Check the law where you drive before recording.</td></tr>
   <tr><td><strong>Car data from OBD-II</strong>: speed, engine values, fault codes and the vehicle identification number (VIN)</td><td>Dashboard, car health and fault-code explanations. The app only reads from the car and never changes or clears anything.</td><td>On the device, in log files.</td></tr>
@@ -77,7 +78,7 @@
 <h2>Permissions</h2>
 <p>Every permission is optional. The app explains each one before Android asks, and never asks while the car is moving.</p>
 <ul>
-  <li><strong>Location (precise and approximate):</strong> speed and trips from GPS while the app is open, and the positions of a recording while it runs.</li>
+  <li><strong>Location (precise and approximate):</strong> speed, trips and directions from GPS while the app is open, and the positions of a recording while it runs.</li>
   <li><strong>Nearby devices (Bluetooth):</strong> find, pair and connect to your OBD-II adapter. Never used to find where you are. On Android 11 and older, Android needs Location switched on to find Bluetooth devices; the app does not record location for this.</li>
   <li><strong>Camera:</strong> show the car's cameras, record them when you ask Kite to, and take a photo of a paper when you choose Take a photo on the Files page.</li>
   <li><strong>Foreground service (camera and location):</strong> to keep a recording going while another screen or app is open. A notice with a Stop button is shown the whole time.</li>

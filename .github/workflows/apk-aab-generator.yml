@@ -28,7 +28,7 @@ on:
         required: false
         default: ""
       version_code:
-        description: "versionCode (optional; empty = major*10000 + minor*100 + patch)"
+        description: "versionCode (optional; empty = minutes since 1 Jan 2026, D155)"
         required: false
         default: ""
   schedule:
@@ -90,6 +90,9 @@ jobs:
               exit 1
             fi
             echo "KITE_VERSION_CODE=$INPUT_CODE" >> "$GITHUB_ENV"
+          else
+            # Minutes since 1 Jan 2026: every later build is higher, whichever workflow made it (D155).
+            echo "KITE_VERSION_CODE=$(( ($(date -u +%s) - 1767225600) / 60 ))" >> "$GITHUB_ENV"
           fi
           echo "Building $V from ${GITHUB_REF_NAME} at ${BUILD_SHA::7}"
 
@@ -162,6 +165,7 @@ jobs:
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           tools/check_permissions.sh "dist/kite-$KITE_VERSION_NAME.apk" "$BT/aapt2"
+          tools/check_devices.sh "dist/kite-$KITE_VERSION_NAME.apk" "$BT/aapt2"
           python3 tools/check_16kb.py dist/*.aab "dist/kite-$KITE_VERSION_NAME.apk"
           tools/check_no_media.sh dist/*.aab dist/*.apk
           "$BT/aapt2" dump badging "dist/kite-$KITE_VERSION_NAME.apk" | head -n 1

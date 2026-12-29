@@ -2,8 +2,8 @@ name: Play release
 
 # Builds the Google Play bundle for Kite (D41, D44).
 # Start it by pushing a tag like v1.0.0, or by hand (Actions → Play release →
-# Run workflow) with a version. versionCode = major*10000 + minor*100 + patch,
-# unless "version_code" is given (0.1.0 was shipped as code 1).
+# Run workflow) with a version. versionCode = minutes since 1 Jan 2026 (D155),
+# unless "version_code" is given.
 # signing = "secrets": signs with the four repository secrets KEYSTORE_BASE64,
 #   KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD. The .aab is attached to the run.
 # signing = "unsigned-draft": builds the bundle unsigned and attaches it to a
@@ -60,6 +60,9 @@ jobs:
               exit 1
             fi
             echo "KITE_VERSION_CODE=$INPUT_CODE" >> "$GITHUB_ENV"
+          else
+            # Minutes since 1 Jan 2026: every later build is higher, whichever workflow made it (D155).
+            echo "KITE_VERSION_CODE=$(( ($(date -u +%s) - 1767225600) / 60 ))" >> "$GITHUB_ENV"
           fi
           S="${INPUT_SIGNING:-secrets}"
           echo "SIGNING=$S" >> "$GITHUB_ENV"
@@ -124,6 +127,7 @@ jobs:
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           tools/check_permissions.sh dist/*.apk "$BT/aapt2"
+          tools/check_devices.sh dist/*.apk "$BT/aapt2"
           python3 tools/check_16kb.py dist/*.aab dist/*.apk
           tools/check_no_media.sh dist/*.aab dist/*.apk
           "$BT/zipalign" -c -P 16 -v 4 dist/*.apk | tail -n 1

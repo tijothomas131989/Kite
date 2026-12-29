@@ -1,6 +1,6 @@
 # Kite Drive: home screen, live cameras, recording, launcher, directions
 
-Status: **started 29 Dec 2026 with Stage 0 (D150).** Asked for by the owner with a reference picture of a driving screen. The picture shows what should be on the screen; **the design stays Kite's own** (its pages, page dots and themes), not the picture's bottom bar.
+Status: **built in one go on 29 Dec 2026 (D151), not yet tried in a car.** Stages 1 to 5 are in the code: recording, home screen app, view buttons with live cameras, directions with level A road check. Not built: Stage 6 (drives by date), Stage 7 (camera road check, other vehicles), turn restrictions in the map files. The car check (Stage 0) is run with the Play build (D152). Asked for by the owner with a reference picture of a driving screen. The picture shows what should be on the screen; **the design stays Kite's own** (its pages, page dots and themes), not the picture's bottom bar.
 
 Five things were asked for:
 
