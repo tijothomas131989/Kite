@@ -1,6 +1,6 @@
 # Kite Drive: home screen, live cameras, recording, launcher, directions
 
-Status: **plan only, 29 Dec 2026. Nothing here is built.** Asked for by the owner with a reference picture of a driving screen (chase view, gauges, bottom bar).
+Status: **started 29 Dec 2026 with Stage 0 (D150).** Asked for by the owner with a reference picture of a driving screen. The picture shows what should be on the screen; **the design stays Kite's own** (its pages, page dots and themes), not the picture's bottom bar.
 
 Five things were asked for:
 
@@ -82,19 +82,19 @@ Rules that keep it free of patchwork:
 
 ### 3.1 Routes
 
-| Bottom bar | Shows | Built from |
-|---|---|---|
-| Drive | the new home | new |
-| World | full-screen 3D: map world, and photo worlds made in Studio | WorldView, WORLD3D plan |
-| Navigation | map, search, route | Map page |
-| Vehicle | health, fault codes, papers, expenses, service | Car health, Expenses |
-| Camera | live views full screen, record status, stills | Cameras screen |
-| Memory | drives by date, replay with any view, keep or delete | Files page |
-| System | settings, pendrive, maps, permissions, all apps | Settings |
+Kite's pages stay as they are: **Map · Home · Car health · Files · Settings · Expenses**, with page dots. No new bottom bar.
 
-The bar replaces the swipe pages on the car unit (dragging on a 3D view must turn the view, not change page). Forms stay locked while moving, as today. The present home stays reachable until you approve the new one.
+| New thing | Where it lives |
+|---|---|
+| Camera views and view buttons | Home |
+| Recording status | Home status bar; details under Settings |
+| Directions and search | Map page; the next turn also shows on Home |
+| Past drives and replay | Files page |
+| All apps (when Kite is the home screen) | a button on Home |
 
-## 4. The Drive screen (853 × 480)
+Forms stay locked while moving, as today. The present home stays reachable until you approve the new one.
+
+## 4. The Home screen (853 × 480)
 
 ```
 ┌ Kite · GPS · OBD · ● REC 12:04 · pendrive 41 GB ─────── Tue 29 Dec 10:45 · 28° ┐
@@ -104,13 +104,14 @@ The bar replaces the swipe pages on the car unit (dragging on a 3D view must tur
 │                                                                      [Bowl]    │
 │                                                                      [3D test] │
 │    (RPM)     (coolant)          (  52 km/h  )          (fuel)     (battery)    │
-├─ Drive ─── World ─── Navigation ─── Vehicle ─── Camera ─── Memory ─── System ──┤
+│                     lamps and cards dock, as today  · · • · · ·                │
+└────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- Top bar 40 dp, bottom bar 56 dp, gauges float over the lower third. Buttons at least 48 dp.
+- Gauges, lamps, dock and themes are Kite's present ones. Buttons at least 48 dp.
+- Dragging on the view turns the view. Pages change with the dots, or by a swipe from the screen's edge.
 - A value the car does not give shows "–". Nothing is invented.
 - REC shows recording, stopped or problem in words, never colour alone.
-- Themes apply as today.
 
 **The view switcher** (one tap, on the right edge):
 
@@ -215,10 +216,10 @@ Each stage ends with an APK, screenshots from CI's car-unit emulator (853×480, 
 | Stage | Delivers | Done when |
 |---|---|---|
 | 0 Car unit checks | a test build and a one-page checklist | the 9 answers in section 2 are in |
-| 1 Foundation | routes and bottom bar, `CarState`, `FrameSource`, service and store skeletons with fake inputs | CI green; unit tests for car state and folder names; every button leads somewhere |
+| 1 Foundation | routes, `CarState`, `FrameSource`, service and store skeletons with fake inputs | CI green; unit tests for car state and folder names; every button leads somewhere |
 | 2 Recording | camera hub, recorder service, pendrive, trip files, loop, failure handling | 1 hour in the car: no lost minutes except noted gaps; files open on a computer |
 | 3 Home screen app | home switch, setup run, all apps, safety net, start on ignition | restart the unit 5 times: Kite comes up and records each time |
-| 4 Drive screen | gauges, top bar, view switcher with live views | screenshots match section 4; 30 minutes without heat or memory trouble while recording |
+| 4 Home screen | gauges, status bar, view switcher with live views | screenshots match section 4; 30 minutes without heat or memory trouble while recording |
 | 5 Directions | graph, search, route, follow, arrows, voice, level A check | 5 known routes correct; a missed turn gives a new route |
 | 6 Memory and World | drives by date, replay with any view, keep and delete, photo worlds | a drive from yesterday replays with its map position |
 | 7 Road and traffic | levels B and C, other vehicles in 3D | tested on saved drives first; the speed test on the unit passes |
