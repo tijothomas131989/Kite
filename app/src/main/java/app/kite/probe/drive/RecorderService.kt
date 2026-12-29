@@ -1,6 +1,7 @@
 package app.kite.probe.drive
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -54,6 +55,9 @@ class RecorderService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    // The type is declared in src/main's manifest. Lint reads only the Play variant's own manifest
+    // file, so it does not see it; CI checks the built APK instead.
+    @SuppressLint("ForegroundServiceType")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         DriveSettings.load(this)
         if (intent?.action == ACTION_STOP) {
