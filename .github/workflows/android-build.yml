@@ -71,6 +71,10 @@ jobs:
       - name: Lint (both builds)
         run: ./gradlew --no-daemon lintPlayDebug lintFieldtestDebug
 
+      - name: Lint errors, in full (only when lint fails)
+        if: failure()
+        run: find app/build -name 'lint-results-*.txt' -exec grep -H -A4 ': Error:' {} + || true
+
       - name: Build the field-test APK (Kite Probe)
         run: ./gradlew --no-daemon assembleFieldtestDebug
 

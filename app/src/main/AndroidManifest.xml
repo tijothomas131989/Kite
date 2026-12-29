@@ -85,7 +85,7 @@
         </activity>
 
         <service
-            android:name=".drive.RecorderService"
+            android:name="app.kite.probe.drive.RecorderService"
             android:exported="false"
             android:foregroundServiceType="camera|location" />
 
