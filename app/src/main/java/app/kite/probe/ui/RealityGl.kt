@@ -1232,7 +1232,8 @@ private class RealityThread(
         carCount = 0
         runCatching {
             carProg = Prog(CAR_VS, COMMON + CAR_FS)
-            val v = CarModel.decode(context.assets.open(CarModel.ASSET).use { it.readBytes() })
+            val assets = view.context.assets
+            val v = CarModel.decode(assets.open(CarModel.ASSET).use { it.readBytes() })
             val buf = java.nio.ByteBuffer.allocateDirect(v.size * 4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
             buf.put(v).position(0)
             carVao = gen { GLES30.glGenVertexArrays(1, it, 0) }
@@ -1251,10 +1252,10 @@ private class RealityThread(
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carMaskTex)
             texParams(GLES30.GL_LINEAR)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
-            val mask = context.assets.open(CarModel.MASK).use { android.graphics.BitmapFactory.decodeStream(it) } ?: error("no car mask")
-            android.opengl.GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, mask, 0)
+            val picture = assets.open(CarModel.MASK).use { android.graphics.BitmapFactory.decodeStream(it) } ?: error("no car mask")
+            android.opengl.GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, picture, 0)
             GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
-            mask.recycle()
+            picture.recycle()
             carCount = v.size / MeshBuilder.STRIDE
         }.onFailure { AppLog.i("reality", "Car model off: ${it.message}") }
     }
