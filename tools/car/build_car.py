@@ -731,9 +731,30 @@ def srgb(c):
     return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.maximum(c, 0) ** (1 / 2.4) - 0.055)
 
 
+def soften_shadow(base):
+    """
+    Ends the floor shadow softly. The shadow catcher leaves a faint veil out to the edges,
+    which showed as a box around the car on the card.
+    """
+    height, width = base.shape[:2]
+    alpha = base[..., 3]
+    veil = 0.1
+    shadow = np.clip((alpha - veil) / (1 - veil), 0, 1)
+
+    def ramp(distance, over):
+        t = np.clip(distance / over, 0, 1)
+        return t * t * (3 - 2 * t)
+
+    columns, rows = np.arange(width), np.arange(height)
+    sides = ramp(np.minimum(columns, columns[::-1]), 0.1 * width)
+    foot = ramp(rows[::-1], 0.045 * height)
+    base[..., 3] = np.where(alpha > 0.94, alpha, shadow * foot[:, None] * sides[None, :])
+    return base
+
+
 def save(name, black, white):
     """The base picture (black paint, with its see-through edge) and what white paint adds."""
-    base = black.copy()
+    base = soften_shadow(black.copy())
     base[base[..., 3] < 0.008] = 0.0
     paint = srgb(np.clip(lin(white[..., :3]) - lin(black[..., :3]), 0, 1))
     paint[paint < 0.02] = 0.0
