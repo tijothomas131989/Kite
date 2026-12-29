@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.compose.runtime.mutableStateMapOf
 import app.kite.probe.BuildConfig
 import app.kite.probe.BuildInfo
+import app.kite.probe.drive.RecorderService
 import app.kite.probe.log.AppLog
 import app.kite.probe.log.CsvWriter
 import app.kite.probe.log.SessionLog
@@ -29,7 +30,7 @@ object CarCheck {
         val p = prefs(context)
         for ((key, _) in CheckSummary.QUESTIONS) p.getString(key, null)?.let { answers[key] = it }
         val app = context.applicationContext
-        app.kite.probe.drive.RecorderService.onTestDone = { minutes, result -> answer(app, if (minutes >= 30) "long" else "record", result) }
+        RecorderService.onTestDone = { minutes, result -> answer(app, if (minutes >= 30) "long" else "record", result) }
     }
 
     /** Question 6: what is known about Kite as the home screen; the last few notes are kept. */

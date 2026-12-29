@@ -57,63 +57,9 @@ import app.kite.probe.ui.c
 import app.kite.probe.ui.focusRing
 import app.kite.probe.ui.worldDemo
 
-/**
- * Home with the world view (owner, 18 Dec 2026; D76): the car seen from behind on the real road,
- * the status bar on top, and the speed, engine and readings in a strip at the bottom over the
- * picture, then the warning lamps and the card dock as on the classic Home.
- * Nothing here needs a tap while driving.
- */
-@Composable
-internal fun WorldHomeContent(
-    index: WorldIndex,
-    s: HomeUiState,
-    onTheme: () -> Unit,
-    onObd: () -> Unit,
-    onGps: () -> Unit,
-    onLamp: (LampKind) -> Unit,
-    onCard: (HomeCard) -> Unit,
-    toggle: @Composable (TextUnit) -> Unit,
-) {
-    val p = LocalPalette.current
-    val info = remember { WorldInfo() }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val z = homeSizes(maxWidth, maxHeight)
-        val h = maxHeight
-        val lamps = (h * 0.065f).coerceIn(28.dp, 44.dp)
-        val strip = (h * 0.23f).coerceIn(104.dp, 210.dp)
-        val top = z.gap + z.status
-        val bottom = z.gap + z.dock + z.gap + lamps + z.gap + strip
-        // The car's wheels just above the strip, the horizon about a third of the way down the free part.
-        // The rear bumper sits lower than the car's middle: keep a margin.
-        val carFrac = ((h - bottom) / h - 0.075f).coerceIn(0.4f, 0.8f)
-        val horizonFrac = ((top + (h - bottom - top) * 0.30f) / h).coerceIn(0.12f, carFrac - 0.15f)
-        WorldView(index, info, Modifier.fillMaxSize(), horizonFrac, carFrac)
-        val bg = p.background.c()
-        Box(
-            Modifier.fillMaxWidth().height(top + z.gap * 3)
-                .background(Brush.verticalGradient(listOf(bg.copy(alpha = 0.85f), bg.copy(alpha = 0.45f), Color.Transparent))),
-        )
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom + 28.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, bg.copy(alpha = 0.72f), bg.copy(alpha = 0.94f)))),
-        )
-        Column(Modifier.fillMaxSize().padding(horizontal = z.gap * 1.5f, vertical = z.gap)) {
-            StatusBar(s, z.status, onTheme, onObd, onGps, extra = toggle)
-            Signs(info, s, (h * 0.1f).coerceIn(40.dp, 68.dp), Modifier.fillMaxWidth().padding(top = z.gap))
-            if (WorldPreview.on) PreviewNote(Modifier.align(Alignment.CenterHorizontally).padding(top = z.gap))
-            Spacer(Modifier.weight(1f))
-            Strip(s, strip)
-            Spacer(Modifier.height(z.gap))
-            LampRow(s.lamps, lamps, s.moving, onLamp)
-            Spacer(Modifier.height(z.gap))
-            Dock(z.dock, onCard)
-        }
-    }
-}
-
 /** The road's speed limit as a round sign on the left, the road's name in the middle, and a red note when over the limit. */
 @Composable
-private fun Signs(info: WorldInfo, s: HomeUiState, size: Dp, modifier: Modifier) {
+internal fun Signs(info: WorldInfo, s: HomeUiState, size: Dp, modifier: Modifier) {
     val p = LocalPalette.current
     val limit = info.limit
     val over = limit != null && (s.speed ?: 0.0) > limit + 3
@@ -152,11 +98,11 @@ private fun Signs(info: WorldInfo, s: HomeUiState, size: Dp, modifier: Modifier)
 }
 
 /**
- * The strip at the bottom: engine dial, two readings, the speed large in the middle, two more
- * readings, and the compass.
+ * The strip at the bottom: engine dial, coolant and fuel, the speed large in the middle, battery
+ * and range, and the compass.
  */
 @Composable
-private fun Strip(s: HomeUiState, height: Dp) {
+internal fun Strip(s: HomeUiState, height: Dp) {
     val p = LocalPalette.current
     val demo = worldDemo()
     val heading = HeadingMonitor.shown(demo)
@@ -187,8 +133,8 @@ private fun Strip(s: HomeUiState, height: Dp) {
                 fontSize = textSize(height * 0.13f), color = p.muted.c(), maxLines = 1, softWrap = false,
             )
         }
+        Tile(Reading("Battery", s.voltage?.label ?: "—", s.voltage?.tone ?: Tone.OFF), height * 0.62f, Modifier.weight(1f))
         r.getOrNull(3)?.let { Tile(it, height * 0.62f, Modifier.weight(1f)) }
-        r.getOrNull(2)?.let { Tile(it, height * 0.62f, Modifier.weight(1f)) }
         Box(Modifier.size(height), contentAlignment = Alignment.Center) {
             CompassRose(heading, height * 0.86f)
         }
@@ -220,26 +166,9 @@ private fun Tile(r: Reading, height: Dp, modifier: Modifier) {
     }
 }
 
-/** Switches Home between the world view and the classic dials. Only while parked (rule 4). */
-@Composable
-internal fun ViewToggle(world: Boolean, enabled: Boolean, size: TextUnit, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    Text(
-        if (world) "Dials" else "3D view",
-        fontSize = size, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-        color = if (enabled) p.accent.c() else p.muted.c(),
-        modifier = Modifier
-            .padding(start = 8.dp)
-            .then(if (enabled) Modifier.focusRing(RoundedCornerShape(8.dp)).clickable(onClick = onClick) else Modifier)
-            .border(1.dp, if (enabled) p.accent.c() else p.muted.c(), RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-            .semantics { contentDescription = if (world) "Show the classic dials" else "Show the 3D road view" },
-    )
-}
-
 /** Says that the 3D view shows a preview drive, not the car (D81). */
 @Composable
-private fun PreviewNote(modifier: Modifier) {
+internal fun PreviewNote(modifier: Modifier) {
     Text(
         "Preview drive: your car is not on the offline map yet",
         fontSize = textSize(15.dp), fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 2, textAlign = TextAlign.Center,

@@ -110,6 +110,10 @@ fun KiteHome(
     onMaps: () -> Unit = {},
     /** Opens the 360° reality view, which needs no map (D91). */
     onReality: () -> Unit = {},
+    /** Kite as the home screen: the other apps. */
+    onApps: () -> Unit = {},
+    /** The Recording page. */
+    onRecording: () -> Unit = {},
     /** A card's content: [full] false is the one-screen summary, true the "More" page with every detail. */
     card: @Composable (HomeCard, full: Boolean, onMore: () -> Unit) -> Unit,
 ) {
@@ -127,6 +131,7 @@ fun KiteHome(
     var open by rememberSaveable { mutableStateOf<HomeCard?>(null) }
     var full by rememberSaveable { mutableStateOf(false) }
     var phoneWorld by rememberSaveable { mutableStateOf(false) }
+    var phoneCameras by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(requestedCard) {
         requestedCard?.let { name ->
             // "ENGINE" opens the card; "ENGINE:full" its More page (CI screenshots and crash hunt, D72).
@@ -136,10 +141,11 @@ fun KiteHome(
     }
     Box(Modifier.fillMaxSize()) {
         if (phone) {
-            PhoneHomeContent(s, onLamp, onMap, onWorld = { phoneWorld = true }) { open = it; full = false }
+            PhoneHomeContent(s, onLamp, onMap, onWorld = { phoneWorld = true }, onCameras = { phoneCameras = true }) { open = it; full = false }
         } else {
-            TabletHomeContent(s, onTheme, onObd, onGps, onLamp, onMaps, onReality) { open = it; full = false }
+            TabletHomeContent(s, onTheme, onObd, onGps, onLamp, onMaps, onReality, onApps, onRecording) { open = it; full = false }
         }
+        if (phone && phoneCameras) PhoneCameras(onClose = { phoneCameras = false }, onReality = { phoneCameras = false; onReality() })
         // Phones (D81): the 3D road view full screen, over Home.
         if (phone && phoneWorld) PhoneWorld(s, onClose = { phoneWorld = false }, onMaps = { phoneWorld = false; onMaps() }, onReality = { phoneWorld = false; onReality() })
         open?.let { c ->
@@ -149,10 +155,6 @@ fun KiteHome(
         }
     }
 }
-
-/** Home's view choice (world or dials), kept between starts. Not personal data. */
-private const val VIEW_PREFS = "home_view"
-private const val KEY_WORLD = "world"
 
 /** Sizes for one screen, in dp. The plan's rule: gauge = min(free height, 34% of the width). */
 internal data class HomeSizes(val status: Dp, val lamps: Dp, val dock: Dp, val gauge: Dp, val gap: Dp)
@@ -168,78 +170,6 @@ internal fun homeSizes(width: Dp, height: Dp): HomeSizes {
     return HomeSizes(status, lamps, dock, gauge, gap)
 }
 
-@Composable
-internal fun TabletHomeContent(
-    s: HomeUiState,
-    onTheme: () -> Unit,
-    onObd: () -> Unit,
-    onGps: () -> Unit,
-    onLamp: (LampKind) -> Unit,
-    onMaps: () -> Unit,
-    onReality: () -> Unit,
-    onCard: (HomeCard) -> Unit,
-) {
-    // The world view (D76) when a map covers the car (or in demo mode); the classic dials otherwise or by choice.
-    // D81: the "3D view" button is always there. Car not on the map: a preview drive on the loaded map. No map: say so.
-    val index = rememberWorldIndex()
-    val realCar = worldHasCar(index, worldDemoCar())
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences(VIEW_PREFS, Context.MODE_PRIVATE) }
-    var world by remember { mutableStateOf(prefs.getBoolean(KEY_WORLD, true)) }
-    var needMap by remember { mutableStateOf(false) }
-    LaunchedEffect(realCar) { if (realCar) WorldPreview.on = false }
-    DisposableEffect(Unit) { onDispose { WorldPreview.on = false } }
-    val showWorld = index != null && world && (realCar || WorldPreview.on)
-    val toggle: @Composable (TextUnit) -> Unit = { size ->
-        ViewToggle(showWorld, enabled = !s.moving, size = size) {
-            if (showWorld) {
-                world = false
-                WorldPreview.on = false
-            } else if (index == null) {
-                needMap = true
-            } else {
-                if (!realCar) WorldPreview.on = true
-                world = true
-            }
-            prefs.edit().putBoolean(KEY_WORLD, world).apply()
-        }
-    }
-    if (needMap) NeedMapDialog(onDismiss = { needMap = false }, onMaps = { needMap = false; onMaps() }, onReality = { needMap = false; onReality() })
-    if (showWorld && index != null) {
-        WorldHomeContent(index, s, onTheme, onObd, onGps, onLamp, onCard, toggle)
-        return
-    }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val z = homeSizes(maxWidth, maxHeight)
-        Column(Modifier.fillMaxSize().padding(horizontal = z.gap * 1.5f, vertical = z.gap)) {
-            StatusBar(s, z.status, onTheme, onObd, onGps, extra = toggle)
-            Spacer(Modifier.height(z.gap))
-            Row(
-                Modifier.fillMaxWidth().weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                DialGauge(
-                    value = s.speed, min = 0.0, max = 180.0, step = 20.0,
-                    label = s.speedFrom?.let { "speed ($it)" } ?: "speed",
-                    valueText = s.speedText, unit = "km/h", size = z.gauge,
-                )
-                MiddleColumn(s.readings, Modifier.weight(1f).fillMaxHeight().padding(horizontal = z.gap * 2))
-                DialGauge(
-                    value = s.rpm, min = 0.0, max = s.rpmMax, step = 1000.0, label = "engine",
-                    valueText = s.rpmText, unit = "rpm", size = z.gauge, redFrom = s.redline,
-                    tickLabel = { (it / 1000).toInt().toString() },
-                    secondary = if (s.engineRunning) null else "engine off",
-                )
-            }
-            Spacer(Modifier.height(z.gap))
-            LampRow(s.lamps, z.lamps, s.moving, onLamp)
-            Spacer(Modifier.height(z.gap))
-            Dock(z.dock, onCard)
-        }
-    }
-}
-
 /**
  * Phone Home (plan 3.10): the same parts as the tablet, stacked and scrolling.
  * The app bar above already shows the theme, OBD and GPS buttons, so the strip
@@ -251,6 +181,7 @@ internal fun PhoneHomeContent(
     onLamp: (LampKind) -> Unit,
     onMap: () -> Unit,
     onWorld: () -> Unit,
+    onCameras: () -> Unit,
     onCard: (HomeCard) -> Unit,
 ) {
     val p = LocalPalette.current
@@ -288,6 +219,7 @@ internal fun PhoneHomeContent(
             )
             MapRow(s, onMap)
             WorldRow(onWorld)
+            CameraRow(onCameras)
             LampRow(s.lamps, 40.dp, s.moving, onLamp, perRow = 3)
             Dock(64.dp, onCard, perRow = 4)
         }
@@ -338,6 +270,30 @@ private fun WorldRow(onWorld: () -> Unit) {
     }
 }
 
+/** The way to the car's camera views on phones. */
+@Composable
+private fun CameraRow(onCameras: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .background(p.card.c(), RoundedCornerShape(p.corner.dp))
+            .focusRing(RoundedCornerShape(p.corner.dp))
+            .clickable(onClick = onCameras)
+            .padding(horizontal = 14.dp)
+            .semantics { contentDescription = "Open the camera views" },
+    ) {
+        Text("📷", fontSize = textSize(22.dp))
+        Text(
+            "Camera views", fontSize = textSize(17.dp), fontWeight = FontWeight.SemiBold, maxLines = 1,
+            modifier = Modifier.padding(start = 10.dp).weight(1f),
+        )
+        Text("Open ›", fontSize = textSize(16.dp), color = p.accent.c(), maxLines = 1)
+    }
+}
+
 /** Heading in words, and the way to the Map page (phones have no swipe pages). */
 @Composable
 private fun MapRow(s: HomeUiState, onMap: () -> Unit) {
@@ -370,7 +326,7 @@ private fun MapRow(s: HomeUiState, onMap: () -> Unit) {
 @Composable
 internal fun StatusBar(
     s: HomeUiState, height: Dp, onTheme: () -> Unit, onObd: () -> Unit, onGps: () -> Unit,
-    /** The 3D view / dials switch, when the world view can be shown. */
+    /** The recording chip on wide screens. */
     extra: @Composable (TextUnit) -> Unit = {},
 ) {
     val p = LocalPalette.current
@@ -440,7 +396,7 @@ internal fun textSize(d: Dp): TextUnit = with(LocalDensity.current) { d.toPx().t
 // ---------------------------------------------------------------- middle
 
 @Composable
-private fun MiddleColumn(readings: List<Reading>, modifier: Modifier) {
+internal fun MiddleColumn(readings: List<Reading>, modifier: Modifier) {
     val p = LocalPalette.current
     BoxWithConstraints(modifier) {
         val row = maxHeight / readings.size.coerceAtLeast(1)

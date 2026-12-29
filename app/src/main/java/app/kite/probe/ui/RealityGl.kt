@@ -36,6 +36,7 @@ import app.kite.probe.domain.usecase.SplatStore
 import app.kite.probe.domain.usecase.SurroundShape
 import app.kite.probe.domain.usecase.ViewBudget
 import app.kite.probe.domain.usecase.WorldWindow
+import app.kite.probe.drive.CameraHub
 import app.kite.probe.footage.ShapeWorker
 import app.kite.probe.log.AppLog
 import java.nio.ByteBuffer
@@ -99,11 +100,14 @@ class RealityPose {
     @Volatile var lookFov = LookAround.FOV_DEG
 }
 
-/** Plays the video and draws it as the real view, the drone view or as recorded; drag to look round. */
+/**
+ * Draws the four-camera picture as the real view, the drone view or as recorded; drag to look
+ * round. The picture comes from a video ([uri]) or, with none, live from the car's camera.
+ */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 internal class RealityVideoView(
     context: Context,
-    private val uri: Uri,
+    private val uri: Uri?,
     private val pose: RealityPose,
     private val onPrepared: (Int) -> Unit,
     private val onError: (String) -> Unit,
@@ -133,6 +137,7 @@ internal class RealityVideoView(
 
     private var thread: RealityThread? = null
     private var player: MediaPlayer? = null
+    private var live: CameraHub.Target? = null
     // The player is made again whenever the picture moves (page ⇄ full screen). Until it is
     // prepared, calls on it are errors (-38, and it stops for good), so what was asked is kept
     // here and done once it is ready: where to be, and whether to play.
@@ -206,7 +211,7 @@ internal class RealityVideoView(
         thread?.meshStore = store
     }
 
-    fun isPlaying(): Boolean = if (prepared) runCatching { player?.isPlaying }.getOrNull() ?: false else wantPlay
+    fun isPlaying(): Boolean = if (uri == null) true else if (prepared) runCatching { player?.isPlaying }.getOrNull() ?: false else wantPlay
     fun position(): Int = if (prepared) runCatching { player?.currentPosition }.getOrNull()?.also { lastPos = it } ?: lastPos else lastPos
     fun play() {
         wantPlay = true
@@ -228,7 +233,9 @@ internal class RealityVideoView(
     override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
         val w = scaled(width); val h = scaled(height)
         st.setDefaultBufferSize(w, h)
-        thread = RealityThread(st, w, h, this, pose) { surface -> main.post { startPlayer(surface) } }
+        thread = RealityThread(st, w, h, this, pose, live = uri == null) { surface ->
+            main.post { if (uri == null) startLive(surface) else startPlayer(surface) }
+        }
             .also { it.mask = mask; it.world = world; it.splats = splats; it.splatStore = splatStore; it.meshStore = meshStore; it.start() }
     }
 
@@ -244,6 +251,9 @@ internal class RealityVideoView(
         prepared = false
         runCatching { player?.release() }
         player = null
+        // The camera lets go of the surface before the drawing thread frees it.
+        live?.let(CameraHub::detach)
+        live = null
         thread?.finish()
         thread = null
         return true
@@ -251,7 +261,13 @@ internal class RealityVideoView(
 
     override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
 
+    private fun startLive(surface: Surface) {
+        if (thread == null || live != null) return
+        live = CameraHub.attach(context, surface, recording = false)
+    }
+
     private fun startPlayer(surface: Surface) {
+        val uri = uri ?: return
         if (thread == null) return
         val mp = MediaPlayer()
         player = mp
@@ -299,6 +315,8 @@ private class RealityThread(
     private var height: Int,
     private val view: RealityVideoView,
     private val pose: RealityPose,
+    /** Frames come from the camera, which draws at the size it is given. */
+    private val live: Boolean,
     private val onVideoSurface: (Surface) -> Unit,
 ) : Thread("reality-gl") {
     private val lock = ReentrantLock()
@@ -482,6 +500,7 @@ private class RealityThread(
             check(EGL14.eglMakeCurrent(display, surface, surface, context)) { "eglMakeCurrent failed" }
             setup()
             val st = SurfaceTexture(oes)
+            if (live) st.setDefaultBufferSize(FRAME_W, FRAME_H)
             st.setOnFrameAvailableListener { frames.incrementAndGet(); requestRender() }
             videoST = st
             val s = Surface(st)
