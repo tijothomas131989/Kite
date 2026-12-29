@@ -2,7 +2,6 @@ package app.kite.probe.presentation.obd
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,7 +18,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -35,11 +33,13 @@ import app.kite.probe.presentation.profile.LocalAppContainer
 import app.kite.probe.ui.AppBrand
 import app.kite.probe.ui.BigButton
 import app.kite.probe.ui.KeyValue
+import app.kite.probe.ui.LocalPalette
 import app.kite.probe.ui.Page
 import app.kite.probe.ui.PermissionGate
 import app.kite.probe.ui.Perms
 import app.kite.probe.ui.PlainText
 import app.kite.probe.ui.SectionTitle
+import app.kite.probe.ui.ToneChip
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -171,17 +171,15 @@ fun ObdScreen(onBack: () -> Unit, onHelper: () -> Unit = {}, onDashboard: () -> 
 /** The link chip (D79): plain words, green only when the adapter and the car answer. */
 @Composable
 private fun LinkChip(v: ObdLinkView) {
-    val color = when (v.tone) {
-        ObdLinkView.Tone.OK -> Color(0xFF2E9E5B)
-        ObdLinkView.Tone.BUSY -> Color(0xFF5B8DEF)
-        ObdLinkView.Tone.WARN -> Color(0xFFB7791F)
-        ObdLinkView.Tone.BAD -> Color(0xFFD9483B)
-        ObdLinkView.Tone.OFF -> Color(0xFF6B7280)
+    val p = LocalPalette.current
+    val colour = when (v.tone) {
+        ObdLinkView.Tone.OK -> p.ok
+        ObdLinkView.Tone.BUSY -> p.accent
+        ObdLinkView.Tone.WARN -> p.warn
+        ObdLinkView.Tone.BAD -> p.bad
+        ObdLinkView.Tone.OFF -> p.lampOff
     }
-    Text(
-        v.chip, fontSize = 14.sp, color = Color.White,
-        modifier = Modifier.background(color, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
-    )
+    ToneChip(v.chip, colour)
 }
 
 /**

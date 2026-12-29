@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -73,7 +74,7 @@ internal fun settingsPerRow(widthDp: Float, fontScale: Float = 1f): Int {
 /** Card height: about three rows to a screen, and always room for two title and two value lines. */
 internal fun settingsCardHeight(screenHeightDp: Int, fontScale: Float = 1f): Dp {
     val fill = ((screenHeightDp - 170) / 3.6f).coerceIn(124f, 168f)
-    val content = 28f + 6f + 4f + (2 * TITLE_LINE_SP + 2 * VALUE_LINE_SP) * fontScale + 20f
+    val content = 28f + 6f + 4f + (2 * TITLE_LINE_SP + 2 * VALUE_LINE_SP) * fontScale + 20f + 4f
     return maxOf(fill, content).dp
 }
 
@@ -122,6 +123,8 @@ private fun titleSize(title: String, width: Dp): Float {
 /**
  * Icon, a title area of two lines and a value area of two lines, each the same
  * height on every card, so the cards of a row line up whatever their words.
+ * The areas are least heights: a fixed one cut the second line off when the
+ * text rounded a pixel taller.
  */
 @Composable
 private fun SettingCardView(c: SettingCard, textWidth: Dp, modifier: Modifier) {
@@ -150,7 +153,7 @@ private fun SettingCardView(c: SettingCard, textWidth: Dp, modifier: Modifier) {
                 c.icon?.let { Icon(it, contentDescription = null, tint = if (c.danger) DashColors.bad else p.accent.c(), modifier = Modifier.size(28.dp)) }
             }
             Spacer(Modifier.height(6.dp))
-            Box(Modifier.fillMaxWidth().height(titleArea), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().heightIn(min = titleArea), contentAlignment = Alignment.Center) {
                 val size = titleSize(c.title, textWidth)
                 Text(
                     c.title, fontSize = size.sp, lineHeight = TITLE_LINE_SP.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
@@ -159,7 +162,7 @@ private fun SettingCardView(c: SettingCard, textWidth: Dp, modifier: Modifier) {
                 )
             }
             Spacer(Modifier.height(4.dp))
-            Box(Modifier.fillMaxWidth().height(valueArea), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxWidth().heightIn(min = valueArea), contentAlignment = Alignment.TopCenter) {
                 val value = if (!c.enabled) "park first" else c.value
                 if (value != null) {
                     Text(

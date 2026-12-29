@@ -339,7 +339,7 @@ private fun RecordChip(size: TextUnit, enabled: Boolean, onClick: () -> Unit) {
     ) {
         HaloIcon(
             if (recording) HomeIcons.Record else HomeIcons.NotRecording,
-            if (recording) Color(0xFFE53935) else if (problem) p.warn.c() else p.muted.c(),
+            if (recording) p.bad.c() else if (problem) p.warn.c() else p.muted.c(),
             side,
         )
         if (recording) Text(recordingClock(), fontSize = size, color = p.text.c(), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 3.dp))

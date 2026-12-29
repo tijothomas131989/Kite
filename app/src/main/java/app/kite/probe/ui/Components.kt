@@ -29,7 +29,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -164,20 +163,23 @@ fun statusWord(status: Status?, running: Boolean): String = when {
 
 @Composable
 fun StatusChip(status: Status?, running: Boolean = false) {
-    val color = when {
-        running -> Color(0xFF5B8DEF)
-        status == Status.OK -> Color(0xFF2E9E5B)
-        status == Status.PARTIAL -> Color(0xFFE0A526)
-        status == Status.FAILED -> Color(0xFFD9483B)
-        else -> Color(0xFF6B7280)
+    val p = LocalPalette.current
+    val colour = when {
+        running -> p.accent
+        status == Status.OK -> p.ok
+        status == Status.PARTIAL -> p.warn
+        status == Status.FAILED -> p.bad
+        else -> p.lampOff
     }
+    ToneChip(statusWord(status, running), colour)
+}
+
+/** A small filled label in a theme colour, its words black or white, whichever reads better. */
+@Composable
+fun ToneChip(text: String, colour: Long) {
     Text(
-        text = statusWord(status, running),
-        fontSize = 14.sp,
-        color = Color.White,
-        modifier = Modifier
-            .background(color, RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+        text, fontSize = 14.sp, color = onColour(colour),
+        modifier = Modifier.background(colour.c(), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }
 

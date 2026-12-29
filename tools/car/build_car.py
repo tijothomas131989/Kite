@@ -524,7 +524,7 @@ def export_bin(mesh, path):
 
 # ---------------------------------------------------------------- studio pictures
 
-def principled(name, base, roughness, metallic=0.0, coat=0.0, emission=None, ior=1.5):
+def principled(name, base, roughness, metallic=0.0, coat=0.0, emission=None, ior=1.5, specular=0.5):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]
@@ -534,10 +534,16 @@ def principled(name, base, roughness, metallic=0.0, coat=0.0, emission=None, ior
     b.inputs["IOR"].default_value = ior
     b.inputs["Coat Weight"].default_value = coat
     b.inputs["Coat Roughness"].default_value = 0.03
+    b.inputs["Specular IOR Level"].default_value = specular
     if emission:
         b.inputs["Emission Color"].default_value = (*emission, 1)
         b.inputs["Emission Strength"].default_value = 1.0
     return m
+
+
+# Windows mirror the studio only faintly: at full strength the windscreen faces the top
+# softbox from straight ahead and renders as a white slab.
+GLASS_SPECULAR = 0.12
 
 
 def shell_material(name, mask, lamp_base, lamp_emission, paint_nodes):
@@ -553,13 +559,14 @@ def shell_material(name, mask, lamp_base, lamp_emission, paint_nodes):
     split = nt.nodes.new("ShaderNodeSeparateColor")
     nt.links.new(tex.outputs["Color"], split.inputs["Color"])
 
-    def bsdf(base, rough, metal=0.0, coat=0.0, emission=None):
+    def bsdf(base, rough, metal=0.0, coat=0.0, emission=None, specular=0.5):
         b = nt.nodes.new("ShaderNodeBsdfPrincipled")
         b.inputs["Base Color"].default_value = (*base, 1)
         b.inputs["Roughness"].default_value = rough
         b.inputs["Metallic"].default_value = metal
         b.inputs["Coat Weight"].default_value = coat
         b.inputs["Coat Roughness"].default_value = 0.03
+        b.inputs["Specular IOR Level"].default_value = specular
         if emission:
             b.inputs["Emission Color"].default_value = (*emission, 1)
             b.inputs["Emission Strength"].default_value = 1.0
@@ -575,7 +582,7 @@ def shell_material(name, mask, lamp_base, lamp_emission, paint_nodes):
     paint = bsdf((0.0, 0.0, 0.0), 0.32, metal=0.0, coat=1.0)
     paint_nodes.append(paint)
     black = bsdf((0.006, 0.006, 0.007), 0.30, coat=0.3)
-    glass = bsdf((0.012, 0.016, 0.022), 0.02, coat=1.0)
+    glass = bsdf((0.012, 0.016, 0.022), 0.02, specular=GLASS_SPECULAR)
     lamp = bsdf(lamp_base, 0.08, metal=0.75 if lamp_emission is None else 0.1, coat=1.0, emission=lamp_emission)
     s = mix(paint.outputs["BSDF"], black.outputs["BSDF"], split.outputs["Green"])
     s = mix(s, glass.outputs["BSDF"], split.outputs["Red"])
@@ -593,7 +600,7 @@ def build_scene(mesh, mask_path):
     materials = {
         SHELL_FRONT: shell_material("front", mask, (0.80, 0.82, 0.85), None, paint_nodes),
         SHELL_REAR: shell_material("rear", mask, (0.36, 0.006, 0.008), (0.050, 0.0, 0.0), paint_nodes),
-        GLASS: principled("glass", (0.012, 0.016, 0.022), 0.02, coat=1.0),
+        GLASS: principled("glass", (0.012, 0.016, 0.022), 0.02, specular=GLASS_SPECULAR),
         TYRE: principled("tyre", (0.010, 0.010, 0.011), 0.78),
         RIM: principled("rim", (0.62, 0.63, 0.65), 0.24, metallic=1.0),
         TAIL: principled("tail", (0.36, 0.006, 0.008), 0.10, coat=1.0, emission=(0.05, 0, 0)),
