@@ -17,6 +17,10 @@ crash_report() {
   adb logcat -d > "$OUT/logcat.txt"
   echo "----- crash buffer (obfuscated) -----"
   tail -n 80 "$OUT/crash.txt"
+  # A kill or a silent exit leaves the crash buffer empty: the system log still says who did it.
+  echo "----- system log about $PKG -----"
+  grep -E "$PKG|am_kill|am_proc_died|lowmemorykiller|ANR in|AndroidRuntime|System.exit|libc  |DEBUG  | Kite" "$OUT/logcat.txt" \
+    | grep -v "uiautomator" | tail -n 120
   RT="$ANDROID_HOME/cmdline-tools/latest/bin/retrace"
   if [ -x "$RT" ] && [ -f "$MAP" ]; then
     "$RT" "$MAP" "$OUT/crash.txt" > "$OUT/crash-retraced.txt" 2>&1
