@@ -54,6 +54,12 @@ class MainActivity : ComponentActivity() {
 
     /** A reminder notification opens its page (plan 4.6). Only known pages. */
     private fun takeOpen(intent: Intent?) {
+        // Car check, question 6: started by the Home button or at startup while Kite is the home screen.
+        if (BuildConfig.FIELD_TEST && intent?.hasCategory(Intent.CATEGORY_HOME) == true) {
+            app.kite.probe.check.CarCheck.load(this)
+            app.kite.probe.check.HomeTest.startedAsHome(this)
+            ScreenshotHook.requestedStack = "DASHBOARD,CAR_CHECK"
+        }
         val page = intent?.getStringExtra(app.kite.probe.trip.Reminders.OPEN) ?: return
         if (page == "PAPERS") {
             ScreenshotHook.requestedStack = "DASHBOARD,PAPERS"

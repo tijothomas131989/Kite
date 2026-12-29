@@ -11,7 +11,33 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
+    <!-- Car check (Drive plan, Stage 0): records the camera while other apps are on screen. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+
+    <!-- Car check, question 8: see the speaking engine on Android 11 and newer. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application>
+        <service
+            android:name=".check.RecordCheckService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
+        <!-- Off until the helper tries Kite as the home screen; off again gives the old one back. -->
+        <activity-alias
+            android:name=".HomeAlias"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
         <service
             android:name=".camera.ScreenCaptureService"
             android:exported="false"
