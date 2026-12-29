@@ -302,10 +302,10 @@ fun RealMap(
                     }
                 }
                 .pointerInput(Unit) {
-                    detectTapGestures(onLongPress = { at ->
-                        val hold = holdNow ?: return@detectTapGestures
+                    detectTapGestures(onLongPress = press@{ at ->
+                        val hold = holdNow ?: return@press
                         val back = android.graphics.Matrix()
-                        if (!tools.m.invert(back)) return@detectTapGestures
+                        if (!tools.m.invert(back)) return@press
                         val pt = floatArrayOf(at.x, at.y)
                         back.mapPoints(pt)
                         hold(frameNow.lat(pt[1]), frameNow.lon(pt[0]))

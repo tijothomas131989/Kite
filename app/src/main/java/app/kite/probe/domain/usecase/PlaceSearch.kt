@@ -36,7 +36,10 @@ class PlaceSearch(
         for (i in 0 until places.count) {
             val k = PlaceKind.of(places.kind[i])
             if (kind != null && k != kind) continue
-            val name = p.names.getOrElse(places.name[i]) { "" }.ifEmpty { if (kind != null) k.label else continue }
+            // A place without a name is listed by its kind, in a category search only.
+            val own = p.names.getOrElse(places.name[i]) { "" }
+            val name = own.ifEmpty { k.label }
+            if (own.isEmpty() && kind == null) continue
             if (matches(name) || (kind == null && matches(k.label))) keep(name, k.label, proj.lat(places.y[i]), proj.lon(places.x[i]))
         }
         if (kind != null) return
