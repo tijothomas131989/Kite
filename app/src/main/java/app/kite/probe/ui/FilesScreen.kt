@@ -8,8 +8,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -538,29 +540,41 @@ private fun FileThumb(e: FileEntry, sizeDp: Int) {
     }
 }
 
+/** The Reality view entry: compact, the button under its own text so the text keeps the width. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RealityCard(onPick: () -> Unit) {
     val pal = LocalPalette.current
     Card(
-        colors = CardDefaults.cardColors(containerColor = pal.card.c()),
+        colors = CardDefaults.cardColors(containerColor = pal.card.c(), contentColor = pal.text.c()),
         shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, pal.accent.c().copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
     ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
-                Modifier.size(48.dp).background(pal.accent.c().copy(alpha = 0.15f), RoundedCornerShape(12.dp)),
+                Modifier.size(44.dp).background(pal.accent.c().copy(alpha = 0.15f), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
-            ) { Icon(KiteIcons.ThreeSixty, contentDescription = null, tint = pal.accent.c(), modifier = Modifier.size(28.dp)) }
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text("Reality view", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text("In development", fontSize = 12.sp, color = DashColors.warn)
+            ) { Icon(KiteIcons.ThreeSixty, contentDescription = null, tint = pal.accent.c(), modifier = Modifier.size(26.dp)) }
+            Column(Modifier.weight(1f)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
+                    Text("Reality view", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "In development", fontSize = 11.sp, color = DashColors.warn,
+                        modifier = Modifier.padding(top = 2.dp)
+                            .border(1.dp, DashColors.warn, RoundedCornerShape(50))
+                            .padding(horizontal = 8.dp, vertical = 1.dp),
+                    )
+                }
                 Text(
-                    "Pick a 360° car video. Kite reads how the car moved from the picture alone, no OBD or GPS, and drives the 3D view with it.",
+                    "Turn a 360° car video into a 3D view. Kite reads the car's movement from the picture alone.",
                     fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     color = pal.muted.c(),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
                 )
+                Button(onClick = onPick) { Text("Choose video") }
             }
-            Button(onClick = onPick) { Text("Choose video") }
         }
     }
 }

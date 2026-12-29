@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
                 KiteTheme {
                     PreviewFrame(preview, onExit = { container.settings.setPreviewSize(null) }) {
                         CompositionLocalProvider(LocalUiProfile provides rememberUiProfile(container, preview)) {
-                            ProbeApp(BuildInfo.label(BuildConfig.VERSION_NAME, BuildConfig.COMMIT))
+                            ProbeApp()
                         }
                     }
                 }
@@ -85,6 +85,9 @@ class MainActivity : ComponentActivity() {
         // The car is on: with car mode, recording starts by itself.
         app.kite.probe.drive.DriveController.visible = true
         app.kite.probe.drive.DriveController.carOn(this, "Kite opened")
+        // The family link (D157): the car screen listens, a linked phone sends what changed.
+        app.kite.probe.family.CarLink.load(this, (application as KiteApp).container.carData)
+        app.kite.probe.family.CarLink.onOpen(this)
         app.kite.probe.check.CarCheck.savePower(this)
     }
 

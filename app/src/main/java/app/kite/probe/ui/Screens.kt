@@ -1,7 +1,6 @@
 package app.kite.probe.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -45,14 +44,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kite.probe.AutoStart
 import app.kite.probe.BuildConfig
-import app.kite.probe.R
 import app.kite.probe.camera.CameraRunner
 import app.kite.probe.core.CodecNames
 import app.kite.probe.core.Show
@@ -89,7 +86,7 @@ enum class Screen {
  * screen; on the dashboard it leaves the app as usual.
  */
 @Composable
-fun ProbeApp(buildLabel: String) {
+fun ProbeApp() {
     var stack by rememberSaveable { mutableStateOf(Screen.DASHBOARD.name) }
     val screen = runCatching { Screen.valueOf(stack.substringAfterLast(',')) }.getOrDefault(Screen.DASHBOARD)
     val open = { s: Screen -> stack = "$stack,${s.name}" }
@@ -105,6 +102,8 @@ fun ProbeApp(buildLabel: String) {
     }
     StartupPermissions()
     val appContext = LocalContext.current
+    // A new phone asking to send its car (D157): asked on any page, but never while moving.
+    if (!app.kite.probe.trip.Drive.isMoving()) CarLinkPrompt()
     // First start: after the welcome, set up once (permissions, pendrive, home screen, OBD).
     LaunchedEffect(Unit) {
         app.kite.probe.drive.DriveSettings.load(appContext)
@@ -180,7 +179,7 @@ fun ProbeApp(buildLabel: String) {
                 } else {
                     HealthScreen(back) { open(Screen.OBD) }
                 }
-                Tab.MORE -> SettingsScreen(buildLabel, back, open)
+                Tab.MORE -> SettingsScreen(back, open)
                 // Papers, health reports and recordings in one place (D86).
                 Tab.FILES -> FilesScreen(back, onReality = { open(Screen.REALITY) })
                 // The offline trip view (plan 3.9).
@@ -197,7 +196,7 @@ fun ProbeApp(buildLabel: String) {
         Screen.SENSORS -> SensorsScreen(back)
         Screen.LOCATION -> LocationScreen(back)
         Screen.OBD -> app.kite.probe.presentation.obd.ObdScreen(back, onHelper = { open(Screen.OBD_HELPER) }) { stack = Screen.DASHBOARD.name }
-        Screen.CAR_PROFILE -> CarProfileScreen(back)
+        Screen.CAR_PROFILE -> CarProfileScreen(back, onFamily = { open(Screen.FAMILY) })
         Screen.CROSS_CHECK -> CrossCheckScreen(back)
         Screen.STRESS -> if (app.kite.probe.drive.RecorderService.recording) CameraBusy("Stress test", back) else StressScreen(back)
         Screen.CAR_CHECK -> CarCheckScreen(back) { open(Screen.REPORT) }
@@ -281,7 +280,7 @@ private fun obdNote(): String? = when {
 }
 
 @Composable
-fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpen: (Screen) -> Unit) {
     val context = LocalContext.current
     val r = ProbeRunner
     val crashes = remember { CrashLog.earlierCrashes(context) }
@@ -313,7 +312,7 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
     // Swipe pages (plan 3.7): the page is "Settings", with key numbers under the header.
     val wide = LocalUiProfile.current.profile != UiProfile.PHONE
     if (wide) {
-        SettingsGridPage(buildLabel, onBack, onOpen, car, checks, crashes.size, crashes.firstOrNull()?.name)
+        SettingsGridPage(onBack, onOpen, car, checks, crashes.size, crashes.firstOrNull()?.name)
         return
     }
     Page(title = "More", onBack = onBack) {
@@ -337,7 +336,7 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
             BigButton("Run the tablet checks again", enabled = !r.deviceRunning && !r.graphicsRunning && !r.sensorsRunning) {
                 r.runAll(context, withRateTest = BuildConfig.FIELD_TEST)
             }
-            AppSection(onOpen, buildLabel)
+            AppSection(onOpen)
         }
     }
 }
@@ -349,7 +348,6 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
  */
 @Composable
 private fun SettingsGridPage(
-    buildLabel: String,
     onBack: () -> Unit,
     onOpen: (Screen) -> Unit,
     car: List<Check>,
@@ -398,11 +396,7 @@ private fun SettingsGridPage(
             SectionTitle("App", center = true)
             SettingsCardGrid(appCards)
             SectionTitle("About", center = true)
-            CenterNote(buildLabel)
-            CenterNote(
-                if (BuildConfig.FIELD_TEST) "Offline. Nothing leaves this device until you export it."
-                else "Works offline. Nothing about you leaves this device until you export it; the internet is used only to download maps.",
-            )
+            AboutCard()
         }
     }
     if (deleting) LaunchedEffect(Unit) { deleteAllData(context) }
@@ -424,7 +418,7 @@ private fun SettingsGridPage(
 
 /** Privacy, licences, feedback, demo car and delete-all (D41). Nothing here is usable while moving. */
 @Composable
-private fun AppSection(onOpen: (Screen) -> Unit, buildLabel: String) {
+private fun AppSection(onOpen: (Screen) -> Unit) {
     val context = LocalContext.current
     val moving = Drive.isMoving()
     SectionTitle("App")
@@ -439,12 +433,7 @@ private fun AppSection(onOpen: (Screen) -> Unit, buildLabel: String) {
     PlainText("Delete all data removes papers, files you added, expenses, car settings, cars you added, your profile and photo, the family list, downloaded maps, reminders, recordings, logs and report copies. Backup files you saved elsewhere stay.", muted = true)
     DeleteAllDataRow(enabled = !moving)
     SectionTitle("About")
-    PlainText(buildLabel, muted = true)
-    PlainText(
-        if (BuildConfig.FIELD_TEST) "Offline. Nothing leaves this device until you export it."
-        else "Works offline. Nothing about you leaves this device until you export it; the internet is used only to download maps.",
-        muted = true,
-    )
+    AboutCard()
 }
 
 @Composable

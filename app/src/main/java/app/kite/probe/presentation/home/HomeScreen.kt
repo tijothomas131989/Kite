@@ -1,8 +1,17 @@
 package app.kite.probe.presentation.home
 
+import app.kite.probe.trip.Drive
+import app.kite.probe.ui.CarAngle
+import app.kite.probe.ui.CarPicture
+import app.kite.probe.ui.HomeIcons
+import app.kite.probe.ui.HaloText
+import app.kite.probe.ui.HaloIcon
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -40,14 +49,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import android.content.Context
 import app.kite.probe.ui.NextTurnCard
-import app.kite.probe.ui.rememberWorldIndex
-import app.kite.probe.ui.WorldPreview
-import app.kite.probe.ui.worldDemoCar
-import app.kite.probe.ui.worldHasCar
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -70,19 +73,41 @@ import app.kite.probe.ui.HeadingSensorWhileShown
 import app.kite.probe.ui.KiteIcons
 import app.kite.probe.ui.LocalPalette
 import app.kite.probe.ui.c
-import app.kite.probe.ui.contentOn
 import app.kite.probe.ui.focusRing
 
 /** The 8 detail cards behind the dock (plan 1.4, 3.4). */
-enum class HomeCard(val icon: String, val label: String) {
-    ENGINE("⚙", "Engine"),
-    FUEL("⛽", "Fuel"),
-    TEMPS("🌡", "Temps"),
-    TRIP("🧭", "Trip"),
-    ELECTRICAL("🔋", "Electrical"),
-    MOTION("📈", "Motion"),
-    CAMERAS("📷", "Cameras"),
-    CODES("⚠", "Codes"),
+enum class HomeCard(val label: String) {
+    ENGINE("Engine"),
+    FUEL("Fuel"),
+    TEMPS("Temps"),
+    TRIP("Trip"),
+    ELECTRICAL("Electrical"),
+    MOTION("Motion"),
+    CAMERAS("Cameras"),
+    CODES("Codes"),
+    ;
+
+    val icon: ImageVector
+        get() = when (this) {
+            ENGINE -> HomeIcons.Engine
+            FUEL -> HomeIcons.Fuel
+            TEMPS -> HomeIcons.Thermometer
+            TRIP -> HomeIcons.Route
+            ELECTRICAL -> HomeIcons.Battery
+            MOTION -> HomeIcons.Motion
+            CAMERAS -> HomeIcons.Camera
+            CODES -> HomeIcons.Warning
+        }
+}
+
+/** The icon of a reading, so Home can show it without its name. */
+internal fun readingIcon(label: String): ImageVector = when (label) {
+    "Fuel" -> HomeIcons.Fuel
+    "Coolant" -> HomeIcons.Thermometer
+    "Trip" -> HomeIcons.Route
+    "Range" -> HomeIcons.Range
+    "ODO" -> HomeIcons.Odometer
+    else -> HomeIcons.Battery
 }
 
 /**
@@ -161,8 +186,8 @@ fun KiteHome(
 
 /** The view button with its two arrows on wide Home; also what the dials leave free for it. */
 internal val ARROW_WIDTH = 48.dp
-internal val MODE_WIDTH = 92.dp
-internal val SWITCHER_WIDTH = ARROW_WIDTH * 2 + MODE_WIDTH + 12.dp
+internal val MODE_WIDTH = 60.dp
+internal val SWITCHER_WIDTH = ARROW_WIDTH * 2 + MODE_WIDTH
 
 /** Sizes for one screen, in dp: the status bar, the card rail on the left, the two dials of the Dials view. */
 internal data class HomeSizes(val status: Dp, val rail: Dp, val gauge: Dp, val gap: Dp)
@@ -170,7 +195,7 @@ internal data class HomeSizes(val status: Dp, val rail: Dp, val gauge: Dp, val g
 internal fun homeSizes(width: Dp, height: Dp): HomeSizes {
     val gap = (height * 0.015f).coerceIn(4.dp, 12.dp)
     val status = (height * 0.085f).coerceIn(30.dp, 56.dp)
-    val rail = (height * 0.15f).coerceIn(64.dp, 88.dp)
+    val rail = (height * 0.12f).coerceIn(48.dp, 64.dp)
     // 2 dp spare so rounding to whole pixels never pushes anything off the screen.
     val free = height - status - gap * 3 - 2.dp
     // Both dials share the width with the rail, the view button and the readings between them.
@@ -179,9 +204,9 @@ internal fun homeSizes(width: Dp, height: Dp): HomeSizes {
 }
 
 /**
- * Phone Home (plan 3.10): the same parts as the tablet, stacked and scrolling.
- * The app bar above already shows the theme, OBD and GPS buttons, so the strip
- * here holds the rest: time, heading, voltage, device heat, warnings and DEMO.
+ * Phone Home (plan 3.10): the same parts as the tablet, stacked and scrolling,
+ * as bare icons (D159). The app bar above already shows the theme, OBD and GPS
+ * buttons.
  */
 @Composable
 internal fun PhoneHomeContent(
@@ -192,7 +217,7 @@ internal fun PhoneHomeContent(
     onCameras: () -> Unit,
     onDirections: () -> Unit,
     onCard: (HomeCard) -> Unit,
-) {
+) = HaloText {
     val p = LocalPalette.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val gap = 10.dp
@@ -201,10 +226,11 @@ internal fun PhoneHomeContent(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = gap, vertical = 6.dp),
+                .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
             PhoneStatus(s) { onLamp(worstLamp(s.lamps)) }
+            CarPicture(CarAngle.FRONT_RIGHT, Drive.profile.colourHex, Modifier.fillMaxWidth().heightIn(max = 260.dp).aspectRatio(16f / 9f))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 DialGauge(
                     value = s.speed, min = 0.0, max = 180.0, step = 20.0,
@@ -218,197 +244,122 @@ internal fun PhoneHomeContent(
                     secondary = if (s.engineRunning) null else "engine off",
                 )
             }
-            MiddleColumn(
-                s.readings,
-                Modifier
-                    .fillMaxWidth()
-                    .height(46.dp * s.readings.size.coerceAtLeast(1))
-                    .background(p.card.c(), RoundedCornerShape(p.corner.dp))
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-            )
-            MapRow(s, onMap)
-            NextTurnCard(Modifier.fillMaxWidth())
-            DirectionsRow(onDirections)
-            WorldRow(onWorld)
-            CameraRow(onCameras)
-            Dock(64.dp, onCard, perRow = 4)
+            Readings(s.readings, Modifier.fillMaxWidth())
+            NextTurnCard(Modifier.fillMaxWidth(), bare = true)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                IconTap(HomeIcons.Map, "Open the map and compass", p.accent.c(), onClick = onMap)
+                IconTap(HomeIcons.GoTo, "Open the directions", p.accent.c(), onClick = onDirections)
+                IconTap(HomeIcons.Route, "Open the 3D road view", p.accent.c(), onClick = onWorld)
+                IconTap(HomeIcons.Fisheye, "Open the camera views", p.accent.c(), onClick = onCameras)
+            }
+            Dock(56.dp, onCard, perRow = 4)
         }
     }
 }
 
-/** A strip of status chips that scrolls sideways when the phone is narrow. */
+/** A bare icon that can be tapped, at least 48 dp to the finger. */
+@Composable
+internal fun IconTap(
+    icon: ImageVector,
+    says: String,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 28.dp,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .then(if (enabled) Modifier.focusRing(CircleShape).clickable(onClick = onClick) else Modifier)
+            .semantics { contentDescription = says },
+    ) {
+        HaloIcon(icon, if (enabled) tint else LocalPalette.current.muted.c(), size)
+    }
+}
+
+/** A row of status icons that scrolls sideways when the phone is narrow. */
 @Composable
 private fun PhoneStatus(s: HomeUiState, onWarnings: () -> Unit) {
     val p = LocalPalette.current
     val small = textSize(15.dp)
     Row(
-        Modifier.fillMaxWidth().height(30.dp).horizontalScroll(rememberScrollState()),
+        Modifier.fillMaxWidth().height(32.dp).horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Most important first: a narrow phone scrolls the rest sideways.
-        Text(s.time, fontSize = textSize(20.dp), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-        WarningBadge(s, small, onWarnings)
-        if (s.demo) Badge("DEMO", DashColors.warn, small)
-        s.voltage?.let { Chip(it.label, it.tone, small) }
-        s.deviceTemp?.let { Chip(it.label, it.tone, small) }
-        s.bluetooth?.let { Chip(it.label, it.tone, small) }
-        Text(s.day, fontSize = small, color = p.muted.c(), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 10.dp))
-    }
-}
-
-/** The way to the 3D road view on phones (D81). */
-@Composable
-private fun WorldRow(onWorld: () -> Unit) {
-    val p = LocalPalette.current
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .background(p.card.c(), RoundedCornerShape(p.corner.dp))
-            .focusRing(RoundedCornerShape(p.corner.dp))
-            .clickable(onClick = onWorld)
-            .padding(horizontal = 14.dp)
-            .semantics { contentDescription = "Open the 3D road view" },
-    ) {
-        Text("🛣", fontSize = textSize(22.dp))
-        Text(
-            "3D road view", fontSize = textSize(17.dp), fontWeight = FontWeight.SemiBold, maxLines = 1,
-            modifier = Modifier.padding(start = 10.dp).weight(1f),
-        )
-        Text("Open ›", fontSize = textSize(16.dp), color = p.accent.c(), maxLines = 1)
-    }
-}
-
-@Composable
-private fun DirectionsRow(onDirections: () -> Unit) = PhoneRow("🧭", "Go to a place", "Open the directions", onDirections)
-
-/** The way to the car's camera views on phones. */
-@Composable
-private fun CameraRow(onCameras: () -> Unit) = PhoneRow("📷", "Camera views", "Open the camera views", onCameras)
-
-/** One big row on the phone Home that opens something. */
-@Composable
-private fun PhoneRow(icon: String, title: String, says: String, onOpen: () -> Unit) {
-    val p = LocalPalette.current
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .background(p.card.c(), RoundedCornerShape(p.corner.dp))
-            .focusRing(RoundedCornerShape(p.corner.dp))
-            .clickable(onClick = onOpen)
-            .padding(horizontal = 14.dp)
-            .semantics { contentDescription = says },
-    ) {
-        Text(icon, fontSize = textSize(22.dp))
-        Text(
-            title, fontSize = textSize(17.dp), fontWeight = FontWeight.SemiBold, maxLines = 1,
-            modifier = Modifier.padding(start = 10.dp).weight(1f),
-        )
-        Text("Open ›", fontSize = textSize(16.dp), color = p.accent.c(), maxLines = 1)
-    }
-}
-
-/** Heading in words, and the way to the Map page (phones have no swipe pages). */
-@Composable
-private fun MapRow(s: HomeUiState, onMap: () -> Unit) {
-    val p = LocalPalette.current
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .background(p.card.c(), RoundedCornerShape(p.corner.dp))
-            .focusRing(RoundedCornerShape(p.corner.dp))
-            .clickable(onClick = onMap)
-            .padding(horizontal = 14.dp)
-            .semantics { contentDescription = "Open the map and compass" },
-    ) {
-        Text("🧭", fontSize = textSize(22.dp))
-        Text(
-            s.heading?.label ?: "Heading: waiting for GPS",
-            fontSize = textSize(17.dp), fontWeight = FontWeight.SemiBold, maxLines = 1,
-            color = s.heading?.let { toneColor(it.tone) } ?: p.muted.c(),
-            modifier = Modifier.padding(start = 10.dp).weight(1f),
-        )
-        Text("Map ›", fontSize = textSize(16.dp), color = p.accent.c(), maxLines = 1)
+        Text(s.time, fontSize = textSize(20.dp), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, color = p.text.c())
+        WarningIcon(s, small, onWarnings)
+        if (s.demo) Demo(small)
+        s.heading?.let { StatusIcon(HomeIcons.Heading, it, small, turn = s.headingDegrees) }
+        s.voltage?.let { StatusIcon(HomeIcons.Battery, it, small) }
+        s.deviceTemp?.let { StatusIcon(HomeIcons.DeviceHeat, it, small) }
+        s.bluetooth?.let { StatusIcon(KiteIcons.Bluetooth, it, small) }
     }
 }
 
 // ---------------------------------------------------------------- status bar
 
-/** Time, day and date on the left; GPS, OBD, Bluetooth, voltage, device heat, warnings and DEMO on the right (plan 3.2). */
+/**
+ * Theme and time in the top left corner; GPS, heading, OBD, Bluetooth, voltage,
+ * device heat, warnings and DEMO as icons in the top right (plan 3.2, D159).
+ */
 @Composable
 internal fun StatusBar(
     s: HomeUiState, height: Dp, onTheme: () -> Unit, onObd: () -> Unit, onGps: () -> Unit,
     onWarnings: () -> Unit,
-    /** The recording chip on wide screens. */
+    /** The recording icon on wide screens. */
     extra: @Composable (TextUnit) -> Unit = {},
 ) {
     val p = LocalPalette.current
     val big = textSize(height * 0.62f)
     val small = textSize(height * 0.36f)
-    BoxWithConstraints(Modifier.fillMaxWidth().height(height)) {
-        val roomy = maxWidth > 700.dp
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onTheme, modifier = Modifier.focusRing(CircleShape).size(height)) {
-                Icon(KiteIcons.Palette, contentDescription = "Dashboard theme", tint = p.accent.c(), modifier = Modifier.size(height * 0.6f))
-            }
-            Text(s.time, fontSize = big, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-            if (roomy) {
-                Text(s.day, fontSize = small, color = p.muted.c(), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 10.dp))
-            }
-            Spacer(Modifier.weight(1f))
-            extra(small)
-            Chip(s.gps.label, s.gps.tone, small, enabled = !s.moving, onClick = onGps)
-            s.heading?.let { Chip(it.label, it.tone, small) }
-            Chip(s.obd.label, s.obd.tone, small, enabled = !s.moving, onClick = onObd)
-            s.bluetooth?.let { Chip(it.label, it.tone, small) }
-            s.voltage?.let { Chip(it.label, it.tone, small) }
-            s.deviceTemp?.let { Chip(it.label, it.tone, small) }
-            WarningBadge(s, small, onWarnings)
-            if (s.demo) Badge("DEMO", DashColors.warn, small)
-        }
+    Row(Modifier.fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
+        IconTap(KiteIcons.Palette, "Dashboard theme", p.accent.c(), Modifier.size(height), height * 0.6f, onClick = onTheme)
+        Text(s.time, fontSize = big, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, color = p.text.c())
+        Spacer(Modifier.weight(1f))
+        extra(small)
+        StatusIcon(if (s.gps.tone == Tone.OFF) HomeIcons.GpsOff else HomeIcons.Gps, s.gps, small, enabled = !s.moving, onClick = onGps)
+        s.heading?.let { StatusIcon(HomeIcons.Heading, it, small, turn = s.headingDegrees) }
+        StatusIcon(HomeIcons.Obd, s.obd.copy(short = null), small, enabled = !s.moving, onClick = onObd)
+        s.bluetooth?.let { StatusIcon(KiteIcons.Bluetooth, it, small) }
+        s.voltage?.let { StatusIcon(HomeIcons.Battery, it, small) }
+        s.deviceTemp?.let { StatusIcon(HomeIcons.DeviceHeat, it, small) }
+        WarningIcon(s, small, onWarnings)
+        if (s.demo) Demo(small)
     }
 }
 
+/** One state as an icon in its colour, with a short value beside it when there is one. */
 @Composable
-private fun Chip(label: String, tone: Tone, size: TextUnit, enabled: Boolean = false, onClick: () -> Unit = {}) {
-    val color = toneColor(tone)
+private fun StatusIcon(icon: ImageVector, chip: StatusChip, size: TextUnit, enabled: Boolean = false, turn: Float = 0f, onClick: () -> Unit = {}) {
+    val p = LocalPalette.current
+    val color = if (chip.tone == Tone.OFF) p.muted.c() else toneColor(chip.tone)
+    val side = with(LocalDensity.current) { size.toDp() } * 1.25f
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .padding(start = 6.dp)
             .then(if (enabled) Modifier.focusRing().clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 4.dp, vertical = 2.dp)
-            .semantics { contentDescription = "$label, ${tone.name.lowercase()}" },
+            .padding(horizontal = 5.dp, vertical = 4.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "${chip.label}, ${chip.tone.name.lowercase()}" },
     ) {
-        Box(Modifier.size(8.dp).background(color, CircleShape))
-        Text(label, fontSize = size, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 4.dp))
+        HaloIcon(icon, color, side, turn = turn)
+        chip.short?.let { Text(it, fontSize = size, color = p.text.c(), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 3.dp)) }
     }
 }
 
 @Composable
-private fun Badge(text: String, color: Color, size: TextUnit, modifier: Modifier = Modifier) {
-    Text(
-        text, fontSize = size, fontWeight = FontWeight.Bold, color = contentOn(color), maxLines = 1, softWrap = false,
-        modifier = Modifier.padding(start = 8.dp).background(color, RoundedCornerShape(6.dp)).then(modifier).padding(horizontal = 6.dp, vertical = 1.dp),
-    )
+private fun Demo(size: TextUnit) {
+    Text("DEMO", fontSize = size, fontWeight = FontWeight.Bold, color = DashColors.warn, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp, end = 4.dp))
 }
 
 /** How many warnings there are, red when one is serious. A tap opens them, only when parked. */
 @Composable
-private fun WarningBadge(s: HomeUiState, size: TextUnit, onOpen: () -> Unit) {
+private fun WarningIcon(s: HomeUiState, size: TextUnit, onOpen: () -> Unit) {
     if (s.warnings <= 0) return
-    val bad = s.lamps.any { it.state == LampState.BAD }
-    Badge(
-        "⚠ ${s.warnings}", if (bad) DashColors.bad else DashColors.warn, size,
-        Modifier
-            .then(if (s.moving) Modifier else Modifier.focusRing(RoundedCornerShape(6.dp)).clickable(onClick = onOpen))
-            .semantics { contentDescription = "${s.warnings} warnings. Open them" },
-    )
+    val tone = if (s.lamps.any { it.state == LampState.BAD }) Tone.BAD else Tone.WARN
+    StatusIcon(HomeIcons.Warning, StatusChip("${s.warnings} warnings. Open them", tone, "${s.warnings}"), size, enabled = !s.moving, onClick = onOpen)
 }
 
 /** What a tap on the warning count opens: the worst warning's page, else the car's health (a hot tablet). */
@@ -416,12 +367,15 @@ internal fun worstLamp(lamps: List<HomeLamp>): LampKind =
     (lamps.firstOrNull { it.state == LampState.BAD } ?: lamps.firstOrNull { it.state == LampState.WARN })?.kind ?: LampKind.HOT
 
 @Composable
-internal fun toneColor(t: Tone): Color = when (t) {
-    Tone.OFF -> DashColors.off
-    Tone.SEARCHING -> DashColors.cold
-    Tone.OK -> DashColors.ok
-    Tone.WARN -> DashColors.warn
-    Tone.BAD -> DashColors.bad
+internal fun toneColor(t: Tone): Color {
+    val p = LocalPalette.current
+    return when (t) {
+        Tone.OFF -> p.muted.c()
+        Tone.SEARCHING -> p.cold.c()
+        Tone.OK -> p.ok.c()
+        Tone.WARN -> p.warn.c()
+        Tone.BAD -> p.bad.c()
+    }
 }
 
 /** dp to sp that ignores the font scale, so text always fits the box it was sized for. */
@@ -430,29 +384,44 @@ internal fun textSize(d: Dp): TextUnit = with(LocalDensity.current) { d.toPx().t
 
 // ---------------------------------------------------------------- middle
 
+/** The readings one under the other: icon, value and (for fuel and coolant) a thin bar. */
 @Composable
 internal fun MiddleColumn(readings: List<Reading>, modifier: Modifier) {
-    val p = LocalPalette.current
-    BoxWithConstraints(modifier) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val row = maxHeight / readings.size.coerceAtLeast(1)
-        val label = textSize(minOf(row * 0.30f, maxWidth * 0.075f))
-        val value = textSize(minOf(row * 0.42f, maxWidth * 0.11f))
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
-            readings.forEach { r ->
-                Column(Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(r.label, fontSize = label, color = p.muted.c(), maxLines = 1, modifier = Modifier.weight(1f))
-                        Text(
-                            r.value, fontSize = value, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-                            color = if (r.tone == Tone.BAD || r.tone == Tone.WARN) toneColor(r.tone) else p.text.c(),
-                        )
-                    }
-                    r.fraction?.let { f ->
-                        Box(Modifier.fillMaxWidth().height(4.dp).background(p.track.c(), RoundedCornerShape(2.dp))) {
-                            Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(toneColor(r.tone), RoundedCornerShape(2.dp)))
-                        }
-                    }
-                }
+        val value = minOf(row * 0.46f, maxWidth * 0.13f)
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
+            readings.forEach { ReadingItem(it, value) }
+        }
+    }
+}
+
+/** The readings side by side (phones). */
+@Composable
+internal fun Readings(readings: List<Reading>, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.SpaceEvenly) {
+        readings.forEach { ReadingItem(it, 17.dp) }
+    }
+}
+
+@Composable
+internal fun ReadingItem(r: Reading, value: Dp, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    val alarm = r.tone == Tone.BAD || r.tone == Tone.WARN
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = "${r.label} ${r.value}" },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            HaloIcon(readingIcon(r.label), if (alarm) toneColor(r.tone) else p.accent.c(), value * 1.1f)
+            Text(
+                r.value, fontSize = textSize(value), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                color = if (alarm) toneColor(r.tone) else p.text.c(), modifier = Modifier.padding(start = 6.dp),
+            )
+        }
+        r.fraction?.let { f ->
+            Box(Modifier.padding(top = 2.dp).width(value * 3.6f).height(3.dp).background(p.track.c(), RoundedCornerShape(2.dp))) {
+                Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(toneColor(r.tone), RoundedCornerShape(2.dp)))
             }
         }
     }
@@ -462,57 +431,32 @@ internal fun MiddleColumn(readings: List<Reading>, modifier: Modifier) {
 
 @Composable
 internal fun Dock(height: Dp, onCard: (HomeCard) -> Unit, perRow: Int = HomeCard.entries.size) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        HomeCard.entries.chunked(perRow).forEach { DockLine(it, height, onCard) }
-    }
-}
-
-@Composable
-private fun DockLine(cards: List<HomeCard>, height: Dp, onCard: (HomeCard) -> Unit) {
     val p = LocalPalette.current
-    val icon = textSize(height * 0.38f)
-    val label = textSize(height * 0.22f)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(height)
-            .background(p.card.c(), RoundedCornerShape(p.corner.dp)),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        cards.forEach { c ->
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.weight(1f).fillMaxHeight().focusRing().clickable { onCard(c) },
-            ) {
-                Text(c.icon, fontSize = icon, maxLines = 1)
-                Text(c.label, fontSize = label, color = p.muted.c(), maxLines = 1, softWrap = false)
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        HomeCard.entries.chunked(perRow).forEach { line ->
+            Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                line.forEach { c -> IconTap(c.icon, c.label, p.accent.c(), Modifier.weight(1f)) { onCard(c) } }
             }
         }
     }
 }
 
-/** The same cards as a small column on the left edge of wide screens, clear of the road ahead. */
+/** The same cards as a column of icons on the left edge of wide screens, clear of the road ahead. */
 @Composable
 internal fun SideRail(width: Dp, onCard: (HomeCard) -> Unit, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    val shape = RoundedCornerShape(minOf(p.corner, 16).dp)
     BoxWithConstraints(modifier.width(width).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
-        // Eight to the height; a tall screen keeps them small instead of spreading them out.
-        val row = minOf(maxHeight / HomeCard.entries.size, 72.dp)
-        val icon = textSize(minOf(row * 0.36f, 20.dp))
-        val label = textSize(minOf(row * 0.21f, 12.dp))
-        Column(Modifier.fillMaxWidth().background(p.card.c().copy(alpha = 0.82f), shape)) {
+        // Eight to the height; a tall screen keeps them together instead of spreading them out.
+        val row = minOf(maxHeight / HomeCard.entries.size, 64.dp)
+        val icon = minOf(row * 0.52f, 30.dp)
+        Column(Modifier.width(width)) {
             HomeCard.entries.forEach { c ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier.fillMaxWidth().height(row).focusRing().clickable { onCard(c) }
+                Box(
+                    contentAlignment = Alignment.CenterStart,
+                    modifier = Modifier.width(width).height(row).focusRing().clickable { onCard(c) }
                         .semantics(mergeDescendants = true) { contentDescription = c.label },
                 ) {
-                    Text(c.icon, fontSize = icon, maxLines = 1)
-                    Text(c.label, fontSize = label, color = p.muted.c(), maxLines = 1, softWrap = false)
+                    HaloIcon(c.icon, p.accent.c(), icon, Modifier.padding(start = 2.dp))
                 }
             }
         }
@@ -555,8 +499,9 @@ internal fun CardOverlay(c: HomeCard, full: Boolean, onBack: () -> Unit, onClose
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to the ${c.label} card")
                     }
                 }
+                if (!full) Icon(c.icon, contentDescription = null, tint = p.accent.c(), modifier = Modifier.padding(start = 8.dp).size(24.dp))
                 Text(
-                    if (full) "${c.label}: all details" else "${c.icon}  ${c.label}",
+                    if (full) "${c.label}: all details" else c.label,
                     fontWeight = FontWeight.Bold, color = p.accent.c(), modifier = Modifier.weight(1f).padding(start = 8.dp),
                 )
                 IconButton(onClick = onClose) {

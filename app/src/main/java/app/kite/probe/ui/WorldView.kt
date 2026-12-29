@@ -27,7 +27,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.withFrameNanos
 import app.kite.probe.drive.RoutePath
 import app.kite.probe.domain.model.MapPack
-import app.kite.probe.domain.usecase.CarColours
 import app.kite.probe.domain.usecase.HeadingRules
 import app.kite.probe.domain.usecase.WorldColors
 import app.kite.probe.domain.usecase.WorldIndex
@@ -166,8 +165,7 @@ fun WorldView(
 }
 
 /** The car colour from the profile, as ARGB. */
-internal fun carArgb(): Int =
-    Drive.profile.colourHex?.let { runCatching { CarColours.argb(it).toInt() }.getOrNull() } ?: 0xFFB8BEC6.toInt()
+internal fun carArgb(): Int = app.kite.probe.domain.usecase.CarPaint.argb(Drive.profile.colourHex)
 
 @Composable
 private fun WorldGlView(index: WorldIndex, info: WorldInfo, modifier: Modifier, horizonFrac: Float, carFrac: Float, follow: WorldFollow?, route: RoutePath?) {

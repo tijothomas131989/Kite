@@ -1,5 +1,11 @@
 package app.kite.probe.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import app.kite.probe.family.CarLink
+import app.kite.probe.domain.model.DeviceRole
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -119,11 +125,11 @@ fun LocationScreen(onBack: () -> Unit) {
  * "Add your car" when nothing is saved. The form opens behind Edit.
  */
 @Composable
-fun CarProfileScreen(onBack: () -> Unit) {
+fun CarProfileScreen(onBack: () -> Unit, onFamily: () -> Unit) {
     var editing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(enabled = editing) { editing = false }
     if (editing) {
-        CarEditForm(onBack = { editing = false }, onDone = { editing = false })
+        CarEditForm(onBack = { editing = false }, onDone = { editing = false }, onFamily = onFamily)
         return
     }
     val p = Drive.profile
@@ -144,13 +150,18 @@ fun CarProfileScreen(onBack: () -> Unit) {
                 CarCard(p, listed, rto, app.kite.probe.trip.Service.odometerNow(p, null), !moving) { editing = true }
                 listed?.let { Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.TopCenter) { Box(Modifier.widthIn(max = 560.dp)) { CatalogueCarCard(it) } } }
             }
+            if (CarLink.role == DeviceRole.CAR) {
+                OutlinedButton(enabled = !moving, onClick = onFamily) { Text("Get my car from my phone") }
+                if (CarLink.note.isNotEmpty()) PlainText(CarLink.note, muted = true)
+            }
             PlainText("Saved on this device only.", muted = true)
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CarEditForm(onBack: () -> Unit, onDone: () -> Unit) {
+private fun CarEditForm(onBack: () -> Unit, onDone: () -> Unit, onFamily: () -> Unit) {
     val p = Drive.profile
     val moving = Drive.isMoving()
     val context = LocalContext.current
@@ -271,7 +282,8 @@ private fun CarEditForm(onBack: () -> Unit, onDone: () -> Unit) {
             if (!catalogue.isEmpty) {
                 PlainText(
                     "Pick your car from Kite's list: ${catalogue.brands().size} brands, ${catalogue.cars.size} variants, cars on sale in India up to " +
-                        "${CarCatalogue.LIST_UP_TO}. A newer car is not in it: add it with Gemini below.",
+                        "${CarCatalogue.LIST_UP_TO}. A newer car is not in it: " +
+                        if (CarLink.role == DeviceRole.PHONE) "add it with Gemini below." else "add it on your phone.",
                     muted = true,
                 )
                 OutlinedButton(enabled = !moving, onClick = { picking = "brand" }) { Text("Choose from the list") }
@@ -296,58 +308,64 @@ private fun CarEditForm(onBack: () -> Unit, onDone: () -> Unit) {
                 }) else null)
             }
             val choices = listed?.colours.orEmpty().ifEmpty { colourName?.let { listOf(CarColour(it, colourHex)) }.orEmpty() }
-            if (choices.isNotEmpty()) {
-                Text("Colour" + (colourName?.let { ": $it" } ?: ""), fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
-                ColourCards(choices, colourName) { c ->
-                    colourName = c.name
-                    colourHex = CarColours.hexFor(c)
-                }
-                PlainText("Screen colours are close matches; real paint looks different in daylight.", muted = true)
-            } else if (listed != null) {
-                PlainText("Kite's list has no colours for this car. Ask Gemini below to add them.", muted = true)
+            // The maker's colours when Kite knows them, else the usual ones: the 3D car is painted with it (D158).
+            Text("Colour" + (colourName?.let { ": $it" } ?: ""), fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
+            ColourCards(choices.ifEmpty { CarColours.COMMON }, colourName) { c ->
+                colourName = c.name
+                colourHex = CarColours.hexFor(c)
             }
-            SectionTitle(if (listed == null) "Not in the list? Ask Gemini" else "Add or correct details with Gemini")
-            PlainText(
-                "1. Type the make, model, variant and year above. 2. Copy the question and paste it in Gemini (or tap Open Gemini). " +
-                    "3. Copy Gemini's whole answer and tap Paste and save. Kite saves the car in your own list on this device and fills the values below for checking.",
-                muted = true,
-            )
-            if (make.isBlank() || model.isBlank()) {
-                PlainText("Type the make and model first.", muted = true)
-            } else {
-                val question = NewCarAi.prompt(make, model, variant, year, fuel)
-                Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                    Box(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(10.dp)) {
-                        Text(question, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CarPicture(CarAngle.FRONT_RIGHT, colourHex, Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(16f / 9f))
+            }
+            PlainText("Screen colours are close matches; real paint looks different in daylight.", muted = true)
+            if (CarLink.role == DeviceRole.PHONE) {
+                SectionTitle(if (listed == null) "Not in the list? Ask Gemini" else "Add or correct details with Gemini")
+                PlainText(
+                    "1. Type the make, model, variant and year above. 2. Copy the question and paste it in Gemini (or tap Open Gemini). " +
+                        "3. Copy Gemini's whole answer and tap Paste and save. Kite saves the car in your own list on this device and fills the values below for checking.",
+                    muted = true,
+                )
+                if (make.isBlank() || model.isBlank()) {
+                    PlainText("Type the make and model first.", muted = true)
+                } else {
+                    val question = NewCarAi.prompt(make, model, variant, year, fuel)
+                    Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Box(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(10.dp)) {
+                            Text(question, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                        }
+                    }
+                    Row {
+                        OutlinedButton(onClick = { copyText(context, question) }, modifier = Modifier.padding(end = 6.dp)) { Text("Copy question") }
+                        OutlinedButton(onClick = { askAiApp(context, question) }) { Text("Open Gemini") }
                     }
                 }
+                OutlinedTextField(
+                    value = answer,
+                    onValueChange = { answer = it.take(12000) },
+                    label = { Text("Paste Gemini's answer here") },
+                    minLines = 2,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                )
                 Row {
-                    OutlinedButton(onClick = { copyText(context, question) }, modifier = Modifier.padding(end = 6.dp)) { Text("Copy question") }
-                    OutlinedButton(onClick = { askAiApp(context, question) }) { Text("Open Gemini") }
+                    OutlinedButton(enabled = !moving, onClick = {
+                        clipboardText(context)?.let { t ->
+                            answer = t.take(12000)
+                            saveAnswer(answer)
+                        } ?: run { aiNote = "The clipboard is empty. Copy Gemini's answer first." }
+                    }, modifier = Modifier.padding(end = 6.dp)) { Text("Paste and save") }
+                    OutlinedButton(enabled = !moving && answer.isNotBlank(), onClick = { saveAnswer(answer) }) { Text("Save to my list") }
                 }
+                aiNote?.let { PlainText(it) }
+            } else {
+                SectionTitle("From your phone")
+                PlainText("Choose or add your car on your phone: this screen takes all its details from it.", muted = true)
+                OutlinedButton(enabled = !moving, onClick = onFamily) { Text("Get my car from my phone") }
             }
-            OutlinedTextField(
-                value = answer,
-                onValueChange = { answer = it.take(12000) },
-                label = { Text("Paste Gemini's answer here") },
-                minLines = 2,
-                maxLines = 6,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            )
-            Row {
-                OutlinedButton(enabled = !moving, onClick = {
-                    clipboardText(context)?.let { t ->
-                        answer = t.take(12000)
-                        saveAnswer(answer)
-                    } ?: run { aiNote = "The clipboard is empty. Copy Gemini's answer first." }
-                }, modifier = Modifier.padding(end = 6.dp)) { Text("Paste and save") }
-                OutlinedButton(enabled = !moving && answer.isNotBlank(), onClick = { saveAnswer(answer) }) { Text("Save to my list") }
-            }
-            aiNote?.let { PlainText(it) }
             Text("Fuel", fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
-            Row {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("petrol", "diesel", "cng", "lpg").forEach { f ->
-                    OutlinedButton(onClick = { fuel = f }, modifier = Modifier.padding(end = 6.dp)) { Text(if (f == fuel) "● $f" else f) }
+                    OutlinedButton(onClick = { fuel = f }) { Text(if (f == fuel) "● $f" else f, maxLines = 1, softWrap = false) }
                 }
             }
             if (fuel == "cng") PlainText("CNG: fuel use cannot be worked out from air flow, so economy and range stay empty.", muted = true)
@@ -417,6 +435,7 @@ private fun CarEditForm(onBack: () -> Unit, onDone: () -> Unit) {
                     ),
                 )
                 message = "Saved."
+                CarLink.send(context, onlyIfChanged = true)
                 onDone()
             }
             OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) { Text("Cancel") }
@@ -581,9 +600,10 @@ fun CrossCheckScreen(onBack: () -> Unit) {
                 Field("Car shows speed (km/h)", speed, KeyboardType.Number) { speed = it }
                 Field("Car shows rpm (leave empty if no rev counter)", rpm, KeyboardType.Number) { rpm = it }
                 Text("Temperature needle", fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
-                Row {
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("cold", "middle", "hot", "no_gauge").forEach { c ->
-                        OutlinedButton(onClick = { coolant = c }, modifier = Modifier.padding(end = 6.dp)) {
+                        OutlinedButton(onClick = { coolant = c }) {
                             val label = c.replace('_', ' ')
                             Text(if (c == coolant) "● $label" else label)
                         }

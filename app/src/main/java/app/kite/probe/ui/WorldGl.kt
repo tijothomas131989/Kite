@@ -1,5 +1,7 @@
 package app.kite.probe.ui
 
+import android.opengl.GLUtils
+import android.graphics.BitmapFactory
 import android.app.ActivityManager
 import android.content.Context
 import android.content.res.AssetManager
@@ -263,6 +265,7 @@ internal class WorldRenderer(
     private var worldVao = 0; private var worldVbo = 0; private var worldCount = 0; private var flatCount = 0; private var groundCount = 0
     private var terrain = Terrain.flat()
     private var carVao = 0; private var carCount = 0
+    private var carMask = 0
     private var chevVao = 0; private var chevCount = 0
     private var skyVao = 0
     private var landTex = 0
@@ -293,9 +296,17 @@ internal class WorldRenderer(
             shadow = Prog(asset("shadow.vert"), common + asset("shadow.frag"))
             sky = Prog(asset("sky.vert"), common + asset("sky.frag"))
 
-            val car = CarModel.build()
+            val car = CarModel.decode(assets.open(CarModel.ASSET).use { it.readBytes() })
             carVao = meshVao(upload(0, car))
             carCount = car.size / MeshBuilder.STRIDE
+            carMask = gen { GLES30.glGenTextures(1, it, 0) }
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carMask)
+            texParams(GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+            val mask = assets.open(CarModel.MASK).use { BitmapFactory.decodeStream(it) } ?: error("no car mask")
+            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, mask, 0)
+            GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+            mask.recycle()
             val chev = CarModel.chevrons()
             chevVao = meshVao(upload(0, chev))
             chevCount = chev.size / MeshBuilder.STRIDE
@@ -455,6 +466,10 @@ internal class WorldRenderer(
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowTex)
         world.int("uShadow", 1)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carMask)
+        world.int("uCarMask", 2)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         world.mat("uModel", ident)
         GLES30.glBindVertexArray(worldVao)
         if (groundCount > 0) {

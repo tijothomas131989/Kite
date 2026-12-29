@@ -42,7 +42,7 @@ object Mat {
     const val HEADLIGHT = 16f
     const val CHEVRON = 17f
     const val HILLS = 18f
-    const val WATER = 19f
+    const val CHROME = 19f
     const val ROUTE = 20f
 }
 
@@ -790,132 +790,45 @@ object WorldGeometry {
 }
 
 /**
- * A small hatchback as triangles, in the car's own frame: x right, y forward, z up, metres,
- * the middle of the car at the origin. Body shells are rounded with a few sections; the
- * paint shader adds the gloss and reflections. Built once.
+ * The car as triangles (D158): a tall five-door hatchback of Kite's own making, with no
+ * maker's names or badges, built by tools/car/build_car.py into assets/car/car.bin.
+ * Its frame: x right, y forward, z up, metres, the ground under the middle at the origin.
+ * Only the paint takes the owner's colour; windows, tyres, wheels, lamps and trim keep theirs.
  */
 object CarModel {
-    const val LENGTH = 3.85f
-    const val WIDTH = 1.74f
-
-    fun build(): FloatArray {
-        val mb = MeshBuilder(1024)
-        // Lower body: a rounded box from the bumpers to the bonnet line.
-        // Sections along y: (y, half width, bottom z, top z).
-        val body = arrayOf(
-            floatArrayOf(-1.92f, 0.80f, 0.26f, 0.88f),
-            floatArrayOf(-1.80f, 0.86f, 0.22f, 0.95f),
-            floatArrayOf(-1.20f, 0.87f, 0.20f, 0.97f),
-            floatArrayOf(0.80f, 0.87f, 0.20f, 0.95f),
-            floatArrayOf(1.55f, 0.85f, 0.22f, 0.84f),
-            floatArrayOf(1.90f, 0.78f, 0.28f, 0.70f),
-        )
-        loft(mb, body, Mat.PAINT, roundness = 0.28f)
-        // Cabin (the glass house), narrower and leaning: rear hatch steep, windscreen raked.
-        val cabin = arrayOf(
-            floatArrayOf(-1.78f, 0.80f, 0.95f, 0.97f),
-            floatArrayOf(-1.55f, 0.72f, 0.96f, 1.47f),
-            floatArrayOf(-0.20f, 0.70f, 0.96f, 1.52f),
-            floatArrayOf(0.35f, 0.70f, 0.95f, 1.46f),
-            floatArrayOf(0.95f, 0.80f, 0.94f, 0.96f),
-        )
-        loft(mb, cabin, Mat.PAINT, roundness = 0.18f, glassFrom = 1.03f, glassTo = 1.42f)
-        // Wheels: tyres and rims (as short cylinders) under the arches.
-        for (fx in floatArrayOf(-1.22f, 1.24f)) for (side in floatArrayOf(-1f, 1f)) wheel(mb, side * 0.74f, fx, side)
-        // Rear: tail lights, plate, bumper trim, mirrors are left out (too small to see).
-        val back = -1.925f
-        flat(mb, -0.84f, -0.56f, 0.66f, 0.88f, back, Mat.TAIL)
-        flat(mb, 0.56f, 0.84f, 0.66f, 0.88f, back, Mat.TAIL)
-        flat(mb, -0.26f, 0.26f, 0.42f, 0.55f, back - 0.005f, Mat.PLATE)
-        flat(mb, -0.82f, 0.82f, 0.26f, 0.38f, back - 0.002f, Mat.TRIM)
-        // Shadow-catching underside so the road under the car is dark.
-        mb.quad(-0.86f, -1.85f, 0.19f, 0f, 0f, 0.86f, -1.85f, 0.19f, 1f, 0f, 0.86f, 1.85f, 0.19f, 1f, 1f, -0.86f, 1.85f, 0.19f, 0f, 1f, 0f, 0f, -1f, Mat.TRIM, 0f)
-        return mb.toArray()
-    }
+    const val LENGTH = 3.655f
+    const val WIDTH = 1.62f
+    const val ASSET = "car/car.bin"
+    /** Where the windows, black trim and lamps are on the painted body (red, green, blue). */
+    const val MASK = "car/mask.png"
+    private const val HEADER = 10
+    private const val VERTEX = 14
+    private const val MAX_VERTICES = 200_000
 
     /**
-     * Joins cross-sections (y, half width, bottom, top) into a shell. Each section is a rounded
-     * rectangle of 12 points; [roofMat] paints the top band (the roof over the glass).
+     * car.bin as world vertices ([MeshBuilder.STRIDE] floats each): position in metres, normal,
+     * where the body looks up [MASK], the material, and 1 for the front half of the body.
      */
-    private fun loft(mb: MeshBuilder, sec: Array<FloatArray>, mat: Float, roundness: Float, glassFrom: Float = 99f, glassTo: Float = -99f) {
-        val ring = 16
-        val px = Array(sec.size) { FloatArray(ring) }
-        val pz = Array(sec.size) { FloatArray(ring) }
-        for (s in sec.indices) {
-            val hw = sec[s][1]; val z0 = sec[s][2]; val z1 = sec[s][3]
-            val hz = (z1 - z0) / 2; val mz = (z0 + z1) / 2
-            for (k in 0 until ring) {
-                // Superellipse: |x|^p + |z|^p = 1, p from the roundness.
-                val a = k * 2 * PI.toFloat() / ring
-                val c = cos(a); val sn = sin(a)
-                val p = 2f / (roundness.coerceIn(0.05f, 1f))
-                val ex = Math.pow(abs(c).toDouble(), 2.0 / p).toFloat() * (if (c < 0) -1 else 1)
-                val ez = Math.pow(abs(sn).toDouble(), 2.0 / p).toFloat() * (if (sn < 0) -1 else 1)
-                px[s][k] = ex * hw
-                pz[s][k] = mz + ez * hz
-            }
+    fun decode(bytes: ByteArray): FloatArray {
+        val b = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        require(bytes.size >= HEADER && String(bytes, 0, 4, Charsets.US_ASCII) == "KCAR") { "not a car model" }
+        b.position(4)
+        require(b.short.toInt() == 1) { "unknown car model version" }
+        val count = b.int
+        require(count in 3..MAX_VERTICES && count % 3 == 0 && bytes.size == HEADER + count * VERTEX) { "car model cut short" }
+        val out = FloatArray(count * MeshBuilder.STRIDE)
+        var o = 0
+        repeat(count) {
+            for (axis in 0..2) out[o + axis] = b.short / 1000f
+            for (axis in 3..5) out[o + axis] = b.get() / 127f
+            val m = b.get().toInt() and 255
+            out[o + 6] = (b.short.toInt() and 0xFFFF) / 65535f
+            out[o + 7] = (b.short.toInt() and 0xFFFF) / 65535f
+            out[o + 8] = (m and 0x7F).toFloat()
+            out[o + 9] = if (m and 0x80 != 0) 1f else 0f
+            o += MeshBuilder.STRIDE
         }
-        for (s in 0 until sec.size - 1) {
-            val y0 = sec[s][0]; val y1 = sec[s + 1][0]
-            for (k in 0 until ring) {
-                val k1 = (k + 1) % ring
-                // Windows: the band between the waist and the roof.
-                val mz = (pz[s][k] + pz[s][k1] + pz[s + 1][k] + pz[s + 1][k1]) / 4
-                val m = if (mz in glassFrom..glassTo) Mat.GLASS else mat
-                face(mb, px[s][k], y0, pz[s][k], px[s][k1], y0, pz[s][k1], px[s + 1][k1], y1, pz[s + 1][k1], px[s + 1][k], y1, pz[s + 1][k], m)
-            }
-        }
-        // End caps (back and front) as fans.
-        for (end in 0..1) {
-            val s = if (end == 0) 0 else sec.size - 1
-            val y = sec[s][0]
-            val mz = (sec[s][2] + sec[s][3]) / 2
-            val ny = if (end == 0) -1f else 1f
-            for (k in 0 until ring) {
-                val k1 = (k + 1) % ring
-                val zMid = (pz[s][k] + pz[s][k1] + mz) / 3
-                val capMat = if (zMid in glassFrom..glassTo) Mat.GLASS else mat
-                if (end == 0) {
-                    mb.triangle(0f, y, mz, 0.5f, 0.5f, px[s][k1], y, pz[s][k1], 0f, 0f, px[s][k], y, pz[s][k], 0f, 0f, 0f, ny, 0f, capMat, 1f)
-                } else {
-                    mb.triangle(0f, y, mz, 0.5f, 0.5f, px[s][k], y, pz[s][k], 0f, 0f, px[s][k1], y, pz[s][k1], 0f, 0f, 0f, ny, 0f, capMat, 1f)
-                }
-            }
-        }
-    }
-
-    /** A quad with its own flat normal, outward from the car's middle line. */
-    private fun face(
-        mb: MeshBuilder,
-        ax: Float, ay: Float, az: Float, bx: Float, by: Float, bz: Float,
-        cx: Float, cy: Float, cz: Float, dx: Float, dy: Float, dz: Float, mat: Float,
-    ) {
-        val e1x = bx - ax; val e1y = by - ay; val e1z = bz - az
-        val e2x = dx - ax; val e2y = dy - ay; val e2z = dz - az
-        var nx = e1y * e2z - e1z * e2y
-        var ny = e1z * e2x - e1x * e2z
-        var nz = e1x * e2y - e1y * e2x
-        // Outward: away from the car's centre line.
-        val mx = (ax + bx + cx + dx) / 4; val mz = (az + bz + cz + dz) / 4 - 0.7f
-        if (nx * mx + nz * mz < 0f) { nx = -nx; ny = -ny; nz = -nz }
-        val l = sqrt(nx * nx + ny * ny + nz * nz)
-        if (l < 1e-6f) return
-        mb.quad(ax, ay, az, 0f, 0f, bx, by, bz, 1f, 0f, cx, cy, cz, 1f, 1f, dx, dy, dz, 0f, 1f, nx / l, ny / l, nz / l, mat, 0f)
-    }
-
-    private fun wheel(mb: MeshBuilder, x: Float, y: Float, side: Float) {
-        val r = 0.31f; val w = 0.2f
-        val n = 14
-        val xo = x + side * w / 2; val xi = x - side * w / 2
-        for (k in 0 until n) {
-            val a0 = k * 2 * PI.toFloat() / n; val a1 = (k + 1) * 2 * PI.toFloat() / n
-            val y0 = y + cos(a0) * r; val z0 = r + sin(a0) * r
-            val y1 = y + cos(a1) * r; val z1 = r + sin(a1) * r
-            val ny = cos((a0 + a1) / 2); val nz = sin((a0 + a1) / 2)
-            mb.quad(xi, y0, z0, 0f, 0f, xo, y0, z0, 1f, 0f, xo, y1, z1, 1f, 1f, xi, y1, z1, 0f, 1f, 0f, ny, nz, Mat.TYRE, 0f)
-            // Outer face: rim in the middle, tyre round it.
-            mb.triangle(xo, y, r, 0.5f, 0.5f, xo, y0, z0, 0f, 0f, xo, y1, z1, 1f, 1f, side, 0f, 0f, Mat.RIM, 0f)
-        }
+        return out
     }
 
     /**
@@ -933,11 +846,6 @@ object CarModel {
     }
 
     const val CHEVRONS = 3
-
-    /** A flat panel on the back of the car (it faces −y). */
-    private fun flat(mb: MeshBuilder, x0: Float, x1: Float, z0: Float, z1: Float, y: Float, mat: Float) {
-        mb.quad(x1, y, z0, 1f, 0f, x0, y, z0, 0f, 0f, x0, y, z1, 0f, 1f, x1, y, z1, 1f, 1f, 0f, -1f, 0f, mat, 0f)
-    }
 }
 
 /**

@@ -1,5 +1,6 @@
 package app.kite.probe.ui
 
+import androidx.compose.foundation.layout.aspectRatio
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -46,7 +47,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kite.probe.domain.model.CatalogueCar
-import app.kite.probe.domain.usecase.CarColours
 import app.kite.probe.domain.usecase.PlateCheck
 import app.kite.probe.domain.usecase.Plates
 import app.kite.probe.domain.usecase.RtoList
@@ -162,13 +162,8 @@ internal fun CarCard(car: CarProfile, listed: CatalogueCar?, rto: RtoList, odome
     val p = LocalPalette.current
     val hex = car.colourHex
     HeroCard {
-        val paint = hex?.let { Color(CarColours.argb(it)) } ?: p.background.c()
-        Box(
-            Modifier.size(112.dp).background(paint, CircleShape).border(3.dp, p.accent.c(), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(KiteIcons.Car, contentDescription = null, tint = if (hex != null && !CarColours.isDark(hex)) Color.Black else Color.White, modifier = Modifier.size(60.dp))
-        }
+        // The car itself, in its own paint (D158).
+        CarPicture(CarAngle.FRONT_RIGHT, hex, Modifier.widthIn(max = 420.dp).fillMaxWidth().aspectRatio(16f / 9f))
         Text(car.name.ifBlank { "My car" }, fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
         val makeModel = listOfNotNull(car.make, car.model).joinToString(" ")
         if (makeModel.isNotBlank()) Text(makeModel, fontSize = 18.sp, textAlign = TextAlign.Center)

@@ -52,13 +52,19 @@ import kotlinx.coroutines.withContext
 
 /** The next instruction, large enough to read at a glance. Stop is its only button. */
 @Composable
-fun NextTurnCard(modifier: Modifier = Modifier) {
+fun NextTurnCard(
+    modifier: Modifier = Modifier,
+    /** On Home: words alone, no card behind them (D159). */
+    bare: Boolean = false,
+) {
     val p = LocalPalette.current
     val phase = Navigator.phase
     val warning = Navigator.warning
     if (phase == Navigator.Phase.OFF && warning == null) return
     Column(
-        modifier.widthIn(max = 460.dp).background(p.card.c().copy(alpha = 0.94f), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier.widthIn(max = 460.dp)
+            .then(if (bare) Modifier else Modifier.background(p.card.c().copy(alpha = 0.94f), RoundedCornerShape(14.dp)))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         warning?.let { Text("⚠ $it", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = DashColors.warn) }
         if (phase == Navigator.Phase.OFF) return@Column

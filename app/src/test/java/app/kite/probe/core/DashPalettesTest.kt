@@ -35,6 +35,19 @@ class DashPalettesTest {
     }
 
     @Test
+    fun overAPictureEveryThemeReadsOnBlack() {
+        // Home draws over the camera or the map with no panels behind: light on dark, in each theme's colours.
+        for (p in DashPalettes.all) {
+            val s = p.onScene
+            assertTrue("${p.id} text", DashPalettes.contrast(s.text, 0xFF000000) >= 7.0)
+            // Icons and big numbers: the 3:1 rule for graphics and large text.
+            assertTrue("${p.id} accent ${DashPalettes.contrast(s.accent, 0xFF000000)}", DashPalettes.contrast(s.accent, 0xFF000000) >= 3.0)
+            assertTrue("${p.id} warn", DashPalettes.contrast(s.warn, 0xFF000000) >= 3.0)
+            assertEquals("${p.id} keeps its gauge", p.gauge, s.gauge)
+        }
+    }
+
+    @Test
     fun contrastMath() {
         assertEquals(21.0, DashPalettes.contrast(0xFF000000, 0xFFFFFFFF), 0.01)
         assertEquals(1.0, DashPalettes.contrast(0xFF777777, 0xFF777777), 0.001)

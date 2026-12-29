@@ -1,5 +1,7 @@
 package app.kite.probe.ui
 
+import app.kite.probe.domain.usecase.MeshBuilder
+import app.kite.probe.domain.usecase.CarModel
 import android.annotation.SuppressLint
 import android.animation.ValueAnimator
 import android.content.Context
@@ -129,7 +131,7 @@ internal class RealityVideoView(
     @Volatile var bottomInset = 0
         set(v) { field = v; thread?.requestRender() }
     @Volatile var zoom = DEFAULT_ZOOM
-    @Volatile var carColor = 0xFF2A3A5C.toInt()
+    @Volatile var carColor = app.kite.probe.domain.usecase.CarPaint.DEFAULT
         set(v) { field = v; thread?.requestRender() }
     private val outline = ByteArray(FootageMotion.W * FootageMotion.H).also { QuadRig.maskBody(it, FootageMotion.W, FootageMotion.H) }
     @Volatile private var mask: ByteArray? = outline
@@ -438,6 +440,10 @@ private class RealityThread(
     private var vbo = 0; private var vao = 0
     private lateinit var copyProg: Prog
     private lateinit var droneProg: Prog
+    private lateinit var carProg: Prog
+    private var carVao = 0
+    private var carCount = 0
+    private var carMaskTex = 0
     private lateinit var sideProg: Prog
     private lateinit var realProg: Prog
     private var stale = false
@@ -684,6 +690,7 @@ private class RealityThread(
         composeProg = Prog(VS300, COMPOSE_FS)
         meshProg = Prog(MESH_VS, COMMON + MESH_FS)
         overProg = Prog(VS300, OVER_FS)
+        loadCar()
         // The occlusion map (D100): a depth texture alone (sampled as distances, nearest texel).
         // Optional: a GPU that cannot make it still gets the whole view, without the hiding.
         occlTex = gen { GLES30.glGenTextures(1, it, 0) }
@@ -1175,8 +1182,6 @@ private class RealityThread(
         droneProg.vec3("uRt", rx, ry, 0f)
         droneProg.vec3("uUp", ux, uy, uz)
         droneProg.vec2("uHalf", halfX, halfY)
-        val c = view.carColor
-        droneProg.vec3("uCarColor", ((c shr 16) and 0xFF) / 255f, ((c shr 8) and 0xFF) / 255f, (c and 0xFF) / 255f)
         setPose(droneProg, px, py, ph)
         droneProg.vec4("uMemRect", mem.x0, mem.y0, mem.size, if (worldReady) 1f else 0f)
         bind2d(2, mem.tex[mem.cur]); droneProg.int("uMemory", 2)
@@ -1189,6 +1194,69 @@ private class RealityThread(
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, target)
         GLES30.glViewport(0, 0, w, h)
         tri()
+        car(target)
+    }
+
+    /**
+     * Our car over the drone picture (D158): the same 3D model as the map view, painted in the
+     * owner's colour, at the depth a drone pass surface would have, so splats meet it properly.
+     */
+    private fun car(target: Int) {
+        if (carCount == 0) return
+        if (target == 0) {
+            // The screen's own depth buffer, only for the car's parts hiding each other.
+            GLES30.glClearDepthf(1f)
+            GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT)
+            GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        }
+        GLES30.glDepthFunc(GLES30.GL_LESS)
+        GLES30.glDepthMask(true)
+        carProg.use()
+        rig(carProg)
+        carProg.vec3("uEye", cam[0], cam[1], cam[2])
+        carProg.vec3("uFw", cam[3], cam[4], cam[5])
+        carProg.vec3("uRt", cam[6], cam[7], 0f)
+        carProg.vec3("uUp", cam[8], cam[9], cam[10])
+        carProg.vec2("uHalf", cam[11], cam[12])
+        val c = view.carColor
+        carProg.vec3("uCarColor", ((c shr 16) and 0xFF) / 255f, ((c shr 8) and 0xFF) / 255f, (c and 0xFF) / 255f)
+        bind2d(CAR_UNIT, carMaskTex); carProg.int("uCarMask", CAR_UNIT)
+        GLES30.glBindVertexArray(carVao)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, carCount)
+        GLES30.glBindVertexArray(vao)
+        if (target == 0) GLES30.glDisable(GLES30.GL_DEPTH_TEST) else GLES30.glDepthFunc(GLES30.GL_ALWAYS)
+    }
+
+    /** The car's triangles and mask onto the GPU; without them the views still draw, with no car. */
+    private fun loadCar() {
+        carCount = 0
+        runCatching {
+            carProg = Prog(CAR_VS, COMMON + CAR_FS)
+            val v = CarModel.decode(context.assets.open(CarModel.ASSET).use { it.readBytes() })
+            val buf = java.nio.ByteBuffer.allocateDirect(v.size * 4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
+            buf.put(v).position(0)
+            carVao = gen { GLES30.glGenVertexArrays(1, it, 0) }
+            GLES30.glBindVertexArray(carVao)
+            val vbo = gen { GLES30.glGenBuffers(1, it, 0) }
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo)
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, v.size * 4, buf, GLES30.GL_STATIC_DRAW)
+            var offset = 0
+            intArrayOf(3, 3, 2, 1, 1).forEachIndexed { at, size ->
+                GLES30.glEnableVertexAttribArray(at)
+                GLES30.glVertexAttribPointer(at, size, GLES30.GL_FLOAT, false, MeshBuilder.STRIDE * 4, offset)
+                offset += size * 4
+            }
+            GLES30.glBindVertexArray(0)
+            carMaskTex = gen { GLES30.glGenTextures(1, it, 0) }
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carMaskTex)
+            texParams(GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+            val mask = context.assets.open(CarModel.MASK).use { android.graphics.BitmapFactory.decodeStream(it) } ?: error("no car mask")
+            android.opengl.GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, mask, 0)
+            GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+            mask.recycle()
+            carCount = v.size / MeshBuilder.STRIDE
+        }.onFailure { AppLog.i("reality", "Car model off: ${it.message}") }
     }
 
     /**
@@ -1578,7 +1646,7 @@ private class RealityThread(
 
     private fun chooseConfig(display: EGLDisplay): EGLConfig {
         val attribs = intArrayOf(
-            EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8,
+            EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_DEPTH_SIZE, 16,
             EGL14.EGL_RENDERABLE_TYPE, 0x40 /* EGL_OPENGL_ES3_BIT_KHR */, EGL14.EGL_NONE,
         )
         val configs = arrayOfNulls<EGLConfig>(1)
@@ -1678,6 +1746,34 @@ private class RealityThread(
         /** The map is written this many splat radii behind each splat. */
         const val OCCL_BIAS_R = 2f
         const val OCCL_UNIT = 14
+        const val CAR_UNIT = 15
+
+        // Our car's mesh, seen as the drone camera sees it (the same rays as DRONE_FS).
+        const val CAR_VS = """
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec2 aUv;
+layout(location = 3) in float aMat;
+layout(location = 4) in float aExtra;
+uniform vec3 uEye;
+uniform vec3 uFw;
+uniform vec3 uRt;
+uniform vec3 uUp;
+uniform vec2 uHalf;
+out vec3 vPos;
+out vec3 vN;
+out vec2 vUv;
+flat out float vMat;
+flat out float vExtra;
+void main() {
+    vPos = aPos; vN = aNormal; vUv = aUv; vMat = aMat; vExtra = aExtra;
+    vec3 v = aPos - uEye;
+    float z = dot(v, uFw);
+    float n = ${SPLAT_NEAR};
+    float f = ${SPLAT_FAR};
+    gl_Position = vec4(dot(v, uRt) / uHalf.x, dot(v, uUp) / uHalf.y, (z * (f + n) - 2.0 * f * n) / (f - n), z);
+}
+"""
         /** What a blocked camera still counts for where it is all there is. */
         const val OCCL_BLOCKED = 0.05f
         const val SPLAT_LIVE_Q0 = 0.05f
@@ -2831,91 +2927,58 @@ void main() {
 }
 """
 
+        // Paint in the owner's colour with the sky in it; windows, tyres, wheels, lamps and trim keep theirs.
+        val CAR_FS = """
+uniform vec3 uEye;
+uniform vec3 uCarColor;
+uniform sampler2D uCarMask; // on the body: red windows, green black trim, blue lamps
+in vec3 vPos;
+in vec3 vN;
+flat in float vMat;
+flat in float vExtra;
+void main() {
+    const vec3 sun = vec3(0.42, -0.30, 0.86);
+    vec3 n = normalize(vN);
+    vec3 v = normalize(uEye - vPos);
+    vec3 r = reflect(-v, n);
+    vec3 env = skyOf(r);
+    float diff = max(dot(n, sun), 0.0);
+    float fres = pow(1.0 - clamp(dot(v, n), 0.0, 1.0), 3.0);
+    float gloss = pow(max(dot(r, sun), 0.0), 40.0);
+    vec3 glass = vec3(0.06, 0.08, 0.10) + env * (0.20 + 0.50 * fres);
+    vec3 trim = vec3(0.04) + vec3(0.05) * diff;
+    vec3 head = vec3(0.80, 0.82, 0.80) * (0.6 + 0.4 * diff) + gloss;
+    vec3 tail = vec3(0.70, 0.06, 0.05) * (0.6 + 0.4 * diff) + env * 0.08;
+    vec3 col;
+    if (vMat < 9.5) {
+        vec3 paint = uCarColor * (0.30 + 0.70 * diff) + vec3(0.9) * gloss;
+        col = mix(paint, env, 0.08 + 0.40 * fres);
+        vec3 mk = texture(uCarMask, vUv).rgb;
+        col = mix(col, trim, mk.g);
+        col = mix(col, glass, mk.r);
+        col = mix(col, vExtra > 0.5 ? head : tail, mk.b);
+    } else if (vMat < 10.5) col = glass;
+    else if (vMat < 11.5) col = vec3(0.05) + vec3(0.06) * diff;
+    else if (vMat < 12.5) col = vec3(0.45) + vec3(0.25) * diff + 0.5 * gloss;
+    else if (vMat < 13.5) col = tail;
+    else if (vMat < 14.5) col = vec3(0.85) * (0.55 + 0.45 * diff);
+    else if (vMat < 15.5) col = trim;
+    else if (vMat < 16.5) col = head;
+    else col = vec3(0.50) + vec3(0.20) * diff + env * 0.3 + gloss;
+    o = vec4(col, 1.0);
+}
+"""
         val DRONE_FS = """
 uniform vec3 uEye;
 uniform vec3 uFw;
 uniform vec3 uRt;
 uniform vec3 uUp;
 uniform vec2 uHalf;
-uniform vec3 uCarColor;
 uniform float uSplatsOn;
 // 1: the surround bowl (D129), 0: the measured 3D world.
 uniform float uBowl;
 uniform sampler2D uSeam;
-const vec3 SUN = vec3(0.42, -0.30, 0.86);
 ${VIEW_DEPTH}
-
-// Ray against a box: distance (or -1) and the face normal.
-float box(vec3 o, vec3 d, vec3 lo, vec3 hi, out vec3 nrm) {
-    vec3 inv = 1.0 / (d + vec3(1e-6));
-    vec3 t1 = (lo - o) * inv;
-    vec3 t2 = (hi - o) * inv;
-    vec3 tn = min(t1, t2);
-    vec3 tf = max(t1, t2);
-    float a = max(max(tn.x, tn.y), tn.z);
-    float b = min(min(tf.x, tf.y), tf.z);
-    if (a > b || a < 0.0) return -1.0;
-    nrm = a == tn.x ? vec3(-sign(d.x), 0.0, 0.0) : (a == tn.y ? vec3(0.0, -sign(d.y), 0.0) : vec3(0.0, 0.0, -sign(d.z)));
-    return a;
-}
-
-// Our car as a distance field (D113; it was three boxes and four bricks): a rounded body, a
-// glasshouse with sloped screens and narrowing to the roof, wheel arches and round wheels.
-// Car frame, m: x right, y forward, z up. part: 0 paint, 1 glass, 2 tyre.
-float sdRound(vec3 p, vec3 b, float r) {
-    vec3 q = abs(p) - b + r;
-    return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
-}
-float carBody(vec3 p) {
-    float b = sdRound(p - vec3(0.0, 0.0, 0.58), vec3(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}, 0.34), 0.16);
-    // The bonnet falls towards the nose.
-    b = max(b, dot(p.yz - vec2(${QuadRig.BODY_Y}, 0.80), vec2(0.17, 0.985)));
-    // Wheel arches.
-    float wy = p.y > 0.0 ? 1.22 : -1.22;
-    float arch = max(length(p.yz - vec2(wy, 0.30)) - 0.37, 0.58 - abs(p.x));
-    return max(b, -arch);
-}
-float carCabin(vec3 p) {
-    float hx = 0.74 - 0.24 * clamp((p.z - 0.90) / 0.55, 0.0, 1.0);
-    float c = sdRound(p - vec3(0.0, -0.175, 1.165), vec3(hx, 1.125, 0.285), 0.09);
-    c = max(c, dot(p.yz - vec2(0.95, 0.92), vec2(0.632, 0.775)));   // windscreen
-    c = max(c, dot(p.yz - vec2(-1.30, 0.92), vec2(-0.834, 0.551))); // rear window
-    return c;
-}
-float carWheel(vec3 p) {
-    float wy = p.y > 0.0 ? 1.22 : -1.22;
-    vec2 q = vec2(length(p.yz - vec2(wy, 0.30)) - 0.27, abs(abs(p.x) - 0.71) - 0.08);
-    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - 0.03;
-}
-float carDist(vec3 p, out int part) {
-    float b = carBody(p);
-    float c = carCabin(p);
-    float w = carWheel(p);
-    float k = 0.06;
-    float h = clamp(0.5 + 0.5 * (c - b) / k, 0.0, 1.0);
-    float bc = mix(c, b, h) - k * h * (1.0 - h);
-    part = w < bc ? 2 : (c < b && p.z > 0.97 ? 1 : 0);
-    return min(bc, w);
-}
-float carMap(vec3 p) { int k; return carDist(p, k); }
-// Distance along the ray to our car (1e9 when missed), its normal and part.
-float carHit(vec3 e, vec3 d, out vec3 nrm, out int part) {
-    vec3 bn;
-    float t = box(e, d, vec3(-0.92, -1.95, 0.0), vec3(0.92, 1.95, 1.50), bn);
-    if (t < 0.0) return 1e9;
-    for (int i = 0; i < 64; i++) {
-        vec3 p = e + t * d;
-        float h = carDist(p, part);
-        if (h < 0.002) {
-            const vec2 k = vec2(1.0, -1.0) * 0.004;
-            nrm = normalize(k.xyy * carMap(p + k.xyy) + k.yyx * carMap(p + k.yyx) + k.yxy * carMap(p + k.yxy) + k.xxx * carMap(p + k.xxx));
-            return t;
-        }
-        t += h;
-        if (abs(p.x) > 0.95 || abs(p.y) > 2.0 || p.z > 1.55 || p.z < -0.05) break;
-    }
-    return 1e9;
-}
 
 // The surround bowl (D129): flat road out to ${SurroundShape.FLAT_M} m from our car's sides (nearer
 // where something stands, D131), then a wall
@@ -3123,33 +3186,6 @@ void main() {
     } else {
         col = mix(skyOf(d), wcol, wa);
     }
-    }
-    // Our car, lit by the sun, with the sky in the paint.
-    vec3 nrm = vec3(0.0, 0.0, 1.0);
-    int part = 0;
-    float tcar = carHit(e, d, nrm, part);
-    if (part == 1 && nrm.z > 0.75) part = 0; // the roof is paint
-    if (tcar < tp) {
-        vec3 hp = e + tcar * d;
-        vec3 r = reflect(d, nrm);
-        vec3 env = skyOf(r);
-        float diff = max(dot(nrm, SUN), 0.0);
-        float fres = pow(1.0 - max(dot(-d, nrm), 0.0), 3.0);
-        vec3 body = uCarColor * (hp.z < 0.42 ? 0.45 : 1.0);
-        vec3 paint = body * (0.30 + 0.70 * diff) + vec3(0.9) * pow(max(dot(r, SUN), 0.0), 40.0);
-        if (nrm.y < -0.5 && hp.z > 0.66 && hp.z < 0.84 && abs(hp.x) > 0.48) paint = vec3(0.75, 0.06, 0.05); // tail lights
-        if (nrm.y > 0.4 && hp.z > 0.62 && hp.z < 0.80 && abs(hp.x) > 0.45) paint = vec3(0.92, 0.92, 0.86); // headlights
-        if (part == 2) {
-            // Tyre, with a lighter wheel in it on the outer side.
-            float wy = hp.y > 0.0 ? 1.22 : -1.22;
-            bool rim = abs(nrm.x) > 0.7 && length(hp.yz - vec2(wy, 0.30)) < 0.17;
-            col = (rim ? vec3(0.42) : vec3(0.05)) + vec3(rim ? 0.25 : 0.06) * diff;
-        }
-        else if (part == 1) col = vec3(0.06, 0.08, 0.10) + env * (0.25 + 0.5 * fres);
-        else col = mix(paint, env, 0.10 + 0.45 * fres);
-        // Edges a touch darker, so the shape reads.
-        col *= 0.88 + 0.12 * abs(dot(nrm, vec3(0.0, 0.0, 1.0)));
-        td = tcar;
     }
     o = vec4(col, 1.0);
     gl_FragDepth = td > 1e8 ? 1.0 : viewDepth(td * dot(d, uFw));

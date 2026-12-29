@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -35,6 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,8 +54,10 @@ import androidx.core.content.FileProvider
 import app.kite.probe.backup.Backups
 import app.kite.probe.core.HealthVerdict
 import app.kite.probe.domain.model.DeviceKind
+import app.kite.probe.domain.model.DeviceRole
 import app.kite.probe.domain.model.FamilyMember
 import app.kite.probe.domain.usecase.FamilyRules
+import app.kite.probe.family.CarLink
 import app.kite.probe.family.FamilyStore
 import app.kite.probe.log.AppLog
 import app.kite.probe.trip.Drive
@@ -60,6 +65,7 @@ import java.io.File
 import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -103,7 +109,8 @@ fun FamilyScreen(onBack: () -> Unit, onBackup: () -> Unit, onReport: () -> Unit)
             }
             if (moving) PlainText("Park to send or change anything here.")
         }
-        item { DeviceRole(moving) }
+        item { DeviceRoleChoice(moving) }
+        item { CarLinkSection(moving) }
         item {
             SectionTitle("Family (${members.size} of ${FamilyRules.MAX})")
             if (members.isEmpty()) PlainText("Add the people who use this car. The list stays on this device and goes into backups.", muted = true)
@@ -158,14 +165,6 @@ fun FamilyScreen(onBack: () -> Unit, onBackup: () -> Unit, onReport: () -> Unit)
                 OutlinedButton(enabled = !moving, onClick = { openSettings(context, Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS) }) { Text("Wi-Fi (on the tablet)") }
             }
         }
-        item {
-            SectionTitle("Coming next")
-            PlainText(
-                "A direct link between Kite on the car tablet and Kite on family phones, over Wi-Fi Direct, with no internet and no server: " +
-                    "pair once with a code shown on the car tablet; then car data, trips and camera videos sync by themselves when a family phone is near the car.",
-                muted = true,
-            )
-        }
     }
     editing?.let { m ->
         MemberDialog(m, onDismiss = { editing = null }) { saved ->
@@ -191,26 +190,112 @@ fun FamilyScreen(onBack: () -> Unit, onBackup: () -> Unit, onReport: () -> Unit)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DeviceRole(moving: Boolean) {
+private fun DeviceRoleChoice(moving: Boolean) {
     val context = LocalContext.current
     SectionTitle("This device")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = FamilyStore.roleChosen && FamilyStore.isCarTablet, enabled = !moving,
-            onClick = { FamilyStore.setCarTablet(context, true) }, label = { Text("The car tablet") },
-        )
-        FilterChip(
-            selected = FamilyStore.roleChosen && !FamilyStore.isCarTablet, enabled = !moving,
-            onClick = { FamilyStore.setCarTablet(context, false) }, label = { Text("A family phone or tablet") },
-        )
+        DeviceRole.entries.forEach { r ->
+            FilterChip(
+                selected = CarLink.role == r, enabled = !moving,
+                onClick = { CarLink.chooseRole(context, r) },
+                label = { Text(r.label) },
+            )
+        }
     }
     PlainText(
-        when {
-            !FamilyStore.roleChosen -> "Tell Kite which one this is."
-            FamilyStore.isCarTablet -> "The car tablet keeps the car's data; family phones send to it and get copies from it."
-            else -> "This phone gets copies of the car's data from the car tablet, and sends photos and backups to it."
-        },
+        if (CarLink.role == DeviceRole.CAR) "The screen in the car. It takes the car's details from your phone."
+        else "Your phone. It can send your car's details to the screen in the car.",
         muted = true,
+    )
+}
+
+/** The link between the phone and the car screen (D157), over Bluetooth with no internet. */
+@Composable
+private fun CarLinkSection(moving: Boolean) {
+    val context = LocalContext.current
+    var tick by remember { mutableStateOf(0) }
+    var choosing by remember { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        tick++
+        CarLink.onOpen(context)
+    }
+    val problem = remember(tick, CarLink.role) { CarLink.problem(context) }
+    val car = CarLink.role == DeviceRole.CAR
+    // Coming back from Android's Bluetooth page: look again.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2000)
+            tick++
+            if (CarLink.role == DeviceRole.CAR && !CarLink.listening) CarLink.startListening(context)
+        }
+    }
+    SectionTitle(if (car) "Get my car from my phone" else "Send my car to the car screen")
+    PlainText(
+        if (car) "1. Pair your phone with this screen in Android's Bluetooth settings (once). " +
+            "2. On the phone: Kite, Settings, Connect to family, choose this screen. " +
+            "3. Tap Allow here. After that your car comes across by itself whenever Kite opens on the phone near the car."
+        else "1. Pair this phone with the car screen in Android's Bluetooth settings (once). " +
+            "2. Choose the car screen below, with Kite open on it. 3. Tap Allow on the car screen. " +
+            "After that Kite sends your car by itself whenever you open it near the car.",
+        muted = true,
+    )
+    if (problem != null) {
+        PlainText(problem)
+        if (!CarLink.allowed(context)) {
+            OutlinedButton(enabled = !moving, onClick = { permission.launch(Perms.BLUETOOTH) }) { Text("Allow Nearby devices") }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(enabled = !moving, onClick = { openSettings(context, Settings.ACTION_BLUETOOTH_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS) }) { Text("Bluetooth settings") }
+    }
+    if (car) {
+        PlainText(if (CarLink.listening) "Waiting for your phone." else "Not listening yet.")
+        val phones = remember(tick) { CarLink.allowedPhones(context).size }
+        if (phones > 0) {
+            PlainText("Allowed: $phones phone${if (phones == 1) "" else "s"}.", muted = true)
+            OutlinedButton(enabled = !moving, onClick = { CarLink.forgetPhones(context); tick++ }) { Text("Forget them") }
+        }
+    } else {
+        val chosen = CarLink.car
+        PlainText(if (chosen == null) "No car screen chosen yet." else "Car screen: ${chosen.name}")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled = !moving && problem == null, onClick = { choosing = true }) { Text(if (chosen == null) "Choose the car screen" else "Change") }
+            if (chosen != null) {
+                OutlinedButton(enabled = !moving && !CarLink.sending, onClick = { CarLink.send(context, onlyIfChanged = false) }) { Text("Send now") }
+            }
+        }
+    }
+    if (CarLink.note.isNotEmpty()) PlainText(CarLink.note)
+    if (choosing) {
+        val devices = remember(tick) { CarLink.paired(context) }
+        AlertDialog(
+            onDismissRequest = { choosing = false },
+            title = { Text("Which one is the car screen?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (devices.isEmpty()) Text("Nothing is paired yet. Pair the car screen in Bluetooth settings first.")
+                    devices.forEach { d ->
+                        TextButton(onClick = { choosing = false; CarLink.chooseCar(context, d) }, modifier = Modifier.fillMaxWidth()) { Text(d.name) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { choosing = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** The car screen's question when a new phone wants to send its car. Shown over any page. */
+@Composable
+fun CarLinkPrompt() {
+    val r = CarLink.request ?: return
+    val what = listOfNotNull(r.car.make, r.car.model, r.car.variant).joinToString(" ").ifEmpty { r.car.name }
+    AlertDialog(
+        onDismissRequest = { CarLink.decide(false) },
+        title = { Text("Take car details from ${r.from}?") },
+        text = { Text("$what\n\nAllow once, and this phone can update the car's details here.") },
+        confirmButton = { TextButton(onClick = { CarLink.decide(true) }) { Text("Allow") } },
+        dismissButton = { TextButton(onClick = { CarLink.decide(false) }) { Text("No") } },
     )
 }
 

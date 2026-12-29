@@ -75,6 +75,8 @@ fun DialGauge(
     redFrom: Double? = null,
     tickLabel: (Double) -> String = { it.toInt().toString() },
     secondary: String? = null,
+    /** The speed on a picture: the theme's arc or segments around one large number, no ticks. */
+    compact: Boolean = false,
 ) {
     val p = LocalPalette.current
     val measurer = rememberTextMeasurer()
@@ -86,24 +88,37 @@ fun DialGauge(
 
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
+            val marks = if (compact) emptyList() else ticks.map { frac(it) to tickLabel(it) }
             when (p.gauge) {
-                GaugeStyle.CLASSIC -> arcDial(p, f, red, 150f, 240f, 0.05f, ticks.map { frac(it) to tickLabel(it) }, measurer, tickStyle, needle = true, tickLabels = true)
-                GaugeStyle.HALF -> arcDial(p, f, red, 180f, 180f, 0.06f, ticks.map { frac(it) to tickLabel(it) }, measurer, tickStyle, needle = true, tickLabels = true)
-                GaugeStyle.RING -> arcDial(p, f, red, 135f, 270f, 0.09f, ticks.map { frac(it) to tickLabel(it) }, measurer, tickStyle, needle = false, tickLabels = true)
+                GaugeStyle.CLASSIC -> arcDial(p, f, red, 150f, 240f, 0.05f, marks, measurer, tickStyle, needle = !compact, tickLabels = !compact)
+                GaugeStyle.HALF -> arcDial(p, f, red, 180f, 180f, 0.06f, marks, measurer, tickStyle, needle = !compact, tickLabels = !compact)
+                GaugeStyle.RING -> arcDial(p, f, red, 135f, 270f, 0.09f, marks, measurer, tickStyle, needle = false, tickLabels = !compact)
                 GaugeStyle.MINIMAL -> arcDial(p, f, red, 120f, 300f, 0.015f, emptyList(), measurer, tickStyle, needle = false, tickLabels = false)
                 GaugeStyle.DIGITAL -> segments(p, f, red)
             }
         }
         val digital = p.gauge == GaugeStyle.DIGITAL
         val half = p.gauge == GaugeStyle.HALF
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(top = if (digital) 0.dp else if (half) size * 0.30f else size * 0.42f),
-        ) {
-            val big = if (digital || p.gauge == GaugeStyle.MINIMAL) size.value / 4.2 else size.value / 6.5
-            Text(valueText, fontSize = big.sp, fontWeight = if (p.gauge == GaugeStyle.MINIMAL) FontWeight.Light else FontWeight.Bold, color = if (digital) p.accent.c() else p.text.c())
-            Text(unit, fontSize = (size.value / 18).sp, color = p.muted.c())
-            Text(label, fontSize = (size.value / 18).sp, color = p.muted.c())
+        val down = when {
+            digital -> 0.dp
+            compact -> if (half) size * 0.12f else 0.dp
+            half -> size * 0.30f
+            else -> size * 0.42f
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = down)) {
+            val big = when {
+                compact -> size.value / 2.9
+                digital || p.gauge == GaugeStyle.MINIMAL -> size.value / 4.2
+                else -> size.value / 6.5
+            }
+            val small = if (compact) size.value / 11 else size.value / 18
+            Text(
+                valueText, fontSize = big.sp, lineHeight = big.sp, maxLines = 1, softWrap = false,
+                fontWeight = if (p.gauge == GaugeStyle.MINIMAL) FontWeight.Light else FontWeight.Bold,
+                color = if (digital) p.accent.c() else p.text.c(),
+            )
+            Text(unit, fontSize = small.sp, color = p.muted.c())
+            if (label.isNotEmpty()) Text(label, fontSize = small.sp, color = p.muted.c())
             if (secondary != null) Text(secondary, fontSize = (size.value / 16).sp, color = p.accent.c())
         }
     }

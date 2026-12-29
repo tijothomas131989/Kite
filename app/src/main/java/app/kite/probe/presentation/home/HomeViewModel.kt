@@ -17,8 +17,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-/** One status icon: a short label and how it looks. */
-data class StatusChip(val label: String, val tone: Tone)
+/** One status icon: what it says in words, how it looks, and the little Home writes beside the icon. */
+data class StatusChip(val label: String, val tone: Tone, val short: String? = null)
 
 /** A value for the middle column, with its warning tone. */
 data class Reading(val label: String, val value: String, val tone: Tone = Tone.OK, val fraction: Float? = null)
@@ -31,6 +31,8 @@ data class HomeUiState(
     val gps: StatusChip = StatusChip("GPS", Tone.OFF),
     /** "NE 42°"; null when the heading is unknown. */
     val heading: StatusChip? = null,
+    /** The same heading in degrees, to turn its arrow. */
+    val headingDegrees: Float = 0f,
     val obd: StatusChip = StatusChip("OBD", Tone.OFF),
     val bluetooth: StatusChip? = null,
     val voltage: StatusChip? = null,
@@ -73,11 +75,16 @@ class HomeViewModel(source: HomeSource) : ViewModel() {
                 gps = when {
                     !i.gpsOn -> StatusChip("GPS off", Tone.OFF)
                     !i.gpsFix -> StatusChip("GPS …", Tone.SEARCHING)
-                    else -> StatusChip("GPS ${i.satellites ?: 0}", Tone.OK)
+                    else -> StatusChip("GPS ${i.satellites ?: 0}", Tone.OK, "${i.satellites ?: 0}")
                 },
                 heading = i.heading?.let { h ->
-                    StatusChip("${HeadingRules.name16(h.degrees)} ${h.degrees.roundToInt() % 360}°", if (h.source.trusted) Tone.OK else Tone.SEARCHING)
+                    StatusChip(
+                        "${HeadingRules.name16(h.degrees)} ${h.degrees.roundToInt() % 360}°",
+                        if (h.source.trusted) Tone.OK else Tone.SEARCHING,
+                        HeadingRules.name16(h.degrees),
+                    )
                 },
+                headingDegrees = i.heading?.degrees ?: 0f,
                 obd = when {
                     i.demo -> StatusChip("OBD demo", Tone.WARN)
                     else -> when (i.obd) {
@@ -91,10 +98,11 @@ class HomeViewModel(source: HomeSource) : ViewModel() {
                 bluetooth = i.bluetoothOn?.let { StatusChip(if (it) "BT" else "BT off", if (it) Tone.OK else Tone.OFF) },
                 voltage = c?.voltage?.let { v ->
                     val bad = CarLimits.voltageBad(v, c.engineRunning) == true
-                    StatusChip(String.format(Locale.ENGLISH, "%.1f V", v), if (bad) Tone.BAD else Tone.OK)
+                    val text = String.format(Locale.ENGLISH, "%.1f V", v)
+                    StatusChip(text, if (bad) Tone.BAD else Tone.OK, text)
                 },
                 deviceTemp = i.deviceTempC?.let { t ->
-                    StatusChip("${t.roundToInt()}°C", if (t >= CarLimits.DEVICE_HOT_C) Tone.BAD else Tone.OK)
+                    StatusChip("${t.roundToInt()}°C", if (t >= CarLimits.DEVICE_HOT_C) Tone.BAD else Tone.OK, "${t.roundToInt()}°")
                 },
                 warnings = HomeRules.warningCount(lamps, i.deviceTempC),
                 demo = i.demo,

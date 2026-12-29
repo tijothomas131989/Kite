@@ -108,15 +108,15 @@ Forms stay locked while moving, as today. The present home stays reachable until
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Changed on 29 Dec 2026 (D156), from the owner's screenshot:
+Changed on 29 Dec 2026 (D156, D159), from the owner's screenshots:
 
 - The warning strip is gone. The "⚠" count in the top bar says how many warnings there are, red when one is serious, and opens them when parked.
-- The eight cards are a small column on the left.
-- One button on the right shows the view in use; each tap goes to the next one. In the two camera views an arrow on each side turns the view.
-- Themes are Kite's present ones. Buttons and cards at least 48 dp.
+- **Icons only.** No panels, chips or card backgrounds anywhere on Home. Readings are an icon, a number and a thin bar, in a column at the left edge; the view button and the other buttons are bare icons at the right edge. Over the camera or the map they are light with a dark outline.
+- One icon on the right shows the view in use; each tap goes to the next one, and its name shows for a moment. In the two camera views an arrow on each side turns the view.
+- Every gauge, the compass and the icons follow the chosen theme. Buttons are at least 48 dp.
+- The car on Home is Kite's own 3D tall hatchback, in the colour chosen in Car settings (D158).
 - Dragging on the view turns the view. Pages change with the dots, or by a swipe from the screen's edge.
 - A value the car does not give shows "–". Nothing is invented.
-- REC shows recording, stopped or problem in words, never colour alone.
 
 **The view button**, in the order it goes round:
 
@@ -126,6 +126,7 @@ Changed on 29 Dec 2026 (D156), from the owner's screenshot:
 | Fisheye | the raw camera picture | All, Front, Right, Back, Left | Reality view "as recorded" |
 | Corrected | lens curve removed, drag to look | Front, Right, Back, Left | Reality view "Real" |
 | Bowl | the four pictures wrapped round the car | – | Reality view "3D drone" |
+| My car | the car in its colour; arrows turn it | Around the car | Home (D158) |
 | Dials | two large dials and the readings | – | Home |
 
 The measured depth world (the "3D test") is no longer on the wide Home; it is opened from the Files page.

@@ -164,20 +164,34 @@ class WorldGeometryTest {
         for (i in 0 until 11) assertEquals(i.toFloat(), all[i * MeshBuilder.STRIDE], 0f)
     }
 
-    @Test fun carModelIsClosedAndSized() {
-        val v = CarModel.build()
-        assertEquals(0, (v.size / MeshBuilder.STRIDE) % 3)
-        var x0 = 0f; var x1 = 0f; var y0 = 0f; var y1 = 0f; var z1 = 0f
+    @Test fun carModelFileDecodesToTheRightSize() {
+        // The model tools/car/build_car.py writes; unit tests run in the app module.
+        val v = CarModel.decode(java.io.File("src/main/assets/${CarModel.ASSET}").readBytes())
+        val n = v.size / MeshBuilder.STRIDE
+        assertEquals(0, n % 3)
+        var y0 = 0f; var y1 = 0f; var tyre = 0f; var roof = 0f
         val mats = HashSet<Int>()
-        for (i in 0 until v.size / MeshBuilder.STRIDE) {
+        var front = 0
+        for (i in 0 until n) {
             val o = i * MeshBuilder.STRIDE
-            x0 = minOf(x0, v[o]); x1 = maxOf(x1, v[o]); y0 = minOf(y0, v[o + 1]); y1 = maxOf(y1, v[o + 1]); z1 = maxOf(z1, v[o + 2])
-            mats += v[o + 8].toInt()
+            y0 = minOf(y0, v[o + 1]); y1 = maxOf(y1, v[o + 1])
+            val m = v[o + 8].toInt()
+            mats += m
+            if (m == Mat.TYRE.toInt()) tyre = maxOf(tyre, abs(v[o]))
+            if (m == Mat.PAINT.toInt()) roof = maxOf(roof, v[o + 2])
+            assertTrue(v[o + 6] in 0f..1f && v[o + 7] in 0f..1f)
+            assertTrue(v[o + 9] == 0f || v[o + 9] == 1f)
+            if (v[o + 9] == 1f) front++
         }
         assertEquals(CarModel.LENGTH, y1 - y0, 0.1f)
-        assertEquals(CarModel.WIDTH, x1 - x0, 0.1f)
-        assertTrue("height $z1", z1 in 1.4f..1.6f)
-        for (m in listOf(Mat.PAINT, Mat.GLASS, Mat.TYRE, Mat.TAIL)) assertTrue("material $m", m.toInt() in mats)
+        assertEquals(CarModel.WIDTH, tyre * 2, 0.1f) // the mirrors stick out further
+        assertTrue("roof $roof", roof in 1.55f..1.75f)
+        assertTrue("front of the body $front", front in 1000 until n / 2)
+        for (m in listOf(Mat.PAINT, Mat.TYRE, Mat.RIM, Mat.TAIL, Mat.PLATE, Mat.TRIM, Mat.CHROME)) assertTrue("material $m", m.toInt() in mats)
         assertEquals(CarModel.CHEVRONS * 6, CarModel.chevrons().size / MeshBuilder.STRIDE)
+    }
+
+    @Test(expected = IllegalArgumentException::class) fun carModelRefusesACutFile() {
+        CarModel.decode(java.io.File("src/main/assets/${CarModel.ASSET}").readBytes().copyOf(1000))
     }
 }

@@ -8,31 +8,19 @@ import app.kite.probe.domain.model.FamilyMember
 import app.kite.probe.domain.usecase.FamilyRules
 
 /**
- * Connect to family (D71): this device's role and the family list, in prefs `family`
- * on this device (and in backups). No account and no server.
+ * Connect to family (D71): the family list, in prefs `family` on this device (and
+ * in backups). No account and no server. What this device is (car screen or
+ * phone) lives in [CarLink] (D157).
  */
 object FamilyStore {
     const val PREFS = "family"
 
     var members by mutableStateOf<List<FamilyMember>>(emptyList())
         private set
-    /** True when this device is the car tablet (the hub); else a family phone or tablet. */
-    var isCarTablet by mutableStateOf(false)
-        private set
-    var roleChosen by mutableStateOf(false)
-        private set
 
     fun load(context: Context) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         members = FamilyRules.decode(p.getString("members", "") ?: "")
-        roleChosen = p.contains("car_tablet")
-        isCarTablet = p.getBoolean("car_tablet", false)
-    }
-
-    fun setCarTablet(context: Context, on: Boolean) {
-        isCarTablet = on
-        roleChosen = true
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("car_tablet", on).apply()
     }
 
     fun save(context: Context, m: FamilyMember): String? =

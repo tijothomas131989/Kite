@@ -8,6 +8,13 @@ import app.kite.probe.domain.model.CarColour
  * its last colour word. Either way it is a screen colour, not a paint code.
  */
 object CarColours {
+    /** Offered when Kite does not know the maker's colours for the car. */
+    val COMMON: List<CarColour> = listOf(
+        CarColour("White", "#F2F2EE"), CarColour("Silver", "#C4C7CA"), CarColour("Grey", "#6E7275"),
+        CarColour("Black", "#1B1C1E"), CarColour("Blue", "#2D5DA8"), CarColour("Red", "#B3202A"),
+        CarColour("Maroon", "#6B1E24"), CarColour("Orange", "#E2682A"), CarColour("Yellow", "#E8C22E"),
+        CarColour("Brown", "#6B4B36"), CarColour("Beige", "#CDBB99"), CarColour("Green", "#3F6B47"),
+    )
     /** "#a1b2c3", "A1B2C3" -> "#A1B2C3"; anything else -> null. */
     fun cleanHex(text: String?): String? {
         val t = text.orEmpty().trim().removePrefix("#")

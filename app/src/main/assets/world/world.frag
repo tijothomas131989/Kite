@@ -15,6 +15,7 @@ uniform vec3 uBounce;      // light from the ground below
 uniform vec3 uFogColor;
 uniform float uFogDensity;
 uniform vec3 uCarColor;
+uniform sampler2D uCarMask; // on the car's body: red windows, green black trim, blue lamps
 uniform float uNight;
 uniform vec2 uOrigin;      // the build origin in map metres, so patterns never jump
 uniform sampler2D uLand;   // land kinds around the origin, one byte per cell
@@ -40,6 +41,8 @@ const float M_RIM = 12.0;
 const float M_TAIL = 13.0;
 const float M_PLATE = 14.0;
 const float M_TRIM = 15.0;
+const float M_HEAD = 16.0;
+const float M_CHROME = 19.0;
 const float M_CHEVRON = 17.0;
 const float M_HILLS = 18.0;
 const float M_ROUTE = 20.0;
@@ -242,10 +245,22 @@ void main() {
         a *= 0.65 + 0.35 * (1.0 - d * 0.8);
         col = shade(a, sn, 0.04, 10.0, sh);
     } else if (is(M_PAINT)) {
+        // The car's body: the owner's paint, with the windows, trim and lamps where the mask says.
+        vec3 mk = texture(uCarMask, vUv).rgb;
         vec3 a = lin(uCarColor);
         float f = 0.04 + 0.96 * pow(1.0 - max(dot(v, n), 0.0), 5.0);
         col = shade(a, n, 1.2, 90.0, sh);
         col = mix(col, envAt(reflect(-v, n)) * 0.8, f * 0.6);
+        col = mix(col, shade(lin(vec3(0.05)), n, 0.2, 20.0, sh), mk.g);
+        float fg = 0.08 + 0.92 * pow(1.0 - max(dot(v, n), 0.0), 5.0);
+        vec3 glass = mix(lin(vec3(0.02, 0.025, 0.03)), envAt(reflect(-v, n)), max(fg, 0.18));
+        glass += uSunColor * pow(max(dot(n, normalize(v + uSunDir)), 0.0), 200.0) * 2.0 * sh;
+        col = mix(col, glass, mk.r);
+        // Head lamps on the front half, tail lamps on the back.
+        vec3 lamp = vExtra > 0.5
+            ? shade(lin(vec3(0.80, 0.82, 0.85)), n, 1.5, 120.0, sh) + envAt(reflect(-v, n)) * 0.25 + lin(vec3(1.0, 0.95, 0.8)) * uNight * 1.5
+            : lin(vec3(0.60, 0.04, 0.03)) * (0.7 + 1.3 * uNight) + envAt(reflect(-v, n)) * 0.1;
+        col = mix(col, lamp, mk.b);
     } else if (is(M_GLASS)) {
         float f = 0.08 + 0.92 * pow(1.0 - max(dot(v, n), 0.0), 5.0);
         col = mix(lin(vec3(0.02, 0.025, 0.03)), envAt(reflect(-v, n)), max(f, 0.18));
@@ -253,13 +268,15 @@ void main() {
     } else if (is(M_TYRE)) {
         col = shade(lin(vec3(0.05, 0.05, 0.05)), n, 0.05, 8.0, sh);
     } else if (is(M_RIM)) {
-        float spokes = step(0.5, fract(atan(vUv.y - 0.5, vUv.x - 0.5) * 0.955));
-        col = shade(lin(vec3(0.62, 0.63, 0.65)) * (0.7 + 0.3 * spokes), n, 1.0, 60.0, sh);
+        col = shade(lin(vec3(0.62, 0.63, 0.65)), n, 1.0, 60.0, sh);
+    } else if (is(M_CHROME)) {
+        col = shade(lin(vec3(0.55, 0.56, 0.58)), n, 1.5, 120.0, sh) + envAt(reflect(-v, n)) * 0.3;
+    } else if (is(M_HEAD)) {
+        col = shade(lin(vec3(0.80, 0.82, 0.85)), n, 1.5, 120.0, sh) + envAt(reflect(-v, n)) * 0.25;
     } else if (is(M_TAIL)) {
         col = lin(vec3(0.75, 0.05, 0.04)) * (0.6 + 1.4 * uNight) + envAt(reflect(-v, n)) * 0.1;
     } else if (is(M_PLATE)) {
-        float txt = step(0.25, vUv.y) * step(vUv.y, 0.75) * step(0.12, vUv.x) * step(vUv.x, 0.88) * step(0.35, fract(vUv.x * 9.0));
-        col = shade(mix(lin(vec3(0.92, 0.92, 0.9)), vec3(0.02), txt), n, 0.2, 20.0, sh);
+        col = shade(lin(vec3(0.88, 0.88, 0.86)), n, 0.2, 20.0, sh); // blank: no number
     } else if (is(M_TRIM)) {
         col = shade(lin(vec3(0.07, 0.07, 0.08)), n, 0.1, 12.0, sh);
     } else if (is(M_CHEVRON)) {

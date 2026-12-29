@@ -301,7 +301,8 @@ private fun PageDots(
         }
         // Over the map: no box behind, white text with a shadow (owner, 18 Dec).
         if (overMap) Text(current.title, style = mapText(13.sp), modifier = Modifier.padding(start = 10.dp))
-        else Text(current.title, fontSize = 13.sp, color = pal.muted.c(), modifier = Modifier.padding(start = 10.dp))
+        // Home shows icons only (D159): no name beside its dots.
+        else if (current != KitePage.HOME) Text(current.title, fontSize = 13.sp, color = pal.muted.c(), modifier = Modifier.padding(start = 10.dp))
     }
 }
 

@@ -100,7 +100,7 @@ object ScreenshotHook {
         }
         if (app.kite.probe.family.FamilyStore.members.isEmpty()) {
             // A sample family for the Connect to family shot (D71).
-            app.kite.probe.family.FamilyStore.setCarTablet(context, true)
+            app.kite.probe.family.CarLink.chooseRole(context, app.kite.probe.domain.model.DeviceRole.CAR)
             app.kite.probe.family.FamilyStore.save(context, app.kite.probe.domain.model.FamilyMember("s1", "Thomas", "owner", app.kite.probe.domain.model.DeviceKind.PHONE))
             app.kite.probe.family.FamilyStore.save(context, app.kite.probe.domain.model.FamilyMember("s2", "Anu", "daughter", app.kite.probe.domain.model.DeviceKind.TABLET))
         }
