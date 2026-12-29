@@ -16,6 +16,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.kite.probe.domain.usecase.CarModel
+import app.kite.probe.domain.usecase.Mat
+import app.kite.probe.domain.usecase.RoadGraph
 import app.kite.probe.domain.usecase.ChaseCamera
 import app.kite.probe.domain.usecase.Mat4
 import app.kite.probe.domain.usecase.MeshBuilder
@@ -240,6 +242,16 @@ internal class WorldRenderer(
     private var shownQuick = false
     private var shownLandHalf = 0f
 
+    /** The route of the directions as x, y pairs in the map's metres, or null. */
+    @Volatile private var route: FloatArray? = null
+    private var routeDrawn: FloatArray? = null
+    private var routeOx = 0f; private var routeOy = 0f
+    private var routeVao = 0; private var routeVbo = 0; private var routeCount = 0
+
+    fun setRoute(xy: FloatArray?) {
+        route = xy
+    }
+
     fun release() {
         worker.shutdownNow()
     }
@@ -290,6 +302,10 @@ internal class WorldRenderer(
             worldVbo = genBuffer()
             worldVao = meshVao(worldVbo)
             worldCount = 0
+            routeVbo = genBuffer()
+            routeVao = meshVao(routeVbo)
+            routeCount = 0
+            routeDrawn = null
 
             val tri = floatArrayOf(-1f, -1f, 3f, -1f, -1f, 3f)
             val skyVbo = upload(0, tri)
@@ -460,11 +476,17 @@ internal class WorldRenderer(
             GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         }
         if (worldCount > flatCount) GLES30.glDrawArrays(GLES30.GL_TRIANGLES, flatCount, worldCount - flatCount)
-        world.mat("uModel", carM)
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
         GLES30.glDepthMask(false)
-        drawMesh(chevVao, chevCount)
+        val way = route
+        if (way !== routeDrawn || ox != routeOx || oy != routeOy) buildRoute(way, ox, oy)
+        if (routeCount > 0) {
+            // The way ahead lies on the road; the arrows would only repeat it.
+            drawMesh(routeVao, routeCount)
+        }
+        world.mat("uModel", carM)
+        if (routeCount == 0) drawMesh(chevVao, chevCount)
         GLES30.glDepthMask(true)
         GLES30.glDisable(GLES30.GL_BLEND)
         drawMesh(carVao, carCount)
@@ -501,6 +523,46 @@ internal class WorldRenderer(
         } catch (t: Throwable) {
             building = false // the worker was shut down: the view is going away
         }
+    }
+
+    /** A ribbon along the route near the build origin, lying on the ground. Made only when either changes. */
+    private fun buildRoute(way: FloatArray?, ox: Float, oy: Float) {
+        routeDrawn = way
+        routeOx = ox; routeOy = oy
+        routeCount = 0
+        if (way == null) return
+        val mb = MeshBuilder(512)
+        var i = 0
+        while (i + 3 < way.size && mb.vertices < ROUTE_VERTICES) {
+            val ax = way[i] - ox; val ay = way[i + 1] - oy
+            val bx = way[i + 2] - ox; val by = way[i + 3] - oy
+            i += 2
+            if (minOf(abs(ax), abs(bx)) > ROUTE_REACH_M || minOf(abs(ay), abs(by)) > ROUTE_REACH_M) continue
+            val len = RoadGraph.dist(ax, ay, bx, by)
+            if (len < 0.05f) continue
+            // Half a ribbon width sideways; short pieces so it follows the ground.
+            val sx = (by - ay) / len * ROUTE_HALF_M; val sy = -(bx - ax) / len * ROUTE_HALF_M
+            val pieces = (len / 8f).toInt() + 1
+            for (k in 0 until pieces) {
+                val t0 = k.toFloat() / pieces; val t1 = (k + 1).toFloat() / pieces
+                val x0 = ax + (bx - ax) * t0; val y0 = ay + (by - ay) * t0
+                val x1 = ax + (bx - ax) * t1; val y1 = ay + (by - ay) * t1
+                val z0 = (if (terrain.real) terrain.at(x0, y0) + WorldGeometry.TERRAIN_LIFT else 0f) + 0.25f
+                val z1 = (if (terrain.real) terrain.at(x1, y1) + WorldGeometry.TERRAIN_LIFT else 0f) + 0.25f
+                mb.quad(
+                    x0 + sx, y0 + sy, z0, 1f, 0f, x1 + sx, y1 + sy, z1, 1f, 1f,
+                    x1 - sx, y1 - sy, z1, 0f, 1f, x0 - sx, y0 - sy, z0, 0f, 0f,
+                    0f, 0f, 1f, Mat.ROUTE, 0f,
+                )
+            }
+        }
+        if (mb.vertices == 0) return
+        val data = mb.toArray()
+        val buf = ByteBuffer.allocateDirect(data.size * 4).order(ByteOrder.nativeOrder())
+        buf.asFloatBuffer().put(data)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, routeVbo)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, data.size * 4, buf, GLES30.GL_STATIC_DRAW)
+        routeCount = mb.vertices
     }
 
     /** Uploads a build chunk by chunk through one small buffer, then forgets the mesh. */
@@ -650,6 +712,9 @@ internal class WorldRenderer(
     companion object {
         /** Build the world again when the car is this far (metres, along x or y) from the last build. */
         const val REBUILD_M = 160f
+        const val ROUTE_REACH_M = 700f
+        const val ROUTE_HALF_M = 1.3f
+        const val ROUTE_VERTICES = 6000
         const val SHADOW = 2048
         const val NEAR = 0.8f
         const val FAR = 4000f

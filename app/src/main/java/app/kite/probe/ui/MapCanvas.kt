@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +50,7 @@ import app.kite.probe.domain.model.Shapes
 import app.kite.probe.domain.model.WaterwayKind
 import app.kite.probe.domain.usecase.LocalProjection
 import app.kite.probe.domain.usecase.MapLevels
+import app.kite.probe.drive.RoutePath
 import app.kite.probe.domain.usecase.RoadStyle
 import app.kite.probe.domain.usecase.TrackBuffer
 import kotlin.math.PI
@@ -243,6 +245,10 @@ fun RealMap(
     fullBleed: Boolean = false,
     /** Room kept free for the page's own buttons over the map (top row, page dots). */
     chrome: PaddingValues = PaddingValues(0.dp),
+    /** The route of the directions, in degrees. */
+    route: RoutePath? = null,
+    /** A spot pressed and held: latitude and longitude. */
+    onHold: ((Double, Double) -> Unit)? = null,
 ) {
     val pal = LocalPalette.current
     val colors = remember(pal.dark) { MapColors(pal.dark) }
@@ -258,6 +264,12 @@ fun RealMap(
     val following = follow && car != null
     val carNow by rememberUpdatedState(car)
     val rotNow by rememberUpdatedState(rot)
+    val holdNow by rememberUpdatedState(onHold)
+    val frameNow by rememberUpdatedState(scene.frame)
+    // The route in the frame's metres, made again only when the route or the frame changes.
+    val routeXy = remember(route, frameKey) {
+        route?.let { r -> FloatArray(r.lat.size * 2) { i -> if (i % 2 == 0) scene.frame.x(r.lon[i / 2]) else scene.frame.y(r.lat[i / 2]) } }
+    }
 
     Box(modifier.clipToBounds().background(androidx.compose.ui.graphics.Color(colors.sea), RoundedCornerShape(if (fullBleed) 0.dp else 16.dp))) {
         Canvas(
@@ -289,6 +301,16 @@ fun RealMap(
                         } while (event.changes.any { it.pressed })
                     }
                 }
+                .pointerInput(Unit) {
+                    detectTapGestures(onLongPress = { at ->
+                        val hold = holdNow ?: return@detectTapGestures
+                        val back = android.graphics.Matrix()
+                        if (!tools.m.invert(back)) return@detectTapGestures
+                        val pt = floatArrayOf(at.x, at.y)
+                        back.mapPoints(pt)
+                        hold(frameNow.lat(pt[1]), frameNow.lon(pt[0]))
+                    })
+                }
                 .semantics { contentDescription = "Offline map" },
         ) {
             // Reading the version draws again when a tile is ready.
@@ -306,7 +328,7 @@ fun RealMap(
             drawIntoCanvas { canvas ->
                 tools.drawScene(
                     canvas.nativeCanvas, scene, cache, colors, density, w, h, vx, vy, scale, rot, showBuildings, showTerrain, track, car,
-                    showSatellite,
+                    showSatellite, routeXy,
                 )
             }
         }
@@ -429,6 +451,7 @@ internal fun niceMetres(m: Float): Float {
 }
 
 /** The whole world fits on a phone (D91). */
+private const val ROUTE_COLOUR = 0xFF1A73E8.toInt()
 private const val MIN_SCALE = 0.00001f
 private const val MAX_SCALE = 12f
 
@@ -472,6 +495,7 @@ private class DrawTools {
         c: android.graphics.Canvas, sc: MapScene, cache: MapTileCache?, col: MapColors, u: Float, w: Float, h: Float,
         vx: Float, vy: Float, s: Float, rot: Float, buildings: Boolean, terrain: Boolean, track: TrackBuffer?, car: CarOnMap?,
         satelliteWanted: Boolean,
+        route: FloatArray? = null,
     ) {
         m.reset()
         m.preTranslate(w / 2, h / 2)
@@ -538,6 +562,20 @@ private class DrawTools {
                 layer(c, tl.draw, tl.imagery, (vx0 - a[1]) / a[0], vy0 - a[2], (vx1 - a[1]) / a[0], vy1 - a[2], col, s, buildings, terrain, satellite)
                 c.restore()
             }
+        }
+        // The way to the destination, under the drive so far.
+        if (route != null && route.size >= 4) {
+            trackPath.rewind()
+            trackPath.moveTo(route[0], route[1])
+            for (i in 1 until route.size / 2) trackPath.lineTo(route[2 * i], route[2 * i + 1])
+            stroke.color = col.halo
+            stroke.strokeWidth = 11f * u / s
+            c.drawPath(trackPath, stroke)
+            stroke.color = ROUTE_COLOUR
+            stroke.strokeWidth = 7f * u / s
+            c.drawPath(trackPath, stroke)
+            fill.color = ROUTE_COLOUR
+            c.drawCircle(route[route.size - 2], route[route.size - 1], 9f * u / s, fill)
         }
         // The drive so far.
         if (track != null && track.size >= 2) {

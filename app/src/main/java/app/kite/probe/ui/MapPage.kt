@@ -1,42 +1,41 @@
 package app.kite.probe.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Icon
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -51,34 +50,38 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.kite.probe.data.world.WorldCore
 import app.kite.probe.domain.model.Heading
 import app.kite.probe.domain.model.HeadingSource
+import app.kite.probe.domain.model.LandCover
 import app.kite.probe.domain.model.UiProfile
 import app.kite.probe.domain.usecase.Ground
-import app.kite.probe.domain.usecase.TerrainWords
-import app.kite.probe.domain.model.LandCover
-import app.kite.probe.data.world.WorldCore
-import app.kite.probe.location.MapStore
+import app.kite.probe.domain.usecase.HeadingRules
 import app.kite.probe.domain.usecase.LocalProjection
 import app.kite.probe.domain.usecase.MapLevels
+import app.kite.probe.domain.usecase.TerrainWords
 import app.kite.probe.domain.usecase.TileGrid
-import androidx.compose.runtime.DisposableEffect
-import app.kite.probe.presentation.profile.LocalUiProfile
-import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import app.kite.probe.domain.usecase.HeadingRules
 import app.kite.probe.domain.usecase.TrackBuffer
 import app.kite.probe.domain.usecase.TrackMath
+import app.kite.probe.drive.Destination
+import app.kite.probe.drive.Navigator
 import app.kite.probe.location.GpsMonitor
 import app.kite.probe.location.HeadingMonitor
+import app.kite.probe.location.MapStore
 import app.kite.probe.location.TrackStore
 import app.kite.probe.obd.ObdManager
+import app.kite.probe.presentation.profile.LocalUiProfile
 import app.kite.probe.trip.Drive
 import kotlin.math.floor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The Map page, offline (plan 1.4, 3.9; real map: docs/MAP-PLAN.md, D56, D57). With a
@@ -196,6 +199,10 @@ fun MapPage(
     val satHere = (cache?.let { it.version >= 0 && it.anySatellite } == true) || baseImagery?.hasSatellite == true
     val phone = LocalUiProfile.current.profile == UiProfile.PHONE
     var panel by rememberSaveable { mutableStateOf(MapPanel.NONE) }
+    var held by remember { mutableStateOf<Destination?>(null) }
+    held?.let { DriveHereDialog(it) { held = null } }
+    // While the car is practised along a route, it is the car the map shows.
+    val rehearsal = Navigator.practiceAt?.let { (lat, lon, dir) -> CarOnMap(frame.x(lon), frame.y(lat), dir) }
     // Full screen (owner, 17 Dec 2026): the map fills the page; everything else floats over it.
     // Nothing here scrolls the page: on tablets and TV it is one fixed screen.
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -207,8 +214,10 @@ fun MapPage(
         val sc = scene
         if (sc != null) {
             RealMap(
-                sc, cache, car, if (demo) null else TrackStore.track, headingUp, showBuildings, showTerrain, showSatellite,
+                sc, cache, rehearsal ?: car, if (demo) null else TrackStore.track, headingUp, showBuildings, showTerrain, showSatellite,
                 oneFingerPan = phone, modifier = Modifier.fillMaxSize(), fullBleed = true, chrome = chrome,
+                route = Navigator.path,
+                onHold = { lat, lon -> if (!Drive.isMoving()) held = Destination("The spot you pressed", lat, lon) },
             )
         } else {
             TrackCanvas(track, demo, heading, headingUp, Modifier.fillMaxSize())
@@ -240,11 +249,14 @@ fun MapPage(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp),
         ) {
+            BareIcon(Icons.Filled.Search, "Go to a place", on = panel == MapPanel.ROUTE) { panel = if (panel == MapPanel.ROUTE) MapPanel.NONE else MapPanel.ROUTE }
             BareIcon(KiteIcons.Layers, "Map layers", on = panel == MapPanel.LAYERS) { panel = if (panel == MapPanel.LAYERS) MapPanel.NONE else MapPanel.LAYERS }
             BareIcon(Icons.Filled.Info, "Readings and map details", on = panel == MapPanel.DETAILS) { panel = if (panel == MapPanel.DETAILS) MapPanel.NONE else MapPanel.DETAILS }
             BareIcon(KiteIcons.Download, "Download maps", on = false, onClick = onMaps)
             statusIcons()
         }
+        // The next turn, in the middle below the top row.
+        if (panel == MapPanel.NONE) NextTurnCard(Modifier.align(Alignment.TopCenter).padding(top = if (narrow) 110.dp else 66.dp, start = 10.dp, end = 10.dp))
         // The car is outside this map: a short note in the bottom-left corner; a tap explains.
         var awayOpen by rememberSaveable { mutableStateOf(false) }
         if (awayKm != null) {
@@ -274,6 +286,9 @@ fun MapPage(
         }
         when (panel) {
             MapPanel.NONE -> Unit
+            MapPanel.ROUTE -> GlassPanel("Go to", panelModifier, { panel = MapPanel.NONE }) {
+                DirectionsContent(onStarted = { panel = MapPanel.NONE }, onBack = { panel = MapPanel.NONE })
+            }
             MapPanel.LAYERS -> GlassPanel("Map layers", panelModifier, { panel = MapPanel.NONE }) {
                 MapFileSection(
                     pack, installed.size, showBuildings, { showBuildings = it }, showTerrain, { showTerrain = it },
@@ -320,7 +335,7 @@ fun MapPage(
 }
 
 /** Which panel floats over the full-screen map. */
-private enum class MapPanel { NONE, LAYERS, DETAILS }
+private enum class MapPanel { NONE, LAYERS, DETAILS, ROUTE }
 
 /** A see-through panel over the map with a title and a close button. Only the panel scrolls, never the page. */
 @Composable

@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.withFrameNanos
+import app.kite.probe.drive.RoutePath
 import app.kite.probe.domain.model.MapPack
 import app.kite.probe.domain.usecase.CarColours
 import app.kite.probe.domain.usecase.HeadingRules
@@ -155,10 +156,12 @@ fun WorldView(
     horizonFrac: Float = 0.27f,
     carFrac: Float = 0.5f,
     follow: WorldFollow? = null,
+    /** The route of the directions, drawn on the road (GPU view). */
+    route: RoutePath? = null,
 ) {
     val context = LocalContext.current
     val gpu = remember { WorldGl.supported(context) }
-    if (gpu && !WorldGl.failed) WorldGlView(index, info, modifier, horizonFrac, carFrac, follow)
+    if (gpu && !WorldGl.failed) WorldGlView(index, info, modifier, horizonFrac, carFrac, follow, route)
     else WorldCanvas(index, info, modifier, horizonFrac, carFrac, follow)
 }
 
@@ -167,7 +170,7 @@ internal fun carArgb(): Int =
     Drive.profile.colourHex?.let { runCatching { CarColours.argb(it).toInt() }.getOrNull() } ?: 0xFFB8BEC6.toInt()
 
 @Composable
-private fun WorldGlView(index: WorldIndex, info: WorldInfo, modifier: Modifier, horizonFrac: Float, carFrac: Float, follow: WorldFollow?) {
+private fun WorldGlView(index: WorldIndex, info: WorldInfo, modifier: Modifier, horizonFrac: Float, carFrac: Float, follow: WorldFollow?, route: RoutePath?) {
     val context = LocalContext.current
     val scene = remember(index) { WorldScene(index) }
     val viewRef = remember(index) { arrayOfNulls<WorldTextureView>(1) }
@@ -175,6 +178,10 @@ private fun WorldGlView(index: WorldIndex, info: WorldInfo, modifier: Modifier, 
         WorldRenderer(context.assets, index) { viewRef[0]?.requestRender() }
     }
     DisposableEffect(renderer) { onDispose { renderer.release() } }
+    LaunchedEffect(renderer, route) {
+        renderer.setRoute(route?.let { r -> FloatArray(r.lat.size * 2) { i -> if (i % 2 == 0) index.proj.x(r.lon[i / 2]) else index.proj.y(r.lat[i / 2]) } })
+        viewRef[0]?.requestRender()
+    }
     val color = carArgb()
     drivePose(index, info, scene, follow) { night ->
         renderer.setPose(scene.carX, scene.carY, scene.carHeading, night, color, horizonFrac, carFrac)
@@ -250,7 +257,7 @@ private fun drivePose(index: WorldIndex, info: WorldInfo, scene: WorldScene, fol
         }
     }
 
-    LaunchedEffect(scene) {
+    LaunchedEffect(scene, follow) {
         var last = 0L
         var lastNight = -1L
         while (true) {

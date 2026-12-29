@@ -50,15 +50,18 @@ import app.kite.probe.domain.usecase.WorldIndex
 import app.kite.probe.drive.CameraHub
 import app.kite.probe.drive.DriveSettings
 import app.kite.probe.drive.HomeMode
+import app.kite.probe.drive.Navigator
 import app.kite.probe.drive.RecorderService
 import app.kite.probe.location.GpsMonitor
 import app.kite.probe.trip.Drive
 import app.kite.probe.ui.DialGauge
 import app.kite.probe.ui.LocalPalette
+import app.kite.probe.ui.NextTurnCard
 import app.kite.probe.ui.Perms
 import app.kite.probe.ui.RealityGl
 import app.kite.probe.ui.RealityPose
 import app.kite.probe.ui.RealityVideoView
+import app.kite.probe.ui.WorldFollow
 import app.kite.probe.ui.WorldInfo
 import app.kite.probe.ui.WorldPreview
 import app.kite.probe.ui.WorldView
@@ -97,6 +100,7 @@ internal fun TabletHomeContent(
     onReality: () -> Unit,
     onApps: () -> Unit,
     onRecording: () -> Unit,
+    onDirections: () -> Unit,
     onCard: (HomeCard) -> Unit,
 ) {
     val context = LocalContext.current
@@ -121,6 +125,7 @@ internal fun TabletHomeContent(
     val buttons: List<Triple<String, Boolean, () -> Unit>> = buildList {
         views.forEach { v -> add(Triple(v.label, v == view) { select(v) }) }
         if (cameraViews) add(Triple("3D test", false, onReality))
+        add(Triple("Go to…", false, onDirections))
         if (isHome) add(Triple("All apps", false, onApps))
     }
     val record: @Composable (TextUnit) -> Unit = { size -> RecordChip(size, enabled = !s.moving, onClick = onRecording) }
@@ -150,13 +155,14 @@ internal fun TabletHomeContent(
                         tickLabel = { (it / 1000).toInt().toString() },
                         secondary = if (s.engineRunning) null else "engine off",
                     )
-                    if (buttons.size > 1) ViewButtons(buttons, columns = 2, enabled = !s.moving, Modifier.padding(start = z.gap).width(160.dp))
+                    ViewButtons(buttons, columns = 2, enabled = !s.moving, Modifier.padding(start = z.gap).width(160.dp))
                 }
                 Spacer(Modifier.height(z.gap))
                 LampRow(s.lamps, z.lamps, s.moving, onLamp)
                 Spacer(Modifier.height(z.gap))
                 Dock(z.dock, onCard)
             }
+            NextTurnCard(Modifier.align(Alignment.TopCenter).padding(top = z.status + z.gap * 2))
         }
         return
     }
@@ -188,7 +194,8 @@ internal fun TabletHomeContent(
         )
         Column(Modifier.fillMaxSize().padding(horizontal = z.gap * 1.5f, vertical = z.gap)) {
             StatusBar(s, z.status, onTheme, onObd, onGps, extra = record)
-            if (view == HomeView.MAP) {
+            NextTurnCard(Modifier.align(Alignment.CenterHorizontally).padding(top = z.gap / 2))
+            if (view == HomeView.MAP && Navigator.phase == Navigator.Phase.OFF) {
                 Signs(info, s, (h * 0.1f).coerceIn(40.dp, 68.dp), Modifier.fillMaxWidth().padding(top = z.gap))
                 if (WorldPreview.on) PreviewNote(Modifier.align(Alignment.CenterHorizontally).padding(top = z.gap))
             }
@@ -222,7 +229,16 @@ private fun MapScene(index: WorldIndex, info: WorldInfo, height: Dp, top: Dp, bo
     // The car's wheels just above the strip, the horizon about a third of the way down the free part.
     val carFrac = ((height - bottom) / height - 0.075f).coerceIn(0.4f, 0.8f)
     val horizonFrac = ((top + (height - bottom - top) * 0.30f) / height).coerceIn(0.12f, carFrac - 0.15f)
-    WorldView(index, info, Modifier.fillMaxSize(), horizonFrac, carFrac)
+    // A practice drive along the route moves the car of the view too.
+    val follow = remember { WorldFollow() }
+    val at = Navigator.practiceAt
+    if (at != null) {
+        follow.x = index.proj.x(at.second)
+        follow.y = index.proj.y(at.first)
+        follow.heading = at.third
+        follow.set = true
+    }
+    WorldView(index, info, Modifier.fillMaxSize(), horizonFrac, carFrac, if (at != null) follow else null, Navigator.path)
 }
 
 /** Buttons at least 48 dp high, the chosen one filled and marked. */

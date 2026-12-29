@@ -26,6 +26,7 @@ class TripLog(private val context: Context, private val folder: Uri?, inside: Fi
     private val obd = open("obd.csv", "text/csv", inside)?.also { line(it, TripRows.OBD_HEADER) }
     private val log = open("log.txt", "text/plain", inside)
     private val info = open("trip.json", "application/json", inside)
+    private var lastRoad: String? = null
 
     private fun open(kind: String, mime: String, inside: File): OutputStream? = runCatching {
         val name = RecordingNames.data(start.toLocalTime(), kind)
@@ -44,6 +45,11 @@ class TripLog(private val context: Context, private val folder: Uri?, inside: Fi
 
     /** One row of each, with what is known now. */
     fun sample() {
+        val road = Navigator.warning
+        if (road != lastRoad) {
+            lastRoad = road
+            event("road check: ${road ?: "back on the map"}")
+        }
         val time = LocalDateTime.now().format(clock)
         GpsMonitor.fix?.let { f ->
             line(

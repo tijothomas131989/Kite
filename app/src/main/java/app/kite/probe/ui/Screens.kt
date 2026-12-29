@@ -80,7 +80,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 enum class Screen {
-    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP, MAPS, BACKUP, PROFILE, FAMILY, FILES, REALITY, CAR_CHECK, RECORDING, SETUP, APPS
+    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP, MAPS, BACKUP, PROFILE, FAMILY, FILES, REALITY, CAR_CHECK, RECORDING, SETUP, APPS, DIRECTIONS
 }
 
 /**
@@ -162,6 +162,7 @@ fun ProbeApp(buildLabel: String) {
                     onReality = { open(Screen.REALITY) },
                     onApps = { open(Screen.APPS) },
                     onRecording = { open(Screen.RECORDING) },
+                    onDirections = { open(Screen.DIRECTIONS) },
                     card = { c, full, onMore ->
                         HomeCardView(
                             c, full, onMore,
@@ -203,6 +204,9 @@ fun ProbeApp(buildLabel: String) {
         Screen.RECORDING -> RecordingScreen(back) { open(Screen.SETUP) }
         Screen.SETUP -> SetupScreen(onDone = back, onObd = { open(Screen.OBD_HELPER) })
         Screen.APPS -> AllAppsScreen(back) { selectTab(Tab.MORE) }
+        Screen.DIRECTIONS -> Page(title = "Go to", onBack = back) {
+            item { DirectionsContent(onStarted = { stack = Screen.DASHBOARD.name }, onBack = back) }
+        }
         Screen.REPORT -> ReportScreen(back)
         Screen.THEMES -> ThemesScreen(back)
         Screen.LICENCES -> LicencesScreen(back)

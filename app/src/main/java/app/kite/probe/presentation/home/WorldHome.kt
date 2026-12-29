@@ -217,7 +217,7 @@ internal fun PhoneWorld(s: HomeUiState, onClose: () -> Unit, onMaps: () -> Unit,
     val info = remember { WorldInfo() }
     Box(Modifier.fillMaxSize().background(p.background.c())) {
         if (index != null) {
-            WorldView(index, info, Modifier.fillMaxSize(), 0.3f, 0.74f)
+            WorldView(index, info, Modifier.fillMaxSize(), 0.3f, 0.74f, route = app.kite.probe.drive.Navigator.path)
         } else {
             Column(
                 Modifier.fillMaxSize().padding(24.dp),

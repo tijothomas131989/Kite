@@ -34,6 +34,7 @@ class KiteApp : Application() {
         app.kite.probe.drive.DriveSettings.load(this)
         app.kite.probe.check.CarCheck.load(this)
         app.kite.probe.drive.DriveController.watch(this)
+        app.kite.probe.drive.Navigator.load(this)
         AppLog.i("app", "Started ${BuildInfo.label(BuildConfig.VERSION_NAME, BuildConfig.COMMIT)} on ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}")
         Drive.ensureStarted(this)
         CrossCheckStore.load(this)

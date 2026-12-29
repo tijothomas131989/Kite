@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import android.content.Context
+import app.kite.probe.ui.NextTurnCard
 import app.kite.probe.ui.rememberWorldIndex
 import app.kite.probe.ui.WorldPreview
 import app.kite.probe.ui.worldDemoCar
@@ -114,6 +115,8 @@ fun KiteHome(
     onApps: () -> Unit = {},
     /** The Recording page. */
     onRecording: () -> Unit = {},
+    /** Choosing a destination. */
+    onDirections: () -> Unit = {},
     /** A card's content: [full] false is the one-screen summary, true the "More" page with every detail. */
     card: @Composable (HomeCard, full: Boolean, onMore: () -> Unit) -> Unit,
 ) {
@@ -141,9 +144,11 @@ fun KiteHome(
     }
     Box(Modifier.fillMaxSize()) {
         if (phone) {
-            PhoneHomeContent(s, onLamp, onMap, onWorld = { phoneWorld = true }, onCameras = { phoneCameras = true }) { open = it; full = false }
+            PhoneHomeContent(
+                s, onLamp, onMap, onWorld = { phoneWorld = true }, onCameras = { phoneCameras = true }, onDirections = onDirections,
+            ) { open = it; full = false }
         } else {
-            TabletHomeContent(s, onTheme, onObd, onGps, onLamp, onMaps, onReality, onApps, onRecording) { open = it; full = false }
+            TabletHomeContent(s, onTheme, onObd, onGps, onLamp, onMaps, onReality, onApps, onRecording, onDirections) { open = it; full = false }
         }
         if (phone && phoneCameras) PhoneCameras(onClose = { phoneCameras = false }, onReality = { phoneCameras = false; onReality() })
         // Phones (D81): the 3D road view full screen, over Home.
@@ -182,6 +187,7 @@ internal fun PhoneHomeContent(
     onMap: () -> Unit,
     onWorld: () -> Unit,
     onCameras: () -> Unit,
+    onDirections: () -> Unit,
     onCard: (HomeCard) -> Unit,
 ) {
     val p = LocalPalette.current
@@ -218,6 +224,8 @@ internal fun PhoneHomeContent(
                     .padding(horizontal = 14.dp, vertical = 6.dp),
             )
             MapRow(s, onMap)
+            NextTurnCard(Modifier.fillMaxWidth())
+            DirectionsRow(onDirections)
             WorldRow(onWorld)
             CameraRow(onCameras)
             LampRow(s.lamps, 40.dp, s.moving, onLamp, perRow = 3)
@@ -270,9 +278,16 @@ private fun WorldRow(onWorld: () -> Unit) {
     }
 }
 
+@Composable
+private fun DirectionsRow(onDirections: () -> Unit) = PhoneRow("🧭", "Go to a place", "Open the directions", onDirections)
+
 /** The way to the car's camera views on phones. */
 @Composable
-private fun CameraRow(onCameras: () -> Unit) {
+private fun CameraRow(onCameras: () -> Unit) = PhoneRow("📷", "Camera views", "Open the camera views", onCameras)
+
+/** One big row on the phone Home that opens something. */
+@Composable
+private fun PhoneRow(icon: String, title: String, says: String, onOpen: () -> Unit) {
     val p = LocalPalette.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -281,13 +296,13 @@ private fun CameraRow(onCameras: () -> Unit) {
             .height(48.dp)
             .background(p.card.c(), RoundedCornerShape(p.corner.dp))
             .focusRing(RoundedCornerShape(p.corner.dp))
-            .clickable(onClick = onCameras)
+            .clickable(onClick = onOpen)
             .padding(horizontal = 14.dp)
-            .semantics { contentDescription = "Open the camera views" },
+            .semantics { contentDescription = says },
     ) {
-        Text("📷", fontSize = textSize(22.dp))
+        Text(icon, fontSize = textSize(22.dp))
         Text(
-            "Camera views", fontSize = textSize(17.dp), fontWeight = FontWeight.SemiBold, maxLines = 1,
+            title, fontSize = textSize(17.dp), fontWeight = FontWeight.SemiBold, maxLines = 1,
             modifier = Modifier.padding(start = 10.dp).weight(1f),
         )
         Text("Open ›", fontSize = textSize(16.dp), color = p.accent.c(), maxLines = 1)

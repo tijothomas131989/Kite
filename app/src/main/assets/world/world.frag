@@ -42,6 +42,7 @@ const float M_PLATE = 14.0;
 const float M_TRIM = 15.0;
 const float M_CHEVRON = 17.0;
 const float M_HILLS = 18.0;
+const float M_ROUTE = 20.0;
 
 bool is(float m) { return abs(vMat - m) < 0.5; }
 
@@ -268,6 +269,10 @@ void main() {
         if (a < 0.5) discard;
         col = lin(vec3(0.20, 0.55, 1.0)) * 1.6;
         alpha = 0.85;
+    } else if (is(M_ROUTE)) {
+        float edge = smoothstep(0.62, 0.78, abs(vUv.x - 0.5) * 2.0);
+        col = mix(lin(vec3(0.10, 0.45, 0.95)), lin(vec3(0.75, 0.88, 1.0)), edge) * 1.5;
+        alpha = 0.72;
     } else if (is(M_HILLS)) {
         vec3 a = mix(lin(vec3(0.20, 0.32, 0.16)), lin(vec3(0.30, 0.40, 0.22)), fbm(vec2(vUv.x * 40.0, vUv.y * 3.0)));
         col = shade(a, n, 0.0, 1.0, 1.0);

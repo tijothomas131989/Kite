@@ -43,6 +43,7 @@ object Mat {
     const val CHEVRON = 17f
     const val HILLS = 18f
     const val WATER = 19f
+    const val ROUTE = 20f
 }
 
 /** A growable list of vertices (10 floats each). Used while building, never per frame. */
