@@ -97,31 +97,38 @@ Forms stay locked while moving, as today. The present home stays reachable until
 ## 4. The Home screen (853 × 480)
 
 ```
-┌ Kite · GPS · OBD · ● REC 12:04 · pendrive 41 GB ─────── Tue 29 Dec 10:45 · 28° ┐
-│ [speed limit, if known]                                              [3D map]  │
-│                                                                      [Cameras] │
-│                     THE CHOSEN VIEW, FULL SCREEN                     [Straight]│
-│                                                                      [Bowl]    │
-│                                                                      [3D test] │
-│    (RPM)     (coolant)          (  52 km/h  )          (fuel)     (battery)    │
-│                     lamps and cards dock, as today  · · • · · ·                │
-└────────────────────────────────────────────────────────────────────────────────┘
+┌ 10:45 Tue 29 Dec ──────────── REC 12:04 · GPS · NE 48° · OBD · 14.1 V · ⚠ 2 ┐
+│ ┌──────┐ [speed limit]           road name                 ‹ [ VIEW ] ›     │
+│ │Engine│                                                      [Go to]       │
+│ │Fuel  │                  THE CHOSEN VIEW, FULL SCREEN                      │
+│ │Temps │                                                                    │
+│ │  …   │                                                                    │
+│ │Codes │  (rpm) (coolant) (fuel)   52 km/h   (battery) (range) (compass)    │
+│ └──────┘                        · · • · · ·                                 │
+└──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- Gauges, lamps, dock and themes are Kite's present ones. Buttons at least 48 dp.
+Changed on 29 Dec 2026 (D156), from the owner's screenshot:
+
+- The warning strip is gone. The "⚠" count in the top bar says how many warnings there are, red when one is serious, and opens them when parked.
+- The eight cards are a small column on the left.
+- One button on the right shows the view in use; each tap goes to the next one. In the two camera views an arrow on each side turns the view.
+- Themes are Kite's present ones. Buttons and cards at least 48 dp.
 - Dragging on the view turns the view. Pages change with the dots, or by a swipe from the screen's edge.
 - A value the car does not give shows "–". Nothing is invented.
 - REC shows recording, stopped or problem in words, never colour alone.
 
-**The view switcher** (one tap, on the right edge):
+**The view button**, in the order it goes round:
 
-| Button | What you see | Exists today in |
-|---|---|---|
-| 3D map | drawn world from the offline map, car behind, route arrows | WorldView |
-| Cameras | the raw 2×2 fisheye picture | Reality view "as recorded" |
-| Straight | lens curve removed; Front, Left, Right, Back, drag to look | Reality view "Real" |
-| Bowl | the four pictures wrapped round the car | Reality view "3D drone" |
-| 3D test | the measured depth world; marked as a test | Reality view "3D world" |
+| View | What you see | Arrows | Exists today in |
+|---|---|---|---|
+| 3D map | drawn world from the offline map, car behind, route | – | WorldView |
+| Fisheye | the raw camera picture | All, Front, Right, Back, Left | Reality view "as recorded" |
+| Corrected | lens curve removed, drag to look | Front, Right, Back, Left | Reality view "Real" |
+| Bowl | the four pictures wrapped round the car | – | Reality view "3D drone" |
+| Dials | two large dials and the readings | – | Home |
+
+The measured depth world (the "3D test") is no longer on the wide Home; it is opened from the Files page.
 
 All but "3D map" work today on a saved video. The work is to feed them the live camera through `FrameSource`, with speed from GPS or OBD in place of speed read from the video. The camera calibration must be checked against the live picture size.
 

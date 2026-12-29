@@ -114,6 +114,9 @@ internal class RealityVideoView(
 ) : TextureView(context), TextureView.SurfaceTextureListener {
     @Volatile var drone = true
         set(v) { field = v; thread?.requestRender() }
+    /** Without [drone]: one camera of the four-picture frame (its index in [QuadRig.CAMS]), or -1 for all. */
+    @Volatile var rawCam = -1
+        set(v) { if (field != v) { field = v; thread?.requestRender() } }
     /** With [drone]: the real view (D136), looking out from the car, not the car from outside. */
     @Volatile var real = true
         set(v) { field = v; thread?.requestRender() }
@@ -789,7 +792,7 @@ private class RealityThread(
         GLES30.glClearColor(0.05f, 0.06f, 0.08f, 1f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
         if (!view.drone) {
-            raw(0, 0, w, h)
+            raw(0, 0, w, h, view.rawCam)
             return
         }
         if (!view.bowl && splatCount > 0 && pose.set) {
@@ -1102,13 +1105,23 @@ private class RealityThread(
         curSky = next
     }
 
-    private fun raw(x: Int, y: Int, w: Int, h: Int) {
+    private fun raw(x: Int, y: Int, w: Int, h: Int, cam: Int = -1) {
         // Keep 16:9.
         var vw = w; var vh = w * 9 / 16
         if (vh > h) { vh = h; vw = h * 16 / 9 }
         GLES30.glViewport(x + (w - vw) / 2, y + (h - vh) / 2, vw, vh)
         rawProg.use()
         bind2d(0, frameTex); rawProg.int("uFrame", 0)
+        // The texture's v goes up, the camera's corner is counted from the top.
+        val c = QuadRig.CAMS.getOrNull(cam)
+        if (c == null) {
+            rawProg.vec4("uCrop", 0f, 0f, 1f, 1f)
+        } else {
+            rawProg.vec4(
+                "uCrop", c.offX / QuadRig.FRAME_W, 1f - (c.offY + QuadRig.QUARTER_H) / QuadRig.FRAME_H,
+                QuadRig.QUARTER_W / QuadRig.FRAME_W, QuadRig.QUARTER_H / QuadRig.FRAME_H,
+            )
+        }
         tri()
     }
 
@@ -1800,9 +1813,10 @@ void main() { gl_FragColor = texture2D(uVideo, (uTex * vec4(vUv, 0.0, 1.0)).xy);
 """
         const val RAW_FS = """
 uniform sampler2D uFrame;
+uniform vec4 uCrop;
 in vec2 vUv;
 out vec4 o;
-void main() { o = vec4(texture(uFrame, vUv).rgb, 1.0); }
+void main() { o = vec4(texture(uFrame, uCrop.xy + vUv * uCrop.zw).rgb, 1.0); }
 """
         // Lens model, our car's body, the camera blend, the walls and the sky; the same sums as QuadRig.
         // The four cameras (D87): where each sees a car-frame point, and its picture graded to one

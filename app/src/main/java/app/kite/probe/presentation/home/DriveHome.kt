@@ -76,18 +76,42 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 
-/** What Home shows behind its gauges; one tap on the side changes it. */
-internal enum class HomeView(val label: String, val needsCamera: Boolean) {
-    MAP("3D map", false),
-    CAMERAS("Cameras", true),
-    STRAIGHT("Straight", true),
-    BOWL("Bowl", true),
-    DIALS("Dials", false),
+/** What Home shows behind its gauges; each tap on the view button shows the next one. */
+internal enum class HomeView(val label: String, val icon: String, val needsCamera: Boolean) {
+    MAP("3D map", "🗺", false),
+    CAMERAS("Fisheye", "📷", true),
+    STRAIGHT("Corrected", "🎥", true),
+    BOWL("Bowl", "🥣", true),
+    DIALS("Dials", "⏱", false),
+}
+
+/** Where the fisheye view can look: all four pictures, or one camera (its index in [QuadRig.CAMS]). */
+private val FISHEYE_SIDES = listOf("All" to -1, "Front" to 0, "Right" to 3, "Back" to 1, "Left" to 2)
+
+/** Where the corrected view can look, degrees clockwise from ahead. */
+private val LOOK_SIDES = listOf("Front" to 0f, "Right" to 90f, "Back" to 180f, "Left" to -90f)
+
+/** The camera views' direction, kept while the view button goes round. */
+private class Sides {
+    var fisheye by mutableStateOf(0)
+    var look by mutableStateOf(0)
+
+    fun name(view: HomeView): String? = when (view) {
+        HomeView.CAMERAS -> FISHEYE_SIDES[fisheye].first
+        HomeView.STRAIGHT -> LOOK_SIDES[look].first
+        else -> null
+    }
+
+    fun turn(view: HomeView, by: Int) {
+        if (view == HomeView.CAMERAS) fisheye = (fisheye + by).mod(FISHEYE_SIDES.size)
+        if (view == HomeView.STRAIGHT) look = (look + by).mod(LOOK_SIDES.size)
+    }
 }
 
 /**
- * Home on wide screens (docs/DRIVE-PLAN.md section 4): the chosen view behind, the car's numbers
- * on it, the view buttons on the side, then the lamps and the card dock as before.
+ * Home on wide screens (docs/DRIVE-PLAN.md section 4, D156): the chosen view behind, the car's
+ * numbers on it, the detail cards in a column on the left, and one button on the right that goes
+ * round the views; the camera views have an arrow on each side of it to change direction.
  */
 @Composable
 internal fun TabletHomeContent(
@@ -115,53 +139,58 @@ internal fun TabletHomeContent(
     // The car is not on the loaded map: the 3D map shows a preview drive (D81).
     LaunchedEffect(view, index != null, realCar) { WorldPreview.on = view == HomeView.MAP && !realCar }
     DisposableEffect(Unit) { onDispose { WorldPreview.on = false } }
-    val select = { v: HomeView ->
-        if (v == HomeView.MAP && index == null) needMap = true
-        else DriveSettings.updateHomeView(v.name)
+    val round = HomeView.entries.filter { !it.needsCamera || cameraViews }
+    val after = { v: HomeView -> round[(round.indexOf(v) + 1) % round.size] }
+    val next: () -> Unit = {
+        val v = after(view)
+        if (v == HomeView.MAP && index == null) needMap = true else DriveSettings.updateHomeView(v.name)
     }
-    if (needMap) NeedMapDialog(onDismiss = { needMap = false }, onMaps = { needMap = false; onMaps() }, onReality = { needMap = false; onReality() })
+    if (needMap) {
+        // Without a map the button goes on to the view after the map one.
+        NeedMapDialog(
+            onDismiss = { needMap = false; DriveSettings.updateHomeView(after(HomeView.MAP).name) },
+            onMaps = { needMap = false; onMaps() },
+            onReality = { needMap = false; onReality() },
+        )
+    }
     val isHome = remember { HomeMode.isHome(context) }
-    val views = HomeView.entries.filter { !it.needsCamera || cameraViews }
-    val buttons: List<Triple<String, Boolean, () -> Unit>> = buildList {
-        views.forEach { v -> add(Triple(v.label, v == view) { select(v) }) }
-        if (cameraViews) add(Triple("3D test", false, onReality))
-        add(Triple("Go to…", false, onDirections))
-        if (isHome) add(Triple("All apps", false, onApps))
-    }
+    val sides = remember { Sides() }
     val record: @Composable (TextUnit) -> Unit = { size -> RecordChip(size, enabled = !s.moving, onClick = onRecording) }
+    val warnings = { onLamp(worstLamp(s.lamps)) }
+    val switcher: @Composable (Modifier) -> Unit = { m ->
+        Column(m, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
+            ViewSwitcher(view, sides.name(view), enabled = !s.moving, onNext = next, onTurn = { sides.turn(view, it) })
+            // Under the view button, not under its right arrow.
+            val under = Modifier.padding(end = ARROW_WIDTH + 6.dp).width(MODE_WIDTH)
+            SmallButton("🔍 Go to", enabled = !s.moving, onDirections, under)
+            if (isHome) SmallButton("All apps", enabled = !s.moving, onApps, under)
+        }
+    }
 
     if (view == HomeView.DIALS) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val z = homeSizes(maxWidth, maxHeight)
-            // The two dials, the readings between and the buttons share the width.
-            val gauge = minOf(z.gauge, maxWidth * 0.27f)
             Column(Modifier.fillMaxSize().padding(horizontal = z.gap * 1.5f, vertical = z.gap)) {
-                StatusBar(s, z.status, onTheme, onObd, onGps, extra = record)
+                StatusBar(s, z.status, onTheme, onObd, onGps, warnings, extra = record)
                 Spacer(Modifier.height(z.gap))
-                Row(
-                    Modifier.fillMaxWidth().weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
+                Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    SideRail(z.rail, onCard)
                     DialGauge(
                         value = s.speed, min = 0.0, max = 180.0, step = 20.0,
                         label = s.speedFrom?.let { "speed ($it)" } ?: "speed",
-                        valueText = s.speedText, unit = "km/h", size = gauge,
+                        valueText = s.speedText, unit = "km/h", size = z.gauge,
                     )
                     MiddleColumn(s.readings, Modifier.weight(1f).fillMaxHeight().padding(horizontal = z.gap * 2))
                     DialGauge(
                         value = s.rpm, min = 0.0, max = s.rpmMax, step = 1000.0, label = "engine",
-                        valueText = s.rpmText, unit = "rpm", size = gauge, redFrom = s.redline,
+                        valueText = s.rpmText, unit = "rpm", size = z.gauge, redFrom = s.redline,
                         tickLabel = { (it / 1000).toInt().toString() },
                         secondary = if (s.engineRunning) null else "engine off",
                     )
-                    ViewButtons(buttons, columns = 2, enabled = !s.moving, Modifier.padding(start = z.gap).width(160.dp))
+                    Spacer(Modifier.width(SWITCHER_WIDTH))
                 }
-                Spacer(Modifier.height(z.gap))
-                LampRow(s.lamps, z.lamps, s.moving, onLamp)
-                Spacer(Modifier.height(z.gap))
-                Dock(z.dock, onCard)
             }
+            switcher(Modifier.align(Alignment.TopEnd).padding(top = z.status + z.gap * 2, end = z.gap))
             NextTurnCard(Modifier.align(Alignment.TopCenter).padding(top = z.status + z.gap * 2))
         }
         return
@@ -170,18 +199,24 @@ internal fun TabletHomeContent(
     val p = LocalPalette.current
     val info = remember { WorldInfo() }
     var camera by remember { mutableStateOf<RealityVideoView?>(null) }
+    LaunchedEffect(camera, sides.look) { camera?.lookTo(LOOK_SIDES[sides.look].second) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val z = homeSizes(maxWidth, maxHeight)
         val h = maxHeight
-        val lamps = (h * 0.065f).coerceIn(28.dp, 44.dp)
-        val strip = (h * 0.23f).coerceIn(104.dp, 210.dp)
+        val left = z.gap * 1.5f + z.rail + z.gap
+        // The strip's dials, speed and four readings have to fit beside the card column.
+        val strip = minOf((h * 0.23f).coerceIn(104.dp, 210.dp), (maxWidth - left - z.gap * 1.5f) / 7.2f).coerceAtLeast(80.dp)
         val top = z.gap + z.status
-        val bottom = z.gap + z.dock + z.gap + lamps + z.gap + strip
+        val bottom = z.gap + strip
         if (view == HomeView.MAP && index != null) {
             MapScene(index, info, h, top, bottom)
         } else {
             // The camera's picture sits between the status bar and the numbers, so none of it is hidden.
-            LiveCameraView(view, { camera = it }, Modifier.fillMaxSize().padding(top = top, bottom = bottom - strip * 0.35f))
+            LiveCameraView(
+                view, { camera = it },
+                Modifier.fillMaxSize().padding(start = left, top = top, bottom = bottom - strip * 0.35f),
+                fisheyeSide = FISHEYE_SIDES[sides.fisheye].second,
+            )
         }
         val bg = p.background.c()
         Box(
@@ -193,34 +228,88 @@ internal fun TabletHomeContent(
                 .background(Brush.verticalGradient(listOf(Color.Transparent, bg.copy(alpha = 0.72f), bg.copy(alpha = 0.94f)))),
         )
         Column(Modifier.fillMaxSize().padding(horizontal = z.gap * 1.5f, vertical = z.gap)) {
-            StatusBar(s, z.status, onTheme, onObd, onGps, extra = record)
-            NextTurnCard(Modifier.align(Alignment.CenterHorizontally).padding(top = z.gap / 2))
-            if (view == HomeView.MAP && Navigator.phase == Navigator.Phase.OFF) {
-                Signs(info, s, (h * 0.1f).coerceIn(40.dp, 68.dp), Modifier.fillMaxWidth().padding(top = z.gap))
-                if (WorldPreview.on) PreviewNote(Modifier.align(Alignment.CenterHorizontally).padding(top = z.gap))
+            StatusBar(s, z.status, onTheme, onObd, onGps, warnings, extra = record)
+            Row(Modifier.fillMaxWidth().weight(1f).padding(top = z.gap)) {
+                SideRail(z.rail, onCard)
+                Column(Modifier.weight(1f).fillMaxHeight().padding(start = z.gap)) {
+                    NextTurnCard(Modifier.align(Alignment.CenterHorizontally))
+                    if (view == HomeView.MAP && Navigator.phase == Navigator.Phase.OFF) {
+                        Signs(info, s, (h * 0.1f).coerceIn(40.dp, 68.dp), Modifier.fillMaxWidth())
+                        if (WorldPreview.on) PreviewNote(Modifier.align(Alignment.CenterHorizontally).padding(top = z.gap))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Strip(s, strip)
+                }
             }
-            Spacer(Modifier.weight(1f))
-            Strip(s, strip)
-            Spacer(Modifier.height(z.gap))
-            LampRow(s.lamps, lamps, s.moving, onLamp)
-            Spacer(Modifier.height(z.gap))
-            Dock(z.dock, onCard)
         }
-        // Low screens (car units): three to a row, so the buttons stay clear of the numbers below.
-        val columns = if (h < 560.dp && buttons.size > 4) 3 else 2
-        ViewButtons(
-            buttons, columns = columns, enabled = !s.moving,
-            Modifier.align(Alignment.TopEnd).padding(top = top + z.gap, end = z.gap).width(if (columns == 3) 240.dp else 180.dp),
-        )
-        if (view == HomeView.STRAIGHT) {
-            ViewButtons(
-                listOf("Front" to 0f, "Back" to 180f, "Left" to -90f, "Right" to 90f).map { (name, yaw) ->
-                    Triple(name, false) { camera?.lookTo(yaw) ?: Unit }
+        switcher(Modifier.align(Alignment.TopEnd).padding(top = top + z.gap, end = z.gap))
+    }
+}
+
+/** The one button for the view: each tap shows the next; in the camera views the arrows turn it. */
+@Composable
+private fun ViewSwitcher(view: HomeView, direction: String?, enabled: Boolean, onNext: () -> Unit, onTurn: (Int) -> Unit) {
+    val p = LocalPalette.current
+    val shape = RoundedCornerShape(14.dp)
+    // The arrows keep their places when hidden, so the button does not move under the finger.
+    Row(Modifier.width(SWITCHER_WIDTH), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (direction != null) Arrow("‹", "Turn the camera view left") { onTurn(-1) } else Spacer(Modifier.width(ARROW_WIDTH))
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .width(MODE_WIDTH)
+                .heightIn(min = 62.dp)
+                .background(p.card.c().copy(alpha = 0.88f), shape)
+                .then(if (enabled) Modifier.focusRing(shape).clickable(onClick = onNext) else Modifier)
+                .border(1.dp, if (enabled) p.accent.c() else p.muted.c(), shape)
+                .padding(horizontal = 4.dp, vertical = 4.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "View: ${view.label}${direction?.let { ", $it" } ?: ""}. Tap for the next view"
                 },
-                columns = 2, enabled = true,
-                Modifier.align(Alignment.TopStart).padding(top = top + z.gap, start = z.gap).width(150.dp),
-            )
+        ) {
+            val color = if (enabled) p.text.c() else p.muted.c()
+            Text(view.icon, fontSize = textSize(22.dp), maxLines = 1)
+            Text(view.label, fontSize = textSize(13.dp), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, color = color)
+            direction?.let { Text(it, fontSize = textSize(12.dp), maxLines = 1, softWrap = false, color = p.accent.c()) }
         }
+        if (direction != null) Arrow("›", "Turn the camera view right") { onTurn(1) } else Spacer(Modifier.width(ARROW_WIDTH))
+    }
+}
+
+@Composable
+private fun Arrow(mark: String, says: String, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .width(ARROW_WIDTH)
+            .heightIn(min = 62.dp)
+            .background(p.card.c().copy(alpha = 0.88f), shape)
+            .focusRing(shape)
+            .clickable(onClick = onClick)
+            .border(1.dp, p.accent.c(), shape)
+            .semantics { contentDescription = says },
+    ) {
+        Text(mark, fontSize = textSize(30.dp), fontWeight = FontWeight.Bold, color = p.text.c(), maxLines = 1)
+    }
+}
+
+@Composable
+private fun SmallButton(label: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val p = LocalPalette.current
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .background(p.card.c().copy(alpha = 0.85f), shape)
+            .then(if (enabled) Modifier.focusRing(shape).clickable(onClick = onClick) else Modifier)
+            .border(1.dp, if (enabled) p.accent.c() else p.muted.c(), shape)
+            .padding(horizontal = 4.dp),
+    ) {
+        Text(label, fontSize = textSize(13.dp), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, color = if (enabled) p.text.c() else p.muted.c())
     }
 }
 
@@ -301,7 +390,7 @@ private fun RecordChip(size: TextUnit, enabled: Boolean, onClick: () -> Unit) {
  * views the car's movement comes from GPS or OBD speed and the GPS direction.
  */
 @Composable
-internal fun LiveCameraView(view: HomeView, onView: (RealityVideoView?) -> Unit, modifier: Modifier) {
+internal fun LiveCameraView(view: HomeView, onView: (RealityVideoView?) -> Unit, modifier: Modifier, fisheyeSide: Int = -1) {
     val context = LocalContext.current
     val p = LocalPalette.current
     var allowed by remember { mutableStateOf(Perms.granted(context, Perms.CAMERA)) }
@@ -322,11 +411,14 @@ internal fun LiveCameraView(view: HomeView, onView: (RealityVideoView?) -> Unit,
                 it.drone = view != HomeView.CAMERAS
                 it.real = view == HomeView.STRAIGHT
                 it.bowl = true
+                // Cutting one camera out only makes sense for the four-picture camera.
+                it.rawCam = if (DriveSettings.cameraIsQuad) fisheyeSide else -1
             },
         )
         val note = when {
             CameraHub.state != CameraHub.State.LIVE -> CameraHub.problem ?: "Starting the camera…"
             view != HomeView.CAMERAS && !DriveSettings.cameraIsQuad -> "This view needs the car's 360 camera. Find it under Settings, Recording."
+            view == HomeView.CAMERAS && fisheyeSide >= 0 && !DriveSettings.cameraIsQuad -> "Front, right, back and left need the car's 360 camera."
             else -> null
         }
         note?.let {
@@ -369,22 +461,21 @@ internal fun PhoneCameras(onClose: () -> Unit, onReality: () -> Unit) {
     DriveSettings.load(LocalContext.current)
     var view by remember { mutableStateOf(HomeView.CAMERAS) }
     var camera by remember { mutableStateOf<RealityVideoView?>(null) }
+    val sides = remember { Sides() }
+    val round = listOf(HomeView.CAMERAS, HomeView.STRAIGHT, HomeView.BOWL)
+    LaunchedEffect(camera, sides.look) { camera?.lookTo(LOOK_SIDES[sides.look].second) }
     BackHandler(onBack = onClose)
-    Column(Modifier.fillMaxSize().background(p.background.c()).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        LiveCameraView(view, { camera = it }, Modifier.fillMaxWidth().weight(1f))
-        if (view == HomeView.STRAIGHT) {
-            ViewButtons(
-                listOf("Front" to 0f, "Back" to 180f, "Left" to -90f, "Right" to 90f).map { (name, yaw) ->
-                    Triple(name, false) { camera?.lookTo(yaw) ?: Unit }
-                },
-                columns = 4, enabled = true, Modifier.fillMaxWidth(),
-            )
-        }
-        ViewButtons(
-            listOf(HomeView.CAMERAS, HomeView.STRAIGHT, HomeView.BOWL).map<HomeView, Triple<String, Boolean, () -> Unit>> { v ->
-                Triple(v.label, v == view) { view = v }
-            } + Triple("3D test", false, onReality) + Triple("Close", false, onClose),
-            columns = 3, enabled = true, Modifier.fillMaxWidth(),
+    Column(
+        Modifier.fillMaxSize().background(p.background.c()).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        LiveCameraView(view, { camera = it }, Modifier.fillMaxWidth().weight(1f), fisheyeSide = FISHEYE_SIDES[sides.fisheye].second)
+        ViewSwitcher(
+            view, sides.name(view), enabled = true,
+            onNext = { view = round[(round.indexOf(view) + 1) % round.size] },
+            onTurn = { sides.turn(view, it) },
         )
+        ViewButtons(listOf(Triple("3D test", false, onReality), Triple("Close", false, onClose)), columns = 2, enabled = true, Modifier.fillMaxWidth())
     }
 }

@@ -1,7 +1,6 @@
 package app.kite.probe.presentation.home
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,7 +53,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -89,8 +87,8 @@ enum class HomeCard(val icon: String, val label: String) {
 
 /**
  * Home (plan 3.3, 3.10). Car unit, tablet or TV: no scrolling, every part sized
- * from the screen, full screen (3.12). Status bar on top, speed and rev dials
- * with a middle column, the warning lamps, and a dock of detail cards.
+ * from the screen, full screen (3.12). Status bar on top, the detail cards in a
+ * column on the left, one button on the right that changes the view (D156).
  * Phone: the same parts stacked in one scrolling column, under the app bars.
  *
  * Read-only while the car moves (rule 4): the dials keep working, taps that
@@ -161,18 +159,23 @@ fun KiteHome(
     }
 }
 
-/** Sizes for one screen, in dp. The plan's rule: gauge = min(free height, 34% of the width). */
-internal data class HomeSizes(val status: Dp, val lamps: Dp, val dock: Dp, val gauge: Dp, val gap: Dp)
+/** The view button with its two arrows on wide Home; also what the dials leave free for it. */
+internal val ARROW_WIDTH = 48.dp
+internal val MODE_WIDTH = 92.dp
+internal val SWITCHER_WIDTH = ARROW_WIDTH * 2 + MODE_WIDTH + 12.dp
+
+/** Sizes for one screen, in dp: the status bar, the card rail on the left, the two dials of the Dials view. */
+internal data class HomeSizes(val status: Dp, val rail: Dp, val gauge: Dp, val gap: Dp)
 
 internal fun homeSizes(width: Dp, height: Dp): HomeSizes {
     val gap = (height * 0.015f).coerceIn(4.dp, 12.dp)
     val status = (height * 0.085f).coerceIn(30.dp, 56.dp)
-    val lamps = (height * 0.085f).coerceIn(28.dp, 52.dp)
-    val dock = (height * 0.12f).coerceIn(44.dp, 84.dp)
-    // 2 dp spare so rounding to whole pixels never pushes the dock off the screen.
-    val free = height - status - lamps - dock - gap * 5 - 2.dp
-    val gauge = minOf(free, width * 0.34f).coerceAtLeast(120.dp)
-    return HomeSizes(status, lamps, dock, gauge, gap)
+    val rail = (height * 0.15f).coerceIn(64.dp, 88.dp)
+    // 2 dp spare so rounding to whole pixels never pushes anything off the screen.
+    val free = height - status - gap * 3 - 2.dp
+    // Both dials share the width with the rail, the view button and the readings between them.
+    val gauge = minOf(free, (width - rail - SWITCHER_WIDTH) * 0.33f).coerceAtLeast(120.dp)
+    return HomeSizes(status, rail, gauge, gap)
 }
 
 /**
@@ -201,7 +204,7 @@ internal fun PhoneHomeContent(
                 .padding(horizontal = gap, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            PhoneStatus(s)
+            PhoneStatus(s) { onLamp(worstLamp(s.lamps)) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 DialGauge(
                     value = s.speed, min = 0.0, max = 180.0, step = 20.0,
@@ -228,7 +231,6 @@ internal fun PhoneHomeContent(
             DirectionsRow(onDirections)
             WorldRow(onWorld)
             CameraRow(onCameras)
-            LampRow(s.lamps, 40.dp, s.moving, onLamp, perRow = 3)
             Dock(64.dp, onCard, perRow = 4)
         }
     }
@@ -236,7 +238,7 @@ internal fun PhoneHomeContent(
 
 /** A strip of status chips that scrolls sideways when the phone is narrow. */
 @Composable
-private fun PhoneStatus(s: HomeUiState) {
+private fun PhoneStatus(s: HomeUiState, onWarnings: () -> Unit) {
     val p = LocalPalette.current
     val small = textSize(15.dp)
     Row(
@@ -245,7 +247,7 @@ private fun PhoneStatus(s: HomeUiState) {
     ) {
         // Most important first: a narrow phone scrolls the rest sideways.
         Text(s.time, fontSize = textSize(20.dp), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-        if (s.warnings > 0) Badge("⚠ ${s.warnings}", DashColors.warn, small)
+        WarningBadge(s, small, onWarnings)
         if (s.demo) Badge("DEMO", DashColors.warn, small)
         s.voltage?.let { Chip(it.label, it.tone, small) }
         s.deviceTemp?.let { Chip(it.label, it.tone, small) }
@@ -341,6 +343,7 @@ private fun MapRow(s: HomeUiState, onMap: () -> Unit) {
 @Composable
 internal fun StatusBar(
     s: HomeUiState, height: Dp, onTheme: () -> Unit, onObd: () -> Unit, onGps: () -> Unit,
+    onWarnings: () -> Unit,
     /** The recording chip on wide screens. */
     extra: @Composable (TextUnit) -> Unit = {},
 ) {
@@ -365,7 +368,7 @@ internal fun StatusBar(
             s.bluetooth?.let { Chip(it.label, it.tone, small) }
             s.voltage?.let { Chip(it.label, it.tone, small) }
             s.deviceTemp?.let { Chip(it.label, it.tone, small) }
-            if (s.warnings > 0) Badge("⚠ ${s.warnings}", DashColors.warn, small)
+            WarningBadge(s, small, onWarnings)
             if (s.demo) Badge("DEMO", DashColors.warn, small)
         }
     }
@@ -388,12 +391,29 @@ private fun Chip(label: String, tone: Tone, size: TextUnit, enabled: Boolean = f
 }
 
 @Composable
-private fun Badge(text: String, color: Color, size: TextUnit) {
+private fun Badge(text: String, color: Color, size: TextUnit, modifier: Modifier = Modifier) {
     Text(
         text, fontSize = size, fontWeight = FontWeight.Bold, color = contentOn(color), maxLines = 1, softWrap = false,
-        modifier = Modifier.padding(start = 8.dp).background(color, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
+        modifier = Modifier.padding(start = 8.dp).background(color, RoundedCornerShape(6.dp)).then(modifier).padding(horizontal = 6.dp, vertical = 1.dp),
     )
 }
+
+/** How many warnings there are, red when one is serious. A tap opens them, only when parked. */
+@Composable
+private fun WarningBadge(s: HomeUiState, size: TextUnit, onOpen: () -> Unit) {
+    if (s.warnings <= 0) return
+    val bad = s.lamps.any { it.state == LampState.BAD }
+    Badge(
+        "⚠ ${s.warnings}", if (bad) DashColors.bad else DashColors.warn, size,
+        Modifier
+            .then(if (s.moving) Modifier else Modifier.focusRing(RoundedCornerShape(6.dp)).clickable(onClick = onOpen))
+            .semantics { contentDescription = "${s.warnings} warnings. Open them" },
+    )
+}
+
+/** What a tap on the warning count opens: the worst warning's page, else the car's health (a hot tablet). */
+internal fun worstLamp(lamps: List<HomeLamp>): LampKind =
+    (lamps.firstOrNull { it.state == LampState.BAD } ?: lamps.firstOrNull { it.state == LampState.WARN })?.kind ?: LampKind.HOT
 
 @Composable
 internal fun toneColor(t: Tone): Color = when (t) {
@@ -438,51 +458,6 @@ internal fun MiddleColumn(readings: List<Reading>, modifier: Modifier) {
     }
 }
 
-// ---------------------------------------------------------------- lamps
-
-@Composable
-internal fun LampRow(lamps: List<HomeLamp>, height: Dp, moving: Boolean, onLamp: (LampKind) -> Unit, perRow: Int = 0) {
-    val n = if (perRow > 0) perRow else lamps.size.coerceAtLeast(1)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        lamps.chunked(n).forEach { row -> LampLine(row, n, height, moving, onLamp) }
-    }
-}
-
-@Composable
-private fun LampLine(lamps: List<HomeLamp>, slots: Int, height: Dp, moving: Boolean, onLamp: (LampKind) -> Unit) {
-    val p = LocalPalette.current
-    val size = textSize(height * 0.36f)
-    Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        lamps.forEach { l ->
-            val color = when (l.state) {
-                LampState.BAD -> DashColors.bad
-                LampState.WARN -> DashColors.warn
-                else -> p.lampOff.c()
-            }
-            val lit = l.state == LampState.WARN || l.state == LampState.BAD
-            val fg = when {
-                lit -> contentOn(color)
-                l.state == LampState.UNKNOWN -> p.muted.c().copy(alpha = 0.45f)
-                else -> p.muted.c()
-            }
-            val text = l.kind.label + (l.note?.let { " $it" } ?: "")
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .background(if (lit) color else Color.Transparent, RoundedCornerShape(minOf(p.corner, 10).dp))
-                    .border(BorderStroke(1.dp, if (lit) color else p.lampOff.c()), RoundedCornerShape(minOf(p.corner, 10).dp))
-                    .then(if (!moving) Modifier.focusRing().clickable { onLamp(l.kind) } else Modifier)
-                    .semantics { contentDescription = "${l.kind.label} lamp, ${l.state.name.lowercase()}" },
-            ) {
-                Text(text, fontSize = size, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        repeat(slots - lamps.size) { Spacer(Modifier.weight(1f)) }
-    }
-}
-
 // ---------------------------------------------------------------- dock
 
 @Composable
@@ -513,6 +488,32 @@ private fun DockLine(cards: List<HomeCard>, height: Dp, onCard: (HomeCard) -> Un
             ) {
                 Text(c.icon, fontSize = icon, maxLines = 1)
                 Text(c.label, fontSize = label, color = p.muted.c(), maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+/** The same cards as a small column on the left edge of wide screens, clear of the road ahead. */
+@Composable
+internal fun SideRail(width: Dp, onCard: (HomeCard) -> Unit, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    val shape = RoundedCornerShape(minOf(p.corner, 16).dp)
+    BoxWithConstraints(modifier.width(width).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+        // Eight to the height; a tall screen keeps them small instead of spreading them out.
+        val row = minOf(maxHeight / HomeCard.entries.size, 72.dp)
+        val icon = textSize(minOf(row * 0.36f, 20.dp))
+        val label = textSize(minOf(row * 0.21f, 12.dp))
+        Column(Modifier.fillMaxWidth().background(p.card.c().copy(alpha = 0.82f), shape)) {
+            HomeCard.entries.forEach { c ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth().height(row).focusRing().clickable { onCard(c) }
+                        .semantics(mergeDescendants = true) { contentDescription = c.label },
+                ) {
+                    Text(c.icon, fontSize = icon, maxLines = 1)
+                    Text(c.label, fontSize = label, color = p.muted.c(), maxLines = 1, softWrap = false)
+                }
             }
         }
     }

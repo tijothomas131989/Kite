@@ -75,8 +75,14 @@ adb shell am force-stop $PKG
 for P in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION CAMERA BLUETOOTH_CONNECT POST_NOTIFICATIONS; do
   adb shell pm grant $PKG android.permission.$P 2>/dev/null || true
 done
-adb shell am start -W -n $PKG/app.kite.probe.MainActivity > /dev/null
+# The first start after the welcome leaves Android's permission box open in Kite's task: clear it.
+adb shell am start -W --activity-clear-task -n $PKG/app.kite.probe.MainActivity > /dev/null
 step 10-granted 10
+# Leave the one-time setup page, so the taps below reach Home.
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+if adb shell cat /sdcard/ui.xml | grep -q 'text="Set up Kite"'; then
+  adb shell input keyevent KEYCODE_BACK; step 10b-home 4
+fi
 for t in Papers Expenses Health More Dash; do tap_text "$t"; step "11-$t" 4; done
 echo "Rotate"
 adb shell settings put system accelerometer_rotation 0

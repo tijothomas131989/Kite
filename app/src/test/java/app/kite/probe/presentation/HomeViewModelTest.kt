@@ -9,6 +9,7 @@ import app.kite.probe.domain.model.ObdLinkState
 import app.kite.probe.domain.model.Tone
 import app.kite.probe.domain.repository.HomeSource
 import app.kite.probe.presentation.home.HomeViewModel
+import app.kite.probe.presentation.home.SWITCHER_WIDTH
 import app.kite.probe.presentation.home.homeSizes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -92,22 +93,24 @@ class HomeViewModelTest {
         assertFalse(s.engineRunning)
     }
 
-    /** Plan 3.3: every car and tablet size fits with no scrolling (content area: system bars and page dots taken off). */
+    /** Plan 3.3: every car and tablet size fits with no scrolling (Home is full screen; page dots taken off). */
     @Test fun everyScreenSizeFits() {
         val screens = listOf(853 to 480, 961 to 541, 1024 to 600, 1280 to 720, 1280 to 800, 960 to 540)
-        for ((w, h) in screens) {
+        // TV: 48 × 27 dp safe margins (plan 3.11).
+        val content = screens.map { (w, h) -> w to h - 28 } + (960 - 96 to 540 - 54 - 28)
+        for ((w, h) in content) {
             val width = w.dp
-            val height = (h - 72 - 28).dp // status and navigation bars, page dots
+            val height = h.dp
             val z = homeSizes(width, height)
-            val used = z.status + z.lamps + z.dock + z.gauge + z.gap * 5
+            val used = z.status + z.gauge + z.gap * 3
             assertTrue("$w×$h: height $used > $height", used <= height)
-            assertTrue("$w×$h: two dials leave ${width - z.gauge * 2} for the middle", width - z.gauge * 2 >= 180.dp)
+            val middle = width - z.rail - SWITCHER_WIDTH - z.gauge * 2 - z.gap * 3
+            assertTrue("$w×$h: two dials leave $middle for the middle", middle >= 150.dp)
             assertTrue("$w×$h: dial ${z.gauge} too small", z.gauge >= 180.dp)
+            // The eight cards in the left column stay big enough to touch.
+            val card = (height - z.status - z.gap * 3) / 8
+            assertTrue("$w×$h: a card is only $card high", card >= 48.dp)
         }
-        // TV: full screen, but 48 × 27 dp safe margins and the page dots (plan 3.11).
-        val tv = homeSizes((960 - 96).dp, (540 - 54 - 28).dp)
-        assertTrue(tv.status + tv.lamps + tv.dock + tv.gauge + tv.gap * 5 <= (540 - 54 - 28).dp)
-        assertTrue(tv.gauge >= 180.dp)
     }
 
     @Test fun headingChip() {
