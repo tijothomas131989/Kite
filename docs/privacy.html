@@ -18,7 +18,7 @@
 </head>
 <body>
 <h1>Kite privacy policy</h1>
-<p class="meta">App: Kite (Android, package <code>app.kite.drive</code>). Effective date: 24 December 2026.</p>
+<p class="meta">App: Kite (Android, package <code>app.kite.drive</code>). Effective date: 29 December 2026.</p>
 
 <div class="box">
   <strong>In short:</strong> Kite has no account and no server. Everything it reads or you enter stays on your device. We, the developer, receive nothing. The internet is used for one thing only: downloading offline maps when you ask, on Wi-Fi (or also on mobile data, if you turn that on). Data leaves your device only when you choose to share or export it yourself.
@@ -28,7 +28,7 @@
 <p>Kite is made by an individual developer, Thomas K. Contact: <a href="mailto:tijothomas13@gmail.com">tijothomas13@gmail.com</a>.</p>
 
 <h2>What the app does</h2>
-<p>Kite shows your car's live data on a dashboard (through an OBD-II Bluetooth adapter and the device's GPS), reminds you about car papers (PUC, insurance, registration, licence, FASTag, service), keeps a list of car expenses, explains engine fault codes, and can show the car's cameras where the device allows it. It also includes a demo car with sample data.</p>
+<p>Kite shows your car's live data on a dashboard (through an OBD-II Bluetooth adapter and the device's GPS), reminds you about car papers (PUC, insurance, registration, licence, FASTag, service), keeps a list of car expenses, explains engine fault codes, and can show the car's cameras where the device allows it. If you switch recording on, it records the car's camera to your pendrive, and it can be the car unit's home screen. It also includes a demo car with sample data.</p>
 
 <h2>No accounts, no tracking, internet only for maps</h2>
 <ul>
@@ -41,8 +41,9 @@
 <h2>What the app reads and stores on your device</h2>
 <table>
   <tr><th>Data</th><th>Why</th><th>Where it stays</th></tr>
-  <tr><td><strong>Precise location</strong> (GPS), only while the app is open</td><td>Speed, trip distance and GPS quality on the dashboard.</td><td>On the device, in trip and log files. Never in the background.</td></tr>
-  <tr><td><strong>Camera</strong> pictures and short recordings, only when you open the Cameras screen</td><td>Preview and photos of the car's cameras, and a check of which cameras the device can reach.</td><td>On the device, in the app's private storage.</td></tr>
+  <tr><td><strong>Precise location</strong> (GPS), while the app is open and while it is recording</td><td>Speed, trip distance and GPS quality on the dashboard, and where each recording was made.</td><td>On the device, in trip and log files; while recording, also in the data file beside the video on your pendrive. Off screen only during a recording, with a notice on screen.</td></tr>
+  <tr><td><strong>Camera</strong> pictures and short recordings, when you open the Cameras screen, Car check or a camera view on Home</td><td>Preview and photos of the car's cameras, camera views, and a check of which cameras the device can reach.</td><td>On the device. A camera view on Home is not saved.</td></tr>
+  <tr><td><strong>Drive recordings</strong>, only if you tap Record or turn on "Record by itself": video from the car's camera (no sound), with a file of GPS positions and speed, a file of OBD values (speed, engine speed, coolant, fuel, voltage; no VIN) and a log. The video shows people, number plates and places.</td><td>To keep a record of your drives, like a dash camera.</td><td>In the <code>Kite/Recordings</code> folder of the pendrive you choose; without one, inside the device (about the last 1 GB). Never uploaded, and not in backups. When the pendrive is nearly full Kite deletes its own oldest recordings, or stops, as you choose. Check the law where you drive before recording.</td></tr>
   <tr><td><strong>Car data from OBD-II</strong>: speed, engine values, fault codes and the vehicle identification number (VIN)</td><td>Dashboard, car health and fault-code explanations. The app only reads from the car and never changes or clears anything.</td><td>On the device, in log files.</td></tr>
   <tr><td><strong>Car papers dates, expenses and the registration number</strong> you type in</td><td>Reminders and expense totals.</td><td>On the device.</td></tr>
   <tr><td><strong>Your profile</strong> if you fill it in: name, photo, mobile number, email, and where you live (country, state, district, city, PIN)</td><td>So the app can greet you, and fill in forms and reminders for your area. The PIN code is looked up in a list inside the app, not online.</td><td>On the device.</td></tr>
@@ -76,9 +77,10 @@
 <h2>Permissions</h2>
 <p>Every permission is optional. The app explains each one before Android asks, and never asks while the car is moving.</p>
 <ul>
-  <li><strong>Location (precise and approximate):</strong> speed and trips from GPS, while the app is open.</li>
+  <li><strong>Location (precise and approximate):</strong> speed and trips from GPS while the app is open, and the positions of a recording while it runs.</li>
   <li><strong>Nearby devices (Bluetooth):</strong> find, pair and connect to your OBD-II adapter. Never used to find where you are. On Android 11 and older, Android needs Location switched on to find Bluetooth devices; the app does not record location for this.</li>
-  <li><strong>Camera:</strong> show the car's cameras when you open the Cameras screen, and take a photo of a paper when you choose Take a photo on the Files page.</li>
+  <li><strong>Camera:</strong> show the car's cameras, record them when you ask Kite to, and take a photo of a paper when you choose Take a photo on the Files page.</li>
+  <li><strong>Foreground service (camera and location):</strong> to keep a recording going while another screen or app is open. A notice with a Stop button is shown the whole time.</li>
   <li><strong>Photos and files:</strong> no permission. Kite uses Android's photo picker and file picker, which show Kite only the files you choose.</li>
   <li><strong>Notifications:</strong> reminders before papers are due.</li>
   <li><strong>Run at start-up:</strong> to set the paper reminders again after the device restarts.</li>
@@ -88,7 +90,7 @@
 <h2>Keeping and deleting your data</h2>
 <ul>
   <li>Data stays until you delete it or remove the app.</li>
-  <li>In the app: <em>Settings (More on a phone) → Delete all my data</em> removes papers, files you added, expenses, car settings, cars you added, your profile and photo, the family list, downloaded maps, reminders, recordings, logs and the report copies in <code>Documents/Kite</code>. Backup files you saved yourself stay where you put them; delete them with your file manager. An Android backup in your Google account is managed in your device's backup settings.</li>
+  <li>In the app: <em>Settings (More on a phone) → Delete all my data</em> removes papers, files you added, expenses, car settings, cars you added, your profile and photo, the family list, downloaded maps, reminders, recordings inside the device (not the files on your pendrive), logs and the report copies in <code>Documents/Kite</code>. Backup files you saved yourself stay where you put them; delete them with your file manager. An Android backup in your Google account is managed in your device's backup settings.</li>
   <li>Uninstalling the app removes everything except report copies you saved in <code>Documents/Kite</code>; delete those with your file manager.</li>
   <li>Because we never receive your data, we cannot see, change or delete it for you, and we have nothing to hand over to anyone.</li>
 </ul>

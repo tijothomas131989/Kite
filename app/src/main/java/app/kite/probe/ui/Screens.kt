@@ -80,7 +80,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 enum class Screen {
-    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP, MAPS, BACKUP, PROFILE, FAMILY, FILES, REALITY, CAR_CHECK
+    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP, MAPS, BACKUP, PROFILE, FAMILY, FILES, REALITY, CAR_CHECK, RECORDING, SETUP, APPS
 }
 
 /**
@@ -105,11 +105,12 @@ fun ProbeApp(buildLabel: String) {
     }
     StartupPermissions()
     val appContext = LocalContext.current
-    // First start (plan 2.6): after the welcome, open the OBD connect wizard once.
+    // First start: after the welcome, set up once (permissions, pendrive, home screen, OBD).
     LaunchedEffect(Unit) {
-        if (WelcomeStore.openObdWizard) {
+        app.kite.probe.drive.DriveSettings.load(appContext)
+        if (!app.kite.probe.drive.DriveSettings.setupDone && !app.kite.probe.trip.Drive.isMoving() && screen == Screen.DASHBOARD) {
             WelcomeStore.openObdWizard = false
-            open(Screen.OBD_HELPER)
+            open(Screen.SETUP)
         }
     }
     // The status bar OBD icon opens the wizard until an adapter is set up, then the OBD screen.
@@ -188,14 +189,18 @@ fun ProbeApp(buildLabel: String) {
     when (screen) {
         Screen.DEVICE -> DeviceScreen(back)
         Screen.GRAPHICS -> GraphicsScreen(back)
-        Screen.CAMERAS -> CamerasScreen(back)
+        // The recorder owns the camera while it runs.
+        Screen.CAMERAS -> if (app.kite.probe.drive.RecorderService.recording) CameraBusy("Cameras", back) else CamerasScreen(back)
         Screen.SENSORS -> SensorsScreen(back)
         Screen.LOCATION -> LocationScreen(back)
         Screen.OBD -> app.kite.probe.presentation.obd.ObdScreen(back, onHelper = { open(Screen.OBD_HELPER) }) { stack = Screen.DASHBOARD.name }
         Screen.CAR_PROFILE -> CarProfileScreen(back)
         Screen.CROSS_CHECK -> CrossCheckScreen(back)
-        Screen.STRESS -> StressScreen(back)
-        Screen.CAR_CHECK -> if (BuildConfig.FIELD_TEST) CarCheckScreen(back) { open(Screen.REPORT) } else LaunchedEffect(Unit) { back() }
+        Screen.STRESS -> if (app.kite.probe.drive.RecorderService.recording) CameraBusy("Stress test", back) else StressScreen(back)
+        Screen.CAR_CHECK -> CarCheckScreen(back) { open(Screen.REPORT) }
+        Screen.RECORDING -> RecordingScreen(back) { open(Screen.SETUP) }
+        Screen.SETUP -> SetupScreen(onDone = back, onObd = { open(Screen.OBD_HELPER) })
+        Screen.APPS -> AllAppsScreen(back) { selectTab(Tab.MORE) }
         Screen.REPORT -> ReportScreen(back)
         Screen.THEMES -> ThemesScreen(back)
         Screen.LICENCES -> LicencesScreen(back)
@@ -221,6 +226,16 @@ fun ProbeApp(buildLabel: String) {
 private fun StartupPermissions() {
     val context = LocalContext.current
     LaunchedEffect(Unit) { AutoStart.run(context) }
+}
+
+@Composable
+private fun CameraBusy(title: String, onBack: () -> Unit) {
+    Page(title = title, onBack = onBack) {
+        item {
+            PlainText("Kite is recording, so the camera is in use. Stop the recording first.")
+            BigButton("Stop recording") { app.kite.probe.drive.DriveController.stop() }
+        }
+    }
 }
 
 /** One row of the checklist. [note] replaces the status chip for screens that are tools, not tests. */
@@ -272,6 +287,8 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
         Check("Dashboard theme", Screen.THEMES, null, false, note = ThemeStore.current.name, icon = KiteIcons.Palette),
         Check("Screen layout", Screen.SCREEN_LAYOUT, null, false, note = layoutNote(LocalUiProfile.current), icon = KiteIcons.Grid),
         Check("Car settings", Screen.CAR_PROFILE, null, false, note = Drive.profile.name, icon = KiteIcons.Car),
+        Check("Recording", Screen.RECORDING, null, app.kite.probe.drive.RecorderService.recording, note = if (app.kite.probe.drive.RecorderService.recording) "recording" else "camera to pendrive", icon = KiteIcons.Camera),
+        Check("Set up Kite", Screen.SETUP, null, false, note = "permissions, home screen", icon = KiteIcons.Grid),
         Check("Maps", Screen.MAPS, null, false, note = mapsNote(), icon = Icons.Filled.Place),
         Check("OBD-II adapter", Screen.OBD, obdStatus(), ObdManager.state == ObdState.CONNECTING || ObdManager.state == ObdState.STARTING || ObdManager.state == ObdState.RETRYING, note = obdNote(), icon = KiteIcons.Bluetooth),
         Check("Cross-check with the car", Screen.CROSS_CHECK, null, false, note = "${CrossCheckStore.entries.size} saved", icon = Icons.Filled.CheckCircle),
@@ -283,7 +300,7 @@ fun SettingsScreen(buildLabel: String, onBack: () -> Unit, onOpen: (Screen) -> U
         Check("Cameras", Screen.CAMERAS, CameraRunner.section?.status, CameraRunner.running, icon = KiteIcons.Camera),
         Check("Sensors and inputs", Screen.SENSORS, r.sensorsAndInputsStatus, r.sensorsRunning || r.rateTestRunning, icon = KiteIcons.Speed),
         Check("Location", Screen.LOCATION, locationStatus(), false, icon = KiteIcons.MyLocation),
-        Check("Car check", Screen.CAR_CHECK, null, app.kite.probe.check.RecordCheckService.running, note = "for the helper", icon = KiteIcons.Car).takeIf { BuildConfig.FIELD_TEST },
+        Check("Car check", Screen.CAR_CHECK, null, false, note = "for the helper", icon = KiteIcons.Car),
         Check("Stress test", Screen.STRESS, StressRunner.result?.status, StressRunner.running, icon = Icons.Filled.Warning).takeIf { BuildConfig.FIELD_TEST },
         Check("Report and logs", Screen.REPORT, null, false, note = storedMb?.let { "export · $it MB stored" } ?: "export", icon = Icons.Filled.Share),
     )

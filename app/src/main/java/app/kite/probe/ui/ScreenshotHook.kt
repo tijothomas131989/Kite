@@ -73,6 +73,8 @@ object ScreenshotHook {
 
     private fun seed(context: Context) {
         WelcomeStore.finish(context)
+        app.kite.probe.drive.DriveSettings.load(context)
+        app.kite.probe.drive.DriveSettings.finishSetup()
         val today = LocalDate.now()
         if (PapersStore.dates.values.all { it == null }) {
             PapersStore.set(context, PaperKind.PUC, today.plusDays(9))

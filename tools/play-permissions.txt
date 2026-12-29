@@ -10,6 +10,10 @@ android.permission.BLUETOOTH_SCAN
 android.permission.CAMERA
 android.permission.POST_NOTIFICATIONS
 android.permission.RECEIVE_BOOT_COMPLETED
+# Recording the car camera and place to the pendrive while other screens are used (Drive plan).
+android.permission.FOREGROUND_SERVICE
+android.permission.FOREGROUND_SERVICE_CAMERA
+android.permission.FOREGROUND_SERVICE_LOCATION
 # Map downloads on Wi-Fi from Settings → Maps (D45, D57). Nothing else uses the internet.
 android.permission.INTERNET
 android.permission.ACCESS_NETWORK_STATE

@@ -29,11 +29,11 @@ class KiteApp : Application() {
         AppLog.init(this)
         app.kite.probe.ui.AppBrand.name = getString(R.string.app_name)
         CrashLog.install(this)
-        // Car check: a home screen that keeps closing gives up before anything else can fail.
-        if (BuildConfig.FIELD_TEST) runCatching {
-            app.kite.probe.check.CarCheck.load(this)
-            app.kite.probe.check.HomeTest.guard(this)
-        }
+        // A home screen that keeps closing gives up before anything else can fail.
+        runCatching { app.kite.probe.drive.HomeMode.guard(this) }
+        app.kite.probe.drive.DriveSettings.load(this)
+        app.kite.probe.check.CarCheck.load(this)
+        app.kite.probe.drive.DriveController.watch(this)
         AppLog.i("app", "Started ${BuildInfo.label(BuildConfig.VERSION_NAME, BuildConfig.COMMIT)} on ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}")
         Drive.ensureStarted(this)
         CrossCheckStore.load(this)

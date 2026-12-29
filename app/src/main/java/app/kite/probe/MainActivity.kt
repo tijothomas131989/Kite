@@ -54,11 +54,10 @@ class MainActivity : ComponentActivity() {
 
     /** A reminder notification opens its page (plan 4.6). Only known pages. */
     private fun takeOpen(intent: Intent?) {
-        // Car check, question 6: started by the Home button or at startup while Kite is the home screen.
-        if (BuildConfig.FIELD_TEST && intent?.hasCategory(Intent.CATEGORY_HOME) == true) {
-            app.kite.probe.check.CarCheck.load(this)
-            app.kite.probe.check.HomeTest.startedAsHome(this)
-            ScreenshotHook.requestedStack = "DASHBOARD,CAR_CHECK"
+        // Kite as the home screen: note when the unit opens it by itself after starting (car check, question 6).
+        if (intent?.hasCategory(Intent.CATEGORY_HOME) == true) {
+            val up = android.os.SystemClock.elapsedRealtime() / 1000
+            if (up < 300) app.kite.probe.check.CarCheck.home(this, "Kite came up by itself after a restart (unit up $up s).")
         }
         val page = intent?.getStringExtra(app.kite.probe.trip.Reminders.OPEN) ?: return
         if (page == "PAPERS") {
@@ -83,9 +82,14 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppLog.i("app", "On screen")
+        // The car is on: with car mode, recording starts by itself.
+        app.kite.probe.drive.DriveController.visible = true
+        app.kite.probe.drive.DriveController.carOn(this, "Kite opened")
+        app.kite.probe.check.CarCheck.savePower(this)
     }
 
     override fun onStop() {
+        app.kite.probe.drive.DriveController.visible = false
         AppLog.i("app", "Left the screen (another app, home, or screen off)")
         super.onStop()
     }

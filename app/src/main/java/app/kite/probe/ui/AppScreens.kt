@@ -90,9 +90,9 @@ object WelcomeStore {
 
 /** What each permission is for, shown before Android asks (D41). */
 private val reasons = listOf(
-    "Location (precise)" to "Speed and trip distance from GPS while the app is open. Never in the background.",
+    "Location (precise)" to "Speed and trip distance from GPS, and where each recording was made. Off screen only while Kite is recording, with a notice.",
     "Nearby devices (Bluetooth)" to "Find, pair and connect your OBD-II adapter. The app only reads from the car.",
-    "Camera" to "Preview and photos from the car's cameras when you open Cameras.",
+    "Camera" to "The car's camera views, and recording them to your pendrive if you switch recording on.",
     "Notifications" to "Reminders before your PUC, insurance and other papers are due.",
 )
 

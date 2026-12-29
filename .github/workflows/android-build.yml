@@ -157,6 +157,12 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           tools/check_permissions.sh "$(ls dist/play/*.apk | head -n 1)" "$BT/aapt2"
 
+      # Every device type stays eligible on Play: phone, tablet, TV, car unit.
+      - name: Guard - no hardware is required (Play device filtering)
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          tools/check_devices.sh "$(ls dist/play/*.apk | head -n 1)" "$BT/aapt2"
+
       - name: 16 KB page size check (fails if wrong)
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)

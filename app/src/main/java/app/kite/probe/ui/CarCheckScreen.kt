@@ -22,9 +22,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.kite.probe.check.CameraTest
 import app.kite.probe.check.CarCheck
-import app.kite.probe.check.HomeTest
-import app.kite.probe.check.PenDrive
-import app.kite.probe.check.RecordCheckService
+import app.kite.probe.drive.DriveController
+import app.kite.probe.drive.DriveSettings
+import app.kite.probe.drive.HomeMode
+import app.kite.probe.drive.PendriveStore
+import app.kite.probe.drive.RecorderService
 import app.kite.probe.trip.Drive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -32,7 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The car check (docs/DRIVE-PLAN.md, Stage 0; field-test build only). The
+ * The car check (docs/DRIVE-PLAN.md, Stage 0). The
  * helper does the steps from the top, in a parked car, then sends the report.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -44,32 +46,31 @@ fun CarCheckScreen(onBack: () -> Unit, onReport: () -> Unit) {
     var busy by remember { mutableStateOf<String?>(null) }
     var home by remember { mutableStateOf(false) }
     var homeOffered by remember { mutableStateOf(false) }
-    var showApps by remember { mutableStateOf(false) }
     var refresh by remember { mutableStateOf(0) }
 
     LaunchedEffect(Unit) {
         CarCheck.load(context)
+        DriveSettings.load(context)
         // The unit may only sleep, with this page still open: keep looking.
         while (true) {
             CarCheck.savePower(context)
+            refresh++
             delay(5_000)
         }
     }
     LaunchedEffect(refresh) {
-        home = HomeTest.isHome(context)
-        homeOffered = HomeTest.enabled(context)
+        home = HomeMode.isHome(context)
+        homeOffered = HomeMode.isOffered(context)
     }
 
     var cameraOk by remember { mutableStateOf(Perms.granted(context, Perms.CAMERA)) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { cameraOk = Perms.granted(context, Perms.CAMERA) }
     val drive = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
-        CarCheck.setTree(context, uri.toString())
+        runCatching { PendriveStore.keep(context, uri) }
         busy = "Writing to the drive…"
         scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { PenDrive.test(context, uri) }.getOrElse { "No: ${it.message}" } }
+            val result = withContext(Dispatchers.IO) { runCatching { PendriveStore.test(context, uri) + " " + PendriveStore.volumes(context) }.getOrElse { "No: ${it.message}" } }
             CarCheck.answer(context, "pendrive", result)
             busy = null
         }
@@ -77,15 +78,10 @@ fun CarCheckScreen(onBack: () -> Unit, onReport: () -> Unit) {
     val makerFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val found = withContext(Dispatchers.IO) { runCatching { PenDrive.makerVideos(context, uri) }.getOrElse { "Could not read it: ${it.message}" } }
+            val found = withContext(Dispatchers.IO) { runCatching { PendriveStore.makerVideos(context, uri) }.getOrElse { "Could not read it: ${it.message}" } }
             CarCheck.answer(context, "maker", listOfNotNull(CarCheck.answers["maker"]?.lineSequence()?.firstOrNull { it.startsWith("Answer:") }, found).joinToString("\n"))
         }
     }
-    val homeQuestion = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        refresh++
-        HomeTest.report(context, if (HomeTest.isHome(context)) "Kite is the home screen." else "Kite is not the home screen after asking.")
-    }
-
     // The speaking voice (question 8).
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     DisposableEffect(Unit) { onDispose { tts?.shutdown() } }
@@ -114,7 +110,7 @@ fun CarCheckScreen(onBack: () -> Unit, onReport: () -> Unit) {
         CarCheck.answer(context, "voice", "$first\nHeard by the helper: ${if (yes) "yes" else "no"}")
     }
     val done = { key: String -> CarCheck.answers[key] ?: "Not done yet." }
-    val free = !moving && busy == null && !RecordCheckService.running
+    val free = !moving && busy == null && !RecorderService.recording
 
     Page(title = "Car check", onBack = onBack) {
         item {
@@ -150,12 +146,13 @@ fun CarCheckScreen(onBack: () -> Unit, onReport: () -> Unit) {
         item {
             SectionTitle("3. Record for 10 minutes")
             PlainText("While it records: press the car's 360 button for a few seconds, then close it. Then, foot firmly on the brake, reverse gear for a few seconds and back to park.", muted = true)
-            if (RecordCheckService.running) {
-                PlainText(RecordCheckService.progress)
-                BigButton("Stop recording") { RecordCheckService.stop() }
+            if (RecorderService.recording) {
+                RecordingLine()
+                BigButton("Stop recording") { DriveController.stop() }
             } else {
-                BigButton("Record 10 minutes", enabled = free && CarCheck.quadId != null) { RecordCheckService.start(context, 10) }
+                BigButton("Record 10 minutes", enabled = free && cameraOk) { RecorderService.start(context, 10) }
             }
+            RecorderService.problem?.let { PlainText(it) }
             PlainText(done("record"), muted = true)
         }
         item {
@@ -183,25 +180,18 @@ fun CarCheckScreen(onBack: () -> Unit, onReport: () -> Unit) {
             SectionTitle("6. Home screen")
             if (!homeOffered) {
                 BigButton("Try Kite as the home screen", enabled = free) {
-                    HomeTest.set(context, true)
+                    HomeMode.turnOn(context.activity() ?: context)
+                    CarCheck.home(context, "Kite offered as home screen.")
                     refresh++
-                    runCatching { homeQuestion.launch(HomeTest.chooser(context)) }.onFailure { HomeTest.report(context, "No home app question: ${it.message}") }
                 }
                 PlainText("Choose Kite if the unit asks. Then switch the car off and on once (step 7 checks that too).", muted = true)
             } else {
                 PlainText(if (home) "Kite is the home screen now." else "Kite is offered; the unit still opens its own home screen.")
-                if (!home) BigButton("Ask again") { runCatching { homeQuestion.launch(HomeTest.chooser(context)) } }
+                if (!home) BigButton("Ask again") { HomeMode.ask(context.activity() ?: context) }
                 BigButton("Give back the old home screen") {
-                    HomeTest.set(context, false)
+                    HomeMode.turnOff(context.activity() ?: context)
+                    CarCheck.home(context, "Old home screen given back. Kite was home: $home.")
                     refresh++
-                }
-                OutlinedButton(onClick = { showApps = !showApps }) { Text(if (showApps) "Hide apps" else "All apps") }
-                if (showApps) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for ((label, intent) in remember { HomeTest.apps(context) }) {
-                            OutlinedButton(onClick = { safeStart(context, intent, label) }) { Text(label) }
-                        }
-                    }
                 }
             }
             PlainText(done("home"), muted = true)
@@ -224,14 +214,14 @@ fun CarCheckScreen(onBack: () -> Unit, onReport: () -> Unit) {
         item {
             SectionTitle("9. Long test (30 minutes)")
             PlainText("Start it, then go to the Map page and leave it open. Engine on, car parked.", muted = true)
-            if (!RecordCheckService.running) {
-                BigButton("Record 30 minutes", enabled = free && CarCheck.quadId != null) { RecordCheckService.start(context, 30) }
+            if (!RecorderService.recording) {
+                BigButton("Record 30 minutes", enabled = free && cameraOk) { RecorderService.start(context, 30) }
             }
             PlainText(done("long"), muted = true)
         }
         item {
             SectionTitle("Send the report")
-            BigButton("Open Report and logs", enabled = !RecordCheckService.running) { onReport() }
+            BigButton("Open Report and logs", enabled = !RecorderService.recording) { onReport() }
         }
     }
 }

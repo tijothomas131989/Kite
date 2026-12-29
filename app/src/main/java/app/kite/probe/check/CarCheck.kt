@@ -3,10 +3,7 @@ package app.kite.probe.check
 import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import app.kite.probe.BuildConfig
 import app.kite.probe.BuildInfo
 import app.kite.probe.log.AppLog
@@ -15,7 +12,7 @@ import app.kite.probe.log.SessionLog
 import java.io.File
 
 /**
- * The answers of the car check (field-test build only). Kept in preferences,
+ * The answers of the car check. Kept in preferences,
  * because the unit is switched off and on during the check, and written to
  * this run's car_check.txt and car_check.log so the normal report export
  * carries them.
@@ -26,22 +23,19 @@ object CarCheck {
 
     val answers = mutableStateMapOf<String, String>()
 
-    /** The camera that gives the 4-view picture, once found. */
-    var quadId by mutableStateOf<String?>(null)
-        private set
-
-    /** The pendrive folder the helper picked. */
-    var treeUri by mutableStateOf<String?>(null)
-        private set
-
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun load(context: Context) {
         val p = prefs(context)
         for ((key, _) in CheckSummary.QUESTIONS) p.getString(key, null)?.let { answers[key] = it }
-        quadId = p.getString("quadId", null)
-        treeUri = p.getString("tree", null)
-        write(context)
+        val app = context.applicationContext
+        app.kite.probe.drive.RecorderService.onTestDone = { minutes, result -> answer(app, if (minutes >= 30) "long" else "record", result) }
+    }
+
+    /** Question 6: what is known about Kite as the home screen; the last few notes are kept. */
+    fun home(context: Context, note: String) {
+        val before = answers["home"]?.lines()?.takeLast(4).orEmpty()
+        answer(context, "home", (before + note).joinToString("\n"))
     }
 
     @Synchronized
@@ -50,16 +44,6 @@ object CarCheck {
         prefs(context).edit().putString(key, value).apply()
         event(context, "answer_$key", value.replace('\n', ' '))
         write(context)
-    }
-
-    fun setQuad(context: Context, id: String) {
-        quadId = id
-        prefs(context).edit().putString("quadId", id).apply()
-    }
-
-    fun setTree(context: Context, uri: String) {
-        treeUri = uri
-        prefs(context).edit().putString("tree", uri).apply()
     }
 
     @Synchronized

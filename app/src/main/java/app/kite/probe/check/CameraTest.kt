@@ -11,6 +11,8 @@ import app.kite.probe.camera.QuadCheck
 import app.kite.probe.camera.RecordTarget
 import app.kite.probe.camera.RecordingCamera
 import app.kite.probe.core.QuadLayout
+import app.kite.probe.drive.CameraHub
+import app.kite.probe.drive.DriveSettings
 import kotlinx.coroutines.delay
 import java.io.File
 
@@ -22,7 +24,10 @@ import java.io.File
 object CameraTest {
     private const val CLIP_MS = 5_000L
 
-    suspend fun run(context: Context, progress: (String) -> Unit) {
+    suspend fun run(context: Context, progress: (String) -> Unit) = CameraHub.borrow { test(context, progress) }
+
+    private suspend fun test(context: Context, progress: (String) -> Unit) {
+        DriveSettings.load(context)
         val cm = context.getSystemService(CameraManager::class.java)
         val ids = cm.cameraIdList.toList()
         val lines = ArrayList<String>()
@@ -47,9 +52,10 @@ object CameraTest {
             lines += "  records: ${recordSizes(cm, id).joinToString { "${it.width}x${it.height}" }.ifEmpty { "no video sizes" }}"
         }
         // The quad still may be too dark or too alike to read: keep an earlier find, else the plan's camera 2.
-        val chosen = quad ?: CarCheck.quadId ?: "2".takeIf { it in ids } ?: ids.firstOrNull()
+        val kept = DriveSettings.cameraId?.takeIf { it in ids }
+        val chosen = quad ?: kept ?: "2".takeIf { it in ids } ?: ids.firstOrNull()
         if (chosen != null) {
-            CarCheck.setQuad(context, chosen)
+            DriveSettings.updateCamera(chosen, quad != null || (chosen == kept && DriveSettings.cameraIsQuad))
             lines += "4-view camera: $chosen" + if (quad == null) " (not recognised from the picture: check the stills)" else ""
             for (s in recordSizes(cm, chosen).take(4)) {
                 progress("Camera $chosen: 5 s at ${s.width}x${s.height}…")
