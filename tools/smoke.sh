@@ -61,7 +61,14 @@ step() { # name, then wait
 echo "Start (first run, welcome screen)"
 adb shell am start -W -n $PKG/app.kite.probe.MainActivity > /dev/null
 step 01-start 6
-tap_text "Try the demo car" ; step 02-demo 8
+# A slow emulator can still be drawing the welcome. A missed tap leaves nothing for the
+# backup check at the end to bring back, so wait for the button and stop if it never shows.
+for i in 1 2 3 4 5 6; do
+  tap_text "Try the demo car" && break
+  if [ "$i" = 6 ]; then echo "::error::The welcome screen never showed 'Try the demo car'"; exit 1; fi
+  sleep 5
+done
+step 02-demo 8
 for t in Papers Expenses Health More Dash; do tap_text "$t"; step "03-$t" 4; done
 tap_text "More"; step 04-more 3
 tap_text "Open-source licences"; step 05-licences 4
