@@ -1,5 +1,6 @@
 package app.kite.probe.presentation.home
 
+import app.kite.probe.ui.LocalDotsSpace
 import app.kite.probe.ui.carArgb
 import app.kite.probe.ui.OnScene
 import app.kite.probe.ui.KiteIcons
@@ -199,12 +200,14 @@ internal fun TabletHomeContent(
         val info = remember { WorldInfo() }
         var camera by remember { mutableStateOf<RealityVideoView?>(null) }
         LaunchedEffect(camera, sides.look) { camera?.lookTo(LOOK_SIDES[sides.look].second) }
+        // The page dots float over the bottom edge: the icons keep above them, the picture does not.
+        val dots = LocalDotsSpace.current
         BoxWithConstraints(Modifier.fillMaxSize().then(if (scene) Modifier.background(p.background.c()) else Modifier)) {
-            val z = homeSizes(maxWidth, maxHeight)
+            val z = homeSizes(maxWidth, maxHeight - dots)
             val h = maxHeight
             val edge = 2.dp
             if (view == HomeView.DIALS) {
-                Column(Modifier.fillMaxSize().padding(horizontal = edge, vertical = edge)) {
+                Column(Modifier.fillMaxSize().padding(start = edge, top = edge, end = edge, bottom = edge + dots)) {
                     StatusBar(s, z.status, onTheme, onObd, onGps, warnings, extra = record)
                     Spacer(Modifier.height(z.gap))
                     Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -232,9 +235,9 @@ internal fun TabletHomeContent(
             } else {
                 val left = edge + z.rail
                 // The strip's dials, speed and four readings have to fit across the screen.
-                val strip = minOf((h * 0.23f).coerceIn(96.dp, 200.dp), (maxWidth - edge * 2) / 6.6f).coerceAtLeast(72.dp)
+                val strip = minOf(((h - dots) * 0.23f).coerceIn(96.dp, 200.dp), (maxWidth - edge * 2) / 6.6f).coerceAtLeast(72.dp)
                 val top = edge + z.status
-                val bottom = edge + strip
+                val bottom = edge + strip + dots
                 if (view == HomeView.MAP && index != null) {
                     MapScene(index, info, h, top, bottom)
                 } else if (view == HomeView.CAR) {
@@ -242,14 +245,14 @@ internal fun TabletHomeContent(
                         CarPicture(CarAngle.entries[sides.car], Drive.profile.colourHex, Modifier.fillMaxSize())
                     }
                 } else {
-                    // The camera's picture sits between the status icons and the numbers, so none of it is hidden.
+                    // Behind everything, like the map: no bars round the icons.
                     LiveCameraView(
-                        view, { camera = it },
-                        Modifier.fillMaxSize().padding(start = left, top = top, bottom = bottom - strip * 0.35f),
+                        view, { camera = it }, Modifier.fillMaxSize(),
                         fisheyeSide = FISHEYE_SIDES[sides.fisheye].second,
+                        fill = true, coveredLeft = left, coveredBottom = bottom,
                     )
                 }
-                Column(Modifier.fillMaxSize().padding(horizontal = edge, vertical = edge)) {
+                Column(Modifier.fillMaxSize().padding(start = edge, top = edge, end = edge, bottom = edge + dots)) {
                     StatusBar(s, z.status, onTheme, onObd, onGps, warnings, extra = record)
                     Row(Modifier.fillMaxWidth().weight(1f)) {
                         SideRail(z.rail, onCard)
@@ -287,13 +290,13 @@ private fun ViewSwitcher(view: HomeView, direction: String?, enabled: Boolean, o
     // The arrows keep their places when hidden, so the button does not move under the finger.
     Column(Modifier.width(SWITCHER_WIDTH), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (direction != null) IconTap(HomeIcons.Left, "Turn the view left", p.text.c(), Modifier.width(ARROW_WIDTH), 36.dp) { onTurn(-1) }
+            if (direction != null) IconTap(HomeIcons.Left, "Turn the view left", p.text.c(), Modifier.width(ARROW_WIDTH).heightIn(min = 56.dp), ARROW_WIDTH) { onTurn(-1) }
             else Spacer(Modifier.width(ARROW_WIDTH))
             IconTap(
                 view.icon, "View: ${view.label}${direction?.let { ", $it" } ?: ""}. Tap for the next view", p.accent.c(),
                 Modifier.width(MODE_WIDTH).heightIn(min = 56.dp), 36.dp, enabled = enabled, onClick = onNext,
             )
-            if (direction != null) IconTap(HomeIcons.Right, "Turn the view right", p.text.c(), Modifier.width(ARROW_WIDTH), 36.dp) { onTurn(1) }
+            if (direction != null) IconTap(HomeIcons.Right, "Turn the view right", p.text.c(), Modifier.width(ARROW_WIDTH).heightIn(min = 56.dp), ARROW_WIDTH) { onTurn(1) }
             else Spacer(Modifier.width(ARROW_WIDTH))
         }
         Text(shown ?: "", fontSize = textSize(12.dp), maxLines = 1, softWrap = false, color = p.text.c())
@@ -348,10 +351,20 @@ private fun RecordChip(size: TextUnit, enabled: Boolean, onClick: () -> Unit) {
 
 /**
  * The live picture of the car's camera as the recorded views draw it. For the straight and bowl
- * views the car's movement comes from GPS or OBD speed and the GPS direction.
+ * views the car's movement comes from GPS or OBD speed and the GPS direction. [fill] has the
+ * picture cover its whole area; [coveredLeft] and [coveredBottom] are what icons lie over, so the
+ * small picture inside it keeps clear of them.
  */
 @Composable
-internal fun LiveCameraView(view: HomeView, onView: (RealityVideoView?) -> Unit, modifier: Modifier, fisheyeSide: Int = -1) {
+internal fun LiveCameraView(
+    view: HomeView,
+    onView: (RealityVideoView?) -> Unit,
+    modifier: Modifier,
+    fisheyeSide: Int = -1,
+    fill: Boolean = false,
+    coveredLeft: Dp = 0.dp,
+    coveredBottom: Dp = 0.dp,
+) {
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(Perms.granted(context, Perms.CAMERA)) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { allowed = Perms.granted(context, Perms.CAMERA) }
@@ -364,6 +377,7 @@ internal fun LiveCameraView(view: HomeView, onView: (RealityVideoView?) -> Unit,
         LivePose(pose)
         val currentOnView by rememberUpdatedState(onView)
         DisposableEffect(Unit) { onDispose { currentOnView(null) } }
+        val (leftPx, bottomPx) = with(LocalDensity.current) { coveredLeft.roundToPx() to coveredBottom.roundToPx() }
         AndroidView(
             factory = { ctx: Context -> RealityVideoView(ctx, null, pose, {}, {}).also { currentOnView(it) } },
             modifier = Modifier.fillMaxSize(),
@@ -374,6 +388,9 @@ internal fun LiveCameraView(view: HomeView, onView: (RealityVideoView?) -> Unit,
                 it.carColor = carArgb()
                 // Cutting one camera out only makes sense for the four-picture camera.
                 it.rawCam = if (DriveSettings.cameraIsQuad) fisheyeSide else -1
+                it.fill = fill
+                it.leftInset = leftPx
+                it.bottomInset = bottomPx
             },
         )
         val note = when {
