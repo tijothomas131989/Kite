@@ -61,6 +61,7 @@ jobs:
           ls demo/*.png > /dev/null 2>&1 || exit 0
           pip install --quiet pillow
           rm -rf docs/screens/demo-video && mkdir -p docs/screens/demo-video
+          rm -f demo/missing.png
           python3 -c '
           import glob, os
           from PIL import Image

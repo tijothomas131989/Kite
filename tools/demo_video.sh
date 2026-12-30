@@ -35,7 +35,9 @@ import re, sys
 want = sys.argv[1].lower()
 for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
     a = dict(re.findall(r"([\w-]+)=\"([^\"]*)\"", node))
-    if want in (a.get("text", "").lower(), a.get("content-desc", "").lower()):
+    # Menu rows end in an arrow ("Recording ›"), cards add their state ("Recording: …").
+    names = [a.get(k, "").lower().split(":")[0].rstrip(" \u203a>").strip() for k in ("text", "content-desc")]
+    if want in names:
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", a["bounds"]))
         print((x1 + x2) // 2, (y1 + y2) // 2)
         break
@@ -56,7 +58,7 @@ REC=$!
 sleep 2
 FAIL=0
 timeout 60 adb shell am start -W -n "$ACT" > /dev/null; sleep 5; snap 1-home
-tap_text "More" || FAIL=1; sleep 2
+tap_text "More" || FAIL=1; sleep 3; echo "menu: $(texts)"
 tap_text "Recording" || FAIL=1; sleep 3; snap 2-recording-page
 tap_text "Record now" || FAIL=1; sleep 10; snap 3-recording; echo "page: $(texts)"
 echo "service:"; adb shell dumpsys activity services $PKG | grep -E "RecorderService|isForeground|types=" | head -8
