@@ -58,7 +58,7 @@ object FootageReader {
         // A few moments also go through the depth model (D93, V3.2); its log decides the world builder's settings.
         var depthModel: DepthModel? = null
         var probe: DepthProbe? = null
-        if (gl != null) runCatching {
+        if (gl != null && DepthModel.ON) runCatching {
             val m = DepthModel.open(context).also { depthModel = it }
             probe = DepthProbe(m)
         }.onFailure { AppLog.i("depth", "Depth model not available: ${it.javaClass.simpleName}: ${it.message}") }

@@ -75,6 +75,7 @@ import app.kite.probe.domain.usecase.FootageTrack
 import app.kite.probe.domain.usecase.StillPixels
 import app.kite.probe.domain.usecase.SplatCloud
 import app.kite.probe.domain.usecase.WorldGrid
+import app.kite.probe.footage.DepthModel
 import app.kite.probe.footage.FootageReader
 import app.kite.probe.footage.RealityState
 import app.kite.probe.footage.WorldJob
@@ -261,6 +262,8 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
                 } else {
                     savedSplats?.close()
                     savedMesh?.close()
+                    // A world saved earlier still shows; a new one needs the model (D164).
+                    check(DepthModel.ON) { "the depth model is off in this version; new 3D worlds return in the next one" }
                     RealityState.worldProgress = 0f
                     val splats = SplatCloud()
                     val store = WorldStore.newSplats(context, uri, length)
@@ -302,7 +305,7 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
         // reaches the next one (4 of 12 on the owner's phone), and that thin world was what every
         // replay showed. So once it is there, it is built again with every view at every moment,
         // behind the view, and takes its place when done; replays then show the whole world.
-        if (RealityState.world == null || WorldStore.isFull(context, uri, length)) return@LaunchedEffect
+        if (!DepthModel.ON || RealityState.world == null || WorldStore.isFull(context, uri, length)) return@LaunchedEffect
         if (built && WorldJob.lastThin == 0) { WorldStore.markFull(context, uri, length); return@LaunchedEffect }
         RealityState.fullProgress = 0f
         val splats2 = SplatCloud()

@@ -3,6 +3,7 @@ package app.kite.probe
 import android.app.Application
 import app.kite.probe.data.diagnostics.Recorder
 import app.kite.probe.di.AppContainer
+import app.kite.probe.footage.DepthModel
 import app.kite.probe.log.AppLog
 import app.kite.probe.log.SessionLog
 import app.kite.probe.sensors.SensorLogger
@@ -40,6 +41,7 @@ class KiteApp : Application() {
         app.kite.probe.drive.DriveController.watch(this)
         app.kite.probe.drive.Navigator.load(this)
         AppLog.i("app", "Started ${BuildInfo.label(BuildConfig.VERSION_NAME, BuildConfig.COMMIT)} on ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}")
+        AppLog.i("app", "Depth model ${if (DepthModel.ON) "on" else "off"} in this build")
         Drive.ensureStarted(this)
         CrossCheckStore.load(this)
         ThemeStore.load(this)

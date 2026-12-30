@@ -62,6 +62,20 @@ object QuadRig {
     const val LENS_B = 0.0375f
     const val LENS_MAX = 1.5f
 
+    /**
+     * The look of every camera picture after lens and camera matching (D166), from the owner's
+     * reference photo (30 Dec 2026): a warm daylight white balance (its road measures red ÷ green
+     * 1.29 and blue ÷ green 0.85; these gains bring ours to about 1.22 and 0.87, a shade milder),
+     * blacks lifted by [LOOK_LIFT], and highlights above [LOOK_KNEE] rolled off towards
+     * [LOOK_TOP] so that nothing burns out.
+     */
+    const val LOOK_R = 1.12f
+    const val LOOK_G = 0.96f
+    const val LOOK_B = 0.83f
+    const val LOOK_LIFT = 0.03f
+    const val LOOK_KNEE = 0.68f
+    const val LOOK_TOP = 0.95f
+
     fun lensGain(theta: Float): Float {
         val t2 = theta * theta
         return min(exp(LENS_A * t2 + LENS_B * t2 * t2), LENS_MAX)

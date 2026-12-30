@@ -6,7 +6,7 @@ Each round matches again with the last solution (about 90 s), then solves every 
 position, angles, focal length and lens centre ("nok": without bend terms, as the app's lens
 model has none). The result goes to calib.json. Needs numpy, scipy, opencv and pillow (this
 tool only; nothing of it is in the app)."""
-import csv, glob, json, os, re, sys
+import csv, glob, json, multiprocessing, os, re, sys
 import cv2
 import numpy as np
 from PIL import Image
@@ -15,7 +15,9 @@ from scipy.sparse import lil_matrix
 
 NAMES = ['front', 'rear', 'left', 'right']
 OFF = [(0, 0), (640, 0), (0, 360), (640, 360)]
-CLIPS = ('real', 'clipb', 'clipc')
+CLIPS = tuple(os.environ.get('KCLIPS', 'real,clipb,clipc').split(','))
+# Use every STRIDE-th pair of pictures (KSTRIDE=1: all of them).
+STRIDE = int(os.environ.get('KSTRIDE', '1'))
 rigkt = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../app/src/main/java/app/kite/probe/domain/usecase/QuadRig.kt')).read()
 
 
@@ -190,7 +192,7 @@ def finish(P, i, j, T, p, n):
     return qa, qb
 def pairs():
     out = []
-    for clip in ('real', 'clipb', 'clipc'):
+    for clip in CLIPS:
         tr = track(clip); n = min(nframes(clip), len(tr))
         dist = np.r_[0, np.cumsum(np.hypot(np.diff(tr[:, 0]), np.diff(tr[:, 1])))]
         # Same moment: neighbouring cameras.
@@ -204,15 +206,25 @@ def pairs():
                 b = a+later[0]
                 for i, j in cams: out.append((clip, a, b, i, j))
     return out
+def _one(job):
+    P, key, T = job
+    cv2.setNumThreads(1)
+    clip, a, b, i, j = key
+    m = match(P, clip, a, b, i, j, T)
+    return None if m is None else (key, m[0], m[1])
+
+
 def collect(P, poses):
-    M = []
-    for key in pairs():
+    tracks = {clip: track(clip) for clip in CLIPS}
+    jobs = []
+    for key in pairs()[::STRIDE]:
         clip, a, b, i, j = key
         T = poses.get((clip, a, b))
-        if T is None: T = carT(track(clip), a, b) if a != b else np.zeros(3)
-        m = match(P, clip, a, b, i, j, T)
-        if m is not None: M.append((key, m[0], m[1]))
-    return M
+        if T is None: T = carT(tracks[clip], a, b) if a != b else np.zeros(3)
+        jobs.append((P, key, T))
+    # Matching is most of the time; every pair is its own job (the masks are shared by fork).
+    with multiprocessing.get_context('fork').Pool() as pool:
+        return [m for m in pool.map(_one, jobs, chunksize=4) if m is not None]
 def unpack(x, cams_free):
     P = [dict(BASE[k]) for k in range(4)]
     for k in range(4):

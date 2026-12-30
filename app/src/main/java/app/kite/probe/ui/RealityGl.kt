@@ -39,6 +39,7 @@ import app.kite.probe.domain.usecase.SurroundShape
 import app.kite.probe.domain.usecase.ViewBudget
 import app.kite.probe.domain.usecase.WorldWindow
 import app.kite.probe.drive.CameraHub
+import app.kite.probe.footage.DepthModel
 import app.kite.probe.footage.ShapeWorker
 import app.kite.probe.log.AppLog
 import java.nio.ByteBuffer
@@ -784,6 +785,8 @@ private class RealityThread(
         val px = pose.x; val py = pose.y; val ph = pose.heading; val pt = pose.timeSec
         if (view.drone && view.real) {
             stale = stale || fresh
+            // The cameras are matched to each other here too (D165).
+            if (fresh) stats(if (statsReady) 0.12f else 1f)
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             realView(w, h)
             inset(w, h)
@@ -791,7 +794,8 @@ private class RealityThread(
         }
         // The splats first: what they hide from each camera is known before anything is painted from the cameras.
         if (view.drone && !view.bowl && pose.set) { uploadSplats(px, py); uploadMesh(pt, px, py) }
-        if (view.drone && view.bowl && pose.set && frameSeen) measure(px, py, ph, pt)
+        // Without the depth model (D164) the surround keeps its fixed bowl.
+        if (DepthModel.ON && view.drone && view.bowl && pose.set && frameSeen) measure(px, py, ph, pt)
         // A frame that came while the real view was shown still has to be taken in by the 3D view.
         if (view.drone && (fresh || stale)) {
             stale = false
@@ -870,8 +874,7 @@ private class RealityThread(
         LookAround.frame(yaw, pose.lookFov, w.toFloat() / h.coerceAtLeast(1), lookAxes, lookHalf)
         LookAround.weights(yaw, lookCams)
         realProg.use()
-        // The cameras' own colours: matching them to each other (D89) only washes a single one out.
-        rig(realProg, grade = false)
+        rig(realProg)
         realProg.vec3("uFw", lookAxes[0], lookAxes[1], lookAxes[2])
         realProg.vec3("uRt", lookAxes[3], lookAxes[4], lookAxes[5])
         realProg.vec3("uUp", lookAxes[6], lookAxes[7], lookAxes[8])
@@ -943,7 +946,7 @@ private class RealityThread(
         walls()
     }
 
-    /** Each camera's typical colour, smoothed over a few frames, for [COMMON]'s grade(). */
+    /** Each camera matched to its neighbours, smoothed over a few frames, for grade() (D165). */
     private fun stats(rate: Float) {
         val next = 1 - curStat
         target(statFbo[next], 4, 2)
@@ -1864,6 +1867,8 @@ void main() {
         const val SEAM_MIN = 0.25f
         const val SEAM_MAX = 1.32f
         /** …at one of this many steps, preferring the middle by [SEAM_BIAS], moving only when [SEAM_HOLD] better. */
+        /** Points a side of the ground two cameras share at a corner (stats pass, D165). */
+        const val STAT_SIDE = 6
         const val SEAM_STEPS = 20
         const val SEAM_BIAS = 0.02f
         const val SEAM_HOLD = 0.006f
@@ -1975,17 +1980,23 @@ bool blocked(vec3 c, vec3 p) {
     return a < b - 1e-4;
 }
 
-// Camera i's picture brought to one brightness and white balance (D89), by the statistics st:
-// its typical colour (stats pass, row 0) pulled to a common grey (gain in row 1), dark pictures lifted, highlights rolled off.
-vec3 gradeWith(vec4 k, vec3 c) {
+// Every camera pixel goes through two steps, after the lens, in every pass (D165, D166):
+// 1. balance: camera i matched to its neighbours on the road both of them see (stats pass, row 1:
+//    its gain over 5, and how dark the whole scene is, which lifts the shadows);
+// 2. look: the warm daylight tune with soft highlights (QuadRig.LOOK_*).
+vec3 balanceWith(vec4 k, vec3 c) {
     vec3 x = c * k.rgb * 5.0;
     if (k.a > 0.01) x = pow(x, vec3(1.0 - 0.25 * k.a));
-    vec3 t = max(x - 0.55, 0.0) / 0.45;
-    return mix(x, 0.55 + 0.45 * t / (1.0 + t), step(0.55, x));
+    return x;
+}
+vec3 look(vec3 c) {
+    vec3 x = vec3(${QuadRig.LOOK_LIFT}) + (1.0 - ${QuadRig.LOOK_LIFT}) * c * vec3(${QuadRig.LOOK_R}, ${QuadRig.LOOK_G}, ${QuadRig.LOOK_B});
+    vec3 t = max(x - ${QuadRig.LOOK_KNEE}, 0.0) / (${QuadRig.LOOK_TOP} - ${QuadRig.LOOK_KNEE});
+    return mix(x, ${QuadRig.LOOK_KNEE} + (${QuadRig.LOOK_TOP} - ${QuadRig.LOOK_KNEE}) * t / (1.0 + t), step(${QuadRig.LOOK_KNEE}, x));
 }
 vec3 gradeBy(sampler2D st, int i, vec3 c) {
-    if (uGrade < 0.5) return c;
-    return gradeWith(texelFetch(st, ivec2(i, 1), 0), c);  // rgb: gain / 5, a: darkness
+    if (uGrade > 0.5) c = balanceWith(texelFetch(st, ivec2(i, 1), 0), c);
+    return look(c);
 }
 vec3 grade(int i, vec3 c) { return gradeBy(uStats, i, c); }
 // The lenses darken towards their rim (D122, measured on clips A, B and C: the same ground spot seen
@@ -2000,10 +2011,12 @@ vec3 lens(vec3 c, float th) {
 // stored road was darker than the road the cameras had just painted, and the live part stood on
 // it as a lighter patch with the straight sides of the free-ground map.
 vec3 gradeMean(vec3 c) {
-    if (uGrade < 0.5) return c;
-    vec4 k = 0.25 * (texelFetch(uStats, ivec2(0, 1), 0) + texelFetch(uStats, ivec2(1, 1), 0) +
-        texelFetch(uStats, ivec2(2, 1), 0) + texelFetch(uStats, ivec2(3, 1), 0));
-    return gradeWith(k, c);
+    if (uGrade > 0.5) {
+        vec4 k = 0.25 * (texelFetch(uStats, ivec2(0, 1), 0) + texelFetch(uStats, ivec2(1, 1), 0) +
+            texelFetch(uStats, ivec2(2, 1), 0) + texelFetch(uStats, ivec2(3, 1), 0));
+        c = balanceWith(k, c);
+    }
+    return look(c);
 }
 
 // Where camera i sees the car-frame point p: uv in the frame, how clear of the picture's edges
@@ -2096,7 +2109,7 @@ vec4 along(int i, vec3 d) {
         * smoothstep(0.0, 12.0, min(q.x, ${QuadRig.QUARTER_W} - q.x)) * smoothstep(0.0, 12.0, min(q.y, ${QuadRig.QUARTER_H} - q.y));
     if (e <= 0.0) return vec4(0.0);
     vec2 uv = (q + uCamA[i].xy) / vec2(${QuadRig.FRAME_W}, ${QuadRig.FRAME_H});
-    return vec4(lens(pick(uFrame, uv), th), e);
+    return vec4(grade(i, lens(pick(uFrame, uv), th)), e);
 }
 void main() {
     vec2 s = vUv * 2.0 - 1.0;
@@ -2433,38 +2446,102 @@ void main() {
 }
 """
 
-        // Stats pass: texel i = camera i's typical colour (mean of the square root), smoothed in time.
+        // Stats pass (D165). Row 0, texel k: at corner k of our car (front-left, front-right,
+        // rear-left, rear-right) the end camera and the side camera see the same ground; rgb = how
+        // much brighter the end camera has it (natural log, 0.5 = equal), a = how much of the
+        // ground both saw, smoothed in time. Row 1, texel i: camera i's correction, worked out once
+        // here instead of per pixel. A camera is never judged by its own picture alone: the front
+        // one sees our car's shadow and was taken for dark, lifted 1.5 times and burnt out.
         val STAT_FS = """
 uniform sampler2D uStatPrev;
 uniform float uStatRate;
+const int SIDE = ${STAT_SIDE};
+// One point of the shared ground: what both cameras of corner k show there. False when either cannot.
+bool both(int k, int n, out vec3 a, out vec3 b) {
+    float sx = (k == 0 || k == 2) ? -1.0 : 1.0;
+    float sy = k < 2 ? 1.0 : -1.0;
+    vec2 g = vec2(float(n % SIDE), float(n / SIDE)) / float(SIDE - 1);
+    vec3 p = vec3(sx * (${QuadRig.BODY_X} + mix(0.15, 2.6, g.x)), sy * (${QuadRig.BODY_Y} + mix(-0.4, 2.2, g.y)), 0.0);
+    vec2 uv; float edge; float len; float th;
+    if (!see(sy > 0.0 ? 0 : 1, p, uv, edge, len, th) || edge < 0.5) return false;
+    a = lens(pick(uFrame, uv), th);
+    if (!see(sx < 0.0 ? 2 : 3, p, uv, edge, len, th) || edge < 0.5) return false;
+    b = lens(pick(uFrame, uv), th);
+    // Black and burnt-out pixels say nothing about exposure.
+    float la = dot(a, LUM), lb = dot(b, LUM);
+    return la > 0.04 && lb > 0.04 && la < 0.95 && lb < 0.95;
+}
+// Corner k now: rgb = log(end ÷ side) as stored, a = the share of the points that agreed. Also the
+// sum of both cameras' colours (seen) and how many (count), for the scene's overall brightness.
+vec4 corner(int k, inout vec3 seen, inout float count) {
+    vec3 sum = vec3(0.0);
+    float n = 0.0;
+    for (int j = 0; j < SIDE * SIDE; j++) {
+        vec3 a, b;
+        if (!both(k, j, a, b)) continue;
+        sum += log(a + 0.02) - log(b + 0.02);
+        n += 1.0;
+        seen += sqrt(a) + sqrt(b);
+        count += 2.0;
+    }
+    vec3 mean = n > 0.0 ? sum / n : vec3(0.0);
+    // Again without the points far from that mean: a kerb or a wheel is not the same spot to both.
+    vec3 close = vec3(0.0);
+    float m = 0.0;
+    for (int j = 0; j < SIDE * SIDE; j++) {
+        vec3 a, b;
+        if (!both(k, j, a, b)) continue;
+        vec3 r = log(a + 0.02) - log(b + 0.02);
+        if (abs(dot(r - mean, LUM)) > 0.35) continue;
+        close += r;
+        m += 1.0;
+    }
+    vec3 ratio = m >= 4.0 ? close / m : vec3(0.0);
+    return vec4(clamp(0.5 + ratio, 0.0, 1.0), m / float(SIDE * SIDE));
+}
+// Corner k smoothed with what it was; a corner that sees too little keeps its last value.
+vec4 smoothed(int k, vec4 now) {
+    vec4 was = texelFetch(uStatPrev, ivec2(k, 0), 0);
+    if (uStatRate < 0.99 && now.a < 0.1) return was;
+    return mix(was, now, uStatRate);
+}
 void main() {
     int i = int(gl_FragCoord.x);
-    vec2 cc = uCamA[i].zw;
-    vec3 s = vec3(0.0);
-    float n = 0.0;
-    for (int y = 0; y < 14; y++) {
-        for (int x = 0; x < 14; x++) {
-            vec2 q = cc + (vec2(float(x), float(y)) / 13.0 * 2.0 - 1.0) * 260.0;
-            // The ground half of the lens only: the road sets the exposure, not a dark sky or trees.
-            if (q.y < cc.y || length(q - cc) > 265.0 || q.x < 2.0 || q.y < 2.0 || q.x > ${QuadRig.QUARTER_W - 2f} || q.y > ${QuadRig.QUARTER_H - 2f}) continue;
-            vec2 uv = (q + uCamA[i].xy) / vec2(${QuadRig.FRAME_W}, ${QuadRig.FRAME_H});
-            if (uHasMask > 0.5 && texture(uMask, uv).r > 0.5) continue;
-            s += sqrt(texture(uFrame, vec2(uv.x, 1.0 - uv.y)).rgb);
-            n += 1.0;
-        }
-    }
-    vec3 m = n > 0.0 ? s / n : vec3(0.65);
-    vec3 mean = mix(texelFetch(uStatPrev, ivec2(i, 0), 0).rgb, m, uStatRate);
-    if (gl_FragCoord.y < 1.0) { o = vec4(mean, 1.0); return; }
-    // Row 1: the correction itself, worked out once here instead of per pixel.
+    vec3 seen = vec3(0.0);
+    float count = 0.0;
+    if (gl_FragCoord.y < 1.0) { o = smoothed(i, corner(i, seen, count)); return; }
+    // Row 1. The four corners go round the car (front, left, rear, right, front), so their
+    // differences should add to nothing; what is left over is shared out, more to the corners
+    // that saw less. Then the four gains are centred, so matching changes no overall brightness.
+    vec4 c0 = smoothed(0, corner(0, seen, count));
+    vec4 c1 = smoothed(1, corner(1, seen, count));
+    vec4 c2 = smoothed(2, corner(2, seen, count));
+    vec4 c3 = smoothed(3, corner(3, seen, count));
+    vec3 d1 = -(c0.rgb - 0.5);  // front − left
+    vec3 d2 = c2.rgb - 0.5;     // left − rear
+    vec3 d3 = -(c3.rgb - 0.5);  // rear − right
+    vec3 d4 = c1.rgb - 0.5;     // right − front
+    vec4 q = 1.0 / max(vec4(c0.a, c2.a, c3.a, c1.a), vec4(0.05));
+    vec3 over = (d1 + d2 + d3 + d4) / (q.x + q.y + q.z + q.w);
+    d1 -= over * q.x;
+    d2 -= over * q.y;
+    d3 -= over * q.z;
+    vec3 front = vec3(0.0), left = front - d1, rear = left - d2, right = rear - d3;
+    vec3 x = i == 0 ? front : (i == 1 ? rear : (i == 2 ? left : right));
+    x -= 0.25 * (front + rear + left + right);
+    // Cameras of one make differ in exposure more than in colour.
+    float xl = dot(x, LUM);
+    x = clamp(xl, -0.4, 0.4) + clamp(x - xl, vec3(-0.15), vec3(0.15));
+    // The scene's brightness from all the shared ground, one value for all four cameras: never
+    // darken (daylight stays as recorded); lift a dark scene up to 2.2×, then its shadows.
+    vec3 mean = count > 0.0 ? seen / count : vec3(0.65);
     vec3 t = mean * mean;
     float ml = dot(t, LUM);
-    // Never darken (daylight stays as recorded); lift a dark picture up to 2.2×, then its shadows.
     float g = clamp(0.40 / max(ml, 0.02), 1.0, 2.2);
     float dark = clamp((0.30 - ml) / 0.20, 0.0, 1.0);
-    // White balance only as the picture gets dark (street lights are orange); daylight keeps its colour.
+    // White balance only as it gets dark (street lights are orange); daylight keeps its colour.
     vec3 wb = mix(vec3(1.0), clamp(vec3(ml) / max(t, vec3(0.02)), 0.85, 1.18), dark);
-    o = vec4(min(wb * g / 5.0, vec3(1.0)), dark);
+    o = vec4(min(exp(x) * wb * g / 5.0, vec3(1.0)), dark);
 }
 """
         // Depth from motion (D92): one 20 cm texel of the ground round the car. r: something stands

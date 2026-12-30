@@ -41,7 +41,8 @@ jobs:
           gradle-version: "8.13"
       - uses: ./.github/actions/rust-android
       - name: Build the Play debug APK (all ABIs, for the emulator)
-        run: ./gradlew --no-daemon :app:assemblePlayDebug -PkiteAllAbis
+        # The depth model is on for this check whatever the release build does (D164).
+        run: ./gradlew --no-daemon :app:assemblePlayDebug -PkiteAllAbis -PkiteDepthModel=true
       - name: Tools for the comparison
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
