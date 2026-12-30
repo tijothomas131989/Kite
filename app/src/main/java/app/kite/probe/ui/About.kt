@@ -76,8 +76,8 @@ internal fun AboutCard() {
                 }
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    if (BuildConfig.FIELD_TEST) "Nothing leaves this device until you export it."
-                    else "Nothing about you leaves this device until you export it. The internet is used only to download maps.",
+                    if (BuildConfig.FIELD_TEST) "Nothing leaves this device unless you export it or link your car screen."
+                    else "Nothing leaves this device unless you export it or link your car screen. The internet is used only to download maps.",
                     fontSize = 12.sp, textAlign = TextAlign.Center, color = muted,
                 )
             }

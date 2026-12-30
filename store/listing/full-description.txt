@@ -43,7 +43,7 @@ YOUR CAR AND YOUR PROFILE
 • A profile card for you and one for your car, with your colour and registration details.
 
 FAMILY AND BACKUP
-• Connect to family: send car data, a health summary, photos and videos, or the diagnostic report to your family's phones through Android's share menu, for example Quick Share without the internet.
+• Connect to family: send car data, a health summary, photos and videos, or the diagnostic report to your family's phones through Android's share menu, for example Quick Share without the internet. Your car screen can get your car's details from your phone over Bluetooth.
 • Backup and restore to a file you choose, with an optional password.
 
 DEMO CAR
@@ -52,7 +52,7 @@ DEMO CAR
 PRIVATE BY DESIGN
 • No sign-in, no analytics, no ads, no servers of ours.
 • The internet is used only to download the maps you choose.
-• Other data leaves your device only when you share or export it yourself. Reports leave out the VIN and blur location by default.
+• Other data leaves your device only when you share or export it, or link your car screen. Reports leave out the VIN and blur location by default.
 • Delete all your data from Settings at any time.
 
 SAFETY

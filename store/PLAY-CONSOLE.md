@@ -122,7 +122,7 @@ Why "No" is correct:
 - The Files page (D86) keeps photos, PDFs and videos the user picks in the app's private storage. Nothing is sent anywhere, so Data safety stays **No** for photos, videos and files. Kite asks for no photo or storage permission: it uses the Android photo picker and the file picker (Play's photos and videos permissions policy is met without a declaration). The camera permission was already declared (Cameras screen); the Files page also uses it for Take a photo.
 - Connect to family (D71) and Ask Gemini (D64, on phones only) only hand text or files to another app the user picks in Android's share menu, at the user's tap. These are user-initiated transfers, like report export.
 - The car link (D157) sends the car's details (including the number plate) from the user's phone to their own car screen over Bluetooth, device to device, after the user chooses the car screen and allows the phone on it. Nothing reaches the developer or a third party, so the Data safety answers stay **No**. The privacy policy describes it.
-- The only ways data leaves the device are actions the user starts: exporting a report or sharing a health summary through Android's share sheet, and the feedback email the user writes and sends. Google's Data safety guidance exempts transfers based on a specific user-initiated action where the user reasonably expects the data to be shared (found by searching Google's Data safety help page, answer 10787469; please read that page once while you fill in the form).
+- Apart from that car link, the only ways data leaves the device are actions the user starts: exporting a report or sharing a health summary through Android's share sheet, and the feedback email the user writes and sends. Google's Data safety guidance exempts transfers based on a specific user-initiated action where the user reasonably expects the data to be shared (found by searching Google's Data safety help page, answer 10787469; please read that page once while you fill in the form).
 - Backup (D59): the backup file is saved by the user through the system file picker (a user-initiated action). Android's own backup is on with include rules; that data goes to the user's own Google account through Android, end-to-end encrypted, and the developer never receives it. So the answers stay **No**. Please confirm on the same Google help page while you fill in the form.
 
 ## 8. Store listing (Grow → Store presence → Main store listing)
@@ -131,7 +131,7 @@ Why "No" is correct:
 |---|---|---|
 | App name | `listing/title.txt` | 25 / 30 |
 | Short description | `listing/short-description.txt` | 78 / 80 |
-| Full description | `listing/full-description.txt` | 3,968 / 4000 |
+| Full description | `listing/full-description.txt` | 3959 / 4000 |
 | App icon | `graphics/icon-512.png` | 512 × 512, 32-bit PNG |
 | Feature graphic | `graphics/feature-1024x500.png` | 1024 × 500, 24-bit PNG |
 | Phone screenshots | `screenshots/phone/*.png` | 1080 × 1920 |

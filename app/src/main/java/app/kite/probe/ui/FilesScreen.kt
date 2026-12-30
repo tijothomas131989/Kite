@@ -197,7 +197,7 @@ fun FilesScreen(onBack: () -> Unit, onReality: () -> Unit) {
                     value = query,
                     onValueChange = { query = it },
                     singleLine = true,
-                    placeholder = { Text("Search papers, reports, videos") },
+                    placeholder = { Text("Search files", maxLines = 1) },
                     leadingIcon = { Icon(KiteIcons.Search, contentDescription = null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("Clear") }

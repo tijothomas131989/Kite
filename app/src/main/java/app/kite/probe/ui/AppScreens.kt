@@ -91,7 +91,7 @@ object WelcomeStore {
 /** What each permission is for, shown before Android asks (D41). */
 private val reasons = listOf(
     "Location (precise)" to "Speed and trip distance from GPS, and where each recording was made. Off screen only while Kite is recording, with a notice.",
-    "Nearby devices (Bluetooth)" to "Find, pair and connect your OBD-II adapter. The app only reads from the car.",
+    "Nearby devices (Bluetooth)" to "Find, pair and connect your OBD-II adapter, and link your phone to your car screen. The app only reads from the car.",
     "Camera" to "The car's camera views, and recording them to your pendrive if you switch recording on.",
     "Notifications" to "Reminders before your PUC, insurance and other papers are due.",
 )
@@ -136,10 +136,11 @@ fun WelcomeScreen() {
                         Text("Your data stays on this device", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             if (BuildConfig.FIELD_TEST) {
-                                "No account and no internet. Nothing is sent to us or anyone else. Data leaves only when you share or export it yourself."
+                                "No account and no internet. Nothing is sent to us or anyone else. Data leaves only when you share or export it, " +
+                                    "or link your phone to your car screen."
                             } else {
                                 "No account. Nothing about you or your car is sent to us or anyone else. Data leaves only when you share or " +
-                                    "export it yourself. The internet is used only when you download maps on Wi-Fi."
+                                    "export it, or link your phone to your car screen. The internet is used only when you download maps on Wi-Fi."
                             },
                             fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp),
                         )
