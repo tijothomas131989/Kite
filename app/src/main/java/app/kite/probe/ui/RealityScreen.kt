@@ -9,7 +9,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -46,7 +45,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -202,7 +200,7 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
     val pose = remember(uri) { RealityPose() }
     val playback = remember(uri) { Playback() }
     val gpu = remember { RealityGl.supported(context) } && !RealityGl.failed
-    var drone by remember { mutableStateOf(true) }
+    var drone by rememberSaveable { mutableStateOf(true) }
     // D136: looking out from the car is the main view. D129: the drone view is the surround bowl;
     // the measured 3D world (splats, mesh) is a test.
     var real by rememberSaveable { mutableStateOf(true) }
@@ -422,16 +420,6 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
     }
 
     var barPx by remember { mutableIntStateOf(0) }
-    // One picture that moves between the page and full screen without restarting the video.
-    val pane = remember(uri, gpu) {
-        movableContentOf { m: Modifier ->
-            if (gpu) {
-                RealityPane(uri, pose, drone, real, !measured, if (full) barPx else 0, m, playback, onPrepared = { durationMs = it }, onError = { videoError = it })
-            } else {
-                VideoPane(uri, m, playback, onPrepared = { durationMs = it }, onError = { videoError = it })
-            }
-        }
-    }
     val playPause = {
         if (playback.isPlaying()) playback.pause() else playback.play()
         playing = playback.isPlaying()
@@ -445,12 +433,43 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
     if (full) {
         BackHandler { setFull(false) }
         HideSystemBars()
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            pane(Modifier.fillMaxSize())
+    }
+    // One screen for the page and full screen: the video box keeps its place in it and only changes
+    // size. Never move it between two places (movableContentOf): a moved view no longer gets the
+    // buttons' changes, so the picture stays on the view it had.
+    val scroll = rememberScrollState()
+    // As big as fits on the page: the whole picture on screen with the controls under it.
+    val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+    val pageVideoWidth = (screenH - 230.dp).coerceAtLeast(200.dp) * (16f / 9f)
+    Column(
+        if (full) Modifier.fillMaxSize().background(Color.Black)
+        else Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).widthIn(max = 1400.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (!full) Text(
+            // The build on every screenshot, so an old APK still on the phone shows at a glance.
+            "In development · a 3D world made live from the video's own pixels · movement from the video alone, no OBD, GPS or map · " +
+                "build ${app.kite.probe.BuildInfo.shortCommit(app.kite.probe.BuildConfig.COMMIT)}",
+            fontSize = 13.sp,
+            color = DashColors.warn,
+        )
+        Box(
+            if (full) Modifier.fillMaxSize()
+            else Modifier.align(Alignment.CenterHorizontally).widthIn(max = pageVideoWidth).fillMaxWidth().aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(12.dp)),
+        ) {
+            if (gpu) {
+                RealityPane(uri, pose, drone, real, !measured, if (full) barPx else 0, Modifier.fillMaxSize(), playback, onPrepared = { durationMs = it }, onError = { videoError = it })
+            } else {
+                VideoPane(uri, Modifier.fillMaxSize(), playback, onPrepared = { durationMs = it }, onError = { videoError = it })
+            }
             if (drone) ViewLabel(readout, Modifier.align(Alignment.TopStart))
-            if (gpu && drone && real) LookButtons(playback, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
-            CornerButton(expand = false, onClick = { setFull(false) }, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp))
-            Row(
+            if (gpu && drone && real) {
+                LookButtons(playback, if (full) Modifier.align(Alignment.TopCenter).padding(top = 12.dp) else Modifier.align(Alignment.BottomEnd).padding(6.dp))
+            }
+            CornerButton(expand = !full, onClick = { setFull(!full) }, modifier = Modifier.align(Alignment.TopEnd).padding(if (full) 12.dp else 8.dp))
+            // In full screen the controls lie over the picture.
+            if (full) Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { barPx = it.height }
                     .background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -481,177 +500,157 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
                 }
             }
         }
-    } else Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).widthIn(max = 1400.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            // The build on every screenshot, so an old APK still on the phone shows at a glance.
-            "In development · a 3D world made live from the video's own pixels · movement from the video alone, no OBD, GPS or map · " +
-                "build ${app.kite.probe.BuildInfo.shortCommit(app.kite.probe.BuildConfig.COMMIT)}",
-            fontSize = 13.sp,
-            color = DashColors.warn,
-        )
-        // As big as fits: the whole picture on screen with the controls under it.
-        val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
-        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            val w = minOf(maxWidth, (screenH - 230.dp).coerceAtLeast(200.dp) * (16f / 9f))
-            Box(Modifier.width(w).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) {
-                pane(Modifier.fillMaxSize())
-                if (drone) ViewLabel(readout, Modifier.align(Alignment.TopStart))
-                if (gpu && drone && real) LookButtons(playback, Modifier.align(Alignment.BottomEnd).padding(6.dp))
-                CornerButton(expand = true, onClick = { setFull(true) }, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
-            }
-        }
-        videoError?.let { Text(it, color = DashColors.bad, fontSize = 14.sp) }
+        if (!full) {
+            videoError?.let { Text(it, color = DashColors.bad, fontSize = 14.sp) }
 
-        // Play, pause, seek, and which picture.
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Button(onClick = playPause) { Text(if (playing) "Pause" else "Play") }
-            Text(
-                "${FootageTrack.clock(positionMs / 1000f)} / ${FootageTrack.clock(durationMs / 1000f)}",
-                fontSize = 15.sp,
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
-            Slider(
-                value = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
-                onValueChange = seek,
-                enabled = durationMs > 0,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        if (gpu) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = drone && real, onClick = { drone = true; real = true; RealityState.wantWorld = false }, label = { Text("Real view") })
-                FilterChip(selected = drone && !real && !measured, onClick = { drone = true; real = false; RealityState.wantWorld = false }, label = { Text("3D drone view") })
-                FilterChip(selected = drone && !real && measured, onClick = { drone = true; real = false; RealityState.wantWorld = true }, label = { Text("3D world (test)") })
-                FilterChip(selected = !drone, onClick = { drone = false }, label = { Text("Cameras as recorded") })
-                FilterChip(selected = false, onClick = { setFull(true) }, label = { Text("Full screen") })
+            // Play, pause, seek, and which picture.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = playPause) { Text(if (playing) "Pause" else "Play") }
                 Text(
-                    when {
-                        !drone -> "The 2×2 picture exactly as the camera recorded it."
-                        real -> "Looking out from the car: the cameras' own pictures with the lens curve taken out. Drag to look round; up and down to zoom."
-                        measured -> "Test: a 3D world measured from the video (depth model). Drag to fly round the car."
-                        else -> "The cameras' own pictures wrapped round the car, as a 360° camera does. Drag to fly round it; up and down to come closer."
-                    },
-                    fontSize = 13.sp,
-                    color = pal.muted.c(),
-                    modifier = Modifier.align(Alignment.CenterVertically),
+                    "${FootageTrack.clock(positionMs / 1000f)} / ${FootageTrack.clock(durationMs / 1000f)}",
+                    fontSize = 15.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
+                Slider(
+                    value = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
+                    onValueChange = seek,
+                    enabled = durationMs > 0,
+                    modifier = Modifier.weight(1f),
                 )
             }
-        }
-
-        // Reading progress, or what went wrong.
-        RealityState.error?.let { Text(it, color = DashColors.bad, fontSize = 15.sp) }
-        if (!RealityState.done && RealityState.error == null) {
-            Column {
-                Text("Reading the car's movement… ${(RealityState.progress * 100).roundToInt()} %", fontSize = 14.sp)
-                LinearProgressIndicator(progress = { RealityState.progress }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-            }
-        }
-        // The measured 3D world (D93): built once per video, in the background.
-        val wp = RealityState.worldProgress
-        if (wp >= 0f) {
-            Column {
-                Text("Building the 3D world where you watch… ${(wp * 100).roundToInt()} % of the video", fontSize = 14.sp)
-                val ms = WorldJob.msPerView
-                if (ms > 0f) Text("This device: depth ${"%.1f".format(ms / 1000f)} s a view, ${WorldJob.viewsPerMoment} of ${DepthViews.ALL.size} views a moment", fontSize = 12.sp, color = pal.muted.c())
-                // Where that time goes (D125), so a screenshot tells which part to make faster.
-                val st = WorldJob.stages
-                if (st.isNotEmpty()) Text("A view's time, ms: $st", fontSize = 11.sp, color = pal.muted.c())
-                // D106: this device is too slow to build the world as fast as the video plays; say
-                // how long the whole of it takes, and that it is kept for every replay.
-                val eta = WorldJob.etaSec
-                if (eta > 0) Text(
-                    "Whole 3D world in about ${if (eta < 90) "$eta s" else "${(eta + 30) / 60} min"} at this pace. Pause to let it build " +
-                        "with every view; it is saved, so the next time this video plays the whole world is there.",
-                    fontSize = 12.sp, color = pal.muted.c(),
-                )
-                LinearProgressIndicator(progress = { wp }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-            }
-        }
-        RealityState.world?.let { w ->
-            val tiles = w.grid.tiles().size
-            val things = RealityState.splatStore?.splats ?: 0L
-            Text("3D world ready: ${"%.0f".format(tiles * (WorldGrid.TILE * WorldGrid.CELL) * (WorldGrid.TILE * WorldGrid.CELL))} m² of road, ${"%,d".format(things)} splats of what stands (builder ${WorldStore.BUILDER}).", fontSize = 13.sp, color = pal.muted.c())
-        }
-        RealityState.worldError?.let { Text("3D world not built: $it", fontSize = 13.sp, color = pal.muted.c()) }
-        // D127: the world built again with every camera view, for the next replay.
-        val fp = RealityState.fullProgress
-        if (fp >= 0f) {
-            Column {
-                val eta = WorldJob.etaSec
-                Text(
-                    "Adding every camera view to the 3D world for the next replay… ${(fp * 100).roundToInt()} %" +
-                        if (eta > 0) " (about ${if (eta < 90) "$eta s" else "${(eta + 30) / 60} min"})" else "",
-                    fontSize = 13.sp, color = pal.muted.c(),
-                )
-                LinearProgressIndicator(progress = { fp }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-            }
-        }
-        if (!gpu) {
-            val why = RealityGl.failWhy
-            Text(
-                if (why != null) "3D view off on this device, showing the plain video. Reason: $why"
-                else "3D view needs OpenGL ES 3; this device shows the plain video.",
-                fontSize = 13.sp, color = pal.muted.c(),
-            )
-        }
-
-        // Now.
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Tile("Now", readout.describe, wide = true)
-            Tile("Speed", "${abs(readout.kmh).roundToInt()} km/h${if (readout.kmh < -FootageMotion.MOVING_KMH) " back" else ""}")
-            Tile("Turning", turnText(readout.yaw))
-            Tile("Turned since start", degText(readout.turned))
-            Tile("Picture read", "${(readout.conf * 100).roundToInt()} %")
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            Card(colors = CardDefaults.cardColors(containerColor = pal.card.c()), modifier = Modifier.weight(1f)) {
-                Column(Modifier.padding(12.dp)) {
-                    Text("Path from the video", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    PathView(track, track.size, readout.row, Modifier.fillMaxWidth().height(220.dp).padding(top = 6.dp))
-                    Text("Green: start. Up is the way the car faced at the start.", fontSize = 12.sp, color = pal.muted.c())
-                }
-            }
-        }
-
-        if (RealityState.done) {
-            val phases = remember(track, track.size) { track.phases() }
-            val (fwd, rev) = remember(track, track.size) { track.topSpeedsKmh() }
-            val dist = remember(track, track.size) { track.distanceM() }
-            Card(colors = CardDefaults.cardColors(containerColor = pal.card.c()), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    Text("What the video shows", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    phases.forEach { Text(it.text(), fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp)) }
+            if (gpu) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = drone && real, onClick = { drone = true; real = true; RealityState.wantWorld = false }, label = { Text("Real view") })
+                    FilterChip(selected = drone && !real && !measured, onClick = { drone = true; real = false; RealityState.wantWorld = false }, label = { Text("3D drone view") })
+                    FilterChip(selected = drone && !real && measured, onClick = { drone = true; real = false; RealityState.wantWorld = true }, label = { Text("3D world (test)") })
+                    FilterChip(selected = !drone, onClick = { drone = false }, label = { Text("Cameras as recorded") })
+                    FilterChip(selected = false, onClick = { setFull(true) }, label = { Text("Full screen") })
                     Text(
-                        "About ${dist.roundToInt()} m driven. Top speed about ${fwd.roundToInt()} km/h forward" +
-                            (if (rev > 1f) ", ${rev.roundToInt()} km/h reversing." else "."),
-                        fontSize = 14.sp,
+                        when {
+                            !drone -> "The 2×2 picture exactly as the camera recorded it."
+                            real -> "Looking out from the car: the cameras' own pictures with the lens curve taken out. Drag to look round; up and down to zoom."
+                            measured -> "Test: a 3D world measured from the video (depth model). Drag to fly round the car."
+                            else -> "The cameras' own pictures wrapped round the car, as a 360° camera does. Drag to fly round it; up and down to come closer."
+                        },
+                        fontSize = 13.sp,
                         color = pal.muted.c(),
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.align(Alignment.CenterVertically),
                     )
                 }
             }
-        }
 
-        RealityState.info?.let { i ->
+            // Reading progress, or what went wrong.
+            RealityState.error?.let { Text(it, color = DashColors.bad, fontSize = 15.sp) }
+            if (!RealityState.done && RealityState.error == null) {
+                Column {
+                    Text("Reading the car's movement… ${(RealityState.progress * 100).roundToInt()} %", fontSize = 14.sp)
+                    LinearProgressIndicator(progress = { RealityState.progress }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                }
+            }
+            // The measured 3D world (D93): built once per video, in the background.
+            val wp = RealityState.worldProgress
+            if (wp >= 0f) {
+                Column {
+                    Text("Building the 3D world where you watch… ${(wp * 100).roundToInt()} % of the video", fontSize = 14.sp)
+                    val ms = WorldJob.msPerView
+                    if (ms > 0f) Text("This device: depth ${"%.1f".format(ms / 1000f)} s a view, ${WorldJob.viewsPerMoment} of ${DepthViews.ALL.size} views a moment", fontSize = 12.sp, color = pal.muted.c())
+                    // Where that time goes (D125), so a screenshot tells which part to make faster.
+                    val st = WorldJob.stages
+                    if (st.isNotEmpty()) Text("A view's time, ms: $st", fontSize = 11.sp, color = pal.muted.c())
+                    // D106: this device is too slow to build the world as fast as the video plays; say
+                    // how long the whole of it takes, and that it is kept for every replay.
+                    val eta = WorldJob.etaSec
+                    if (eta > 0) Text(
+                        "Whole 3D world in about ${if (eta < 90) "$eta s" else "${(eta + 30) / 60} min"} at this pace. Pause to let it build " +
+                            "with every view; it is saved, so the next time this video plays the whole world is there.",
+                        fontSize = 12.sp, color = pal.muted.c(),
+                    )
+                    LinearProgressIndicator(progress = { wp }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                }
+            }
+            RealityState.world?.let { w ->
+                val tiles = w.grid.tiles().size
+                val things = RealityState.splatStore?.splats ?: 0L
+                Text("3D world ready: ${"%.0f".format(tiles * (WorldGrid.TILE * WorldGrid.CELL) * (WorldGrid.TILE * WorldGrid.CELL))} m² of road, ${"%,d".format(things)} splats of what stands (builder ${WorldStore.BUILDER}).", fontSize = 13.sp, color = pal.muted.c())
+            }
+            RealityState.worldError?.let { Text("3D world not built: $it", fontSize = 13.sp, color = pal.muted.c()) }
+            // D127: the world built again with every camera view, for the next replay.
+            val fp = RealityState.fullProgress
+            if (fp >= 0f) {
+                Column {
+                    val eta = WorldJob.etaSec
+                    Text(
+                        "Adding every camera view to the 3D world for the next replay… ${(fp * 100).roundToInt()} %" +
+                            if (eta > 0) " (about ${if (eta < 90) "$eta s" else "${(eta + 30) / 60} min"})" else "",
+                        fontSize = 13.sp, color = pal.muted.c(),
+                    )
+                    LinearProgressIndicator(progress = { fp }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                }
+            }
+            if (!gpu) {
+                val why = RealityGl.failWhy
+                Text(
+                    if (why != null) "3D view off on this device, showing the plain video. Reason: $why"
+                    else "3D view needs OpenGL ES 3; this device shows the plain video.",
+                    fontSize = 13.sp, color = pal.muted.c(),
+                )
+            }
+
+            // Now.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Tile("Now", readout.describe, wide = true)
+                Tile("Speed", "${abs(readout.kmh).roundToInt()} km/h${if (readout.kmh < -FootageMotion.MOVING_KMH) " back" else ""}")
+                Tile("Turning", turnText(readout.yaw))
+                Tile("Turned since start", degText(readout.turned))
+                Tile("Picture read", "${(readout.conf * 100).roundToInt()} %")
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Card(colors = CardDefaults.cardColors(containerColor = pal.card.c()), modifier = Modifier.weight(1f)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Path from the video", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        PathView(track, track.size, readout.row, Modifier.fillMaxWidth().height(220.dp).padding(top = 6.dp))
+                        Text("Green: start. Up is the way the car faced at the start.", fontSize = 12.sp, color = pal.muted.c())
+                    }
+                }
+            }
+
+            if (RealityState.done) {
+                val phases = remember(track, track.size) { track.phases() }
+                val (fwd, rev) = remember(track, track.size) { track.topSpeedsKmh() }
+                val dist = remember(track, track.size) { track.distanceM() }
+                Card(colors = CardDefaults.cardColors(containerColor = pal.card.c()), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("What the video shows", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        phases.forEach { Text(it.text(), fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp)) }
+                        Text(
+                            "About ${dist.roundToInt()} m driven. Top speed about ${fwd.roundToInt()} km/h forward" +
+                                (if (rev > 1f) ", ${rev.roundToInt()} km/h reversing." else "."),
+                            fontSize = 14.sp,
+                            color = pal.muted.c(),
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+            }
+
+            RealityState.info?.let { i ->
+                Text(
+                    "${RealityState.name} · ${i.width}×${i.height} · ${FootageTrack.clock(i.durationSec)}",
+                    fontSize = 13.sp,
+                    color = pal.muted.c(),
+                )
+            }
             Text(
-                "${RealityState.name} · ${i.width}×${i.height} · ${FootageTrack.clock(i.durationSec)}",
+                "Kite expects the 2×2 picture of a 360° camera: front top-left, rear top-right, left side bottom-left, " +
+                    "right side bottom-right. Each fisheye is colour-matched, unwrapped and laid on the ground and a dome round the car, live; " +
+                    "the ground, walls and sky already seen stay in memory and fill blind spots. Walls, trees and parked cars still lie on the dome, " +
+                    "not yet in true 3D. Speeds are rough: good for slow town driving, not a speedometer.",
                 fontSize = 13.sp,
                 color = pal.muted.c(),
             )
+            Box(Modifier.height(24.dp))
         }
-        Text(
-            "Kite expects the 2×2 picture of a 360° camera: front top-left, rear top-right, left side bottom-left, " +
-                "right side bottom-right. Each fisheye is colour-matched, unwrapped and laid on the ground and a dome round the car, live; " +
-                "the ground, walls and sky already seen stay in memory and fill blind spots. Walls, trees and parked cars still lie on the dome, " +
-                "not yet in true 3D. Speeds are rough: good for slow town driving, not a speedometer.",
-            fontSize = 13.sp,
-            color = pal.muted.c(),
-        )
-        Box(Modifier.height(24.dp))
     }
 }
 
@@ -688,8 +687,7 @@ private fun RealityPane(
 }
 
 /**
- * What the car does now, over the picture; with the world's state while it is built. Drawn
- * outside the moving picture ([movableContentOf]), where it reliably follows the readout.
+ * What the car does now, over the picture; with the world's state while it is built.
  */
 @Composable
 private fun ViewLabel(readout: Readout, modifier: Modifier) {

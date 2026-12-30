@@ -143,8 +143,8 @@ internal class RealityVideoView(
     private var thread: RealityThread? = null
     private var player: MediaPlayer? = null
     private var live: CameraHub.Target? = null
-    // The player is made again whenever the picture moves (page ⇄ full screen). Until it is
-    // prepared, calls on it are errors (-38, and it stops for good), so what was asked is kept
+    // The player is made again whenever the picture's surface is (the app left and come back to).
+    // Until it is prepared, calls on it are errors (-38, and it stops for good), so what was asked is kept
     // here and done once it is ready: where to be, and whether to play.
     private var prepared = false
     private var wantPlay = false
