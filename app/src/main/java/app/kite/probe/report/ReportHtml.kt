@@ -33,11 +33,14 @@ object ReportHtml {
         ).raw("</p>")
 
         if (!tabletOnly) answers(h, r.answers)
-        if (r.crashes.isNotEmpty()) {
-            h.raw("<div class=\"warn\">").text("The app crashed ${r.crashes.size}× during testing. See ${r.crashes.joinToString()} in logs.").raw("</div>")
+        val problems = r.crashes + r.unexpectedStops
+        if (problems.isNotEmpty()) {
+            h.raw("<div class=\"warn\">").text("Problems recorded: " + problems.joinToString(" · ") + ". Details in diagnostics/problems/.").raw("</div>")
         }
-        if (r.unexpectedStops.isNotEmpty()) {
-            h.raw("<div class=\"warn\">").text("Earlier runs that stopped unexpectedly: " + r.unexpectedStops.joinToString(" · ") + ". See stability.txt and previous-logcat.txt in logs.").raw("</div>")
+        if (!tabletOnly && r.testRun.isNotEmpty()) {
+            h.raw("<h2>").text("Test steps").raw("</h2><ul>")
+            r.testRun.forEach { h.raw("<li>").text(it).raw("</li>") }
+            h.raw("</ul>")
         }
         device(h, r.device)
         graphics(h, r.graphics)
@@ -350,9 +353,12 @@ object SummaryMd {
         append("Created: ${r.createdAt}, app ${r.app.version}${r.app.commit?.let { " ($it)" } ?: ""}\n\n")
         append("| Question | Light | Why |\n|---|---|---|\n")
         q.forEachIndexed { i, (name, light) -> if (light != ReportAnswers.NONE) append("| $name | $light | ${(a.why.getOrNull(i) ?: "").replace("|", "/")} |\n") }
-        append("\nCross-checks saved: ${r.crossCheck.size}. Crashes: ${r.crashes.size}.\n")
-        r.crashes.forEach { append("- crash file: $it\n") }
-        r.unexpectedStops.forEach { append("- stopped unexpectedly: ${it.replace("|", "/")}\n") }
-        append("\nOpen report.html for the details. Raw logs are in logs/, one folder per app run.\n")
+        append("\nCross-checks saved: ${r.crossCheck.size}. Problems recorded: ${r.crashes.size + r.unexpectedStops.size}.\n")
+        (r.crashes + r.unexpectedStops).forEach { append("- ${it.replace("|", "/")}\n") }
+        if (r.testRun.isNotEmpty()) {
+            append("\nTest steps:\n")
+            r.testRun.forEach { append("- ${it.replace("|", "/")}\n") }
+        }
+        append("\nOpen report.html for the details. The journal and problem records are in diagnostics/; raw logs in logs/, one folder per app run.\n")
     }
 }

@@ -170,6 +170,7 @@ internal fun TabletHomeContent(
     DisposableEffect(Unit) { onDispose { WorldPreview.on = false } }
     // Field report 30 Dec 2026: Kite closed on a picture view, then again at every start.
     DisposableEffect(view) {
+        DriveSettings.viewShown(view.name)
         if (view != HomeView.CAR && view != HomeView.DIALS) DriveSettings.viewStarting(view.name)
         onDispose { DriveSettings.viewSettled() }
     }

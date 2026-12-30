@@ -167,6 +167,7 @@ object CameraHub {
         var session: CameraCaptureSession? = null
         var id = ""
         fun close() {
+            if (device != null) AppLog.i("hub", "Closing camera $id")
             runCatching { session?.close() }
             runCatching { device?.close() }
             session = null
@@ -195,6 +196,7 @@ object CameraHub {
                     val input = onGl { Gl.input(choice) }
                     val cm = context.getSystemService(CameraManager::class.java)
                     open = true
+                    AppLog.i("hub", "Opening camera $id, ${choice.capture}")
                     val dev = openCamera(context, cm, id, cam) { why -> lost = why }.also { device = it }
                     val s = createSession(dev, listOf(input), cam).also { session = it }
                     val request = dev.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply { addTarget(input) }

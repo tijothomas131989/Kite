@@ -1,21 +1,27 @@
 package app.kite.probe.export
 
 import android.content.ContentValues
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import app.kite.probe.BuildConfig
+import app.kite.probe.KiteApp
 import app.kite.probe.BuildInfo
 import app.kite.probe.camera.CameraRunner
 import app.kite.probe.location.GpsMonitor
 import app.kite.probe.log.AppLog
-import app.kite.probe.log.CrashLog
 import app.kite.probe.log.SessionLog
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.Pids
 import app.kite.probe.core.Retention
+import app.kite.probe.domain.model.CarTestStep
+import app.kite.probe.domain.model.ProblemKind
+import app.kite.probe.domain.repository.DiagnosticsRepository
 import app.kite.probe.report.AppInfo
 import app.kite.probe.report.ObdAdapter
 import app.kite.probe.report.ObdPidStat
@@ -58,14 +64,21 @@ data class ExportResult(
  *
  * Kite-Probe-<date>-<time>-<model>/
  *   report.html, report.json, summary.md, tablet-report.html, manifest.json
- *   logs/<run>/   app.log, gps.csv, obd.csv, obd_raw.log, sensors_*.csv,
- *                 thermal.csv, camera_events.log, crash-*.txt
+ *   diagnostics/  the recorder's journal and problem records (always all of them)
+ *   logs/<run>/   gps.csv, obd.csv, obd_raw.log, sensors_*.csv,
+ *                 thermal.csv, camera_events.log, car_check.log
  *   media/<run>/  stills and test clips (unless left out)
  *
  * Plus a separate one-file tablet report (HTML). Redaction happens on the
  * copies only.
  */
 object Exporter {
+
+    /** The report built last, for the Share and Save buttons. */
+    var latest by mutableStateOf<ExportResult?>(null)
+        private set
+
+    private fun recorder(context: Context): DiagnosticsRepository = (context.applicationContext as KiteApp).container.diagnostics
 
     fun buildReport(context: Context, options: ReportOptions): ProbeReport {
         val obd = obdSection(options)
@@ -84,6 +97,7 @@ object Exporter {
         // photos out must not turn "stills taken" into "no still".
         val answers = ReportAnswers.compute(ProbeRunner.device, ProbeRunner.graphics, allCameras, location, sensors, obd, StressRunner.liveSection(), stressInBuild = BuildConfig.FIELD_TEST)
         val crossCheck = if (options.omitMedia) CrossCheckStore.entries.map { it.copy(photo = null) } else CrossCheckStore.entries
+        val problems = recorder(context).problems()
         return ProbeReport(
             createdAt = OffsetDateTime.now().truncatedTo(ChronoUnit.SECONDS).toString(),
             app = AppInfo(BuildConfig.VERSION_NAME, BuildInfo.shortCommit(BuildConfig.COMMIT)),
@@ -98,11 +112,25 @@ object Exporter {
             crossCheck = crossCheck,
             stress = StressRunner.liveSection(),
             answers = answers,
-            crashes = CrashLog.earlierCrashes(context).map { "${it.parentFile?.name}/${it.name}" },
-            unexpectedStops = app.kite.probe.log.StartupCheck.findings,
+            crashes = problems.filter { it.kind == ProblemKind.CRASH }.map { problemLine(it) },
+            unexpectedStops = problems.filter { it.kind != ProblemKind.CRASH }.map { problemLine(it) },
             carProfile = profileText(Drive.profile),
+            testRun = testLines(context),
         )
     }
+
+    /** What "Run all" gave, one line per step; the report step itself is not in its own report. */
+    private fun testLines(context: Context): List<String> {
+        val run = (context.applicationContext as KiteApp).container.carTests.run.value
+        if (run.steps.isEmpty()) return emptyList()
+        return CarTestStep.entries.filter { it != CarTestStep.REPORT }.map { step ->
+            val r = run.result(step)
+            "${step.label}: ${r.state.name.lowercase()}" + if (r.note.isEmpty()) "" else " (${r.note})"
+        }
+    }
+
+    private fun problemLine(p: app.kite.probe.domain.model.Problem) =
+        "#${p.id} ${p.title} (${java.time.Instant.ofEpochMilli(p.atMs).truncatedTo(ChronoUnit.SECONDS)})"
 
     private fun profileText(p: CarProfile) = buildString {
         append("Name: ${p.name}\nFuel: ${p.fuelType}\nTank: ${p.tankLitres} L\nEngine: ${p.displacementLitres} L\nRed line: ${p.redlineRpm} rpm\n")
@@ -186,7 +214,9 @@ object Exporter {
         AppLog.i("export", "Building the report (reduceLocation=${options.reduceLocation}, omitVin=${options.omitVin}, omitMedia=${options.omitMedia})")
         SessionLog.flushAll()
         val sessions = SessionLog.allSessions(context).let { all ->
-            if (options.allRuns) all else Retention.newest(all.map { it.name }, NEWEST_RUNS).let { keep -> all.filter { it.name in keep } }
+            // This run is always in, even when the clock is wrong (a car unit has no battery).
+            val now = SessionLog.dir(context)
+            if (options.allRuns) all else Retention.newest(all.map { it.name }, NEWEST_RUNS).let { keep -> all.filter { it.name in keep || it == now } }
         }
         val report = buildReport(context, options.copy(runsIncluded = sessions.size))
         val now = OffsetDateTime.now()
@@ -202,6 +232,11 @@ object Exporter {
         if (ExpensesStore.all.isNotEmpty()) entries += PackEntry.text("expenses.csv", ExpensesStore.csv())
         val tabletHtml = ReportHtml.render(report, tabletOnly = true)
         entries += PackEntry.text("tablet-report.html", tabletHtml)
+
+        // The recorder's journal and problems: always, whichever runs are chosen.
+        for ((path, f) in recorder(context).exportFiles()) {
+            entries += if (options.omitVin && vin != null) PackEntry.lines(path, f) { Redact.vinText(it, vin) } else PackEntry.file(path, f)
+        }
 
         for (session in sessions) {
             val files = session.listFiles().orEmpty().sortedBy { it.name }
@@ -246,7 +281,7 @@ object Exporter {
         val copy = copyToDocuments(context, zip)
         pruneDocuments(context)
         AppLog.i("export", "Wrote ${zip.name}: ${manifest.files.size} files, ${zip.length()} bytes. Documents copy: $copy")
-        return ExportResult(zip, tablet, manifest.files.size + 1, zip.length(), copy)
+        return ExportResult(zip, tablet, manifest.files.size + 1, zip.length(), copy).also { latest = it }
     }
 
     /** Keeps a copy in Documents/Kite/ (Android 10+, no permission needed). */

@@ -62,8 +62,9 @@ The report answers these questions:
 
 One session folder with these files, all timestamped with both the monotonic clock (`elapsedRealtimeNanos`) and wall-clock time.
 
-- `gps.csv`, `sensors_<type>.csv`, `obd.csv`, `obd_raw.log`, `camera_events.log`, `thermal.csv`, `app.log`.
-- A crash handler that writes the stack trace and the last 200 log lines to `crash-<time>.txt` and shows it in the report on the next start.
+- `gps.csv`, `sensors_<type>.csv`, `obd.csv`, `obd_raw.log`, `camera_events.log`, `thermal.csv`. The app-wide journal and the problem records are kept apart, in `diagnostics/` (docs/DIAGNOSTICS-PLAN.md).
+- [x] A recorder from the first second: crashes (stack and the last 200 journal lines), frozen screens (where the main thread was), closing by itself, all as problem records shown under Settings → Diagnostics and in the report.
+- [x] Car check: one button runs every automatic test and builds the report; a test that closes the app is named at the next start.
 - Keep memory flat: write through buffered streams and reuse buffers. No per-sample object churn in the logging loops.
 
 ## Report export

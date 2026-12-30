@@ -4,12 +4,19 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.kite.probe.domain.repository.DiagnosticsRepository
+import app.kite.probe.domain.usecase.DiagnosticsRules
 import app.kite.probe.log.AppLog
 
 /** The choices for recording and the car screen. Kept on this device only. */
 object DriveSettings {
     private const val PREFS = "drive"
+    private const val VIEW_STEP = "view:"
     private var app: Context? = null
+
+    /** The recorder: it remembers a view that was starting when Kite ended. Set before [load]. */
+    var diagnostics: DiagnosticsRepository? = null
+    private var starting: String? = null
 
     /** Record by itself whenever Kite is opened: for a car unit. Off until switched on. */
     var carMode by mutableStateOf(false)
@@ -45,27 +52,42 @@ object DriveSettings {
         deleteOldest = p.getBoolean("deleteOldest", true)
         setupDone = p.getBoolean("setupDone", false)
         homeView = p.getString("homeView", null)
-        // Kite closed while a picture view was starting: open "My car" instead of closing again.
-        p.getString("showing", null)?.let { closed ->
+        // Kite ended while a picture view was starting: open "My car" instead of ending again.
+        val recorder = diagnostics ?: return
+        val closed = recorder.previousSteps.firstOrNull { it.startsWith(VIEW_STEP) }?.removePrefix(VIEW_STEP)
+        val guard = DiagnosticsRules.viewGuard(closed != null, recorder.previousEnd, p.getInt("viewStrikes", 0))
+        p.edit().putInt("viewStrikes", guard.strikes).apply()
+        if (guard.fallBack) {
             fellBack = true
             viewBefore = homeView
             homeView = "CAR"
-            p.edit().remove("showing").putString("homeView", "CAR").apply()
-            AppLog.i("home", "Kite closed while showing the $closed view: opening My car this time")
+            p.edit().putString("homeView", "CAR").apply()
+            AppLog.i("home", "Kite ended while opening the $closed view: opening My car this time")
         }
     }
 
     private var fellBack = false
     private var viewBefore: String? = null
 
-    /** A picture view (map or camera) is starting. Written at once, so it survives a crash. */
+    /** A picture view (map or camera) is starting. On disk at once, so it survives a crash. */
     fun viewStarting(name: String) {
-        AppLog.i("home", "Home view $name starting")
-        edit()?.putString("showing", name)?.commit()
+        viewSettled()
+        starting = name
+        diagnostics?.stepStarted(VIEW_STEP + name)
     }
 
     /** The view ran long enough, or was left in the normal way. */
-    fun viewSettled() { edit()?.remove("showing")?.apply() }
+    fun viewSettled() {
+        val name = starting ?: return
+        starting = null
+        diagnostics?.stepDone(VIEW_STEP + name)
+        edit()?.putInt("viewStrikes", 0)?.apply()
+    }
+
+    /** The view Home shows now, for the recorder. */
+    fun viewShown(name: String) {
+        diagnostics?.view(name)
+    }
 
     /** CI screenshots stop Kite in the middle of a view on purpose: that is no crash. */
     fun forgetViewFallback() {

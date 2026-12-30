@@ -302,7 +302,7 @@ private fun Troubleshooting() {
         "Pairing fails" to "Try again with the ignition on. If Android shows a PIN box, type 1234, else 0000. You can also pair in Android's Bluetooth settings.",
         "Connected, but no car values" to "Turn the ignition on (engine running is best). The adapter answers by itself, but the car answers only with the ignition on.",
         "USB cable adapter not listed" to "Use a data cable, push it in fully, and try another USB port. A phone needs an OTG adapter. Kite knows FTDI, CH340, CP210x, PL2303 and standard USB serial chips.",
-        "Still stuck" to "Build the report (More → Report and logs) and send it: every scan and pairing step is in the log.",
+        "Still stuck" to "Build the report (More → Car check) and send it: every scan and pairing step is in the log.",
     ).forEach { (q, a) ->
         Text(q, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
         PlainText(a, muted = true)

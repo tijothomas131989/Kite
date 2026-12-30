@@ -150,6 +150,7 @@ object CarLink {
     private fun open(app: Context) {
         if (problem(app) != null) return
         AppLog.i("link", "Opening the Bluetooth link")
+        val asked = android.os.SystemClock.elapsedRealtime()
         val socket = try {
             adapter(app)?.listenUsingRfcommWithServiceRecord(SERVICE_NAME, SERVICE) ?: return
         } catch (e: IOException) {
@@ -165,6 +166,7 @@ object CarLink {
             runCatching { socket.close() }
             return
         }
+        AppLog.i("link", "Bluetooth link opened in ${android.os.SystemClock.elapsedRealtime() - asked} ms")
         server = socket
         listening = true
         Thread({ accept(app, socket) }, "kite-car-link").apply { isDaemon = true }.start()

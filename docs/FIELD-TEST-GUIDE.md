@@ -37,14 +37,14 @@ The car unit (from the first report, 16 Dec 2026): a FlyAudio head unit, Android
    - Take a phone photo of the 360 view on the screen, and of the unit's settings page that lists the cameras (often under Car settings → Camera, AHD or 360). Send them with the zip.
 8. **Drive a loop** of about 10 minutes (city and a faster road if possible) with Kite open on the dashboard. It logs GPS, sensors and OBD by itself. Do not touch the tablet while moving.
 9. **Stress test.** Parked, with the car's air conditioning on: **More → Stress test**, 5 minutes, **Start**. If the tablet gets very hot the app stops by itself.
-10. **Export.** **More → Report and logs → Build the report**. Leave "reduce location" and "leave out VIN" switched on. Then:
+10. **Export.** **More → Car check → Run all tests and build report** (parked). Leave "reduce location" and "leave out VIN" switched on. It takes a few minutes and shows the Home views one by one; do not press anything while it does. Then, on the same page:
    - **Share** the zip to the phone (Nearby Share), and send it by WhatsApp or email to Thomas.
    - Also **Save to…** the USB stick as a backup.
-   - If Kite closed by itself at any point, open it again and wait 10 seconds before exporting: at each start it collects clues about the last stop, and the report includes them.
+   - If Kite closes during the tests, open it again: it goes back to Car check, marks the test that closed it and goes on. That is useful, not a failure of yours.
 11. **Tell Thomas** anything odd: a camera that did not show up, a gauge that did not move, a very hot tablet, any crash.
 
 ## If something goes wrong
 
-- The app closes: open it again. **More** will show a crash note. Export the report anyway; the crash note is inside.
+- The app closes or freezes: open it again. It is written down by itself (**More → Diagnostics**), and the report carries it.
 - A step fails: skip it and carry on. The report records what happened.
 - Nothing works with the cameras: take a photo of the cable and connector box and send it.

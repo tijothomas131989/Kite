@@ -70,11 +70,26 @@ object ScreenshotHook {
         intent.getStringExtra("motion_check")?.let { name -> app.kite.probe.footage.MotionCheck.start(context, java.io.File(context.filesDir, name)) }
         // World check (D102): the whole world path (movement, depth model, splats, store, pick), logged under "worldcheck".
         intent.getStringExtra("world_check")?.let { name -> app.kite.probe.footage.WorldCheck.start(context, java.io.File(context.filesDir, name)) }
+        // Recorder check (tools/diag_check.sh): make trouble on purpose, or press "Run all".
+        intent.getStringExtra("diag_test")?.let { what -> diagTest(context, what) }
         if (intent.hasExtra("shot_reality_at")) realityAt = intent.getFloatExtra("shot_reality_at", 0f)
         if (intent.hasExtra("shot_reality_scale")) RealityGl.maxQuality = intent.getFloatExtra("shot_reality_scale", 1f).coerceIn(0.2f, 1f)
         realityFull = if (intent.hasExtra("shot_reality_full")) intent.getBooleanExtra("shot_reality_full", false) else null
         obdWay = intent.getStringExtra("shot_obd")
         AppLog.i("shot", "Screenshot extras taken")
+    }
+
+    private fun diagTest(context: Context, what: String) {
+        AppLog.i("shot", "Recorder check: $what")
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        when (what) {
+            "freeze" -> main.postDelayed({ Thread.sleep(9_000) }, 6_000)
+            "crash" -> main.postDelayed({ error("diagnostics test crash") }, 6_000)
+            "run_all" -> {
+                requestedStack = "DASHBOARD,SETTINGS,CAR_CHECK"
+                main.postDelayed({ (context.applicationContext as app.kite.probe.KiteApp).container.carTests.start(app.kite.probe.domain.model.ReportChoices()) }, 3_000)
+            }
+        }
     }
 
     private fun seed(context: Context) {

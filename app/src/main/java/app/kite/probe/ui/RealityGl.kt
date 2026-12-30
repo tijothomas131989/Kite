@@ -512,6 +512,7 @@ private class RealityThread(
     }
 
     override fun run() {
+        AppLog.i("draw", "Reality view drawing starts")
         var display = EGL14.EGL_NO_DISPLAY
         var context = EGL14.EGL_NO_CONTEXT
         var surface = EGL14.EGL_NO_SURFACE
@@ -609,6 +610,7 @@ private class RealityThread(
                 if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
                 EGL14.eglReleaseThread()
             }
+            AppLog.i("draw", "Reality view drawing stopped")
             lock.withLock {
                 done = true
                 if (releaseSurface) output.release()

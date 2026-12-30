@@ -140,7 +140,7 @@ fun FamilyScreen(onBack: () -> Unit, onBackup: () -> Unit, onReport: () -> Unit)
                     note = "This device has no photo picker"
                 }
             }
-            SendRow("Diagnostic report", "Everything Kite measured (cameras, sensors, OBD, logs), as one file. Opens Report and logs.", !moving) { onReport() }
+            SendRow("Diagnostic report", "Everything Kite measured (cameras, sensors, OBD, logs), as one file. Opens Car check: build and share the report there.", !moving) { onReport() }
             if (busy) PlainText("Preparing…")
             if (note.isNotEmpty()) PlainText(note)
         }

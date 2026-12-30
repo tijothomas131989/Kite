@@ -150,6 +150,7 @@ private class GlThread(
     }
 
     override fun run() {
+        AppLog.i("draw", "3D map drawing starts")
         var display = EGL14.EGL_NO_DISPLAY
         var context = EGL14.EGL_NO_CONTEXT
         var surface = EGL14.EGL_NO_SURFACE
@@ -192,6 +193,7 @@ private class GlThread(
                 if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
                 EGL14.eglReleaseThread()
             }
+            AppLog.i("draw", "3D map drawing stopped")
             lock.withLock {
                 done = true
                 if (releaseSurface) texture.release()

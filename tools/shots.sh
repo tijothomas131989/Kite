@@ -64,6 +64,9 @@ shot 21-maps 6 --ez shot_seed true --es shot_screen MAPS
 # Settings → Backup and restore (plan 4.1).
 shot 22-backup 5 --ez shot_seed true --es shot_screen BACKUP
 shot 23-profile 5 --ez shot_seed true --es shot_screen PROFILE
+# Settings → Car check (one button, test details) and Settings → Diagnostics.
+shot 27-car-check 6 --ez shot_seed true --es shot_screen CAR_CHECK
+shot 28-diagnostics 5 --ez shot_seed true --es shot_screen DIAGNOSTICS
 # Settings → Connect to family (D71).
 shot 26-family 5 --ez shot_seed true --es shot_screen FAMILY
 # Car settings: plate with its RTO, the car picked from Kite's list (plan 4.4–4.5, D63).
