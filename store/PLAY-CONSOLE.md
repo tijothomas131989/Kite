@@ -28,6 +28,9 @@ gh secret set KEY_PASSWORD -R tijothomas131989/Kite < kite-drive-upload-password
 gh secret set KEY_ALIAS -R tijothomas131989/Kite --body upload
 ```
 
+Without Termux, in the phone's browser: github.com → the Kite repository → Settings → Secrets and variables → Actions, and set the same four secrets. `KEYSTORE_BASE64` is the .jks file written as base64 text (ask Claude for it); `KEY_ALIAS` is `upload`.
+The APK and AAB Generator and the Release workflow check the saved key against Play's certificate and stop if it is another one.
+
 Until then, run Actions → Play release with signing `unsigned-draft`, and ask Claude to sign the bundle.
 If the upload key is ever lost, Play can reset it, because Google holds the real app-signing key (Play App Signing).
 

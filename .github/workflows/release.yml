@@ -101,6 +101,12 @@ jobs:
             fi
           done
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          if ! MSG=$(tools/check_upload_key.sh "$RUNNER_TEMP/upload.jks"); then
+            echo "::error::$MSG"
+            rm -f "$RUNNER_TEMP/upload.jks"
+            exit 1
+          fi
+          echo "$MSG"
           echo "KITE_UPLOAD_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
 
       - name: Build the Play bundle
