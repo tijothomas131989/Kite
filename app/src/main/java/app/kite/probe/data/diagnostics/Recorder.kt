@@ -290,7 +290,7 @@ class Recorder(
         p.inputStream.bufferedReader().useLines { lines ->
             for (line in lines) {
                 // Kite's own lines are in the journal already.
-                if ("/Kite/" in line || line.startsWith("-----") || line == previous) continue
+                if ("/Kite/" in line || line.startsWith("-----") || line == previous || NOISE.any { it in line }) continue
                 previous = line
                 val now = SystemClock.elapsedRealtime() / 1000
                 if (now != second) {
@@ -408,6 +408,8 @@ class Recorder(
         const val JOURNAL_LINES = 200
         const val LOGCAT_BACK_LINES = 150
         const val LOGCAT_LINES_PER_SECOND = 20
+        /** Android's own remarks about every app: they explain nothing and crowd the journal. */
+        val NOISE = listOf("Accessing hidden ", "type=1400 audit(")
         val PID = Regex("""^\d\d-\d\d\s+\d\d:\d\d:\d\d\.\d+\s+(\d+)\s""")
         val STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS'Z'").withZone(ZoneId.of("UTC"))
     }
