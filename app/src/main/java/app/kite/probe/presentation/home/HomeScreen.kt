@@ -185,8 +185,10 @@ fun KiteHome(
 }
 
 /** The view button with its two arrows on wide Home; also what the dials leave free for it. */
-internal val ARROW_WIDTH = 48.dp
-internal val MODE_WIDTH = 60.dp
+// Narrow, so the arrows sit close to their button and the button close to the screen's edge;
+// the arrows are made tall instead, to stay easy to hit.
+internal val ARROW_WIDTH = 30.dp
+internal val MODE_WIDTH = 44.dp
 internal val SWITCHER_WIDTH = ARROW_WIDTH * 2 + MODE_WIDTH
 
 /** Sizes for one screen, in dp: the status bar, the card rail on the left, the two dials of the Dials view. */

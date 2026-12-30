@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -80,6 +79,11 @@ import kotlinx.coroutines.flow.drop
 
 /** True inside the app shell: [Page] then draws no bar of its own. */
 val LocalInShell = compositionLocalOf { false }
+
+/** Height the floating page dots take at the bottom of a full-screen page; 0 where there are none. */
+val LocalDotsSpace = compositionLocalOf { 0.dp }
+
+private val DOTS_HEIGHT = 28.dp
 
 /**
  * The main places. Phones show the six with [onPhoneBar] in the bottom bar;
@@ -193,7 +197,8 @@ private fun PagerShell(
         }
     }
     val onHome = pages[pager.settledPage] == KitePage.HOME
-    // The Map is full screen (owner, 17 Dec): no top bar, and the page dots float over the map.
+    // Home and the Map are full screen: no top bar, and the page dots float over them, with no
+    // strip of their own behind.
     val onMap = pages[pager.settledPage] == KitePage.MAP
     val tv = LocalUiProfile.current.profile == UiProfile.TV
     val focus = LocalFocusManager.current
@@ -220,7 +225,6 @@ private fun PagerShell(
         // TV safe margins (plan 3.11): keep clear of the screen edge some TVs cut off.
         modifier = background.then(if (tv) Modifier.padding(horizontal = 48.dp, vertical = 27.dp) else Modifier),
         topBar = { if (!onHome && !onMap) KiteTopBar(onTheme, onObd, onGps) },
-        bottomBar = { if (!onMap) PageDots(pages[pager.settledPage]) { onTab(Tab.of(it)) } },
     ) { padding ->
         // On TV the focused button would pull its page back into view and undo a
         // page change (the TV screenshot of Map showed Home). Pages change only by
@@ -230,23 +234,26 @@ private fun PagerShell(
             HorizontalPager(pager, Modifier.fillMaxSize().padding(padding).then(pageKeys), key = { pages[it].name }) { i ->
                 val page = pages[i]
                 CompositionLocalProvider(LocalBringIntoViewSpec provides inside) {
-                    Box(Modifier.fillMaxSize()) {
+                    // Home and the Map draw under the dots; other pages end above them.
+                    val under = page == KitePage.HOME || page == KitePage.MAP
+                    Box(Modifier.fillMaxSize().padding(bottom = if (under) 0.dp else DOTS_HEIGHT)) {
                         if (MovingRule.locked(page, moving)) {
                             ParkToUse(page)
                         } else {
-                            CompositionLocalProvider(LocalInShell provides true) { content(Tab.of(page)) }
+                            CompositionLocalProvider(
+                                LocalInShell provides true,
+                                LocalDotsSpace provides if (page == KitePage.HOME) DOTS_HEIGHT else 0.dp,
+                            ) { content(Tab.of(page)) }
                         }
                     }
                 }
             }
-            if (onMap) {
-                Box(Modifier.fillMaxSize().padding(padding)) {
-                    PageDots(
-                        pages[pager.settledPage],
-                        Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
-                        overMap = true,
-                    ) { onTab(Tab.of(it)) }
-                }
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                PageDots(
+                    pages[pager.settledPage],
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = if (onMap) 6.dp else 0.dp),
+                    overPicture = onHome || onMap,
+                ) { onTab(Tab.of(it)) }
             }
         }
     }
@@ -276,13 +283,13 @@ private fun ParkToUse(page: KitePage) {
 @Composable
 private fun PageDots(
     current: KitePage,
-    modifier: Modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
-    overMap: Boolean = false,
+    modifier: Modifier,
+    overPicture: Boolean,
     onPage: (KitePage) -> Unit,
 ) {
     val pal = LocalPalette.current
     Row(
-        modifier.height(28.dp),
+        modifier.height(DOTS_HEIGHT),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -294,14 +301,14 @@ private fun PageDots(
                     .clickable(onClickLabel = p.title) { onPage(p) }
                     .padding(horizontal = 6.dp, vertical = 8.dp)
                     .size(width = if (on) 22.dp else 8.dp, height = 8.dp)
-                    .then(if (overMap) Modifier.border(1.dp, Color.Black.copy(alpha = 0.5f), CircleShape) else Modifier)
-                    .background(if (on) pal.accent.c() else if (overMap) MapInk.copy(alpha = 0.8f) else pal.muted.c().copy(alpha = 0.5f), CircleShape)
+                    .then(if (overPicture) Modifier.border(1.dp, Color.Black.copy(alpha = 0.5f), CircleShape) else Modifier)
+                    .background(if (on) pal.accent.c() else if (overPicture) MapInk.copy(alpha = 0.8f) else pal.muted.c().copy(alpha = 0.5f), CircleShape)
                     .semantics { contentDescription = p.title },
             )
         }
-        // Over the map: no box behind, white text with a shadow (owner, 18 Dec).
-        if (overMap) Text(current.title, style = mapText(13.sp), modifier = Modifier.padding(start = 10.dp))
-        // Home shows icons only (D159): no name beside its dots.
+        // Home shows icons only (D159): no name beside its dots. Over the map: white text with a
+        // shadow and no box behind (owner, 18 Dec).
+        if (current == KitePage.MAP) Text(current.title, style = mapText(13.sp), modifier = Modifier.padding(start = 10.dp))
         else if (current != KitePage.HOME) Text(current.title, fontSize = 13.sp, color = pal.muted.c(), modifier = Modifier.padding(start = 10.dp))
     }
 }

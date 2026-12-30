@@ -54,6 +54,11 @@ object ScreenshotHook {
             }
         }
         requestedCard = intent.getStringExtra("shot_card")
+        // Which view Home shows, e.g. "CAMERAS": the camera views have their own layout to check.
+        intent.getStringExtra("shot_home_view")?.let {
+            app.kite.probe.drive.DriveSettings.load(context)
+            app.kite.probe.drive.DriveSettings.updateHomeView(it)
+        }
         // Reality view: CI copies the development clip into files/ (tools/shots.sh), then opens it here.
         intent.getStringExtra("shot_footage")?.let { name ->
             val f = java.io.File(context.filesDir, name)

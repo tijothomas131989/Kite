@@ -130,6 +130,12 @@ internal class RealityVideoView(
     /** Height of the controls lying over the picture's lower edge, view pixels (full screen). */
     @Volatile var bottomInset = 0
         set(v) { field = v; thread?.requestRender() }
+    /** Width of the controls lying over the picture's left edge, view pixels (Home). */
+    @Volatile var leftInset = 0
+        set(v) { if (field != v) { field = v; thread?.requestRender() } }
+    /** The cameras as recorded fill the view, edges cut off, instead of fitting inside it (Home). */
+    @Volatile var fill = false
+        set(v) { if (field != v) { field = v; thread?.requestRender() } }
     @Volatile var zoom = DEFAULT_ZOOM
     @Volatile var carColor = app.kite.probe.domain.usecase.CarPaint.DEFAULT
         set(v) { field = v; thread?.requestRender() }
@@ -143,8 +149,8 @@ internal class RealityVideoView(
     private var thread: RealityThread? = null
     private var player: MediaPlayer? = null
     private var live: CameraHub.Target? = null
-    // The player is made again whenever the picture moves (page ⇄ full screen). Until it is
-    // prepared, calls on it are errors (-38, and it stops for good), so what was asked is kept
+    // The player is made again whenever the picture's surface is (the app left and come back to).
+    // Until it is prepared, calls on it are errors (-38, and it stops for good), so what was asked is kept
     // here and done once it is ready: where to be, and whether to play.
     private var prepared = false
     private var wantPlay = false
@@ -799,7 +805,7 @@ private class RealityThread(
         GLES30.glClearColor(0.05f, 0.06f, 0.08f, 1f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
         if (!view.drone) {
-            raw(0, 0, w, h, view.rawCam)
+            raw(0, 0, w, h, view.rawCam, view.fill)
             return
         }
         if (!view.bowl && splatCount > 0 && pose.set) {
@@ -835,7 +841,8 @@ private class RealityThread(
         val pw = (w * 0.26f).toInt()
         val pad = (w * 0.012f).toInt()
         val lift = view.bottomInset * h / view.height.coerceAtLeast(1)
-        raw(pad, pad + lift, pw, pw * 9 / 16)
+        val right = view.leftInset * w / view.width.coerceAtLeast(1)
+        raw(pad + right, pad + lift, pw, pw * 9 / 16)
     }
 
     /** Looking out from the car (D136): the cameras' own pictures with the lens's curve taken out. */
@@ -1112,10 +1119,10 @@ private class RealityThread(
         curSky = next
     }
 
-    private fun raw(x: Int, y: Int, w: Int, h: Int, cam: Int = -1) {
-        // Keep 16:9.
+    private fun raw(x: Int, y: Int, w: Int, h: Int, cam: Int = -1, fill: Boolean = false) {
+        // Keep 16:9: inside the area, or over all of it with the edges cut off.
         var vw = w; var vh = w * 9 / 16
-        if (vh > h) { vh = h; vw = h * 16 / 9 }
+        if (if (fill) vh < h else vh > h) { vh = h; vw = h * 16 / 9 }
         GLES30.glViewport(x + (w - vw) / 2, y + (h - vh) / 2, vw, vh)
         rawProg.use()
         bind2d(0, frameTex); rawProg.int("uFrame", 0)

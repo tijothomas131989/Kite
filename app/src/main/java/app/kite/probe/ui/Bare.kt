@@ -14,10 +14,12 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import app.kite.probe.core.Palette
 
 /** The places around an icon where its outline is drawn. */
@@ -42,12 +44,16 @@ fun HaloIcon(icon: ImageVector, tint: Color, size: Dp, modifier: Modifier = Modi
     }
 }
 
-/** Text written straight on the screen gets a soft outline in the theme's background colour. */
+/**
+ * Text written straight on the screen gets an outline in the theme's background colour. Kept tight:
+ * a wide blur fades to almost nothing round thin letters, and they vanish over a bright sky.
+ */
 @Composable
 fun HaloText(content: @Composable () -> Unit) {
     val halo = LocalPalette.current.background.c()
+    val blur = with(LocalDensity.current) { 2.5.dp.toPx() }
     CompositionLocalProvider(
-        LocalTextStyle provides LocalTextStyle.current.merge(TextStyle(shadow = Shadow(halo, Offset.Zero, 10f))),
+        LocalTextStyle provides LocalTextStyle.current.merge(TextStyle(shadow = Shadow(halo, Offset.Zero, blur))),
         content = content,
     )
 }

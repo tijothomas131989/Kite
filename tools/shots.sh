@@ -175,6 +175,14 @@ case "${REALITY_SHOTS:-0}:$KIND" in
     ;;
 esac
 
+# Home with the camera behind (the emulator's own camera): the picture must reach every edge
+# behind the icons. Last but for the reality shots, since it changes the view Home keeps.
+case "$KIND" in
+  tablet|car853)
+    shot 40-home-camera 12 --ez shot_seed true --es shot_screen DASHBOARD --es shot_home_view CAMERAS
+    ;;
+esac
+
 # No crash: the app must still be running.
 timeout 30 adb shell pidof $PKG > /dev/null || { echo "::error::The app is not running after the screenshots"; adb logcat -d -b crash | tail -50; exit 1; }
 adb logcat -d -b crash > "$OUT/crash-log.txt"
