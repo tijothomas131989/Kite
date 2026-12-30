@@ -54,6 +54,7 @@ object ScreenshotHook {
             }
         }
         requestedCard = intent.getStringExtra("shot_card")
+        if (intent.extras?.keySet()?.any { it.startsWith("shot_") } == true) app.kite.probe.drive.DriveSettings.forgetViewFallback()
         // Which view Home shows, e.g. "CAMERAS": the camera views have their own layout to check.
         intent.getStringExtra("shot_home_view")?.let {
             app.kite.probe.drive.DriveSettings.load(context)

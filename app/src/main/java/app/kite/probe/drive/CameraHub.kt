@@ -3,11 +3,13 @@ package app.kite.probe.drive
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
+import android.hardware.display.DisplayManager
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
@@ -19,6 +21,7 @@ import android.opengl.GLES20
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Size
+import android.view.Display
 import android.view.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +30,7 @@ import app.kite.probe.camera.CameraEvents
 import app.kite.probe.camera.CameraSizes
 import app.kite.probe.camera.createSession
 import app.kite.probe.camera.openCamera
+import app.kite.probe.core.CameraTurn
 import app.kite.probe.log.AppLog
 import app.kite.probe.log.LogErrors
 import java.nio.ByteBuffer
@@ -72,8 +76,8 @@ object CameraHub {
         internal var failed = false
     }
 
-    /** Which camera and at what size; [upright] is the size the copies have. */
-    data class Choice(val id: String, val capture: Size, val upright: Size)
+    /** Which camera and at what size; [upright] is the size the copies have, [undo] a wrong turn to take back. */
+    data class Choice(val id: String, val capture: Size, val upright: Size, val undo: Int = 0)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + LogErrors)
     private val glThread by lazy { HandlerThread("kite-frames").also { it.start() } }
@@ -104,9 +108,18 @@ object CameraHub {
             ?: CameraSizes.forTexture(cm, id, 1280, 960)
             ?: return null
         // A sensor mounted sideways (most phones) gives upright pictures with the sides swapped.
-        val turned = (cm.getCameraCharacteristics(id).get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0) % 180 != 0
-        Choice(id, size, if (turned) Size(size.height, size.width) else size)
+        val orientation = cm.getCameraCharacteristics(id).get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
+        val undo = CameraTurn.toUndo(orientation, naturalLandscape(context))
+        val turned = orientation % 180 != 0 && undo == 0
+        Choice(id, size, if (turned) Size(size.height, size.width) else size, undo)
     }.getOrNull()
+
+    private fun naturalLandscape(context: Context): Boolean {
+        val rotation = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation
+        val turned = rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270
+        val portraitNow = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        return portraitNow == turned
+    }
 
     /**
      * Starts sending frames to [surface]. [recording] marks the encoder: its frames
@@ -188,7 +201,7 @@ object CameraHub {
                     s.setRepeatingRequest(request.build(), null, cam)
                     state = State.LIVE
                     problem = null
-                    CameraEvents.log(context, id, "hub_live", "${choice.capture}")
+                    CameraEvents.log(context, id, "hub_live", "${choice.capture}" + if (choice.undo != 0) ", turned back ${choice.undo}°" else "")
                     while (lost == null && held == 0 && synchronized(lock) { wanted > 0 }) delay(200)
                 } catch (e: Exception) {
                     problem = e.message ?: e.javaClass.simpleName
@@ -226,6 +239,7 @@ object CameraHub {
         private var idle: EGLSurface = EGL14.EGL_NO_SURFACE
         private var program = 0
         private var aPos = 0
+        private var aUv = 0
         private var uTex = 0
         private var texture = 0
         private var camera: SurfaceTexture? = null
@@ -235,6 +249,9 @@ object CameraHub {
         private val matrix = FloatArray(16)
         private val quad: FloatBuffer = ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder()).asFloatBuffer()
             .apply { put(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)).position(0) }
+        /** Where the camera texture is read for each corner of [quad]. */
+        private val corners: FloatBuffer = ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder()).asFloatBuffer()
+            .apply { put(CameraTurn.corners(0)).position(0) }
 
         private const val RECORDABLE = 0x3142
 
@@ -265,6 +282,7 @@ object CameraHub {
             GLES20.glAttachShader(program, shader(GLES20.GL_FRAGMENT_SHADER, FRAGMENT))
             GLES20.glLinkProgram(program)
             aPos = GLES20.glGetAttribLocation(program, "aPos")
+            aUv = GLES20.glGetAttribLocation(program, "aUv")
             uTex = GLES20.glGetUniformLocation(program, "uMatrix")
 
             val t = IntArray(1)
@@ -291,6 +309,8 @@ object CameraHub {
         fun input(choice: Choice): Surface {
             setup()
             upright = choice.upright
+            corners.position(0)
+            corners.put(CameraTurn.corners(choice.undo)).position(0)
             var st = camera
             if (st == null) {
                 st = SurfaceTexture(texture)
@@ -358,16 +378,19 @@ object CameraHub {
             GLES20.glUniformMatrix4fv(uTex, 1, false, matrix, 0)
             GLES20.glEnableVertexAttribArray(aPos)
             GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 8, quad)
+            GLES20.glEnableVertexAttribArray(aUv)
+            GLES20.glVertexAttribPointer(aUv, 2, GLES20.GL_FLOAT, false, 8, corners)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         }
 
         private const val VERTEX = """
             attribute vec2 aPos;
+            attribute vec2 aUv;
             uniform mat4 uMatrix;
             varying vec2 vUv;
             void main() {
                 gl_Position = vec4(aPos, 0.0, 1.0);
-                vUv = (uMatrix * vec4(aPos * 0.5 + 0.5, 0.0, 1.0)).xy;
+                vUv = (uMatrix * vec4(aUv, 0.0, 1.0)).xy;
             }
         """
 

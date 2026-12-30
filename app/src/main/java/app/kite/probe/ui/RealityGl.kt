@@ -244,8 +244,9 @@ internal class RealityVideoView(
     override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
         val w = scaled(width); val h = scaled(height)
         st.setDefaultBufferSize(w, h)
-        thread = RealityThread(st, w, h, this, pose, live = uri == null) { surface ->
-            main.post { if (uri == null) startLive(surface) else startPlayer(surface) }
+        thread = RealityThread(st, w, h, this, pose, live = uri == null) { drawing, surface ->
+            // A thread that was stopped meanwhile must not get the camera or the player.
+            main.post { if (thread === drawing) { if (uri == null) startLive(surface) else startPlayer(surface) } }
         }
             .also { it.mask = mask; it.world = world; it.splats = splats; it.splatStore = splatStore; it.meshStore = meshStore; it.start() }
     }
@@ -265,9 +266,10 @@ internal class RealityVideoView(
         // The camera lets go of the surface before the drawing thread frees it.
         live?.let(CameraHub::detach)
         live = null
-        thread?.finish()
+        val free = thread?.finish() ?: true
         thread = null
-        return true
+        // Still drawing after the wait: the thread frees the surface itself when it is done.
+        return free
     }
 
     override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
@@ -328,13 +330,15 @@ private class RealityThread(
     private val pose: RealityPose,
     /** Frames come from the camera, which draws at the size it is given. */
     private val live: Boolean,
-    private val onVideoSurface: (Surface) -> Unit,
+    private val onVideoSurface: (RealityThread, Surface) -> Unit,
 ) : Thread("reality-gl") {
     private val lock = ReentrantLock()
     private val wake = lock.newCondition()
     private var dirty = true
     private var resized = true
     private var exit = false
+    private var done = false
+    private var releaseSurface = false
     private val frames = AtomicInteger(0)
     @Volatile var mask: ByteArray? = null
     private var maskUploaded: ByteArray? = null
@@ -494,9 +498,17 @@ private class RealityThread(
     fun requestRender() = lock.withLock { dirty = true; wake.signalAll() }
     fun resize(w: Int, h: Int) = lock.withLock { width = w; height = h; resized = true; dirty = true; wake.signalAll() }
 
-    fun finish() {
+    /** Stops the thread and waits a little; false when it has not stopped yet, then it releases [output] itself. */
+    fun finish(): Boolean {
         lock.withLock { exit = true; wake.signalAll() }
         try { join(2000) } catch (_: InterruptedException) { }
+        return lock.withLock {
+            if (!done) {
+                releaseSurface = true
+                AppLog.i("reality", "The camera view is slow to stop")
+            }
+            done
+        }
     }
 
     override fun run() {
@@ -520,7 +532,7 @@ private class RealityThread(
             videoST = st
             val s = Surface(st)
             videoSurface = s
-            onVideoSurface(s)
+            onVideoSurface(this, s)
             AppLog.i("reality", "GPU reality view ready: ${GLES30.glGetString(GLES30.GL_RENDERER)}")
             // Start a little low; it climbs to full when the GPU keeps up.
             var quality = minOf(0.7f, RealityGl.maxQuality)
@@ -596,6 +608,10 @@ private class RealityThread(
                 if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
                 if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
                 EGL14.eglReleaseThread()
+            }
+            lock.withLock {
+                done = true
+                if (releaseSurface) output.release()
             }
         }
     }

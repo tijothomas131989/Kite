@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.kite.probe.log.AppLog
 
 /** The choices for recording and the car screen. Kept on this device only. */
 object DriveSettings {
@@ -44,6 +45,34 @@ object DriveSettings {
         deleteOldest = p.getBoolean("deleteOldest", true)
         setupDone = p.getBoolean("setupDone", false)
         homeView = p.getString("homeView", null)
+        // Kite closed while a picture view was starting: open "My car" instead of closing again.
+        p.getString("showing", null)?.let { closed ->
+            fellBack = true
+            viewBefore = homeView
+            homeView = "CAR"
+            p.edit().remove("showing").putString("homeView", "CAR").apply()
+            AppLog.i("home", "Kite closed while showing the $closed view: opening My car this time")
+        }
+    }
+
+    private var fellBack = false
+    private var viewBefore: String? = null
+
+    /** A picture view (map or camera) is starting. Written at once, so it survives a crash. */
+    fun viewStarting(name: String) {
+        AppLog.i("home", "Home view $name starting")
+        edit()?.putString("showing", name)?.commit()
+    }
+
+    /** The view ran long enough, or was left in the normal way. */
+    fun viewSettled() { edit()?.remove("showing")?.apply() }
+
+    /** CI screenshots stop Kite in the middle of a view on purpose: that is no crash. */
+    fun forgetViewFallback() {
+        if (!fellBack) return
+        fellBack = false
+        homeView = viewBefore
+        edit()?.putString("homeView", viewBefore)?.apply()
     }
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -54,5 +83,9 @@ object DriveSettings {
     fun updateCamera(id: String, quad: Boolean) { cameraId = id; cameraIsQuad = quad; edit()?.putString("camera", id)?.putBoolean("quad", quad)?.apply() }
     fun updateDeleteOldest(on: Boolean) { deleteOldest = on; edit()?.putBoolean("deleteOldest", on)?.apply() }
     fun finishSetup() { setupDone = true; edit()?.putBoolean("setupDone", true)?.apply() }
-    fun updateHomeView(name: String) { homeView = name; edit()?.putString("homeView", name)?.apply() }
+    fun updateHomeView(name: String) {
+        if (name != homeView) AppLog.i("home", "Home view chosen: $name")
+        homeView = name
+        edit()?.putString("homeView", name)?.apply()
+    }
 }
