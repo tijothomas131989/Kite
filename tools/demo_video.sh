@@ -9,6 +9,10 @@ ACT=$PKG/app.kite.probe.MainActivity
 mkdir -p "$OUT"
 
 adb wait-for-device
+# A just-booted emulator is slow: its own launcher can stop answering and cover the app with a
+# pop-up. Keep those pop-ups off the screen and let it settle first.
+adb shell settings put global hide_error_dialogs 1
+sleep 90
 adb shell wm density 420
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put system screen_off_timeout 600000
@@ -17,6 +21,8 @@ adb install -r -g "$APK" || exit 1
 timeout 60 adb shell am start -S -W -n "$ACT" --ez shot_seed true --es shot_screen DASHBOARD > /dev/null
 sleep 8
 adb shell am force-stop $PKG
+adb shell input keyevent KEYCODE_HOME
+sleep 15
 
 # A moving GPS position, so the recording has a place to write.
 ( i=0; while true; do adb emu geo fix "76.52$((200 + i))" "9.59$((100 + i))" > /dev/null 2>&1; i=$((i + 3)); sleep 2; done ) &

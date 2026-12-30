@@ -60,7 +60,7 @@ jobs:
         run: |
           ls demo/*.png > /dev/null 2>&1 || exit 0
           pip install --quiet pillow
-          mkdir -p docs/screens/demo-video
+          rm -rf docs/screens/demo-video && mkdir -p docs/screens/demo-video
           python3 -c '
           import glob, os
           from PIL import Image
