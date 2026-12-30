@@ -510,8 +510,10 @@ data class ProbeReport(
     val crossCheck: List<CrossCheckEntry>,
     val stress: StressSection?,
     val answers: Answers,
-    /** Crash files from earlier runs that are in the zip. */
+    /** Crash files from earlier runs, as <run>/<file>. All are in the zip (older runs under logs/crashes/). */
     val crashes: List<String> = emptyList(),
+    /** Earlier runs that ended badly, found at this start (exit reasons, crash signs in the log). */
+    val unexpectedStops: List<String> = emptyList(),
     /** Car settings as entered (no location, no VIN). */
     val carProfile: String? = null,
 )

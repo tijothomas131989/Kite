@@ -8,6 +8,8 @@ object ReportAnswers {
     const val GREEN = "green"
     const val AMBER = "amber"
     const val RED = "red"
+    /** The check is not part of this build (the Play build has no stress test, D41). Screens and files leave it out. */
+    const val NONE = "none"
 
     fun compute(
         device: DeviceSection?,
@@ -17,12 +19,13 @@ object ReportAnswers {
         sensors: SensorsSection?,
         obd: ObdSection?,
         stress: StressSection?,
+        stressInBuild: Boolean = true,
     ): Answers {
         val q1 = tablet(device, graphics)
         val q2 = cameras(cameras)
         val q3 = obd(obd)
         val q4 = gpsSensors(location, sensors)
-        val q5 = stress(stress)
+        val q5 = if (stressInBuild) stress(stress) else NONE to "Not in this build. The field-test app has the stress test."
         return Answers(q1.first, q2.first, q3.first, q4.first, q5.first, listOf(q1.second, q2.second, q3.second, q4.second, q5.second))
     }
 

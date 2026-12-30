@@ -34,6 +34,8 @@ import app.kite.probe.core.Expense
 import app.kite.probe.core.ExpenseKind
 import app.kite.probe.core.ExpenseMath
 import app.kite.probe.core.SmsParser
+import app.kite.probe.domain.model.UiProfile
+import app.kite.probe.presentation.profile.LocalUiProfile
 import app.kite.probe.trip.Drive
 import app.kite.probe.trip.ExpensesStore
 import java.time.LocalDate
@@ -78,14 +80,33 @@ fun ExpensesScreen(onBack: () -> Unit) {
     val totals = ExpenseMath.monthTotals(all, month)
     val mileage = ExpenseMath.mileages(all).firstOrNull()
     val perKm = ExpenseMath.costPerKm(all)
+    val wide = LocalUiProfile.current.profile != UiProfile.PHONE
 
     Page(title = "Expenses", onBack = onBack) {
         item {
             SectionTitle("This month")
-            Row {
-                Tile("Spent", rs(totals.sumOf { it.second }), Modifier.weight(1f))
-                Tile("Mileage", mileage?.let { String.format(Locale.ROOT, "%.1f km/L", it.kmPerL) } ?: "2 full fills", Modifier.weight(1f))
-                Tile("Cost per km", perKm?.let { String.format(Locale.ROOT, "₹%.1f", it) } ?: "—", Modifier.weight(1f))
+            val mileageText = mileage?.let { String.format(Locale.ROOT, "%.1f km/L", it.kmPerL) } ?: "2 full fills"
+            val perKmText = perKm?.let { String.format(Locale.ROOT, "₹%.1f", it) } ?: "—"
+            if (wide) {
+                // Swipe pages (plan 3.8): key numbers in one row.
+                val byKind = totals.toMap()
+                val lastFill = all.filter { it.kind == ExpenseKind.FUEL }.maxWithOrNull(compareBy({ it.date }, { it.id }))
+                KpiGrid(
+                    listOf(
+                        Kpi("This month", rs(totals.sumOf { it.second })),
+                        Kpi("Fuel", rs(byKind[ExpenseKind.FUEL] ?: 0.0), note = "this month"),
+                        Kpi("Toll / FASTag", rs(byKind[ExpenseKind.TOLL] ?: 0.0), note = "this month"),
+                        Kpi("Cost per km", perKmText, note = "all costs"),
+                        Kpi("Mileage", mileageText, note = "fill to fill"),
+                        Kpi("Last fill", lastFill?.let { rs(it.amountRs) } ?: "—", note = lastFill?.date),
+                    ),
+                )
+            } else {
+                Row {
+                    Tile("Spent", rs(totals.sumOf { it.second }), Modifier.weight(1f))
+                    Tile("Mileage", mileageText, Modifier.weight(1f))
+                    Tile("Cost per km", perKmText, Modifier.weight(1f))
+                }
             }
             totals.forEach { (k, v) -> KeyValue(k.label, rs(v)) }
 

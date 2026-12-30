@@ -1,0 +1,5 @@
+<en-IN>
+• OBD: clear status. "Connected" only when the adapter answers; earbuds and phones are no longer offered as adapters; more ways to open the Bluetooth link.
+• Settings on tablet and TV: a grid of cards, easy to find.
+• 3D road view: a button on every screen, also on phones, with a preview drive when the car is off the map.
+</en-IN>

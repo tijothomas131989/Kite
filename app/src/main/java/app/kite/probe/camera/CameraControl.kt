@@ -85,6 +85,8 @@ suspend fun openCamera(
     onLost: ((String) -> Unit)? = null,
 ): CameraDevice =
     suspendCancellableCoroutine { cont ->
+        // The last line before a driver crash says which camera and how much memory was free.
+        CameraEvents.log(context, id, "opening", app.kite.probe.log.MemoryInfo.line(context))
         try {
             cm.openCamera(
                 id,

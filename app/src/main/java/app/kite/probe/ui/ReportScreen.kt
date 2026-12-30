@@ -71,6 +71,7 @@ fun ReportScreen(onBack: () -> Unit) {
             val a = remember(reduceLocation, omitVin, omitMedia, result) { Exporter.buildReport(context, options).answers }
             val names = listOf("Tablet", "Cameras", "OBD-II", "GPS and sensors", "Stress test")
             listOf(a.q1Tablet, a.q2Cameras, a.q3Obd, a.q4GpsSensors, a.q5Stress).forEachIndexed { i, light ->
+                if (light == app.kite.probe.report.ReportAnswers.NONE) return@forEachIndexed
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
                     Text(
                         light, color = contentOn(lightColor(light)), fontSize = 14.sp, fontWeight = FontWeight.Bold,
@@ -116,7 +117,7 @@ fun ReportScreen(onBack: () -> Unit) {
                         Text(String.format(Locale.ROOT, "%d files, %.1f MB", r.files, r.bytes / 1e6), fontSize = 16.sp)
                         Text("Copy kept: ${r.documentsCopy}", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         BigButton("Share the report zip…") { share(context, r.zip, "application/zip") }
-                        OutlinedButton(onClick = { saver.launch(r.zip.name) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                        OutlinedButton(onClick = { saver.launchSafely(context, r.zip.name, "saving files") }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                             Text("Save to… (USB drive or folder)", fontSize = 16.sp)
                         }
                         OutlinedButton(onClick = { share(context, r.tabletHtml, "text/html") }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
@@ -170,5 +171,5 @@ private fun share(context: Context, file: File, mime: String) {
         putExtra(Intent.EXTRA_SUBJECT, file.name)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(send, "Send ${file.name}"))
+    safeShare(context, send, "Send ${file.name}")
 }

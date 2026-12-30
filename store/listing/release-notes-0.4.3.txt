@@ -1,0 +1,6 @@
+<en-IN>
+• Download maps from anywhere: a download button on the Map page and in the 3D view when no map is loaded.
+• OBD: clear status. "Connected" only when the adapter answers; earbuds and phones are no longer offered as adapters.
+• Settings on tablet and TV: a grid of cards, easy to find.
+• 3D road view on every screen, also on phones.
+</en-IN>

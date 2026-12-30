@@ -1,5 +1,6 @@
 package app.kite.probe.camera
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -31,6 +32,7 @@ import app.kite.probe.core.CameraAccess
 import app.kite.probe.log.AppLog
 import app.kite.probe.report.ScreenCaptureResult
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -53,7 +55,7 @@ object ScreenCapture {
     var result by mutableStateOf<ScreenCaptureResult?>(null)
         private set
 
-    private val main = MainScope()
+    private val main = MainScope() + app.kite.probe.log.LogErrors
     @Volatile private var frames = 0L
     @Volatile private var counting = false
     @Volatile private var snapWanted = false
@@ -259,7 +261,12 @@ object ScreenCapture {
     private const val CHANNEL = "camera_tests"
 }
 
-/** Foreground service Android requires for screen capture. Runs only during the test. */
+/**
+ * Foreground service Android requires for screen capture. Runs only during the test.
+ * Declared (with foregroundServiceType mediaProjection) in the field-test manifest only;
+ * the Play build never starts it, so lint's Play check has no manifest entry to read.
+ */
+@SuppressLint("ForegroundServiceType")
 class ScreenCaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 

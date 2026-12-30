@@ -53,33 +53,54 @@ class BluetoothTransport private constructor(private val socket: BluetoothSocket
         val SPP: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
 
         /**
-         * Opens the link: secure RFCOMM first, then the insecure variant some
-         * cheap stacks need. Returns the transport and which way worked.
-         * The caller must hold BLUETOOTH_CONNECT (Android 12+).
+         * Opens the link (D79). Three ways, the fixes other ELM327 apps use for
+         * "read failed, socket might closed or timeout, read ret: -1":
+         * secure RFCOMM by the SPP id, the insecure variant some cheap stacks
+         * need, then RFCOMM channel 1 directly (clones with a broken service
+         * record). Discovery is stopped first, and Kite waits 600 ms after a
+         * failed socket, because Android needs a moment before the next one.
+         * [onTry] sees every attempt for the log. The caller must hold
+         * BLUETOOTH_CONNECT (Android 12+).
          */
         @SuppressLint("MissingPermission")
-        suspend fun connect(adapter: BluetoothAdapter, address: String): Pair<BluetoothTransport, String> =
+        suspend fun connect(adapter: BluetoothAdapter, address: String, onTry: (String) -> Unit = {}): Pair<BluetoothTransport, String> =
             withContext(Dispatchers.IO) {
                 // Discovery slows a connection down. Stopping it needs a permission we do not ask for, so ignore failure.
                 runCatching { adapter.cancelDiscovery() }
                 val device: BluetoothDevice = adapter.getRemoteDevice(address)
                 var last: Exception? = null
-                for (secure in listOf(true, false)) {
+                for ((i, way) in WAYS.withIndex()) {
+                    if (i > 0) delay(GAP_MS)
                     val socket = try {
-                        if (secure) device.createRfcommSocketToServiceRecord(SPP) else device.createInsecureRfcommSocketToServiceRecord(SPP)
-                    } catch (e: IOException) {
+                        open(device, way)
+                    } catch (e: Exception) {
+                        // IOException, or a reflection error on stacks without channel sockets.
                         last = e
+                        onTry("$way: no socket (${e.message ?: e.javaClass.simpleName})")
                         continue
                     }
                     try {
                         socket.connect()
-                        return@withContext Pair(BluetoothTransport(socket), if (secure) "secure RFCOMM" else "insecure RFCOMM")
+                        onTry("$way: open")
+                        return@withContext Pair(BluetoothTransport(socket), way)
                     } catch (e: IOException) {
                         last = e
+                        onTry("$way: ${e.message ?: e.javaClass.simpleName}")
                         runCatching { socket.close() }
                     }
                 }
                 throw ObdLinkException("could not open the Bluetooth link (${last?.message ?: "unknown reason"})")
             }
+
+        private val WAYS = listOf("secure RFCOMM", "insecure RFCOMM", "RFCOMM channel 1")
+        private const val GAP_MS = 600L
+
+        @SuppressLint("MissingPermission", "DiscouragedPrivateApi", "PrivateApi")
+        private fun open(device: BluetoothDevice, way: String): BluetoothSocket = when (way) {
+            "secure RFCOMM" -> device.createRfcommSocketToServiceRecord(SPP)
+            "insecure RFCOMM" -> device.createInsecureRfcommSocketToServiceRecord(SPP)
+            // Hidden API, but the long-standing fix for clones whose SDP record is wrong.
+            else -> device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType).invoke(device, 1) as BluetoothSocket
+        }
     }
 }

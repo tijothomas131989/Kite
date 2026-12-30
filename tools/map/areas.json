@@ -1,0 +1,11 @@
+{
+  "_note": "Download areas (docs/MAP-PLAN.md M2, D57). Each area is a list of 0.1° tiles; a tile shared by two areas is built and downloaded once. boundary: tiles touching an OSM administrative boundary (used only to pick tiles, never shipped). bbox = south, west, north, east.",
+  "areas": [
+    {"id": "kottayam-district", "name": "Kottayam district",
+     "note": "Kottayam, Changanassery, Pala, Vaikom, Ettumanoor, Kanjirappally, Erattupetta, Mundakayam",
+     "boundary": {"admin_level": "5", "name": "Kottayam", "near": [9.0, 76.0, 10.2, 77.2]}},
+    {"id": "kochi-route", "name": "Kottayam to Kochi",
+     "note": "Both usual routes (Vaikom–Thripunithura and Piravom), Ernakulam, Vyttila, Kakkanad, Edappally, Fort Kochi",
+     "bbox": [9.7, 76.2, 10.1, 76.6]}
+  ]
+}

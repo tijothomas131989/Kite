@@ -16,8 +16,13 @@ import androidx.compose.ui.platform.LocalContext
 import app.kite.probe.trip.Drive
 
 object Perms {
+    /** "Nearby devices" on Android 12+: find (scan) and connect, one prompt. Nothing to ask before. */
     val BLUETOOTH: Array<String> =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) arrayOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyArray()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT) else emptyArray()
+
+    /** To find (not only connect) adapters: on Android 11 and older Android ties Bluetooth scans to Location. */
+    val BLUETOOTH_FIND: Array<String> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) BLUETOOTH else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
     val LOCATION: Array<String> =
         arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
 

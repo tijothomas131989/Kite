@@ -34,6 +34,9 @@ object CarPapers {
         }
     }
 
+    /** How many papers are overdue or due within [days] days. */
+    fun dueWithin(list: List<PaperDue>, days: Int): Int = list.count { it.daysLeft != null && it.daysLeft <= days }
+
     /** All kinds, most urgent first; kinds without a date last. */
     fun overview(dates: Map<PaperKind, LocalDate?>, today: LocalDate): List<PaperDue> =
         PaperKind.entries.map { k ->
@@ -50,6 +53,20 @@ object CarPapers {
         daysLeft in REMIND_DAYS || (daysLeft < 0 && (-daysLeft) % 7 == 0L)
 
     private val REMIND_DAYS = setOf(30L, 15L, 7L, 3L, 1L, 0L)
+
+    /**
+     * The monthly "check challans" reminder (plan 4.6): once in each calendar
+     * month, at the first daily check, and only for a set-up car (a plate or a
+     * paper date), so the demo never nags.
+     */
+    fun challanNudgeToday(today: LocalDate, lastNudge: LocalDate?, carSetUp: Boolean): Boolean =
+        carSetUp && (lastNudge == null || lastNudge.year != today.year || lastNudge.monthValue != today.monthValue)
+
+    /** Hour of the daily check (plan 4.6): about 4 am, so reminders wait on the screen before the morning drive. */
+    const val CHECK_HOUR = 4
+
+    /** Posted before this hour, reminders make no sound. */
+    const val QUIET_UNTIL_HOUR = 7
 
     /** "in 12 days", "today", "3 days overdue". */
     fun text(daysLeft: Long?): String = when {

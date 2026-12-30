@@ -182,7 +182,7 @@ private fun BannerAction(label: String, onClick: () -> Unit) {
 // ---------------------------------------------------------------- cards
 
 @Composable
-private fun DashCard(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun DashCard(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalPalette.current
     Card(
         modifier.fillMaxWidth(),
@@ -270,7 +270,7 @@ private fun LampsCard(d: DashState, moving: Boolean, onHealth: () -> Unit) {
 private fun frac(v: Double?, lo: Double, hi: Double) = v?.let { ((it - lo) / (hi - lo)).toFloat() }
 
 @Composable
-private fun EngineCard(d: DashState, columns: Int, modifier: Modifier = Modifier) {
+internal fun EngineCard(d: DashState, columns: Int, modifier: Modifier = Modifier) {
     val bars: List<@Composable (Modifier) -> Unit> = listOf(
         { m ->
             BarGauge(
@@ -318,7 +318,7 @@ private fun EngineCard(d: DashState, columns: Int, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun FuelCard(d: DashState, modifier: Modifier = Modifier) {
+internal fun FuelCard(d: DashState, modifier: Modifier = Modifier) {
     val p = Drive.profile
     DashCard("Fuel", modifier) {
         BarGauge(
@@ -344,7 +344,7 @@ private fun FuelCard(d: DashState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TripCard(d: DashState, moving: Boolean, modifier: Modifier = Modifier) {
+internal fun TripCard(d: DashState, moving: Boolean, modifier: Modifier = Modifier) {
     DashCard("Trip", modifier) {
         Row {
             Tile("Distance", "${f1(d.tripKm)} km", Modifier.weight(1f))
@@ -368,7 +368,7 @@ private fun TripCard(d: DashState, moving: Boolean, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun ServiceCard(d: DashState, moving: Boolean, onCarSettings: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ServiceCard(d: DashState, moving: Boolean, onCarSettings: () -> Unit, modifier: Modifier = Modifier) {
     DashCard("Service", modifier) {
         val oil = d.oil
         val oilText = when (oil.state) {
@@ -421,7 +421,7 @@ private fun PapersCard(moving: Boolean, onPapers: () -> Unit, modifier: Modifier
 }
 
 @Composable
-private fun CarDataCard(d: DashState, modifier: Modifier = Modifier) {
+internal fun CarDataCard(d: DashState, modifier: Modifier = Modifier) {
     val info = ObdManager.startInfo
     val rpmHz = ObdManager.rows.firstOrNull { it.pid == 0x0C }?.hz
     DashCard("Car and data", modifier) {
@@ -437,7 +437,7 @@ private fun CarDataCard(d: DashState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Line(label: String, value: String) {
+internal fun Line(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)) {
         Text(label, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.45f))
         Text(value, fontSize = 16.sp, modifier = Modifier.weight(0.55f), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -445,7 +445,7 @@ private fun Line(label: String, value: String) {
 }
 
 @Composable
-private fun Note(text: String) {
+internal fun Note(text: String) {
     Text(text, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
 }
 

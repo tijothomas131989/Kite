@@ -1,0 +1,5 @@
+gsplat==1.5.3
+pycolmap==4.2.1
+jaxtyping
+rich
+ninja

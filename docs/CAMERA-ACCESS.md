@@ -1,6 +1,8 @@
 # Reaching the car cameras (D40)
 
-The owner's car unit is an X30 head unit: Android 15, 4 GB RAM, 1280×720 screen, MediaTek Helio with a PowerVR GE8320 graphics chip. Its box says "1080P AHD camera support" and "360° support". AHD cameras are analogue HD cameras wired into the unit, not USB webcams. A decoder chip inside the unit turns them into video. Often only the maker's own app (the floating 360 button) can read them.
+**Update 16 Dec 2026 (field report 1, D51):** the unit is really a FlyAudio head unit on a MediaTek MT6768 (AC8257) board running **Android 10**, with Mali-G52 graphics, 853×480 dp, and 3 cameras visible through Camera2 (one gives the 360° 2×2 picture). The box text below is what the seller claimed.
+
+The owner's car unit was sold as an X30 head unit: Android 15, 4 GB RAM, 1280×720 screen, MediaTek Helio with a PowerVR GE8320 graphics chip. Its box says "1080P AHD camera support" and "360° support". AHD cameras are analogue HD cameras wired into the unit, not USB webcams. A decoder chip inside the unit turns them into video. Often only the maker's own app (the floating 360 button) can read them.
 
 Whether Kite can reach these cameras is the biggest risk for R1. The Probe answers it.
 

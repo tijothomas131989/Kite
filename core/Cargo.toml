@@ -1,0 +1,26 @@
+# Kite world core (D58, docs/MAP-PLAN.md M3): map files, terrain, and later car motion,
+# the follow camera and the camera-built world. Called from the Android app through a
+# thin JNI bridge (next step). Every dependency goes through the licence check
+# (.claude/skills/licence-check) and the register in docs/LICENCES-AND-LEGAL.md.
+[package]
+name = "kite-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "LicenseRef-Kite-all-rights-reserved"
+description = "Kite world core: map tiles, terrain and car motion"
+
+[lib]
+name = "kite_core"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+# Inflate for the gzip-compressed .kmap files. MIT OR Zlib OR Apache-2.0; pulls adler2 (0BSD OR MIT OR Apache-2.0).
+miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

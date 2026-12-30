@@ -70,6 +70,16 @@ object ExpenseMath {
     }
 
     fun month(date: LocalDate): String = date.toString().substring(0, 7)
+
+    /** Rs per litre at the newest fuel fill that has litres, or null. */
+    fun lastFuelPrice(all: List<Expense>): Double? =
+        all.filter { it.kind == ExpenseKind.FUEL && (it.litres ?: 0.0) > 0 && it.amountRs > 0 }
+            .maxWithOrNull(compareBy({ it.date }, { it.id }))
+            ?.let { it.amountRs / it.litres!! }
+
+    /** Fuel cost in Rs per km at a given economy, or null. */
+    fun fuelCostPerKm(pricePerLitre: Double?, kmPerLitre: Double?): Double? =
+        if (pricePerLitre == null || kmPerLitre == null || kmPerLitre <= 0) null else pricePerLitre / kmPerLitre
 }
 
 /** What a pasted bank or FASTag SMS says. Fields the message lacks are null. */

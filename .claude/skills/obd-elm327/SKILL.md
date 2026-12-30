@@ -15,7 +15,7 @@ Vgate iCar Pro 2S: ELM327 v2.3 compatible, dual mode. On Android use Bluetooth C
 
 ## Start-up
 
-`ATZ`, `ATE0`, `ATL0`, `ATS0`, `ATH0`, `ATAT1`, `ATSP0`, `ATI`, `AT@1`, `ATRV`, then `0100`. Only after `0100` has answered, record `ATDP` and `ATDPN` (before that they only say "AUTO"). Wait for the `>` prompt after every command. Handle `SEARCHING...`, `NO DATA`, `UNABLE TO CONNECT`, `BUS INIT: ERROR`, `?` and `STOPPED`. Use timeouts. Reconnect with a back-off when the link drops.
+`ATZ` (or `ATD` when a clone dropped the link on `ATZ`, D79), `ATE0`, `ATL0`, `ATS0`, `ATH0`, `ATAT1`, `ATSP0`, `ATI`, `AT@1`, `ATRV`, then `0100`. Only after `0100` has answered, record `ATDP` and `ATDPN` (before that they only say "AUTO"). Wait for the `>` prompt after every command. Handle `SEARCHING...`, `NO DATA`, `UNABLE TO CONNECT`, `BUS INIT: ERROR`, `?` and `STOPPED`. Use timeouts. Reconnect with a back-off when the link drops.
 
 ## Supported-PID bitmaps
 

@@ -7,7 +7,7 @@ package app.kite.probe.obd
  */
 object ObdGuard {
     private val AT_ALLOWED = setOf(
-        "ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATH1", "ATAT1",
+        "ATZ", "ATD", "ATE0", "ATL0", "ATS0", "ATH0", "ATH1", "ATAT1",
         "ATSP0", "ATI", "AT@1", "ATRV", "ATDP", "ATDPN",
     )
     private val MODE01 = Regex("01(?:[0-9A-F]{2}){1,6}")

@@ -1,0 +1,31 @@
+# Rust world core (D58) for Gradle builds: NDK r28 (the same one Gradle strips
+# libraries with), the Rust Android targets and cargo-ndk. Gradle's rustAndroid
+# and rustHost tasks then build core/ into the app and for the JVM unit tests.
+name: Rust for Android
+description: NDK r28, Rust Android targets and cargo-ndk 4.1.2
+runs:
+  using: composite
+  steps:
+    - name: NDK r28
+      shell: bash
+      run: |
+        NDK=28.2.13676358
+        if [ ! -d "$ANDROID_HOME/ndk/$NDK" ]; then
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
+        fi
+        echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK" >> "$GITHUB_ENV"
+        # WorldNativeTest must run in CI, not be skipped.
+        echo "KITE_CORE_REQUIRED=1" >> "$GITHUB_ENV"
+    - uses: actions/cache@v4
+      with:
+        path: ~/.cargo/bin/cargo-ndk
+        key: cargo-ndk-4.1.2-${{ runner.os }}
+    - name: Rust targets and cargo-ndk
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal
+        rustup default stable
+        rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+        command -v cargo-ndk > /dev/null || cargo install cargo-ndk --version 4.1.2 --locked
+        rustc --version
+        cargo ndk --version

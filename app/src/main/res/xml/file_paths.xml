@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the export folder can be shared, and only when the user taps Share. -->
+<!--
+  Files other apps may read, and only after the user taps Share or Open (the address
+  grants one read). exports: report zips. library: files on the Files page (D86).
+  sessions: Kite's own camera recordings and stills, listed on the Files page.
+-->
 <paths>
     <cache-path name="exports" path="exports/" />
+    <files-path name="library" path="library/" />
+    <files-path name="sessions" path="sessions/" />
 </paths>

@@ -28,6 +28,7 @@ import app.kite.probe.report.StressSection
 import app.kite.probe.report.WriteSpeed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,7 +45,7 @@ import java.util.Locale
 object StressRunner {
     const val MAX_SECONDS = 1800
     const val MAX_CAMERAS = 8
-    private val scope = MainScope()
+    private val scope = MainScope() + app.kite.probe.log.LogErrors
 
     var running by mutableStateOf(false)
         private set

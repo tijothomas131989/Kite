@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import app.kite.probe.core.DashPalettes
@@ -64,7 +65,7 @@ private fun typography(f: FontFamily): Typography {
     )
 }
 
-private fun onColour(bg: Long): Color =
+internal fun onColour(bg: Long): Color =
     if (DashPalettes.contrast(bg, 0xFF000000) >= DashPalettes.contrast(bg, 0xFFFFFFFF)) Color.Black else Color.White
 
 private fun scheme(p: Palette): ColorScheme {
@@ -76,14 +77,18 @@ private fun scheme(p: Palette): ColorScheme {
     val muted = p.muted.c()
     val track = p.track.c()
     val outline = (p.border ?: p.muted).c()
-    return if (p.dark) {
+    val bad = p.bad.c()
+    // Selected chips, indicators and filled containers are a wash of the accent on the card:
+    // left unset, Material paints them its own purple whatever the theme.
+    val wash = accent.copy(alpha = 0.28f).compositeOver(card)
+    val base = if (p.dark) {
         darkColorScheme(
             primary = accent, onPrimary = onAccent, secondary = accent, onSecondary = onAccent,
             background = bg, onBackground = text, surface = bg, onSurface = text,
             surfaceVariant = track, onSurfaceVariant = muted,
             surfaceContainerLowest = card, surfaceContainerLow = card, surfaceContainer = card,
             surfaceContainerHigh = card, surfaceContainerHighest = card,
-            outline = outline, error = p.bad.c(),
+            outline = outline, error = bad,
         )
     } else {
         lightColorScheme(
@@ -92,9 +97,17 @@ private fun scheme(p: Palette): ColorScheme {
             surfaceVariant = track, onSurfaceVariant = muted,
             surfaceContainerLowest = card, surfaceContainerLow = card, surfaceContainer = card,
             surfaceContainerHigh = card, surfaceContainerHighest = card,
-            outline = outline, error = p.bad.c(),
+            outline = outline, error = bad,
         )
     }
+    return base.copy(
+        primaryContainer = wash, onPrimaryContainer = text,
+        secondaryContainer = wash, onSecondaryContainer = text,
+        tertiary = accent, onTertiary = onAccent, tertiaryContainer = wash, onTertiaryContainer = text,
+        errorContainer = bad.copy(alpha = 0.28f).compositeOver(card), onErrorContainer = text,
+        surfaceTint = accent, surfaceBright = card, surfaceDim = bg, outlineVariant = track,
+        inverseSurface = text, inverseOnSurface = bg, inversePrimary = accent,
+    )
 }
 
 /** Draws [content] in palette [p]: Material colours, fonts and the dashboard palette. */

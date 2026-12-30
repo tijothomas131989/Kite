@@ -1,0 +1,20 @@
+{
+ "format": 1,
+ "list_up_to": "2026-12",
+ "source": "Owner-supplied lists (D63), made with Google Gemini from public brochures and transport department lists; not checked line by line",
+ "files": {
+  "india_vehicles_master.sqlite": "f3809e884dcfb0251fa9db18cf461bfb8e7e06a6b327f7a0cd6985f39978cd84",
+  "india_states_districts_rto.sqlite": "212bfba21feb8ac37ba64ef0f8cfc70461d8a6fbae7002dfbc5f0446ee79a42e"
+ },
+ "counts": {
+  "variants": 136,
+  "with_colours": 3,
+  "brands": 25,
+  "models": 121,
+  "rto_offices": 1356,
+  "districts": 781,
+  "states": 36
+ },
+ "dropped_values": {},
+ "rto_problems": []
+}

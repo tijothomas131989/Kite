@@ -1,0 +1,6 @@
+{
+  "_note": "Map areas CI builds into the app (docs/MAP-PLAN.md, D56). bbox = south, west, north, east. Keep each under about 15 km across until M3. dem: ground height from Copernicus DEM GLO-30 (licence checked 17 Dec 2026, docs/LICENCES-AND-LEGAL.md).",
+  "regions": [
+    {"file": "kottayam.kmap", "name": "Kottayam town (test area)", "bbox": [9.555, 76.48, 9.625, 76.56], "dem": true}
+  ]
+}

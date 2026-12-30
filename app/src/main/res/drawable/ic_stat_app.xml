@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Notification icon: gauge and needle, white, as Android requires. -->
+<!-- Notification icon: the K-road shape, white on transparent. Made by tools/make_icons.py (D46). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M4.5,17.5 A8.5,8.5 0 1 1 19.5,17.5" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.4" android:strokeLineCap="round" />
-    <path android:pathData="M12,14 L15.5,8" android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" />
-    <path android:pathData="M10.2,14 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0 Z" android:fillColor="#FFFFFFFF" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M2.06,1 L7.13,1 L7.13,23 L2.06,23 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M7.13,11.15 L15.17,1 L21.1,1 L7.13,17.5 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M9.25,14.96 L12.63,11.15 L21.94,23 L16.02,23 Z" />
 </vector>

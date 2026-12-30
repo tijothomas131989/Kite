@@ -42,6 +42,7 @@ Every command ends with `\r`. After each one, read until the `>` prompt, with a 
 | Command | Why | Expected reply |
 |---------|-----|----------------|
 | `ATZ` | Reset the adapter | `ELM327 v2.3` (or similar), wait about 1 s |
+| `ATD` | Settings back to defaults, no reboot. Used instead of `ATZ` after a try where the link broke during start-up: some clones drop Bluetooth on `ATZ` (D79) | `OK` |
 | `ATE0` | Echo off | `OK` |
 | `ATL0` | No linefeeds | `OK` |
 | `ATS0` | No spaces (shorter replies, faster) | `OK` |

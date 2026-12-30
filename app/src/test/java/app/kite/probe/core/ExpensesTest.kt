@@ -74,4 +74,18 @@ class ExpensesTest {
         assertNull(SmsParser.parse("Reach the toll plaza by 5 pm, see you there"))
         assertNull(SmsParser.parse("Happy birthday!"))
     }
+
+    @Test fun lastFuelPriceAndCostPerKm() {
+        val all = listOf(
+            Expense(1, "2026-11-01", ExpenseKind.FUEL, 2000.0, litres = 20.0),
+            Expense(2, "2026-12-01", ExpenseKind.FUEL, 1050.0, litres = 10.0),
+            Expense(3, "2026-12-05", ExpenseKind.FUEL, 500.0), // no litres: skipped
+            Expense(4, "2026-12-06", ExpenseKind.TOLL, 95.0),
+        )
+        assertEquals(105.0, ExpenseMath.lastFuelPrice(all)!!, 1e-9)
+        assertNull(ExpenseMath.lastFuelPrice(emptyList()))
+        assertEquals(7.0, ExpenseMath.fuelCostPerKm(105.0, 15.0)!!, 1e-9)
+        assertNull(ExpenseMath.fuelCostPerKm(105.0, null))
+        assertNull(ExpenseMath.fuelCostPerKm(null, 15.0))
+    }
 }

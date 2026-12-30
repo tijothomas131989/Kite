@@ -17,6 +17,10 @@ crash_report() {
   adb logcat -d > "$OUT/logcat.txt"
   echo "----- crash buffer (obfuscated) -----"
   tail -n 80 "$OUT/crash.txt"
+  # A kill or a silent exit leaves the crash buffer empty: the system log still says who did it.
+  echo "----- system log about $PKG -----"
+  grep -E "$PKG|am_kill|am_proc_died|lowmemorykiller|ANR in|AndroidRuntime|System.exit|libc  |DEBUG  | Kite" "$OUT/logcat.txt" \
+    | grep -v "uiautomator" | tail -n 120
   RT="$ANDROID_HOME/cmdline-tools/latest/bin/retrace"
   if [ -x "$RT" ] && [ -f "$MAP" ]; then
     "$RT" "$MAP" "$OUT/crash.txt" > "$OUT/crash-retraced.txt" 2>&1
@@ -57,7 +61,14 @@ step() { # name, then wait
 echo "Start (first run, welcome screen)"
 adb shell am start -W -n $PKG/app.kite.probe.MainActivity > /dev/null
 step 01-start 6
-tap_text "Try the demo car" ; step 02-demo 8
+# A slow emulator can still be drawing the welcome. A missed tap leaves nothing for the
+# backup check at the end to bring back, so wait for the button and stop if it never shows.
+for i in 1 2 3 4 5 6; do
+  tap_text "Try the demo car" && break
+  if [ "$i" = 6 ]; then echo "::error::The welcome screen never showed 'Try the demo car'"; exit 1; fi
+  sleep 5
+done
+step 02-demo 8
 for t in Papers Expenses Health More Dash; do tap_text "$t"; step "03-$t" 4; done
 tap_text "More"; step 04-more 3
 tap_text "Open-source licences"; step 05-licences 4
@@ -71,13 +82,56 @@ adb shell am force-stop $PKG
 for P in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION CAMERA BLUETOOTH_CONNECT POST_NOTIFICATIONS; do
   adb shell pm grant $PKG android.permission.$P 2>/dev/null || true
 done
-adb shell am start -W -n $PKG/app.kite.probe.MainActivity > /dev/null
+# The first start after the welcome leaves Android's permission box open in Kite's task: clear it.
+adb shell am start -W --activity-clear-task -n $PKG/app.kite.probe.MainActivity > /dev/null
 step 10-granted 10
+# Leave the one-time setup page, so the taps below reach Home.
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+if adb shell cat /sdcard/ui.xml | grep -q 'text="Set up Kite"'; then
+  adb shell input keyevent KEYCODE_BACK; step 10b-home 4
+fi
 for t in Papers Expenses Health More Dash; do tap_text "$t"; step "11-$t" 4; done
 echo "Rotate"
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1; step 12-landscape 4
 adb shell settings put system user_rotation 0; step 13-portrait 4
+echo "Android backup (plan 4.2): back up, reinstall, and the welcome must not come back"
+adb shell bmgr enable true > /dev/null
+adb shell settings put secure backup_auto_restore 1
+# The rules back up to the cloud only when it is end-to-end encrypted; the test transport says so on request.
+adb shell settings put secure backup_local_transport_parameters "fake_encryption_flag=true,is_encrypted=true"
+adb shell bmgr transport com.android.localtransport/.LocalTransport | tee "$OUT/bmgr.txt"
+# Android skips an app that is on screen, and one that was force-stopped: go Home and wait.
+adb shell input keyevent KEYCODE_HOME
+sleep 6
+adb shell bmgr backupnow $PKG 2>&1 | tee -a "$OUT/bmgr.txt"
+adb shell dumpsys backup > "$OUT/dumpsys-backup.txt" 2>&1 || true
+grep -iE "encrypt|$PKG" "$OUT/dumpsys-backup.txt" | head -8
+adb uninstall $PKG > /dev/null
+adb install -r "$APK" > /dev/null || { echo "::error::Reinstall failed"; exit 1; }
+welcome_shown() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > "$OUT/ui.xml"
+  grep -q 'text="Try the demo car' "$OUT/ui.xml"
+}
+adb shell am start -W -n $PKG/app.kite.probe.MainActivity > /dev/null
+step 20-after-reinstall 8
+if welcome_shown; then
+  echo "  not restored on install; asking bmgr to restore"
+  adb shell am force-stop $PKG
+  # Newer Android wants the restore set token: "bmgr list sets" prints "<token> : <name>".
+  adb shell bmgr list sets 2>&1 | tee -a "$OUT/bmgr.txt"
+  TOKEN=$(adb shell bmgr list sets 2>/dev/null | tr -d '\r' | awk '$2 == ":" { print $1; exit }')
+  if [ -n "$TOKEN" ]; then
+    adb shell bmgr restore "$TOKEN" $PKG 2>&1 | tee -a "$OUT/bmgr.txt"
+  else
+    adb shell bmgr restore $PKG 2>&1 | tee -a "$OUT/bmgr.txt"
+  fi
+  sleep 3
+  adb shell am start -W -n $PKG/app.kite.probe.MainActivity > /dev/null
+  step 21-after-restore 8
+fi
+if welcome_shown; then echo "::error::Android backup did not bring back the settings (see bmgr.txt)"; exit 1; else echo "ok   Android backup restored the settings"; fi
 crash_report > /dev/null
 if [ -s "$OUT/crash.txt" ]; then echo "::warning::Crash buffer is not empty"; tail -n 40 "$OUT/crash.txt"; fi
 echo "Release smoke test passed."

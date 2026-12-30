@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -6,7 +8,8 @@ plugins {
 }
 
 // CI sets these. Local builds fall back to "no commit" and version code 1.
-val commitSha: String = providers.environmentVariable("GITHUB_SHA").orElse("").get()
+// KITE_COMMIT first: the APK generator builds a branch's newest commit, which is not always GITHUB_SHA (D119).
+val commitSha: String = providers.environmentVariable("KITE_COMMIT").orElse(providers.environmentVariable("GITHUB_SHA")).orElse("").get()
 val runNumber: Int = providers.environmentVariable("GITHUB_RUN_NUMBER").map { it.toInt() }.orElse(1).get()
 // CI keeps one debug key between runs so a new APK installs over the old one (D36).
 val ciDebugKeystore: String? = providers.environmentVariable("KITE_DEBUG_KEYSTORE").orNull
@@ -23,11 +26,64 @@ val playVersionCode: Int = providers.environmentVariable("KITE_VERSION_CODE").ma
 // Without it the Play bundle is built unsigned. Never commit a keystore (rule 8).
 val uploadKeystore: String? = providers.environmentVariable("KITE_UPLOAD_KEYSTORE").orNull
 
+// Rust world core (D58, core/). CI builds it into every APK and bundle: libkite_core.so
+// for each ABI through cargo-ndk, with 16 KB pages, and a host copy for the JVM unit
+// tests (WorldNativeTest). Without CI the build skips it unless -PkiteRust is given;
+// the app then runs without terrain answers (WorldCore.available is false).
+val buildRust: Boolean = providers.environmentVariable("CI").isPresent || project.hasProperty("kiteRust")
+val rustDir = rootProject.file("core")
+val rustAbis = if (project.hasProperty("kiteAllAbis")) listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+    else listOf("arm64-v8a", "armeabi-v7a")
+
+/** cargo-ndk into a folder the Android plugin adds to every variant's native libraries. */
+abstract class CargoNdk : Exec() {
+    @get:OutputDirectory
+    abstract val outDir: DirectoryProperty
+}
+
+val rustAndroid = tasks.register<CargoNdk>("rustAndroid") {
+    description = "Builds libkite_core.so for ${rustAbis.joinToString()} with cargo-ndk"
+    onlyIf { buildRust }
+    workingDir = rustDir
+    inputs.files(fileTree(rustDir.resolve("src")), rustDir.resolve("Cargo.toml"), rustDir.resolve("Cargo.lock"))
+    inputs.property("abis", rustAbis)
+    environment("RUSTFLAGS", "-C link-arg=-Wl,-z,max-page-size=16384")
+    executable = "cargo"
+    val out = outDir
+    doFirst {
+        args(listOf("ndk") + rustAbis.flatMap { listOf("-t", it) } +
+            listOf("-o", out.get().asFile.path, "build", "--release", "--locked"))
+    }
+}
+
+val rustHost = tasks.register<Exec>("rustHost") {
+    description = "Builds libkite_core for this machine, for the JVM unit tests"
+    onlyIf { buildRust }
+    workingDir = rustDir
+    inputs.files(fileTree(rustDir.resolve("src")), rustDir.resolve("Cargo.toml"), rustDir.resolve("Cargo.lock"))
+    outputs.dir(rustDir.resolve("target/release"))
+    commandLine("cargo", "build", "--release", "--locked")
+}
+
+// Depth model (D107): Kite's own small model (tools/depth/student), a plain file in
+// src/main/assets/depth; DepthModelFileTest checks it against app/depth-model.sha256.
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(rustAndroid, CargoNdk::outDir)
+    }
+}
+
+tasks.withType<Test>().configureEach {
+    dependsOn(rustHost)
+    systemProperty("java.library.path", rustDir.resolve("target/release").path)
+}
+
 android {
     namespace = "app.kite.probe"
     compileSdk = 36
-    // No native code of our own. The NDK only strips library .so files and
-    // extracts their symbols for Play (native debug symbols).
+    // Native code of our own: the Rust world core (D58), built by cargo-ndk below.
+    // The NDK also strips library .so files and extracts their symbols for Play.
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
@@ -44,7 +100,7 @@ android {
     productFlavors {
         create("play") {
             dimension = "dist"
-            applicationId = "in.kite.app"
+            applicationId = "app.kite.drive"
             versionCode = playVersionCode
             versionName = playVersionName
             buildConfigField("boolean", "FIELD_TEST", "false")
@@ -58,6 +114,13 @@ android {
             versionName = "0.2.0-fieldtest"
             buildConfigField("boolean", "FIELD_TEST", "true")
         }
+    }
+
+    // The Kottayam town map (D56) is built into the field-test build, which stays offline,
+    // and into debug builds (CI screenshots). The Play release downloads its maps (D57).
+    sourceSets {
+        getByName("fieldtest").assets.srcDir("src/builtinMap/assets")
+        getByName("debug").assets.srcDir("src/builtinMap/assets")
     }
 
     signingConfigs {
@@ -103,6 +166,11 @@ android {
         buildConfig = true
     }
 
+    // The depth model is memory-mapped straight out of the APK, so it must be stored uncompressed.
+    androidResources {
+        noCompress += "tflite"
+    }
+
     lint {
         abortOnError = true
         checkReleaseBuilds = false
@@ -117,8 +185,12 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    // LiteRT (Google's on-device model runtime, Apache-2.0) runs the depth model (D93).
+    implementation(libs.litert)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 apply(from = rootProject.file("gradle/licence-report.gradle.kts"))

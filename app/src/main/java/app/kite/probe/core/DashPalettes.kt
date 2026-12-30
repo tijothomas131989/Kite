@@ -39,7 +39,33 @@ data class Palette(
     val corner: Int,
     /** Draw a soft glow under dial arcs. */
     val glow: Boolean,
-)
+) {
+    /**
+     * The same theme for drawing straight on a picture (a camera or the map), which
+     * is mostly dark: a dark theme stays as it is; a light theme's letters turn
+     * white, its accent and status colours lighter, and the outline black.
+     */
+    val onScene: Palette by lazy {
+        if (dark) this else copy(
+            dark = true,
+            background = 0xFF000000, background2 = 0xFF000000,
+            card = 0xFF101418, border = null,
+            text = 0xFFFFFFFF, muted = 0xFFD5DCE4,
+            accent = lighten(accent, 0.45), needle = lighten(needle, 0.35),
+            ok = lighten(ok, 0.45), warn = lighten(warn, 0.35), bad = lighten(bad, 0.3), cold = lighten(cold, 0.4),
+            track = 0xFF5A626C, lampOff = 0xFF5A626C,
+        )
+    }
+}
+
+/** [argb] mixed towards white by [by] (0 to 1), fully opaque. */
+fun lighten(argb: Long, by: Double): Long {
+    fun ch(shift: Int): Long {
+        val c = (argb shr shift) and 0xFF
+        return (c + ((255 - c) * by).toLong()).coerceIn(0L, 255L) shl shift
+    }
+    return 0xFF000000L or ch(16) or ch(8) or ch(0)
+}
 
 object DashPalettes {
     val all: List<Palette> = listOf(

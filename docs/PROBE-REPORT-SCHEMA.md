@@ -101,7 +101,7 @@ Keep the field names stable. Later phases read these files. Unknown values are `
     "q2Cameras": "green | amber | red",
     "q3Obd": "green | amber | red",
     "q4GpsSensors": "green | amber | red",
-    "q5Stress": "green | amber | red"
+    "q5Stress": "green | amber | red | none (not in this build: the Play build has no stress test)"
   }
 }
 ```
@@ -129,8 +129,8 @@ Keep the field names stable. Later phases read these files. Unknown values are `
 - `cameras.access` (D40): `road` (`direct`, `hidden-ids`, `usb`, `screen-capture`, `try-screen-capture`, `none`), `advice`, `hiddenIds` (ids that answer but Android does not list; those cameras are also in `list` with a note), `videoNodes[]` (`path`, `name` from sysfs, `exists`, `readable`, `writable`), `cameraApps[]` (`packageName`, `label`, `version`), `systemProps` (camera, AHD, 360 and reverse-gear properties; identifiers removed), `screenCapture` (`width`, `height`, `seconds`, `frames`, `fps`, `meanLuma` 0–255, `appOpened`, `stillFile` `media/screen-capture.jpg`, `problem`) or null if the test was not run. A new field, so `schema` stays 1.
 - `obd.adapter` also has `elmVersion`, `protocolNumber`, `multiPidWorks`; `obd.pids[]` has `noDataCount`; `obd.demo` is true when the values came from the demo car (then `q3Obd` is red).
 - `stress` also has `plannedSec`, `target` (internal or usb), `cameras[]` (per camera: size, target fps, frames, failed frames, average fps, bytes, problem), `cpuPeakPercent` (this app only), `batteryTempPeakC`, `thermalHeadroomPeak`. `thermal.csv` columns: thermal_status, thermal_headroom, battery_c, cpu_percent, pss_mb, avail_mb, free_mb, write_mbps, fps_per_camera (`;`-separated).
-- `answers.why`: one plain sentence per question. `crashes`: crash files from earlier runs. `carProfile`: car settings as entered.
-- Zip layout: `<root>/report.html`, `report.json`, `summary.md`, `tablet-report.html`, `manifest.json`, `logs/<run>/…`, `media/<run>/…`.
+- `answers.why`: one plain sentence per question. `crashes`: crash files from earlier runs, as `<run>/<file>`. `unexpectedStops`: earlier runs that ended badly, found at this start (Android 11+ exit reasons, crash signs in the app's own earlier log lines). `carProfile`: car settings as entered.
+- Zip layout: `<root>/report.html`, `report.json`, `summary.md`, `tablet-report.html`, `manifest.json`, `logs/<run>/…`, `logs/crashes/<run>-<file>` (crash files, `stability.txt` and `previous-logcat.txt` of runs older than the ones included), `media/<run>/…`. Each run folder can hold `stability.txt` (start-up check: memory, exit reasons, crash signs) and `previous-logcat.txt` (the app's own log lines from earlier runs that Android still kept).
 
 Fields added before the first field report (`cpu`, `abis64`, `abis32`, `os`, `lowRamDevice`, `features`, `thermalStatus`, `battery.present`, `gles.maxSupported`, `maxFps1080p`, `instances*`, the extra sensor fields and the `inputs` section, and everything listed above) keep `schema` at 1, because no version-1 report existed before them.
 

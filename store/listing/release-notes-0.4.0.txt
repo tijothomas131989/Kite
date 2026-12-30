@@ -1,0 +1,5 @@
+<en-IN>
+• New 3D road view on Home (tablets, car units, TV): your car from behind on the real road, with houses, trees, lane arrows, the road's name and speed limit, from the offline map. "Dials" switches back.
+• OBD: Vgate BLE adapters (IOS-Vlink, iCar Pro BLE) now connect.
+• Map: "Open in Google Maps" for navigation.
+</en-IN>
