@@ -1,0 +1,76 @@
+name: Demo video
+
+# The short screen recording Play asks for with the foreground service declaration
+# (store/PLAY-CONSOLE.md 6b), made with the real app on an emulator by tools/demo_video.sh.
+# The video is an artifact of the run and, when "release" names one, a file on that draft release.
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "tools/demo_video.sh"
+      - ".github/workflows/demo-video.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      RELEASE: build-0.4.5-9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - uses: ./.github/actions/rust-android
+      - name: Build the Play debug APK (all ABIs, for the x86_64 emulator)
+        run: ./gradlew --no-daemon :app:assemblePlayDebug -PkiteAllAbis
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Record the video on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -skin 1080x1920
+          script: tools/demo_video.sh app/build/outputs/apk/play/debug/app-play-debug.apk demo
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kite-demo-video
+          path: demo
+      - name: Put the video on the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE" demo/kite-recording-demo.mp4 --clobber
+      # Small frames on the work branch, to check what the video shows without downloading it.
+      - name: Commit the frames
+        if: always() && github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch
+        run: |
+          ls demo/*.png > /dev/null 2>&1 || exit 0
+          pip install --quiet pillow
+          mkdir -p docs/screens/demo-video
+          python3 -c '
+          import glob, os
+          from PIL import Image
+          for f in glob.glob("demo/*.png"):
+              im = Image.open(f).convert("RGB"); im.thumbnail((360, 640))
+              im.save("docs/screens/demo-video/" + os.path.basename(f), optimize=True)
+          '
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screens/demo-video
+          git diff --cached --quiet && exit 0
+          git commit -m "Demo video frames from CI run ${{ github.run_number }}"
+          git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"
