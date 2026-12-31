@@ -918,44 +918,6 @@ private class RealityThread(
         realProg.vec2("uHalf", lookHalf[0], lookHalf[1])
         realProg.vec4("uMain", lookCams[0], lookCams[1], lookCams[2], lookCams[3])
         tri()
-        probeReal(w, h)
-    }
-
-    private var probes = 0
-
-    /** TEMPORARY: why is the real view black on the CI emulator? */
-    private fun probeReal(w: Int, h: Int) {
-        if (!statsReady || ++probes !in intArrayOf(2, 12)) return
-        val one = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder())
-        fun at(): String {
-            one.position(0)
-            GLES30.glReadPixels(w / 2, h / 2, 1, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, one)
-            return (0..3).joinToString(",") { k -> "${one.get(k).toInt() and 255}" }
-        }
-        val graded = at()
-        val st = IntArray(1)
-        GLES30.glGetUniformiv(realProg.id, realProg.loc("uStats"), st, 0)
-        val unit = st[0]
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE3); GLES30.glGetIntegerv(GLES30.GL_TEXTURE_BINDING_2D, st, 0)
-        AppLog.i("reality", "PROBE uStats loc ${realProg.loc("uStats")} unit $unit unit3 ${st[0]} stats ${statTex[curStat]}")
-        val seen = (1..4).joinToString(" ; ") { n -> realProg.float("uProbe", n.toFloat()); tri(); at() }
-        realProg.float("uProbe", 0f)
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
-        val tp = IntArray(4)
-        GLES30.glGetTexParameteriv(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, tp, 0)
-        GLES30.glGetTexParameteriv(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, tp, 1)
-        AppLog.i("reality", "PROBE shader reads fetch;sample;grade;math = $seen filters ${tp[0]},${tp[1]}")
-        realProg.float("uGrade", 0f); tri()
-        val plain = at()
-        val v = IntArray(1)
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE0); GLES30.glGetIntegerv(GLES30.GL_TEXTURE_BINDING_2D, v, 0)
-        val bound = v[0]
-        GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, v, 0)
-        val target = v[0]
-        GLES30.glValidateProgram(realProg.id)
-        GLES30.glGetProgramiv(realProg.id, GLES30.GL_VALIDATE_STATUS, v, 0)
-        AppLog.i("reality", "PROBE $probes ${w}x$h graded $graded plain $plain tex0 $bound frame $frameTex fbo $target valid ${v[0]} ${GLES30.glGetProgramInfoLog(realProg.id)} " +
-            "cam ${camA.take(4)} ${camB.take(4)} d ${camD.take(3)} look ${lookAxes.take(9)} main ${lookCams.toList()} half ${lookHalf.toList()} gl 0x${Integer.toHexString(GLES30.glGetError())}")
     }
 
     private fun showSide(side: CloseSide, name: String, pt: Float): Boolean {
@@ -2106,16 +2068,16 @@ vec3 look(vec3 c) {
     vec3 t = max(x - ${QuadRig.LOOK_KNEE}, 0.0) / (${QuadRig.LOOK_TOP} - ${QuadRig.LOOK_KNEE});
     return mix(x, ${QuadRig.LOOK_KNEE} + (${QuadRig.LOOK_TOP} - ${QuadRig.LOOK_KNEE}) * t / (1.0 + t), step(${QuadRig.LOOK_KNEE}, x));
 }
+// Keep k in a variable of its own: the Android emulator's graphics library (SwiftShader) gives
+// black when a texture read is passed straight into a function.
 vec3 gradeBy(sampler2D st, int i, vec3 c) {
-    if (uGrade > 0.5) c = balanceWith(texelFetch(st, ivec2(i, 1), 0), c);
+    if (uGrade > 0.5) {
+        vec4 k = texelFetch(st, ivec2(i, 1), 0);
+        c = balanceWith(k, c);
+    }
     return look(c);
 }
-// Reads uStats itself rather than handing the sampler on: on the CI emulator that hand-over
-// read the wrong texture and painted the graded picture black.
-vec3 grade(int i, vec3 c) {
-    if (uGrade > 0.5) c = balanceWith(texelFetch(uStats, ivec2(i, 1), 0), c);
-    return look(c);
-}
+vec3 grade(int i, vec3 c) { return gradeBy(uStats, i, c); }
 // The lenses darken towards their rim (D122, measured on clips A, B and C: the same ground spot seen
 // by one camera at two angles off its axis): 0.90 at 60°, 0.81 at 75°, 0.68 at 92°. Undone here, so
 // the road beside the car (seen at the rim, and kept as the sharpest view) is not darker than ahead.
@@ -2222,7 +2184,6 @@ ${CAMS}
 uniform vec3 uFw, uRt, uUp;
 uniform vec2 uHalf;
 uniform vec4 uMain;
-uniform float uProbe;
 in vec2 vUv;
 out vec4 o;
 // Camera i's picture straight along d: a turn of the eye only, so nothing need be known of how far
@@ -2263,11 +2224,6 @@ void main() {
         if (fw > 0.0) { sum += (1.0 - w) * fill / fw; w = 1.0; }
     }
     o = vec4(w > 0.0 ? sum / w : vec3(0.07, 0.08, 0.1), 1.0);
-    // TEMPORARY probe: what this shader reads of the matching values.
-    if (uProbe > 0.5) o = vec4(texelFetch(uStats, ivec2(0, 1), 0).rgb, 1.0);
-    if (uProbe > 1.5) o = vec4(texture(uStats, vec2(0.125, 0.75)).rgb, 1.0);
-    if (uProbe > 2.5) o = vec4(uGrade, balanceWith(texelFetch(uStats, ivec2(0, 1), 0), vec3(0.5)).rg, 1.0);
-    if (uProbe > 3.5) o = vec4(balanceWith(vec4(0.2, 0.2, 0.2, 0.0), vec3(0.5)), 1.0);
 }
 """
 

@@ -215,7 +215,7 @@ case "$KIND" in
       # a camera moved and saved (after), and "My alignment" off again (compare).
       adb shell am force-stop $PKG
       reality_at 50-reality-align-real 8.0 --es shot_footage shot/footage.mp4 --ef shot_reality_scale 0.2
-      timeout 15 adb logcat -d -s Kite/reality:I | grep -E "PROBE|Colour matching"
+      timeout 15 adb logcat -d -s Kite/reality:I | grep "Colour matching"
       SIZE=$(adb shell wm size | tr -d '\r' | awk -F'[ x]' '/size/{a=$3; b=$4} END{print (a>b)?a" "b:b" "a}')
       [ "$KIND" = phone ] && SIZE=$(echo "$SIZE" | awk '{print $2" "$1}')
       read -r W H <<< "$SIZE"
