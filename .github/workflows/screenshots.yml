@@ -104,6 +104,8 @@ jobs:
           for k in car853 car1024 tv; do
             if [ -d "shots/shots-$k" ]; then mkdir -p "docs/screens/$k" && cp shots/shots-$k/*.png "docs/screens/$k/"; fi
           done
+          # The camera alignment editor on a phone (D168): its layout is checked here.
+          if ls shots/shots-phone/5*-reality-align-*.png > /dev/null 2>&1; then mkdir -p docs/screens/phone && cp shots/shots-phone/5*-reality-align-*.png docs/screens/phone/; fi
       - name: Commit the screenshots to this branch
         run: |
           git config user.name "github-actions[bot]"

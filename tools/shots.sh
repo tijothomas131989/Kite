@@ -228,11 +228,15 @@ case "$KIND" in
       down; tap "Adjust cameras" && sleep 10 && grab 52-reality-align-editor
       tap "Right" && tap "Up" 20 && sleep 4 && grab 53-reality-align-moved
       tap "Fisheye view" && sleep 4 && grab 54-reality-align-fisheye && tap "Corrected view" && sleep 1
-      tap "Save and use" && sleep 2
-      timeout 30 adb shell am force-stop $PKG
-      timeout 60 adb shell am start -W -n "$ACT" --es shot_screen REALITY --es shot_footage shot/footage.mp4 --ez shot_align true > /dev/null || echo "am start did not return"
-      sleep 25
-      tap "Right" && sleep 4 && grab 55-reality-align-reopened
+      # Saving switches to the 3D view, which can take the phone emulator itself down: the saved
+      # settings are read back on the car unit's size only.
+      if [ "$KIND" = car853 ]; then
+        tap "Save and use" && sleep 2
+        timeout 30 adb shell am force-stop $PKG
+        timeout 60 adb shell am start -W -n "$ACT" --es shot_screen REALITY --es shot_footage shot/footage.mp4 --ez shot_align true > /dev/null || echo "am start did not return"
+        sleep 25
+        tap "Right" && sleep 4 && grab 55-reality-align-reopened
+      fi
       timeout 15 adb logcat -d -s Kite/align:I Kite/reality:I | tail -n 20
       timeout 15 adb logcat -d | grep -E "ANR in|Input dispatching timed out|Skipped [0-9]+ frames" | tail -n 8
       timeout 30 adb shell am force-stop $PKG
