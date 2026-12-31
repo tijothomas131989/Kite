@@ -339,6 +339,10 @@ internal class RealityVideoView(
 internal object CameraShader {
     /** GLSL ES 3.00: the camera uniforms, see(), lens() and look(). */
     val source: String get() = RealityThread.CAMS
+    /** The 3D views' seam: its angle from each corner (rad) and its soft width low down and up high. */
+    val seamAngle = RealityThread.SEAM_MIN + (RealityThread.SEAM_MAX - RealityThread.SEAM_MIN) * RealityThread.SEAM_AT
+    const val SEAM_RAD = RealityThread.SEAM_RAD
+    const val SEAM_HIGH_RAD = RealityThread.SEAM_HIGH_RAD
     /** uCamA: each camera's quarter of the frame and its lens centre. */
     val lensA = FloatArray(16)
     /** uCamB: focal length and position. */
@@ -839,7 +843,7 @@ private class RealityThread(
             if (pose.set) occlusion(px, py, ph)
             val jump = !worldReady || jumped(pt)
             stats(if (jump || !statsReady) 1f else 0.12f)
-            if (view.bowl) seams(if (jump || !statsReady) 1f else 0.25f)
+            if (view.bowl) seams(if (jump || !statsReady) 1f else 0.06f)
             if (pose.set) {
                 if (jump) resetWorld(px, py)
                 worldReady = true
@@ -1020,7 +1024,7 @@ private class RealityThread(
         AppLog.i("reality", "Colour matching $statPasses: gains $gains; pictures $middles; gl 0x${Integer.toHexString(error)}")
     }
 
-    /** Where the seam between cameras runs from each corner, and the exposure across it (D130). */
+    /** The exposure across the seam at each corner (D130); the seam itself stays put (D171). */
     private fun seams(rate: Float) {
         val next = 1 - curSeam
         target(seamFbo[next], 4, 1)
@@ -1905,7 +1909,7 @@ void main() {
         const val MEM_ROUND0_M = 4.5f
         const val MEM_ROUND1_M = 6.2f
         /** The surround bowl (D129): past its flat part ([SurroundShape.FLAT_M]) it rises by this × (m past it)². */
-        const val BOWL_RISE = 0.25f
+        const val BOWL_RISE = SurroundShape.BOWL_RISE
         /** Where something stands (D131) it rises by about this much a metre, eased over [SHAPE_KNEE] m. */
         const val SHAPE_SLOPE = 0.8f
         const val SHAPE_KNEE = 0.6f
@@ -1934,15 +1938,15 @@ void main() {
         const val SEAM_RAD = 0.07f
         /** …and this up high, where a narrow one showed as a cut edge (D133). */
         const val SEAM_HIGH_RAD = 0.3f
-        /** The seam from each corner of our car runs between these angles (radians from straight ahead or behind)… */
+        /**
+         * The seam from each corner of our car runs at [SEAM_AT] of the way between these angles
+         * (radians from straight ahead or behind): fixed, about 45° (D171).
+         */
         const val SEAM_MIN = 0.25f
         const val SEAM_MAX = 1.32f
-        /** …at one of this many steps, preferring the middle by [SEAM_BIAS], moving only when [SEAM_HOLD] better. */
+        const val SEAM_AT = 0.5f
         /** Points a side of the ground two cameras share at a corner (stats pass, D165). */
         const val STAT_SIDE = 6
-        const val SEAM_STEPS = 20
-        const val SEAM_BIAS = 0.02f
-        const val SEAM_HOLD = 0.006f
         const val WALL_DETAIL1 = 0.3f
         /** A live mesh moment is drawn while the car is within this of where it was built (m). */
         const val MESH_NEAR_M = 8f
@@ -2482,11 +2486,12 @@ void main() {
     o = vec4(mix(prev.rgb, c.rgb, k), max(qm, c.a));
 }
 """
-        // Seam pass (D130): texel k = corner k of our car (front-left, front-right, rear-left,
-        // rear-right). r = where the seam between the end camera and the side camera runs from
-        // that corner: the angle, of those tried, where the two agree best on the bowl (road),
-        // so no passing car or post is cut in two. gba = the end camera's colour minus the side
-        // camera's along it (0.5 = none), to even out their exposure.
+        // Seam pass (D130, D171): texel k = corner k of our car (front-left, front-right,
+        // rear-left, rear-right). r = where the seam between the end camera and the side camera
+        // runs from that corner: a fixed angle, as factory 360° systems have it. It was searched
+        // for on every frame, so the edge of the front picture jumped about while driving.
+        // gba = the end camera's colour minus the side camera's along it (0.5 = none), to even
+        // out their exposure, eased over a second or so.
         val SEAM_FS = """
 uniform sampler2D uSeamPrev;
 uniform float uSeamRate;
@@ -2497,41 +2502,28 @@ void main() {
     int ci = sy > 0.0 ? 0 : 1;
     int cj = sx < 0.0 ? 2 : 3;
     vec4 prev = texelFetch(uSeamPrev, ivec2(k, 0), 0);
-    float best = 1e9, bestU = 0.5, prevCost = 1e9;
-    vec3 bestD = vec3(0.0);
-    for (int j = 0; j <= ${SEAM_STEPS}; j++) {
-        float u = float(j) / float(${SEAM_STEPS});
-        float a = mix(${SEAM_MIN}, ${SEAM_MAX}, u);
-        vec2 dir = vec2(sx * sin(a), sy * cos(a));
-        float cost = 0.0, ws = 0.0, dn = 0.0;
-        vec3 ds = vec3(0.0);
-        float t = 0.25;
-        for (int n = 0; n < 12; n++) {
-            vec2 xy = vec2(sx * ${QuadRig.BODY_X}, sy * ${QuadRig.BODY_Y}) + dir * t;
-            vec3 p = vec3(xy, bowlH(xy));
-            float w = 1.0 / (1.0 + 0.15 * t);
-            t *= 1.35;
-            vec2 uv; float edge; float len; float th;
-            if (!see(ci, p, uv, edge, len, th)) continue;
-            vec3 c1 = grade(ci, lens(pick(uFrame, uv), th));
-            if (!see(cj, p, uv, edge, len, th)) continue;
-            vec3 c2 = grade(cj, lens(pick(uFrame, uv), th));
-            float d = dot(abs(c1 - c2), vec3(1.0 / 3.0));
-            cost += min(d, 0.35) * w;
-            ws += w;
-            if (d < 0.2) { ds += c1 - c2; dn += 1.0; }
-        }
-        cost = ws > 0.0 ? cost / ws : 1.0;
-        // The middle is preferred where all is alike (plain road).
-        cost += ${SEAM_BIAS} * abs(u - 0.5) * 2.0;
-        vec3 dm = dn > 0.0 ? ds / dn : vec3(0.0);
-        if (abs(u - prev.r) <= 0.5 / float(${SEAM_STEPS})) prevCost = cost;
-        if (cost < best) { best = cost; bestU = u; bestD = dm; }
+    float a = mix(${SEAM_MIN}, ${SEAM_MAX}, ${SEAM_AT});
+    vec2 dir = vec2(sx * sin(a), sy * cos(a));
+    vec3 ds = vec3(0.0);
+    float dn = 0.0;
+    float t = 0.25;
+    for (int n = 0; n < 12; n++) {
+        vec2 xy = vec2(sx * ${QuadRig.BODY_X}, sy * ${QuadRig.BODY_Y}) + dir * t;
+        vec3 p = vec3(xy, bowlH(xy));
+        t *= 1.35;
+        vec2 uv; float edge; float len; float th;
+        if (!see(ci, p, uv, edge, len, th)) continue;
+        vec3 c1 = grade(ci, lens(pick(uFrame, uv), th));
+        if (!see(cj, p, uv, edge, len, th)) continue;
+        vec3 c2 = grade(cj, lens(pick(uFrame, uv), th));
+        // Where the two show different things, that says nothing about exposure.
+        if (dot(abs(c1 - c2), vec3(1.0 / 3.0)) < 0.2) { ds += c1 - c2; dn += 1.0; }
     }
-    // Stay unless clearly better elsewhere, so it does not flicker to and fro.
-    float u = prevCost > best + ${SEAM_HOLD} ? mix(prev.r, bestU, uSeamRate) : prev.r;
-    vec3 gain = clamp(bestD, -0.15, 0.15) * 0.5 + 0.5;
-    o = vec4(u, mix(prev.gba, gain, uSeamRate));
+    vec3 gain = dn > 0.0 ? clamp(ds / dn, -0.15, 0.15) * 0.5 + 0.5 : prev.gba;
+    vec3 want = gain - prev.gba;
+    // At least one step of the 8-bit texture towards it, or a slow easing would stop short.
+    vec3 move = sign(want) * min(abs(want), max(abs(want) * uSeamRate, vec3(1.0 / 255.0)));
+    o = vec4(${SEAM_AT}, prev.gba + move);
 }
 """
 

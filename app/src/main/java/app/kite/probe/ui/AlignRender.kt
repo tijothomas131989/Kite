@@ -2,7 +2,6 @@ package app.kite.probe.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.opengl.EGL14
 import android.opengl.EGLConfig
@@ -13,37 +12,70 @@ import android.opengl.GLES30
 import android.opengl.GLUtils
 import app.kite.probe.domain.usecase.FootageMotion
 import app.kite.probe.domain.usecase.ManualAlign
+import app.kite.probe.domain.usecase.Pinhole
+import app.kite.probe.domain.usecase.Point3
 import app.kite.probe.domain.usecase.QuadRig
+import app.kite.probe.domain.usecase.SurroundShape
 import app.kite.probe.domain.usecase.TopView
+import app.kite.probe.footage.FrameDecoder
+import app.kite.probe.footage.GlFrames
 import app.kite.probe.log.AppLog
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 /**
- * What one drawing of the alignment editor shows: the road from above in [view], from the cameras
- * in [cameras] (bit i) placed by [rig]. [focus] is drawn half and half over the others where both
- * see the same road, so a misfit shows as a double; -1 for none.
+ * What one drawing of the alignment editor shows: the road from above in [view], or, with [lens]
+ * set, the 3D bowl as that viewpoint sees it; from the cameras in [cameras] (bit i) placed by
+ * [rig]. [focus] is drawn half and half over the others where both see the same road, so a misfit
+ * shows as a double; -1 for none.
  */
-internal data class AlignShot(val rig: ManualAlign.Rig, val view: TopView, val cameras: Int, val focus: Int)
+internal data class AlignShot(
+    val rig: ManualAlign.Rig,
+    val cameras: Int,
+    val focus: Int,
+    val view: TopView? = null,
+    val lens: Pinhole? = null,
+)
 
-/** One frame of the video for the editor, the moment asked for, 1280×720; null when it cannot be read. */
-internal suspend fun alignFrame(context: Context, uri: Uri, atMs: Long): Bitmap? = withContext(Dispatchers.IO) {
-    val r = MediaMetadataRetriever()
+/**
+ * The video's frame at [atMs] for the editor, 1280×720; null when it cannot be read. It is read
+ * with the video decoder and the GPU, as the player shows it: Android's thumbnail reader gave
+ * green pictures for every moment but the first on some phones.
+ */
+internal suspend fun alignFrame(context: Context, uri: Uri, atMs: Long): Bitmap? = GlFrames.onOwnThread {
+    var gl: GlFrames? = null
+    var decoder: FrameDecoder? = null
     try {
-        r.setDataSource(context, uri)
-        val f = r.getFrameAtTime(atMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST) ?: return@withContext null
-        val soft = if (f.config == Bitmap.Config.ARGB_8888) f else f.copy(Bitmap.Config.ARGB_8888, false)
-        val w = QuadRig.FRAME_W.toInt(); val h = QuadRig.FRAME_H.toInt()
-        if (soft.width == w && soft.height == h) soft else Bitmap.createScaledBitmap(soft, w, h, true)
+        gl = GlFrames()
+        decoder = FrameDecoder(context, uri, gl)
+        // A little inside the end: there is no frame at the very last moment.
+        val length = decoder.durationSec
+        val at = (atMs / 1000.0).coerceIn(0.0, if (length > 0.5f) length - 0.2 else Double.MAX_VALUE)
+        decoder.seekTo(at.toFloat())
+        var found = decoder.next(null, notBefore = at - 0.04) >= 0
+        if (!found) {
+            // A short or cut-off video: the first frame after the key frame before it.
+            decoder.seekTo(at.toFloat())
+            found = decoder.next(null) >= 0
+        }
+        if (!found) {
+            AppLog.i("align", "No frame at $atMs ms")
+            null
+        } else {
+            Bitmap.createBitmap(QuadRig.FRAME_W.toInt(), QuadRig.FRAME_H.toInt(), Bitmap.Config.ARGB_8888).also { gl.colour(it) }
+        }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         AppLog.i("align", "Frame at $atMs ms not read: ${e.javaClass.simpleName}: ${e.message}")
         null
     } finally {
-        runCatching { r.release() }
+        decoder?.close()
+        gl?.release()
     }
 }
 
@@ -63,6 +95,8 @@ internal class AlignRenderer {
     private var context: EGLContext = EGL14.EGL_NO_CONTEXT
     private var surface: EGLSurface = EGL14.EGL_NO_SURFACE
     private var program = 0
+    /** The same pictures on the 3D bowl. */
+    private var bowlProgram = 0
     private var vao = 0
     private var vbo = 0
     private var frameTex = 0
@@ -95,8 +129,11 @@ internal class AlignRenderer {
         sizeTarget(w, h)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo)
         GLES30.glViewport(0, 0, w, h)
-        GLES30.glUseProgram(program)
-        fun loc(name: String) = GLES30.glGetUniformLocation(program, name)
+        val lens = shot.lens
+        val view = shot.view
+        val active = if (lens != null) bowlProgram else program
+        GLES30.glUseProgram(active)
+        fun loc(name: String) = GLES30.glGetUniformLocation(active, name)
         GLES30.glUniform4fv(loc("uCamA"), 4, CameraShader.lensA, 0)
         GLES30.glUniform4fv(loc("uCamB"), 4, CameraShader.lensB, 0)
         GLES30.glUniform3fv(loc("uCamD"), 4, shot.rig.d, 0)
@@ -113,7 +150,16 @@ internal class AlignRenderer {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, maskTex)
         GLES30.glUniform1i(loc("uMask"), 1)
-        GLES30.glUniform4f(loc("uView"), shot.view.x, shot.view.y, shot.view.mpp, 0f)
+        if (lens != null) {
+            fun vec(name: String, v: Point3) = GLES30.glUniform3f(loc(name), v.x, v.y, v.z)
+            vec("uEye", lens.eye)
+            vec("uFw", lens.forward)
+            vec("uRt", lens.right)
+            vec("uUp", lens.up)
+            GLES30.glUniform2f(loc("uHalf"), lens.halfX, lens.halfY)
+        } else if (view != null) {
+            GLES30.glUniform4f(loc("uView"), view.x, view.y, view.mpp, 0f)
+        }
         GLES30.glUniform2f(loc("uSize"), w.toFloat(), h.toFloat())
         val on = FloatArray(4) { if (shot.cameras and (1 shl it) != 0) 1f else 0f }
         GLES30.glUniform4f(loc("uShow"), on[0], on[1], on[2], on[3])
@@ -169,6 +215,7 @@ internal class AlignRenderer {
         check(surface != EGL14.EGL_NO_SURFACE && EGL14.eglMakeCurrent(display, surface, surface, context)) { "no drawing surface" }
 
         program = link(HEAD + VS, HEAD + CameraShader.source + FS)
+        bowlProgram = link(HEAD + VS, HEAD + CameraShader.source + BOWL_FS)
         val ids = IntArray(1)
         GLES30.glGenVertexArrays(1, ids, 0); vao = ids[0]
         GLES30.glBindVertexArray(vao)
@@ -242,6 +289,7 @@ internal class AlignRenderer {
         EGL14.eglReleaseThread()
         display = EGL14.EGL_NO_DISPLAY
         program = 0
+        bowlProgram = 0
     }
 
     private companion object {
@@ -279,6 +327,100 @@ void main() {
     }
     vec3 col = mix(back, w > 0.0 ? sum / w : back, seen);
     col = mix(col, own, ownSeen * mix(1.0, 0.5, seen));
+    o = vec4(col, 1.0);
+}
+"""
+
+        // The 3D bowl of the reality view (its bowlH, bowlHit and seams; D129, D130), seen from any
+        // side. On the flat road the pictures are laid over one another as in the top view, so a
+        // misfit shows double; on the wall, where the cameras' views differ anyway, one camera for
+        // each direction, as the 3D view joins them. Row 0 of the picture is its top, as Pinhole.
+        val BOWL_FS = """
+uniform vec3 uEye;
+uniform vec3 uFw;
+uniform vec3 uRt;
+uniform vec3 uUp;
+uniform vec2 uHalf;
+uniform vec2 uSize;
+uniform vec4 uShow;
+uniform int uFocus;
+out vec4 o;
+
+float bowlH(vec2 xy) {
+    float rr = length(max(abs(xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}), 0.0));
+    float far = max(rr - ${SurroundShape.FLAT_M}, 0.0);
+    return ${SurroundShape.BOWL_RISE} * far * far;
+}
+float bowlHit(vec3 e, vec3 d) {
+    bool inside = e.z > bowlH(e.xy);
+    if (inside && d.z < -1e-4) {
+        // The bowl is convex: a straight way to flat road crosses nothing before it.
+        float tg = -e.z / d.z;
+        if (bowlH(e.xy + tg * d.xy) <= 0.0) return tg;
+    }
+    float t = 0.0;
+    float tp = 0.0;
+    for (int k = 0; k < 110; k++) {
+        tp = t;
+        t += max(0.03, t * 0.05);
+        if (t > 90.0) return 1e9;
+        vec3 p = e + t * d;
+        float f = p.z - bowlH(p.xy);
+        if (!inside) { inside = f > 0.0; continue; }
+        if (f <= 0.0) {
+            float a = tp, b = t;
+            for (int j = 0; j < 8; j++) {
+                float m = 0.5 * (a + b);
+                vec3 q = e + m * d;
+                if (q.z - bowlH(q.xy) > 0.0) a = m; else b = m;
+            }
+            return b;
+        }
+    }
+    return 1e9;
+}
+void main() {
+    vec2 ndc = vec2(2.0 * gl_FragCoord.x / uSize.x - 1.0, 1.0 - 2.0 * gl_FragCoord.y / uSize.y);
+    vec3 d = normalize(uFw + ndc.x * uHalf.x * uRt + ndc.y * uHalf.y * uUp);
+    vec3 back = vec3(0.07, 0.08, 0.1);
+    float tb = bowlHit(uEye, d);
+    if (tb > 1e8) { o = vec4(back, 1.0); return; }
+    vec3 p = uEye + tb * d;
+    vec2 q = abs(p.xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y});
+    // Where our car stands: no camera sees under it.
+    if (q.x < 0.0 && q.y < 0.0) { o = vec4(0.16, 0.17, 0.2, 1.0); return; }
+    float a = atan(max(q.x, 0.0), max(max(q.y, 0.0), 1e-3));
+    float band = mix(${CameraShader.SEAM_RAD}, ${CameraShader.SEAM_HIGH_RAD}, smoothstep(0.5, 1.8, p.z));
+    float ends = 1.0 - smoothstep(${CameraShader.seamAngle} - band, ${CameraShader.seamAngle} + band, a);
+    float sector[4];
+    sector[0] = p.y > 0.0 ? ends : 0.0;
+    sector[1] = p.y > 0.0 ? 0.0 : ends;
+    sector[2] = p.x < 0.0 ? 1.0 - ends : 0.0;
+    sector[3] = p.x < 0.0 ? 0.0 : 1.0 - ends;
+    // Flat road: as the top view. Wall: by direction.
+    vec3 road = vec3(0.0), wall = vec3(0.0), own = vec3(0.0);
+    float roadW = 0.0, wallW = 0.0, roadSeen = 0.0, wallSeen = 0.0, ownSeen = 0.0;
+    for (int i = 0; i < 4; i++) {
+        if (uShow[i] < 0.5) continue;
+        vec2 uv;
+        float edge, len, th;
+        if (!see(i, p, uv, edge, len, th)) continue;
+        vec3 c = look(lens(texture(uFrame, uv).rgb, th));
+        float w = sector[i] * edge + 1e-3 * edge * edge * edge;
+        wall += c * w;
+        wallW += w;
+        wallSeen = max(wallSeen, edge * (1.0 - smoothstep(1.20, 1.55, th)));
+        float vis = smoothstep(0.0, 0.25, edge);
+        if (i == uFocus) { own = c; ownSeen = vis; continue; }
+        float k = edge / max(len * len, 0.5);
+        road += c * k;
+        roadW += k;
+        roadSeen = max(roadSeen, vis);
+    }
+    vec3 ground = mix(back, roadW > 0.0 ? road / roadW : back, roadSeen);
+    ground = mix(ground, own, ownSeen * mix(1.0, 0.5, roadSeen));
+    vec3 up = wallW > 0.0 ? mix(back, wall / wallW, smoothstep(0.0, 0.2, wallSeen)) : back;
+    vec3 col = mix(ground, up, smoothstep(0.05, 0.3, p.z));
     o = vec4(col, 1.0);
 }
 """

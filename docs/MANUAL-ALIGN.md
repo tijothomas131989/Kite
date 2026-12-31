@@ -62,14 +62,21 @@ picture, not a placing on the road, so they are not changed.
 | domain | `usecase/ManualAlign.kt` | starting dots, moving a dot or side, what is allowed, the warp maths, the top view's screen ↔ road, text form for saving |
 | domain | `repository/AlignmentStore.kt` | load, save |
 | data | `align/PrefsAlignmentStore.kt` | preferences `alignment`, in the backup |
-| ui | `AlignRender.kt` | draws the top view and the close-up from one video frame (off screen, GLES 3), with the same camera shader as the views |
+| domain | `usecase/AlignOrbit.kt` | the 3D mode: the bowl's shape, where a dot shows on it, the viewpoint, screen ↔ road, arrows |
+| ui | `AlignRender.kt` | reads the video frame with the video decoder and the GPU; draws the top view, the 3D bowl and the close-up (off screen, GLES 3), with the same camera shader as the views |
 | ui | `RealityGl.kt` | draws with a given alignment; only the reality view gives one |
 | presentation | `align/AlignViewModel.kt`, `AlignScreen.kt` | the editor |
 
 ## Editor
 
-- Top view of the road round the car, one video moment (a slider picks it).
-- One finger on a dot or a side square drags it; on the road it moves the view; two fingers zoom.
+- Two ways of looking, chosen on the picture: **Top view** (the road from above) and **3D bowl** (D171:
+  the reality view's bowl from any side). Both show one video moment (a slider picks it) and the same
+  16 dots; what is moved in one is moved in the other.
+- 3D bowl: a finger on a dot drags it along the surface (a dot beyond the flat road is drawn on the
+  wall, where the line from its camera meets it); elsewhere it turns the view round the car and up or
+  down; two fingers zoom and move. Picking a camera turns the view to it. Arrows move as seen on the
+  screen, along the car's own axes. The close-up is a narrow look from the same place.
+- Top view: one finger on a dot or a side square drags it; on the road it moves the view; two fingers zoom.
 - Camera chips; show this camera alone, with its two neighbours, or all four. The card with the dot
   is beside the picture on a wide screen (the car unit) and under it on a tall one.
 - Card: the selected dot close up (this camera over its neighbour, half and half, with a cross), its

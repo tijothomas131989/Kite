@@ -6,13 +6,17 @@ import app.kite.probe.domain.model.CameraAlignment
 import app.kite.probe.domain.model.RoadPoint
 import app.kite.probe.domain.repository.AlignmentStore
 import app.kite.probe.domain.usecase.ManualAlign
+import app.kite.probe.domain.usecase.OrbitView
 import app.kite.probe.domain.usecase.TopView
 import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 
-/** Which cameras the top view draws. */
+/** How the road is looked at: from straight above, or on the 3D bowl from any side. */
+enum class AlignMode { TOP, BOWL }
+
+/** Which cameras the picture draws. */
 enum class AlignShow { ALL, NEIGHBOURS, ALONE }
 
 /** The steps the arrows move a dot by, with the road the close-up shows at each. */
@@ -33,6 +37,9 @@ data class AlignUiState(
     val step: AlignStep = AlignStep.MIDDLE,
     /** The road the top view shows; null until its size is known. */
     val view: TopView? = null,
+    val mode: AlignMode = AlignMode.TOP,
+    /** Where the 3D bowl is looked at from. */
+    val orbit: OrbitView = OrbitView(),
     /** The middle of the close-up: still while the dot is nudged, so its movement shows. */
     val anchor: RoadPoint = ManualAlign.DEFAULTS[0][0],
 ) {
@@ -78,7 +85,22 @@ class AlignViewModel(private val store: AlignmentStore) : ViewModel() {
         s.copy(camera = camera, handle = handle).let { it.copy(anchor = it.selected) }
     }
 
-    fun camera(camera: Int) = select(camera, _state.value.handle)
+    /** Picks a camera; in 3D the view turns to its side. */
+    fun camera(camera: Int) {
+        select(camera, _state.value.handle)
+        if (_state.value.mode == AlignMode.BOWL) faceCamera()
+    }
+
+    fun mode(mode: AlignMode) {
+        if (_state.value.mode == mode) return
+        _state.update { it.copy(mode = mode, anchor = it.selected) }
+        if (mode == AlignMode.BOWL) faceCamera()
+    }
+
+    /** The 3D view looks out over the selected camera's dots. */
+    fun faceCamera() = _state.update { it.copy(orbit = OrbitView.facing(it.camera, it.draft.quads[it.camera])) }
+
+    fun orbit(orbit: OrbitView) = _state.update { it.copy(orbit = orbit) }
 
     fun picture(picture: AlignPicture) = _state.update { s ->
         s.copy(draft = s.draft.copy(picture = picture)).let { it.copy(anchor = it.selected) }
@@ -98,8 +120,15 @@ class AlignViewModel(private val store: AlignmentStore) : ViewModel() {
         if (abs(at.x - s.anchor.x) > reach || abs(at.y - s.anchor.y) > reach) moved.copy(anchor = at) else moved
     }
 
-    /** One press of an arrow: [dirX], [dirY] are −1, 0 or 1. */
-    fun nudge(dirX: Int, dirY: Int) = move(dirX * _state.value.step.metres, dirY * _state.value.step.metres)
+    /**
+     * One press of an arrow: [dirX], [dirY] are −1, 0 or 1, as seen on the screen (in 3D, turned to
+     * the car's nearest axis).
+     */
+    fun nudge(dirX: Int, dirY: Int) {
+        val s = _state.value
+        val dir = if (s.mode == AlignMode.BOWL) s.orbit.arrow(dirX, dirY) else RoadPoint(dirX.toFloat(), dirY.toFloat())
+        move(dir.x * s.step.metres, dir.y * s.step.metres)
+    }
 
     /** The close-up is centred again on the selected dot (after a drag). */
     fun settle() = _state.update { it.copy(anchor = it.selected) }

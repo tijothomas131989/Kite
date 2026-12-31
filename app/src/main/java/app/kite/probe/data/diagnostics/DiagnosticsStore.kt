@@ -4,9 +4,13 @@ import app.kite.probe.domain.model.Problem
 import app.kite.probe.domain.model.ProblemKind
 import app.kite.probe.domain.model.RunState
 import app.kite.probe.domain.usecase.DiagnosticsRules
+import app.kite.probe.domain.usecase.Scrub
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStream
 import java.io.RandomAccessFile
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /**
  * The recorder's files, plain Java so it is tested without a device:
@@ -181,7 +185,9 @@ class DiagnosticsStore(
         File(problemDir, "%06d-%s.txt".format(java.util.Locale.ROOT, id, kind.name.lowercase(java.util.Locale.ROOT)))
 
     private fun saveProblem(p: Problem) {
-        val text = "at=${p.atMs}\ntitle=${p.title.replace('\n', ' ')}\n\n${p.details}"
+        // A crash's trace can quote anything: private details are struck out before it is kept.
+        val details = p.details.lineSequence().joinToString("\n") { Scrub.line(it) }
+        val text = "at=${p.atMs}\ntitle=${p.title.replace('\n', ' ')}\n\n$details"
         runCatching { writeSynced(problemFile(p.id, p.kind), text) }
     }
 
@@ -209,6 +215,28 @@ class DiagnosticsStore(
     fun exportFiles(): List<Pair<String, File>> =
         segments().map { "diagnostics/${it.second.name}" to it.second } +
             problemFiles().map { "diagnostics/problems/${it.second.name}" to it.second }
+
+    /**
+     * A zip for sharing: [summary] as summary.txt, then every problem record and journal part,
+     * each line cleared of private details ([Scrub]) again: a crash's trace is written raw.
+     */
+    fun writeZip(out: OutputStream, summary: String) {
+        ZipOutputStream(out.buffered()).use { zip ->
+            zip.putNextEntry(ZipEntry("summary.txt"))
+            zip.write(summary.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+            for ((name, file) in exportFiles()) {
+                zip.putNextEntry(ZipEntry(name))
+                // A record may be deleted or rolled over while the zip is written: it is left empty.
+                runCatching {
+                    file.bufferedReader().useLines { lines ->
+                        lines.forEach { zip.write((Scrub.line(it) + "\n").toByteArray(Charsets.UTF_8)) }
+                    }
+                }
+                zip.closeEntry()
+            }
+        }
+    }
 
     fun storedBytes(): Long = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 

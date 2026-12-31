@@ -59,4 +59,24 @@ class DiagnosticsStoreTest {
         store.deleteAll()
         assertTrue(store.problems().isEmpty() && store.tail(5).isEmpty())
     }
+
+    @Test
+    fun theReportZipHoldsTheSummaryAndStrikesOutPrivateThings() {
+        val store = DiagnosticsStore(temp.root)
+        store.append("2026-12-31 10:00:00.000Z r1 +1.0s log: owner@example.com at 10.123456, 76.123456")
+        store.addProblem(ProblemKind.CRASH, 10, "Crash", "plate KL 05 AB 1234")
+        assertEquals("plate <plate>", store.problems()[0].details)
+        val out = java.io.ByteArrayOutputStream()
+        store.writeZip(out, "the numbers")
+        val entries = LinkedHashMap<String, String>()
+        java.util.zip.ZipInputStream(out.toByteArray().inputStream()).use { zip ->
+            while (true) {
+                val e = zip.nextEntry ?: break
+                entries[e.name] = zip.readBytes().toString(Charsets.UTF_8)
+            }
+        }
+        assertEquals("the numbers", entries["summary.txt"])
+        assertEquals(setOf("summary.txt", "diagnostics/journal-000001.log", "diagnostics/problems/000001-crash.txt"), entries.keys)
+        assertTrue(entries.getValue("diagnostics/journal-000001.log").contains("<email> at <place>"))
+    }
 }

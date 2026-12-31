@@ -67,6 +67,12 @@ shot 23-profile 5 --ez shot_seed true --es shot_screen PROFILE
 # Settings → Car check (one button, test details) and Settings → Diagnostics.
 shot 27-car-check 6 --ez shot_seed true --es shot_screen CAR_CHECK
 shot 28-diagnostics 5 --ez shot_seed true --es shot_screen DIAGNOSTICS
+# The same page scrolled to its charts and report buttons (D173).
+read -r DW DH <<< "$(adb shell wm size | tr -d '\r' | awk -F'[ x]' '/size/{a=$3; b=$4} END{print a" "b}')"
+case "$KIND" in phone|tv) ;; *) if [ "$DW" -lt "$DH" ]; then t=$DW; DW=$DH; DH=$t; fi ;; esac
+timeout 20 adb shell input swipe $((DW / 2)) $((DH * 4 / 5)) $((DW / 2)) $((DH / 5)) 600; sleep 3
+adb exec-out screencap -p > "$OUT/28b-diagnostics-charts.png"
+echo "shot 28b-diagnostics-charts"
 # Settings → Connect to family (D71).
 shot 26-family 5 --ez shot_seed true --es shot_screen FAMILY
 # Car settings: plate with its RTO, the car picked from Kite's list (plan 4.4–4.5, D63).
@@ -228,6 +234,10 @@ case "$KIND" in
       down; tap "Adjust cameras" && sleep 10 && grab 52-reality-align-editor
       tap "Right" && tap "Up" 20 && sleep 4 && grab 53-reality-align-moved
       tap "Fisheye view" && sleep 4 && grab 54-reality-align-fisheye && tap "Corrected view" && sleep 1
+      # The 3D bowl mode (D171): turned to the right camera, a dot moved there, then the front.
+      tap "3D bowl" && sleep 8 && grab 56-reality-align-bowl
+      tap "Front" && sleep 6 && tap "Up" 10 && sleep 6 && grab 57-reality-align-bowl-front
+      tap "Top view" && sleep 4
       # Saving switches to the 3D view, which can take the phone emulator itself down: the saved
       # settings are read back on the car unit's size only.
       if [ "$KIND" = car853 ]; then
@@ -239,6 +249,16 @@ case "$KIND" in
       fi
       timeout 15 adb logcat -d -s Kite/align:I Kite/reality:I | tail -n 20
       timeout 15 adb logcat -d | grep -E "ANR in|Input dispatching timed out|Skipped [0-9]+ frames" | tail -n 8
+      # Files page: a recording plays inside Kite, and a cut-off one says so (D172).
+      timeout 30 adb shell am force-stop $PKG
+      timeout 60 adb shell run-as $PKG sh -c "'mkdir -p files/sessions/shot/media && cp files/shot/footage.mp4 files/sessions/shot/media/drive.mp4 && echo cut > files/sessions/shot/media/cut.mp4'"
+      for video in drive cut; do
+        timeout 60 adb shell am start -S -W -n "$ACT" --es shot_screen FILES > /dev/null || echo "am start did not return"
+        sleep 6
+        for _ in 1 2 3 4; do tap "shot $video.mp4" > /dev/null 2>&1 && break; down; done
+        sleep 6; grab "58-files-video-$video"
+      done
+      timeout 30 adb shell run-as $PKG rm -rf files/sessions/shot
       timeout 30 adb shell am force-stop $PKG
       timeout 60 adb shell am start -W -n "$ACT" > /dev/null || echo "am start did not return"
       sleep 5

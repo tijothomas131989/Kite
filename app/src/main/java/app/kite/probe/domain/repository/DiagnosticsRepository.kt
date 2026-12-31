@@ -3,6 +3,7 @@ package app.kite.probe.domain.repository
 import app.kite.probe.domain.model.Problem
 import app.kite.probe.domain.model.RunEnd
 import java.io.File
+import java.io.OutputStream
 
 /**
  * The built-in recorder (docs/DIAGNOSTICS-PLAN.md). Everything stays on the
@@ -38,6 +39,15 @@ interface DiagnosticsRepository {
 
     /** Journal and problem files, for the report: path inside the zip to file. */
     fun exportFiles(): List<Pair<String, File>>
+
+    /** The newest [lines] journal lines, oldest first. */
+    fun journal(lines: Int): List<String>
+
+    /** The app's version and the device, in one line. */
+    fun about(): String
+
+    /** A zip of [summary], the problem records and the journal, private details struck out. */
+    fun writeReport(out: OutputStream, summary: String)
 
     /** Removes the problem records and the earlier journal. */
     fun deleteAll()

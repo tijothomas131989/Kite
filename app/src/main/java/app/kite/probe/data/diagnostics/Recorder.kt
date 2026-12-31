@@ -28,6 +28,7 @@ import app.kite.probe.domain.usecase.DiagnosticsRules
 import app.kite.probe.domain.usecase.FreezeDetector
 import app.kite.probe.domain.usecase.Scrub
 import java.io.File
+import java.io.OutputStream
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.time.Instant
@@ -372,6 +373,15 @@ class Recorder(
     override fun exportFiles(): List<Pair<String, File>> {
         store.sync()
         return store.exportFiles()
+    }
+
+    override fun journal(lines: Int): List<String> = store.tail(lines)
+
+    override fun about(): String = "${versionLabel()} on ${device()}"
+
+    override fun writeReport(out: OutputStream, summary: String) {
+        store.sync()
+        store.writeZip(out, summary)
     }
 
     override fun deleteAll() {

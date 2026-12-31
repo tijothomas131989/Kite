@@ -50,3 +50,37 @@ data class Problem(
     val title: String,
     val details: String,
 )
+
+/** Free and used memory at one moment, from the journal. */
+data class MemorySample(val atMs: Long, val freeMb: Int, val appMb: Int, val low: Boolean)
+
+/** One day's problems; [byKind] in the order of [ProblemKind]. */
+data class DayProblems(val epochDay: Long, val byKind: List<Int>) {
+    val total: Int get() = byKind.sum()
+}
+
+/** The numbers the Diagnostics page shows (DiagnosticsStats). */
+data class DiagnosticsSummary(
+    val total: Int,
+    /** Problems in the last week. */
+    val recent: Int,
+    /** In the order of [ProblemKind]. */
+    val byKind: List<Int>,
+    val runs: Int,
+    val runSeconds: Long,
+    /** How the runs before ended. */
+    val ends: Map<RunEnd, Int>,
+    val memory: List<MemorySample>,
+    val lowestFreeMb: Int?,
+    val peakAppMb: Int?,
+    val lowMemoryMoments: Int,
+    val maxHeat: Int?,
+    /** Error lines Android logged for the app. */
+    val errorLines: Int,
+    /** The last [app.kite.probe.domain.usecase.DiagnosticsStats.DAYS] days, oldest first. */
+    val days: List<DayProblems>,
+    val storedBytes: Long,
+    /** First and last moment in the journal read; 0 when it is empty. */
+    val fromMs: Long,
+    val toMs: Long,
+)

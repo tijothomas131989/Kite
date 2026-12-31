@@ -53,6 +53,9 @@ class RunAllTestsTest {
         override fun problems(): List<Problem> = emptyList()
         override fun storedBytes() = 0L
         override fun exportFiles(): List<Pair<String, File>> = emptyList()
+        override fun journal(lines: Int): List<String> = emptyList()
+        override fun about() = "test"
+        override fun writeReport(out: java.io.OutputStream, summary: String) = Unit
         override fun deleteAll() = Unit
     }
 
