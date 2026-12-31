@@ -234,6 +234,21 @@ case "$KIND" in
       down; tap "Adjust cameras" && sleep 10 && grab 52-reality-align-editor
       timeout 15 adb logcat -d -s Kite/align:I Kite/footage:I | tail -n 25
       tap "Right" && tap "Up" 20 && sleep 4 && grab 53-reality-align-moved
+      # A dot added inside the right camera's picture, about 1.9 m right of the car, then dragged (D175).
+      if tap "＋ Add dot"; then
+        read -r PX PY SPAN <<< "$(timeout 15 adb exec-out cat /sdcard/ui.xml | python3 -c '
+import re,sys
+for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    a=dict(re.findall(r"([\w-]+)=\"([^\"]*)\"", n))
+    if a.get("content-desc","").startswith("Road from above"):
+        x0,y0,x1,y1=map(int,re.findall(r"\d+", a["bounds"]))
+        print((x0+x1)//2,(y0+y1)//2,min(x1-x0,y1-y0)); break')"
+        if [ -n "${SPAN:-}" ]; then
+          timeout 15 adb shell input tap $((PX + SPAN * 19 / 100)) $PY; sleep 3
+          timeout 20 adb shell input swipe $((PX + SPAN * 19 / 100)) $PY $((PX + SPAN * 19 / 100)) $((PY - SPAN / 20)) 900
+          sleep 4; grab 53b-reality-align-dot
+        fi
+      fi
       tap "Fisheye view" && sleep 4 && grab 54-reality-align-fisheye && tap "Corrected view" && sleep 1
       # The 3D bowl mode (D171): turned to the right camera, a dot moved there, then the front.
       tap "3D bowl" && sleep 8 && grab 56-reality-align-bowl

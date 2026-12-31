@@ -44,9 +44,40 @@ the walls stay empty. That is the point of the comparison.
 The real view (looking out from the car), the side close-ups and the sky are each camera's own
 picture, not a placing on the road, so they are not changed.
 
+## Added dots inside a picture (D175)
+
+Owner, 31 Dec 2026: correcting one corner moved what had been put right before; with a white line
+on both edges and in the middle, fixing the middle spoilt the other. Four corner dots make one
+perspective warp, so only the four points under them are held. The added dots hold more.
+
+- **Add dot**, then tap a spot that looks wrong. Nothing changes: the new dot holds the piece of
+  picture shown there. Drag it (or use the arrows) to where that spot belongs. Up to 16 a camera,
+  on the road, and in 3D bowl mode also on the wall. Corrected and fisheye keep their own.
+- A dot keeps its place in metres (x right, y ahead, z up) and the pixel of the camera's picture it
+  holds there. **Only the user moves or removes it.** Moving another dot, or a corner dot, changes
+  the picture between the dots, not under them. A move that would fold the picture, put two dots
+  on nearly one spot of the picture, or lose sight of a dot is refused whole, with the reason.
+- **The maths** (`PinWarp`): where the corner warp reads pixel `p`, the picture is read at
+  `p + shift(p)`. The shift is a sum of smooth bumps (Wendland C2, reach 240 pixels) solved so that
+  it is exactly right at each added dot and zero at the four corner dots. A new dot's shift is what
+  is there already, so adding changes nothing. Each camera's shift is baked on an 81×46 grid into
+  one small texture the camera shader reads, so the bowl, drone view, 3D world live layers and the
+  editor follow it alike.
+- Between dots the picture bends smoothly. To keep a line straight, put a few dots along it.
+
+### The far road curving
+
+The 3D bowl is flat for 3 m round the car and then rises as a wall. The front camera is only about
+0.55 m up, so the road from 6 m to the horizon is painted onto the low foot of that wall, and its
+lines lean in towards the middle: a line 2 m to the right is painted 1.7 m right at 6 m, 0.8 m at
+12 m, 0.5 m at 20 m. That is the shape, not the placing. Dots on the wall can pull the far line
+out, but the far road is only a few pixels of the picture, so it stays soft. A real cure is a
+different far shape (flat road farther out), not done: it changes the 3D views.
+
 ## Limits, said plainly
 
-- Each camera has four dots: enough to fit a flat road exactly, not to bend it.
+- The four corner dots alone fit a flat road exactly and cannot bend it; added dots bend the picture,
+  and only as far as the picture stays unfolded.
 - Things that stand up (a lorry, a wall) cannot line up in two cameras at once: the cameras see
   them from places up to 2 m apart.
 - The camera picture at 3 m has about 1.5 cm to a pixel. Dots move in steps of 1 mm, but what can be
@@ -58,10 +89,11 @@ picture, not a placing on the road, so they are not changed.
 
 | Layer | File | What |
 |---|---|---|
-| domain | `model/CameraAlignment.kt` | dots per camera for corrected and fisheye, on/off |
+| domain | `model/CameraAlignment.kt` | corner and added dots per camera for corrected and fisheye, on/off |
 | domain | `usecase/ManualAlign.kt` | starting dots, moving a dot or side, what is allowed, the warp maths, the top view's screen ↔ road, text form for saving |
-| domain | `repository/AlignmentStore.kt` | load, save |
-| data | `align/PrefsAlignmentStore.kt` | preferences `alignment`, in the backup |
+| domain | `usecase/PinWarp.kt` | the added dots' bend: solving, baking, fold check (D175) |
+| domain | `repository/AlignmentStore.kt` | load, save, the unsaved draft |
+| data | `align/PrefsAlignmentStore.kt` | preferences `alignment`, in the backup; `alignment_draft` for an edit not yet saved |
 | domain | `usecase/AlignOrbit.kt` | the 3D mode: the bowl's shape, where a dot shows on it, the viewpoint, screen ↔ road, arrows |
 | ui | `AlignRender.kt` | reads the video frame with the video decoder and the GPU; draws the top view, the 3D bowl and the close-up (off screen, GLES 3), with the same camera shader as the views |
 | ui | `RealityGl.kt` | draws with a given alignment; only the reality view gives one |
@@ -80,10 +112,13 @@ picture, not a placing on the road, so they are not changed.
 - Camera chips; show this camera alone, with its two neighbours, or all four. The card with the dot
   is beside the picture on a wide screen (the car unit) and under it on a tall one.
 - Card: the selected dot close up (this camera over its neighbour, half and half, with a cross), its
-  x and y, 8 arrows, step 1 mm / 1 cm / 5 cm, reset dot.
-- Save and use · reset this camera · reset all. Leaving with unsaved moves asks first.
+  x, y (and z up), 8 arrows, step 1 mm / 1 cm / 5 cm, reset dot, or remove dot for an added one.
+- Added dots are numbered and are taken on the selected camera only, so none moves by a slip.
+- Save and use · reset this camera · reset all (the resets ask first). Leaving with unsaved moves
+  asks first. Every change is also kept as a draft on the device, so a car unit that loses power
+  loses no dots; the editor brings them back as unsaved.
 - **Export the dots** (D174): share, save or copy a small JSON file with the dots on screen (corrected
-  and fisheye, the same for top view and 3D bowl), the starting dots and the app version, so a good
+  and fisheye, the same for top view and 3D bowl), the added dots, the starting dots and the app version, so a good
   placing can be built into a later version. It is not part of the diagnostics report. When building
   it in: keep the starting dots as the warp's reference (`ManualAlign.DEFAULTS`) and ship the placed
   dots as the dots.

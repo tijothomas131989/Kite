@@ -8,4 +8,12 @@ interface AlignmentStore {
     fun load(): CameraAlignment
 
     fun save(alignment: CameraAlignment)
+
+    /**
+     * The dots of an edit not yet saved, kept so that a car unit losing its power does not lose
+     * them (D175); null when there are none.
+     */
+    fun draft(): CameraAlignment?
+
+    fun keepDraft(alignment: CameraAlignment?)
 }

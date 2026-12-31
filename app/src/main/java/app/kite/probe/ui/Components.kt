@@ -25,6 +25,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -50,31 +51,33 @@ fun Page(
     state: LazyListState? = null,
     /** Readable width; the tablet and TV Settings grid uses more (D80). */
     maxWidth: Dp = 900.dp,
+    /** The title stands in the middle (a page whose content does too). */
+    center: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
     val list = state ?: rememberLazyListState()
     if (LocalInShell.current) {
-        PageList(header = title, state = list, maxWidth = maxWidth, content = content)
+        PageList(header = title, state = list, maxWidth = maxWidth, center = center, content = content)
         return
     }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                    }
-                },
-            )
+            val heading: @Composable () -> Unit = { Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            val back: @Composable () -> Unit = {
+                if (onBack != null) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                }
+            }
+            if (center) CenterAlignedTopAppBar(title = heading, navigationIcon = back)
+            else TopAppBar(title = heading, navigationIcon = back)
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) { PageList(header = null, state = list, maxWidth = maxWidth, content = content) }
+        Box(Modifier.fillMaxSize().padding(padding)) { PageList(header = null, state = list, maxWidth = maxWidth, center = center, content = content) }
     }
 }
 
 @Composable
-private fun PageList(header: String?, state: LazyListState, maxWidth: Dp, content: LazyListScope.() -> Unit) {
+private fun PageList(header: String?, state: LazyListState, maxWidth: Dp, center: Boolean, content: LazyListScope.() -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             state = state,
@@ -87,10 +90,10 @@ private fun PageList(header: String?, state: LazyListState, maxWidth: Dp, conten
             if (header != null) {
                 item {
                     // The wide Settings grid (D80) centres its headings, the page title too.
-                    val center = maxWidth > 900.dp
+                    val middle = center || maxWidth > 900.dp
                     Text(
-                        header, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = if (center) TextAlign.Center else null,
-                        modifier = (if (center) Modifier.fillMaxWidth() else Modifier).padding(top = 4.dp, bottom = 4.dp),
+                        header, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = if (middle) TextAlign.Center else null,
+                        modifier = (if (middle) Modifier.fillMaxWidth() else Modifier).padding(top = 4.dp, bottom = 4.dp),
                     )
                 }
             }

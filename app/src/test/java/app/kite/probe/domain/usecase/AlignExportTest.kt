@@ -19,4 +19,14 @@ class AlignExportTest {
         assertEquals(ManualAlign.encode(moved.fisheye[2]), lines[10])
         assertEquals(text.count { it == '{' }, text.count { it == '}' })
     }
+
+    @Test
+    fun theFileHoldsTheAddedDots() {
+        val pins = listOf(app.kite.probe.domain.model.AlignPin(0.5f, 3f, 0f, 320f, 210f))
+        val text = AlignExport.text(ManualAlign.initial().withPins(1, pins), "test", "now")
+        assertTrue(text, "\"format\": 2" in text)
+        val added = text.substringAfter("\"correctedAdded\"").substringBefore("}")
+        assertTrue(text, "\"rear\": \"${ManualAlign.encodePins(pins)}\"" in added)
+        assertTrue(text, "\"front\": \"\"" in added)
+    }
 }

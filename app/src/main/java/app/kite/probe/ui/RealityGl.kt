@@ -28,6 +28,7 @@ import app.kite.probe.domain.usecase.FootageMotion
 import app.kite.probe.domain.usecase.KWorld
 import app.kite.probe.domain.usecase.LookAround
 import app.kite.probe.domain.usecase.ManualAlign
+import app.kite.probe.domain.usecase.PinWarp
 import app.kite.probe.domain.usecase.LiveMesh
 import app.kite.probe.domain.usecase.MeshGeometry
 import app.kite.probe.domain.usecase.MeshMoment
@@ -337,7 +338,7 @@ internal class RealityVideoView(
  * editor, AlignRender): one lens model and one camera placing for both.
  */
 internal object CameraShader {
-    /** GLSL ES 3.00: the camera uniforms, see(), lens() and look(). */
+    /** GLSL ES 3.00: the camera uniforms, see(), lens() and look(). Its uBend is [upload]ed; uBent 1 when it holds a bend. */
     val source: String get() = RealityThread.CAMS
     /** The 3D views' seam: its angle from each corner (rad) and its soft width low down and up high. */
     val seamAngle = RealityThread.SEAM_MIN + (RealityThread.SEAM_MAX - RealityThread.SEAM_MIN) * RealityThread.SEAM_AT
@@ -347,6 +348,23 @@ internal object CameraShader {
     val lensA = FloatArray(16)
     /** uCamB: focal length and position. */
     val lensB = FloatArray(16)
+
+    // The added dots' bend (D175), uBend: one band of PinWarp's grid a camera, x and y in half floats.
+    private val bendData = java.nio.ByteBuffer.allocateDirect(QuadRig.CAMS.size * PinWarp.FLOATS * 4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
+
+    /** Makes the bound 2D texture ready for [upload]. */
+    fun storage() {
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RG16F, PinWarp.COLS, PinWarp.ROWS * QuadRig.CAMS.size, 0, GLES30.GL_RG, GLES30.GL_FLOAT, null)
+    }
+
+    /** Puts a rig's bend into the bound 2D texture. Both GL threads use the one buffer. */
+    @Synchronized
+    fun upload(bend: FloatArray) {
+        bendData.position(0)
+        bendData.put(bend)
+        bendData.position(0)
+        GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, PinWarp.COLS, PinWarp.ROWS * QuadRig.CAMS.size, GLES30.GL_RG, GLES30.GL_FLOAT, bendData)
+    }
 
     init {
         QuadRig.CAMS.forEachIndexed { i, c ->
@@ -443,6 +461,7 @@ private class RealityThread(
     private var oes = 0
     private var frameTex = 0; private var frameFbo = 0
     private var maskTex = 0
+    private var bendTex = 0
     private var scratchTex = 0; private var scratchFbo = 0
     /** The ground seen so far (colour, and how much detail it was seen in), 5 cm a texel. */
     private val mem = Grid(MEM, RES)
@@ -678,6 +697,10 @@ private class RealityThread(
         skyRawTex = colorTex(SKY_N, 2, GLES30.GL_NEAREST); skyRawFbo = fbo(skyRawTex)
         for (f in skyFbo) clear(f, 0f)
 
+        bendTex = gen { GLES30.glGenTextures(1, it, 0) }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bendTex)
+        texParams(GLES30.GL_LINEAR)
+        CameraShader.storage()
         maskTex = gen { GLES30.glGenTextures(1, it, 0) }
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, maskTex)
         texParams(GLES30.GL_LINEAR)
@@ -818,6 +841,10 @@ private class RealityThread(
         val placing = align
         if (placing !== alignDrawn) {
             alignDrawn = placing
+            placing?.bend?.let {
+                bind2d(BEND_UNIT, bendTex)
+                CameraShader.upload(it)
+            }
             statsReady = false
             worldReady = false
             stale = stale || frameSeen
@@ -1241,6 +1268,8 @@ private class RealityThread(
         p.float("uFlat", if (flat != null) 1f else 0f)
         // Row by row, as ManualAlign writes them.
         if (flat != null) GLES30.glUniformMatrix3fv(p.loc("uRaw"), 4, true, flat.raw, 0)
+        bind2d(BEND_UNIT, bendTex); p.int("uBend", BEND_UNIT)
+        p.float("uBent", if (own?.bend != null) 1f else 0f)
         p.float("uHasMask", if (maskUploaded != null) 1f else 0f)
         bind2d(0, frameTex); p.int("uFrame", 0)
         bind2d(1, maskTex); p.int("uMask", 1)
@@ -1938,6 +1967,8 @@ void main() {
         const val SEAM_RAD = 0.07f
         /** …and this up high, where a narrow one showed as a cut edge (D133). */
         const val SEAM_HIGH_RAD = 0.3f
+        /** The texture unit of the added dots' bend (the others are 0..13). */
+        const val BEND_UNIT = 14
         /**
          * The seam from each corner of our car runs at [SEAM_AT] of the way between these angles
          * (radians from straight ahead or behind): fixed, about 45° (D171).
@@ -2036,6 +2067,11 @@ uniform vec3 uCamU[4];
 // The raw fisheye picture placed by the owner's dots (D168): ray from the camera to raw pixel.
 uniform mat3 uRaw[4];
 uniform float uFlat;
+// The owner's added dots (D175, PinWarp): how far, in pixels, from where the corner dots' placing
+// reads it camera i's picture is read instead; a grid, one band of the texture a camera. highp:
+// pixels do not fit a sampler's default precision.
+uniform highp sampler2D uBend;
+uniform float uBent;
 uniform float uGrade;
 // What each camera sees nearest now (V4.4): the splats' distances from it, laid out as the
 // four-camera frame; on (1) once it is drawn for the frame.
@@ -2127,6 +2163,13 @@ bool see(int i, vec3 p, out vec2 uv, out float edge, out float len, out float th
         if (th > ${QuadRig.MAX_THETA}) return false;
         vec2 dir = normalize(vec2(a, b) + vec2(1e-7, 0.0));
         q = uCamA[i].zw + uCamB[i].x * th * vec2(dir.x, -dir.y);
+    }
+    if (uBent > 0.5) {
+        vec2 node = clamp(q / ${PinWarp.STEP}.0, vec2(0.0), vec2(${PinWarp.COLS}.0 - 1.0, ${PinWarp.ROWS}.0 - 1.0));
+        vec2 at = (node + vec2(0.5, float(i * ${PinWarp.ROWS}) + 0.5)) / vec2(${PinWarp.COLS}.0, 4.0 * ${PinWarp.ROWS}.0);
+        vec2 shift = textureLod(uBend, at, 0.0).rg;
+        q += shift;
+        th = length(q - uCamA[i].zw) / uCamB[i].x;
     }
     float rq = length(q - uCamA[i].zw);
     if (rq > ${QuadRig.MAX_RADIUS}) return false;

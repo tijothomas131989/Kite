@@ -92,6 +92,12 @@ object Bowl {
     }
 
     /**
+     * Where on the bowl a dot kept at [place] shows: a place up on the wall is on the surface
+     * already; a road point out past the flat shows where [camera] paints it.
+     */
+    fun shown(camera: Int, place: Point3): Point3 = if (place.z > 0.001f) place else shownAt(camera, RoadPoint(place.x, place.y))
+
+    /**
      * The road point [camera] shows at the bowl point [surface]: the reverse of [shownAt]. Null
      * where the bowl is as high as the camera, which shows no road.
      */

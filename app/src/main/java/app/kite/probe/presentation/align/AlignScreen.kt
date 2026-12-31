@@ -80,6 +80,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -94,11 +99,13 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.kite.probe.domain.model.AlignPicture
+import app.kite.probe.domain.model.AlignPin
 import app.kite.probe.domain.model.RoadPoint
 import app.kite.probe.domain.usecase.Bowl
 import app.kite.probe.domain.usecase.OrbitView
 import app.kite.probe.domain.usecase.Point3
 import app.kite.probe.domain.usecase.ManualAlign
+import app.kite.probe.domain.usecase.PinWarp
 import app.kite.probe.domain.usecase.QuadRig
 import app.kite.probe.domain.usecase.TopView
 import app.kite.probe.presentation.profile.LocalAppContainer
@@ -156,8 +163,8 @@ private class Pictures {
 
 /**
  * The manual camera alignment (docs/MANUAL-ALIGN.md, D168): one video moment on the road from
- * above or on the 3D bowl seen from any side (D171), with four dots on each camera's picture to
- * drag or nudge until the pictures fit.
+ * above or on the 3D bowl seen from any side (D171), with four dots on each camera's picture, and
+ * any added inside it (D175), to drag or nudge until the pictures fit.
  * [startMs] is where the video stood. [onClose] with true when something was saved.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -213,9 +220,10 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
                 // The close-up: this camera over the ones it shares that ground with.
                 val pair = ManualAlign.NEIGHBOURS[s.camera].fold(1 shl s.camera) { bits, j -> bits or (1 shl j) }
                 val small = close.next(CLOSE_PX, CLOSE_PX)
-                val zoom = TopView(s.anchor.x, s.anchor.y, s.step.closeSpan / CLOSE_PX)
+                val middle = closeMiddle(s)
+                val zoom = TopView(middle.x, middle.y, s.step.closeSpan / CLOSE_PX)
                 // In 3D the close-up is a narrow look from the same place at the dot.
-                val near = lens?.closeUp(Bowl.shownAt(s.camera, s.anchor), s.step.closeSpan)
+                val near = lens?.closeUp(Bowl.shown(s.camera, s.anchor), s.step.closeSpan)
                 if (renderer.draw(AlignShot(rig, pair, s.camera, view = zoom, lens = near), small)) close.show(small)
                 failure = renderer.failure
             }
@@ -270,6 +278,29 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
                             else -> null
                         }
                         note?.let { Text(it, color = Color.White, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center).padding(12.dp)) }
+                        val hint = state.problem?.let { problemText(it, state.camera) } ?: when {
+                            state.adding -> "Tap the spot where the ${CAMERA_NAMES[state.camera].lowercase(Locale.ROOT)} camera looks wrong."
+                            state.mode == AlignMode.TOP && state.pin != null && Bowl.roadUnder(state.camera, state.selected) == null ->
+                                "This dot is up on the wall. See it in 3D bowl."
+                            state.restored -> "Dots from last time, not saved yet, are back."
+                            else -> null
+                        }
+                        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 6.dp)) {
+                            hint?.let {
+                                Text(
+                                    it,
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                            FilterChip(
+                                selected = state.adding,
+                                onClick = { vm.adding(!state.adding) },
+                                label = { Text(if (state.adding) "Cancel" else "＋ Add dot") },
+                                colors = FilterChipDefaults.filterChipColors(containerColor = Color.Black.copy(alpha = 0.55f), labelColor = Color.White),
+                            )
+                        }
                         ModeChips(state, vm, Modifier.align(Alignment.TopStart).padding(start = 6.dp))
                         TextButton(
                             onClick = {
@@ -319,17 +350,47 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
     }
 }
 
+private val AlignPin.place get() = Point3(x, y, z)
+
+/** What keeps a move or a new dot from being taken, for the person. */
+private fun problemText(problem: ManualAlign.DotProblem, camera: Int): String = when (problem) {
+    ManualAlign.DotProblem.FOLD -> "That would fold the picture. Move the dots near it first."
+    ManualAlign.DotProblem.UNSEEN -> "The ${CAMERA_NAMES[camera].lowercase(Locale.ROOT)} camera does not see that spot."
+    ManualAlign.DotProblem.CLOSE -> "Too near another dot of this camera."
+    ManualAlign.DotProblem.FULL -> "A camera takes ${PinWarp.MAX_PINS} added dots."
+}
+
+/** An added dot: the camera's ring round white with its number; another camera's is a small one. */
+private fun DrawScope.drawPin(at: Offset, color: Color, number: Int?, text: TextMeasurer) {
+    if (number == null) {
+        drawCircle(Color.Black.copy(alpha = 0.5f), radius = 5.dp.toPx(), center = at)
+        drawCircle(color.copy(alpha = 0.7f), radius = 3.5.dp.toPx(), center = at)
+        return
+    }
+    drawCircle(Color.Black.copy(alpha = 0.6f), radius = 10.dp.toPx(), center = at)
+    drawCircle(color, radius = 9.dp.toPx(), center = at)
+    drawCircle(Color.White, radius = 6.5.dp.toPx(), center = at)
+    val label = text.measure("$number", TextStyle(color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Bold))
+    drawText(label, topLeft = Offset(at.x - label.size.width / 2f, at.y - label.size.height / 2f))
+}
+
+/** The road in the middle of the top view's close-up. */
+private fun closeMiddle(s: AlignUiState): RoadPoint = Bowl.roadUnder(s.camera, s.anchor) ?: RoadPoint(s.anchor.x, s.anchor.y)
+
 /** The dots, sides, our car and a metre grid over the top view; touch moves dots and the view. */
 @Composable
 private fun Dots(state: AlignUiState, vm: AlignViewModel, modifier: Modifier) {
     val now by rememberUpdatedState(state)
+    val text = rememberTextMeasurer()
     Canvas(
         modifier.semantics { contentDescription = "Road from above. Drag a dot or a side square; drag the road to move; two fingers zoom." }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val w = size.width.toFloat(); val h = size.height.toFloat()
-                    val hit = hitTest(now, down.position, w, h, GRAB.toPx())
+                    // Waiting for a new dot, a tap puts it where the finger is, also over another dot.
+                    val adding = now.adding
+                    val hit = if (adding) null else hitTest(now, down.position, w, h, GRAB.toPx())
                     if (hit != null) vm.select(hit.first, hit.second)
                     var dragging = false
                     var fingers = 1
@@ -358,6 +419,10 @@ private fun Dots(state: AlignUiState, vm: AlignViewModel, modifier: Modifier) {
                         event.changes.forEach { it.consume() }
                     }
                     if (dragging && hit != null) vm.settle()
+                    val view = now.view
+                    if (adding && !dragging && fingers == 1 && view != null) {
+                        vm.addPin(Point3(view.roadX(down.position.x, w), view.roadY(down.position.y, h), 0f))
+                    }
                 }
             },
     ) {
@@ -390,8 +455,15 @@ private fun Dots(state: AlignUiState, vm: AlignViewModel, modifier: Modifier) {
                 drawRect(color, Offset(o.x - half, o.y - half), Size(2 * half, 2 * half))
             }
         }
-        val sel = at(state.selected)
-        drawCircle(Color.White, radius = 14.dp.toPx(), center = sel, style = Stroke(2.5.dp.toPx()))
+        // Added dots, over the corner dots. One up on the wall shows the road behind it, if any.
+        for (i in 0 until ManualAlign.CAMERAS) {
+            val selected = i == state.camera
+            if (!selected && state.show != AlignShow.ALL) continue
+            state.draft.pins[i].forEachIndexed { n, pin ->
+                Bowl.roadUnder(i, pin.place)?.let { drawPin(at(it), CAMERA_COLORS[i], if (selected) n + 1 else null, text) }
+            }
+        }
+        Bowl.roadUnder(state.camera, state.selected)?.let { drawCircle(Color.White, radius = 14.dp.toPx(), center = at(it), style = Stroke(2.5.dp.toPx())) }
     }
 }
 
@@ -416,6 +488,7 @@ private fun ModeChips(state: AlignUiState, vm: AlignViewModel, modifier: Modifie
  */
 @Composable
 private fun BowlDots(state: AlignUiState, vm: AlignViewModel, modifier: Modifier) {
+    val text = rememberTextMeasurer()
     Canvas(
         modifier.semantics { contentDescription = "The 3D bowl. Drag a dot or a side square; drag elsewhere to turn the view; two fingers zoom." }
             .pointerInput(Unit) {
@@ -423,7 +496,8 @@ private fun BowlDots(state: AlignUiState, vm: AlignViewModel, modifier: Modifier
                     val down = awaitFirstDown()
                     val w = size.width.toFloat(); val h = size.height.toFloat()
                     val start = vm.state.value
-                    val hit = bowlHitTest(start, down.position, w, h, GRAB.toPx())
+                    val adding = start.adding
+                    val hit = if (adding) null else bowlHitTest(start, down.position, w, h, GRAB.toPx())
                     if (hit != null) vm.select(hit.camera, hit.handle)
                     var dragging = false
                     var fingers = 1
@@ -453,16 +527,25 @@ private fun BowlDots(state: AlignUiState, vm: AlignViewModel, modifier: Modifier
                                 // Where the dot is now on the screen is where the finger took it, moved along.
                                 val to = pressed[0].position + hit.offset
                                 val on = Bowl.hit(lens.eye, lens.ray(to.x, to.y, w, h))
-                                val road = on?.let { Bowl.roadUnder(hit.camera, it) }
-                                if (road != null) {
-                                    val at = ManualAlign.handle(s.draft.quads[hit.camera], hit.handle)
-                                    vm.move(road.x - at.x, road.y - at.y)
+                                if (hit.handle >= ManualAlign.HANDLES) {
+                                    // An added dot goes to the surface itself, road or wall.
+                                    if (on != null) vm.movePin(on)
+                                } else {
+                                    val road = on?.let { Bowl.roadUnder(hit.camera, it) }
+                                    if (road != null) {
+                                        val at = ManualAlign.handle(s.draft.quads[hit.camera], hit.handle)
+                                        vm.move(road.x - at.x, road.y - at.y)
+                                    }
                                 }
                             }
                         }
                         event.changes.forEach { it.consume() }
                     }
                     if (dragging && hit != null) vm.settle()
+                    if (adding && !dragging && fingers == 1) {
+                        val lens = vm.state.value.orbit.pinhole(w, h)
+                        Bowl.hit(lens.eye, lens.ray(down.position.x, down.position.y, w, h))?.let(vm::addPin)
+                    }
                 }
             },
     ) {
@@ -521,7 +604,14 @@ private fun BowlDots(state: AlignUiState, vm: AlignViewModel, modifier: Modifier
                 drawRect(color, Offset(o.x - half, o.y - half), Size(2 * half, 2 * half))
             }
         }
-        at(Bowl.shownAt(state.camera, state.selected))?.let { drawCircle(Color.White, radius = 14.dp.toPx(), center = it, style = Stroke(2.5.dp.toPx())) }
+        for (i in 0 until ManualAlign.CAMERAS) {
+            val selected = i == state.camera
+            if (!selected && state.show != AlignShow.ALL) continue
+            state.draft.pins[i].forEachIndexed { n, pin ->
+                at(Bowl.shown(i, pin.place))?.let { drawPin(it, CAMERA_COLORS[i], if (selected) n + 1 else null, text) }
+            }
+        }
+        at(Bowl.shown(state.camera, state.selected))?.let { drawCircle(Color.White, radius = 14.dp.toPx(), center = it, style = Stroke(2.5.dp.toPx())) }
     }
 }
 
@@ -541,6 +631,12 @@ private fun bowlHitTest(state: AlignUiState, at: Offset, w: Float, h: Float, gra
             // Sides and other cameras' dots give way to the selected camera's dots.
             val d = hypot(p.x - at.x, p.y - at.y) + (if (k >= ManualAlign.CORNERS) grab * 0.2f else 0f) + (if (i != state.camera) grab * 0.1f else 0f)
             if (d < bestD) { bestD = d; best = BowlHit(i, k, Offset(p.x - at.x, p.y - at.y)) }
+        }
+        // Added dots are taken on their own camera only, so none moves by a slip.
+        if (i == state.camera) state.pins.forEachIndexed { n, pin ->
+            val p = lens.project(Bowl.shown(i, pin.place), w, h) ?: return@forEachIndexed
+            val d = hypot(p.x - at.x, p.y - at.y)
+            if (d < bestD) { bestD = d; best = BowlHit(i, ManualAlign.HANDLES + n, Offset(p.x - at.x, p.y - at.y)) }
         }
     }
     return best
@@ -577,6 +673,12 @@ private fun hitTest(state: AlignUiState, at: Offset, w: Float, h: Float, grab: F
             val d = distance(ManualAlign.handle(quad, k)) + (if (k >= ManualAlign.CORNERS) grab * 0.2f else 0f) + (if (i != state.camera) grab * 0.1f else 0f)
             if (d < bestD) { bestD = d; best = i to k }
         }
+        // Added dots are taken on their own camera only, so none moves by a slip.
+        if (i == state.camera) state.pins.forEachIndexed { n, pin ->
+            val road = Bowl.roadUnder(i, pin.place) ?: return@forEachIndexed
+            val d = distance(road)
+            if (d < bestD) { bestD = d; best = i to ManualAlign.HANDLES + n }
+        }
     }
     return best
 }
@@ -609,10 +711,12 @@ private fun Panel(state: AlignUiState, vm: AlignViewModel, close: ImageBitmap?, 
         }
         Card(colors = CardDefaults.cardColors(containerColor = pal.card.c()), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                Text("${CAMERA_NAMES[state.camera]} camera, ${HANDLE_NAMES[state.handle]}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                val name = if (state.pin != null) "added dot ${state.handle - ManualAlign.HANDLES + 1}" else HANDLE_NAMES[state.handle.coerceAtMost(HANDLE_NAMES.lastIndex)]
+                Text("${CAMERA_NAMES[state.camera]} camera, $name", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 val p = state.selected
                 Text(
-                    "${metres(abs(p.x))} m ${if (p.x < 0) "left" else "right"} · ${metres(abs(p.y))} m ${if (p.y < 0) "behind" else "ahead"}",
+                    "${metres(abs(p.x))} m ${if (p.x < 0) "left" else "right"} · ${metres(abs(p.y))} m ${if (p.y < 0) "behind" else "ahead"}" +
+                        if (p.z > 0.001f) " · ${metres(p.z)} m up" else "",
                     fontSize = 14.sp,
                     fontFamily = FontFamily.Monospace,
                     color = pal.muted.c(),
@@ -624,12 +728,14 @@ private fun Panel(state: AlignUiState, vm: AlignViewModel, close: ImageBitmap?, 
                         Canvas(Modifier.fillMaxSize()) {
                             // The window is still; the dot moves in it.
                             val o = if (state.mode == AlignMode.BOWL) {
-                                val near = state.orbit.pinhole(1f, 1f).closeUp(Bowl.shownAt(state.camera, state.anchor), state.step.closeSpan)
-                                val p = near.project(Bowl.shownAt(state.camera, state.selected), size.width, size.height) ?: return@Canvas
+                                val near = state.orbit.pinhole(1f, 1f).closeUp(Bowl.shown(state.camera, state.anchor), state.step.closeSpan)
+                                val p = near.project(Bowl.shown(state.camera, state.selected), size.width, size.height) ?: return@Canvas
                                 Offset(p.x, p.y)
                             } else {
                                 val k = size.width / state.step.closeSpan
-                                Offset(size.width / 2 + (state.selected.x - state.anchor.x) * k, size.height / 2 - (state.selected.y - state.anchor.y) * k)
+                                val middle = closeMiddle(state)
+                                val dot = Bowl.roadUnder(state.camera, state.selected) ?: return@Canvas
+                                Offset(size.width / 2 + (dot.x - middle.x) * k, size.height / 2 - (dot.y - middle.y) * k)
                             }
                             val color = CAMERA_COLORS[state.camera]
                             drawLine(color, Offset(o.x, o.y - 26.dp.toPx()), Offset(o.x, o.y - 5.dp.toPx()), strokeWidth = 1.5.dp.toPx())
@@ -658,14 +764,42 @@ private fun Panel(state: AlignUiState, vm: AlignViewModel, close: ImageBitmap?, 
                 FilterChip(selected = state.show == show, onClick = { vm.show(show) }, label = { Text(label) })
             }
         }
+        // Resetting a camera or everything is asked first: it removes dots.
+        var resetting by remember { mutableStateOf<Boolean?>(null) }
+        val camera = CAMERA_NAMES[state.camera].lowercase(Locale.ROOT)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = vm::resetHandle) { Text(if (state.handle < ManualAlign.CORNERS) "Reset dot" else "Reset side") }
-            OutlinedButton(onClick = vm::resetCamera) { Text("Reset ${CAMERA_NAMES[state.camera].lowercase(Locale.ROOT)}") }
-            OutlinedButton(onClick = vm::resetAll) { Text("Reset all") }
+            if (state.pin != null) OutlinedButton(onClick = vm::removePin) { Text("Remove dot") }
+            else OutlinedButton(onClick = vm::resetHandle) { Text(if (state.handle < ManualAlign.CORNERS) "Reset dot" else "Reset side") }
+            OutlinedButton(onClick = { resetting = false }) { Text("Reset $camera") }
+            OutlinedButton(onClick = { resetting = true }) { Text("Reset all") }
+        }
+        resetting?.let { all ->
+            val added = if (all) state.draft.pins.sumOf { it.size } else state.pins.size
+            AlertDialog(
+                onDismissRequest = { resetting = null },
+                title = { Text(if (all) "Reset all four cameras?" else "Reset the $camera camera?") },
+                text = {
+                    Text(
+                        "The corner dots go back to where they started" +
+                            (if (added > 0) " and $added added ${if (added == 1) "dot is" else "dots are"} removed." else "."),
+                        textAlign = TextAlign.Start,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (all) vm.resetAll() else vm.resetCamera()
+                        resetting = null
+                    }) { Text("Reset") }
+                },
+                dismissButton = { TextButton(onClick = { resetting = null }) { Text("Keep") } },
+            )
         }
         ExportCard(state, vm)
         Text(
-            "Drag a dot or a square on the picture, or use the arrows. " +
+            "Add dot: tap a spot that looks wrong, then drag the new dot to where that spot belongs. " +
+                "A dot holds its piece of the picture where you put it, and only you move it. " +
+                "The picture between dots bends with them: a few along a line keep it straight. " +
+                "Drag a dot or a square on the picture, or use the arrows. " +
                 (if (state.mode == AlignMode.BOWL) "Drag elsewhere to turn the view round the car and up or down; two fingers zoom and move. Arrows move along the car's own lines, as you see them. "
                 else "Drag the road to move; two fingers zoom. ") +
                 "Where two cameras see the same ground, a double line means they do not fit yet. " +
@@ -719,7 +853,7 @@ private fun ExportCard(state: AlignUiState, vm: AlignViewModel) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Text("Export the dots", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "All 16 dots, for the top view and the 3D bowl, corrected and fisheye." +
+                "Corner dots and added dots, for the top view and the 3D bowl, corrected and fisheye." +
                     if (state.unsaved) " Includes moves not yet saved." else "",
                 fontSize = 12.sp,
                 color = pal.muted.c(),
@@ -771,6 +905,7 @@ private fun ArrowPad(vm: AlignViewModel) {
                                 }
                                 tryAwaitRelease()
                                 repeat.cancel()
+                                vm.keep()
                             })
                         },
                     contentAlignment = Alignment.Center,

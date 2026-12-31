@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,6 +43,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,8 +79,12 @@ internal fun ChartCard(title: String, modifier: Modifier = Modifier, content: @C
         colors = CardDefaults.cardColors(containerColor = p.card.c(), contentColor = p.text.c()),
         border = BorderStroke(1.dp, p.lampOff.c()),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             content()
         }
     }
@@ -87,7 +93,7 @@ internal fun ChartCard(title: String, modifier: Modifier = Modifier, content: @C
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Legend(items: List<Pair<Color, String>>) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
         for ((color, label) in items) Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).background(color, RoundedCornerShape(3.dp)))
             Text(label, fontSize = 12.sp, color = LocalPalette.current.muted.c(), modifier = Modifier.padding(start = 5.dp))
@@ -106,16 +112,21 @@ internal fun ProblemDaysChart(days: List<DayProblems>) {
     var picked by remember(days) { mutableStateOf<Int?>(null) }
     val top = maxOf(days.maxOfOrNull { it.total } ?: 0, 1)
     val total = days.sumOf { it.total }
+    // No empty chart: nothing happened, and one line says so.
+    if (total == 0) {
+        Text("None. All clear.", fontSize = 12.sp, color = p.muted.c(), textAlign = TextAlign.Center)
+        return
+    }
     Text(
         picked?.let { i ->
             val d = days[i]
             val parts = ProblemKind.entries.filter { d.byKind[it.ordinal] > 0 }.joinToString(" · ") { "${DiagnosticsStats.kindName(it)} ${d.byKind[it.ordinal]}" }
             "${day(d.epochDay)}: ${if (d.total == 0) "no problems" else parts}"
-        } ?: if (total == 0) "No problems in these days." else "$total in all, at most $top a day. Tap a day.",
-        fontSize = 13.sp, color = p.muted.c(),
+        } ?: "$total in all, at most $top a day. Tap a day.",
+        fontSize = 12.sp, color = p.muted.c(), textAlign = TextAlign.Center,
     )
     Canvas(
-        Modifier.fillMaxWidth().height(140.dp)
+        Modifier.fillMaxWidth().height(84.dp)
             .semantics { contentDescription = "Problems a day for ${days.size} days: $total in all" }
             .pointerInput(days) {
                 detectTapGestures { at -> picked = (at.x / size.width * days.size).toInt().coerceIn(0, days.size - 1) }
@@ -165,7 +176,7 @@ internal fun MemoryChart(samples: List<MemorySample>) {
     val p = LocalPalette.current
     val colors = seriesColors()
     if (samples.size < 2) {
-        Text("No readings yet. The recorder notes memory every half minute while Kite runs.", fontSize = 13.sp, color = p.muted.c())
+        Text("No readings yet. The recorder notes memory every half minute while Kite runs.", fontSize = 12.sp, color = p.muted.c(), textAlign = TextAlign.Center)
         return
     }
     var picked by remember(samples) { mutableStateOf<Int?>(null) }
@@ -173,11 +184,12 @@ internal fun MemoryChart(samples: List<MemorySample>) {
     val at = samples[picked ?: samples.lastIndex]
     Text(
         "${if (picked == null) "Latest" else moment(at.atMs)}: free ${at.freeMb} MB · Kite ${at.appMb} MB${if (at.low) " · Android was low" else ""}",
-        fontSize = 13.sp, color = p.muted.c(),
+        fontSize = 12.sp, color = p.muted.c(), textAlign = TextAlign.Center,
     )
-    Text("${(top / 1.1f).roundToInt()} MB", fontSize = 11.sp, color = p.muted.c())
+    // The scale's top, at the left where the line it names starts.
+    Text("${(top / 1.1f).roundToInt()} MB", fontSize = 10.sp, color = p.muted.c(), modifier = Modifier.fillMaxWidth())
     Canvas(
-        Modifier.fillMaxWidth().height(130.dp)
+        Modifier.fillMaxWidth().height(84.dp)
             .semantics { contentDescription = "Memory over time: lowest free ${samples.minOf { it.freeMb }} MB" }
             .pointerInput(samples) {
                 awaitEachGesture {
@@ -224,24 +236,27 @@ internal fun RunEndsChart(ends: Map<RunEnd, Int>) {
     val rows = listOf(RunEnd.POWER_OFF, RunEnd.BACKGROUND, RunEnd.UPDATED, RunEnd.CRASH, RunEnd.UNEXPECTED)
     val top = maxOf(ends.values.maxOrNull() ?: 0, 1)
     if (ends.isEmpty()) {
-        Text("Nothing yet: this shows from the second start of Kite.", fontSize = 13.sp, color = p.muted.c())
+        Text("Nothing yet: this shows from the second start of Kite.", fontSize = 12.sp, color = p.muted.c(), textAlign = TextAlign.Center)
         return
     }
-    for (end in rows) {
-        val n = ends[end] ?: 0
-        val bad = end == RunEnd.CRASH || end == RunEnd.UNEXPECTED
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(DiagnosticsStats.endName(end), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(128.dp))
-            Box(Modifier.weight(1f).height(12.dp)) {
-                if (n > 0) {
-                    Box(
-                        Modifier.fillMaxWidth(n.toFloat() / top).fillMaxHeight()
-                            .background(if (bad) p.bad.c() else p.accent.c(), RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)),
-                    )
+    // As wide as is easy to read, in the middle of the card: name, bar, number.
+    Column(Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
+        for (end in rows) {
+            val n = ends[end] ?: 0
+            val bad = end == RunEnd.CRASH || end == RunEnd.UNEXPECTED
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(DiagnosticsStats.endName(end), fontSize = 12.sp, lineHeight = 17.sp, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(116.dp))
+                Box(Modifier.weight(1f).padding(start = 8.dp).height(10.dp)) {
+                    if (n > 0) {
+                        Box(
+                            Modifier.fillMaxWidth(n.toFloat() / top).fillMaxHeight()
+                                .background(if (bad) p.bad.c() else p.accent.c(), RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)),
+                        )
+                    }
                 }
+                Text(n.toString(), fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(34.dp).padding(start = 8.dp))
             }
-            Text(n.toString(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(40.dp).padding(start = 8.dp))
         }
     }
-    Text("\"Switched off\" is normal in a car: the unit loses power with the ignition.", fontSize = 12.sp, color = p.muted.c())
+    Text("\"Switched off\" is normal in a car: the unit loses power with the ignition.", fontSize = 11.sp, color = p.muted.c(), textAlign = TextAlign.Center)
 }

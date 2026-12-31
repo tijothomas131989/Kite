@@ -121,6 +121,9 @@ internal class AlignRenderer {
     private var vbo = 0
     private var frameTex = 0
     private var maskTex = 0
+    /** The added dots' bend (D175), and the placing it holds. */
+    private var bendTex = 0
+    private var bent: ManualAlign.Rig? = null
     private var fbo = 0
     private var target = 0
     private var targetW = 0
@@ -170,6 +173,15 @@ internal class AlignRenderer {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, maskTex)
         GLES30.glUniform1i(loc("uMask"), 1)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bendTex)
+        val bend = shot.rig.bend
+        if (bend != null && shot.rig !== bent) {
+            CameraShader.upload(bend)
+            bent = shot.rig
+        }
+        GLES30.glUniform1i(loc("uBend"), 2)
+        GLES30.glUniform1f(loc("uBent"), if (bend != null) 1f else 0f)
         if (lens != null) {
             fun vec(name: String, v: Point3) = GLES30.glUniform3f(loc(name), v.x, v.y, v.z)
             vec("uEye", lens.eye)
@@ -248,6 +260,8 @@ internal class AlignRenderer {
         GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 0, 0)
         frameTex = texture()
         maskTex = texture()
+        bendTex = texture()
+        CameraShader.storage()
         GLES30.glGenFramebuffers(1, ids, 0); fbo = ids[0]
     }
 
@@ -310,6 +324,7 @@ internal class AlignRenderer {
         display = EGL14.EGL_NO_DISPLAY
         program = 0
         bowlProgram = 0
+        bent = null
     }
 
     private companion object {

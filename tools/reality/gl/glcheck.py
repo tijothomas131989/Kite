@@ -7,6 +7,7 @@ consts=dict(re.findall(r'const val (\w+) = ([\d.]+)f',rig))
 ww=dict(re.findall(r'const val (\w+) = ([\d.]+)f',open(os.path.join(ROOT,'app/src/main/java/app/kite/probe/domain/usecase/WorldWindow.kt')).read()))
 local=dict(re.findall(r'const val (\w+) = (\d+)\n',src)); local.update((k,repr(float(v))) for k,v in re.findall(r'const val (\w+) = ([\d.]+)f\n',src))
 shape=dict(re.findall(r'const val (\w+) = ([\d.]+)f',open(os.path.join(ROOT,'app/src/main/java/app/kite/probe/domain/usecase/SurroundShape.kt')).read()))
+pins=dict(re.findall(r'const val (\w+) = ([\d.]+)f?\n',open(os.path.join(ROOT,'app/src/main/java/app/kite/probe/domain/usecase/PinWarp.kt')).read()))
 # A constant taken from SurroundShape, and the seam the 3D editor takes from the views (CameraShader).
 local.update((k,repr(float(shape[v]))) for k,v in re.findall(r'const val (\w+) = SurroundShape\.(\w+)\n',src))
 seam={k:float(local[k]) for k in ['SEAM_MIN','SEAM_MAX','SEAM_AT','SEAM_RAD','SEAM_HIGH_RAD']}
@@ -17,6 +18,7 @@ def sub(t):
         if e in sh: return sh[e]
         if e.startswith('WorldWindow.'): return repr(float(ww[e.split('.')[1]]))
         if e.startswith('SurroundShape.'): return repr(float(shape[e.split('.')[1]]))
+        if e.startswith('PinWarp.'): return pins[e.split('.')[1]]
         if e=='CameraShader.seamAngle': return repr(seam['SEAM_MIN']+(seam['SEAM_MAX']-seam['SEAM_MIN'])*seam['SEAM_AT'])
         if e.startswith('CameraShader.'): return repr(seam[e.split('.')[1]])
         mm=re.fullmatch(r'QuadRig\.(\w+)(?: ([-+]) ([\d.]+)f)?',e)

@@ -1,6 +1,7 @@
 package app.kite.probe.domain.usecase
 
 import app.kite.probe.domain.model.AlignPicture
+import app.kite.probe.domain.model.AlignPin
 import app.kite.probe.domain.model.CameraAlignment
 import app.kite.probe.domain.model.RoadPoint
 import kotlin.math.abs
@@ -14,6 +15,7 @@ import kotlin.math.sin
  * the four dots of [CameraAlignment]: the perspective warp of the road that takes the starting dots to
  * them. As a warp of the directions seen from the camera it is linear, so it folds into the three
  * vectors the views already use for each camera ([Rig]), and the raw picture has its own matrix.
+ * The dots added inside a picture (D175) then bend where it is read ([PinWarp]).
  */
 object ManualAlign {
     const val CAMERAS = 4
@@ -116,6 +118,8 @@ object ManualAlign {
         val raw = FloatArray(36)
         /** True: the raw fisheye picture is placed, by [raw]. */
         var fisheye = false
+        /** The added dots' bend, a grid of [PinWarp.FLOATS] a camera; null when there are none. */
+        var bend: FloatArray? = null
     }
 
     /** The app's own placing. */
@@ -132,34 +136,160 @@ object ManualAlign {
     fun rig(alignment: CameraAlignment): Rig {
         val out = builtIn()
         out.fisheye = alignment.picture == AlignPicture.FISHEYE
-        val pix = FloatArray(3)
         for (i in 0 until CAMERAS) {
-            val c = QuadRig.CAMS[i]
-            val dots = alignment.quads[i].takeIf { usable(it) } ?: DEFAULTS[i]
-            val cx = c.px.toDouble(); val cy = c.py.toDouble(); val cz = c.pz.toDouble()
-            // Direction from the camera of a road point (x, y, 1), and back.
-            val m = doubleArrayOf(1.0, 0.0, -cx, 0.0, 1.0, -cy, 0.0, 0.0, -cz)
-            val mi = doubleArrayOf(1.0, 0.0, -cx / cz, 0.0, 1.0, -cy / cz, 0.0, 0.0, -1.0 / cz)
-            if (out.fisheye) {
-                // Road to raw pixel: at the starting dots, what the lens shows there.
-                val pixels = DEFAULTS[i].map { p ->
-                    QuadRig.project(c, p.x, p.y, 0f, pix)
-                    RoadPoint(pix[0] - c.offX, pix[1] - c.offY)
-                }
-                val f = homography(dots, pixels) ?: continue
-                val raw = mul(f, mi)
-                for (k in 0 until 9) out.raw[i * 9 + k] = raw[k].toFloat()
-            } else {
-                // Road back to road: a dot shows what the app's own placing shows at its starting point.
-                val g = homography(dots, DEFAULTS[i]) ?: continue
-                val n = mul(mul(m, g), mi)
-                for ((src, dst) in listOf(c.d to out.d, c.r to out.r, c.u to out.u)) {
-                    // Nᵀ × vector.
-                    for (k in 0..2) dst[i * 3 + k] = (n[k] * src[0] + n[3 + k] * src[1] + n[6 + k] * src[2]).toFloat()
-                }
-            }
+            placeCorners(out, i, alignment.quads[i])
+            val warp = warp(out, i, alignment.pins[i]) ?: continue
+            val grid = out.bend ?: FloatArray(CAMERAS * PinWarp.FLOATS).also { out.bend = it }
+            warp.bake(grid, i * PinWarp.FLOATS)
         }
         return out
+    }
+
+    /** Camera [i] of [out] placed by its four corner dots. */
+    private fun placeCorners(out: Rig, i: Int, quad: List<RoadPoint>) {
+        val c = QuadRig.CAMS[i]
+        val dots = quad.takeIf { usable(it) } ?: DEFAULTS[i]
+        val cx = c.px.toDouble(); val cy = c.py.toDouble(); val cz = c.pz.toDouble()
+        // Direction from the camera of a road point (x, y, 1), and back.
+        val m = doubleArrayOf(1.0, 0.0, -cx, 0.0, 1.0, -cy, 0.0, 0.0, -cz)
+        val mi = doubleArrayOf(1.0, 0.0, -cx / cz, 0.0, 1.0, -cy / cz, 0.0, 0.0, -1.0 / cz)
+        if (out.fisheye) {
+            // Road to raw pixel: at the starting dots, what the lens shows there.
+            val pixels = startPixels(i)
+            val f = homography(dots, pixels) ?: return
+            val raw = mul(f, mi)
+            for (k in 0 until 9) out.raw[i * 9 + k] = raw[k].toFloat()
+        } else {
+            // Road back to road: a dot shows what the app's own placing shows at its starting point.
+            val g = homography(dots, DEFAULTS[i]) ?: return
+            val n = mul(mul(m, g), mi)
+            for ((src, dst) in listOf(c.d to out.d, c.r to out.r, c.u to out.u)) {
+                // Nᵀ × vector.
+                for (k in 0..2) dst[i * 3 + k] = (n[k] * src[0] + n[3 + k] * src[1] + n[6 + k] * src[2]).toFloat()
+            }
+        }
+    }
+
+    /** The pixels of camera [i]'s own picture its four corner dots hold. */
+    private fun startPixels(i: Int): List<RoadPoint> {
+        val c = QuadRig.CAMS[i]
+        val pix = FloatArray(3)
+        return DEFAULTS[i].map { p ->
+            QuadRig.project(c, p.x, p.y, 0f, pix)
+            RoadPoint(pix[0] - c.offX, pix[1] - c.offY)
+        }
+    }
+
+    /**
+     * The pixel of camera [i]'s 640×360 picture the corner dots' placing reads at the place
+     * (x, y, z), before the added dots' bend, as the shader does it; false when that place is out
+     * of the lens's sight.
+     */
+    private fun placedPixel(rig: Rig, i: Int, x: Float, y: Float, z: Float, out: FloatArray): Boolean {
+        val c = QuadRig.CAMS[i]
+        val vx = x - c.px; val vy = y - c.py; val vz = z - c.pz
+        if (rig.fisheye) {
+            // Stretched raw picture: road seen from above only, and only in front of the lens.
+            val len = hypot(hypot(vx, vy), vz)
+            if (vz >= 0f || (vx * rig.d[i * 3] + vy * rig.d[i * 3 + 1] + vz * rig.d[i * 3 + 2]) < cos(QuadRig.MAX_THETA) * len) return false
+            val m = rig.raw
+            val o = i * 9
+            val w = m[o + 6] * vx + m[o + 7] * vy + m[o + 8] * vz
+            if (w <= 1e-5f) return false
+            out[0] = (m[o] * vx + m[o + 1] * vy + m[o + 2] * vz) / w
+            out[1] = (m[o + 3] * vx + m[o + 4] * vy + m[o + 5] * vz) / w
+        } else {
+            val o = i * 3
+            val a = vx * rig.r[o] + vy * rig.r[o + 1] + vz * rig.r[o + 2]
+            val b = vx * rig.u[o] + vy * rig.u[o + 1] + vz * rig.u[o + 2]
+            val zz = vx * rig.d[o] + vy * rig.d[o + 1] + vz * rig.d[o + 2]
+            val th = atan2(hypot(a, b), zz)
+            if (th > QuadRig.MAX_THETA) return false
+            val ph = atan2(b, a)
+            out[0] = c.cx + c.f * th * cos(ph); out[1] = c.cy - c.f * th * sin(ph)
+        }
+        return true
+    }
+
+    // ---- added dots (D175) ----
+
+    /** Why the dots of a camera cannot all be held. */
+    enum class DotProblem {
+        /** The bend would fold the picture over itself. */
+        FOLD,
+        /** An added dot's place is out of what the camera shows. */
+        UNSEEN,
+        /** Two dots hold nearly the same spot of the picture. */
+        CLOSE,
+        /** More than [PinWarp.MAX_PINS]. */
+        FULL,
+    }
+
+    private fun inPicture(x: Float, y: Float) = x >= 0f && x <= QuadRig.QUARTER_W && y >= 0f && y <= QuadRig.QUARTER_H
+
+    /**
+     * The bend of camera [i] (already placed by its corners in [rig]) that holds [pins]: at each
+     * added dot's place its own pixel, and at the corner dots no change. Null when there is nothing
+     * to bend. A dot that cannot be held stays saved and is left out.
+     */
+    private fun warp(rig: Rig, i: Int, pins: List<AlignPin>): PinWarp? {
+        if (pins.isEmpty()) return null
+        val corners = startPixels(i)
+        val x = FloatArray(CORNERS + pins.size); val y = FloatArray(x.size)
+        val sx = FloatArray(x.size); val sy = FloatArray(x.size)
+        var n = 0
+        for (p in corners) { x[n] = p.x; y[n] = p.y; n++ }
+        val at = FloatArray(2)
+        for (pin in pins) {
+            if (!placedPixel(rig, i, pin.x, pin.y, pin.z, at) || !inPicture(at[0], at[1])) continue
+            if ((0 until n).any { hypot(x[it] - at[0], y[it] - at[1]) < 1f }) continue
+            x[n] = at[0]; y[n] = at[1]; sx[n] = pin.u - at[0]; sy[n] = pin.v - at[1]; n++
+        }
+        if (n == CORNERS) return null
+        return PinWarp.through(x.copyOf(n), y.copyOf(n), sx.copyOf(n), sy.copyOf(n))
+    }
+
+    /** What keeps camera [i]'s dots, as they now stand, from all being held; null when nothing does. */
+    fun problem(alignment: CameraAlignment, i: Int): DotProblem? {
+        val pins = alignment.pins[i]
+        if (pins.isEmpty()) return null
+        if (pins.size > PinWarp.MAX_PINS) return DotProblem.FULL
+        val rig = builtIn().also { it.fisheye = alignment.picture == AlignPicture.FISHEYE }
+        placeCorners(rig, i, alignment.quads[i])
+        val taken = startPixels(i).toMutableList()
+        val at = FloatArray(2)
+        for (pin in pins) {
+            if (!placedPixel(rig, i, pin.x, pin.y, pin.z, at) || !inPicture(at[0], at[1])) return DotProblem.UNSEEN
+            if (taken.any { hypot(it.x - at[0], it.y - at[1]) < PinWarp.APART }) return DotProblem.CLOSE
+            taken += RoadPoint(at[0], at[1])
+        }
+        val grid = FloatArray(PinWarp.FLOATS)
+        (warp(rig, i, pins) ?: return null).bake(grid, 0)
+        val c = QuadRig.CAMS[i]
+        return if (PinWarp.folds(grid, 0, c.cx, c.cy, QuadRig.MAX_RADIUS)) DotProblem.FOLD else null
+    }
+
+    /**
+     * A new dot for camera [i] at the place (x, y, z): it holds the piece of picture the camera
+     * shows there now, so adding it changes nothing. Null when the camera shows nothing there.
+     */
+    fun pinAt(alignment: CameraAlignment, i: Int, x: Float, y: Float, z: Float): AlignPin? {
+        val rig = builtIn().also { it.fisheye = alignment.picture == AlignPicture.FISHEYE }
+        placeCorners(rig, i, alignment.quads[i])
+        val at = FloatArray(2)
+        if (!placedPixel(rig, i, x, y, z, at) || !inPicture(at[0], at[1])) return null
+        val shift = FloatArray(2)
+        warp(rig, i, alignment.pins[i])?.shift(at[0], at[1], shift)
+        val u = at[0] + shift[0]
+        val v = at[1] + shift[1]
+        return if (shows(i, u, v)) AlignPin(x, y, z, u, v) else null
+    }
+
+    /** True when pixel (u, v) of camera [i]'s 640×360 picture is picture: inside the lens's circle and the quarter. */
+    private fun shows(i: Int, u: Float, v: Float): Boolean {
+        val c = QuadRig.CAMS[i]
+        return u >= 1f && u <= QuadRig.QUARTER_W - 2f && v >= 1f && v <= QuadRig.QUARTER_H - 2f &&
+            hypot(u - c.cx, v - c.cy) <= QuadRig.MAX_RADIUS
     }
 
     private fun mul(a: DoubleArray, b: DoubleArray) = DoubleArray(9) { i ->
@@ -172,32 +302,17 @@ object ManualAlign {
      * does it; false when it cannot. For tests and checks; the views do this on the GPU.
      */
     fun lookup(rig: Rig, i: Int, x: Float, y: Float, z: Float, out: FloatArray): Boolean {
-        val c = QuadRig.CAMS[i]
-        val vx = x - c.px; val vy = y - c.py; val vz = z - c.pz
-        val qx: Float; val qy: Float
-        if (rig.fisheye) {
-            // Stretched raw picture: road seen from above only, and only in front of the lens.
-            val len = hypot(hypot(vx, vy), vz)
-            if (vz >= 0f || (vx * rig.d[i * 3] + vy * rig.d[i * 3 + 1] + vz * rig.d[i * 3 + 2]) < cos(QuadRig.MAX_THETA) * len) return false
-            val m = rig.raw
-            val o = i * 9
-            val w = m[o + 6] * vx + m[o + 7] * vy + m[o + 8] * vz
-            if (w <= 1e-5f) return false
-            qx = (m[o] * vx + m[o + 1] * vy + m[o + 2] * vz) / w
-            qy = (m[o + 3] * vx + m[o + 4] * vy + m[o + 5] * vz) / w
-        } else {
-            val o = i * 3
-            val a = vx * rig.r[o] + vy * rig.r[o + 1] + vz * rig.r[o + 2]
-            val b = vx * rig.u[o] + vy * rig.u[o + 1] + vz * rig.u[o + 2]
-            val zz = vx * rig.d[o] + vy * rig.d[o + 1] + vz * rig.d[o + 2]
-            val th = atan2(hypot(a, b), zz)
-            if (th > QuadRig.MAX_THETA) return false
-            val ph = atan2(b, a)
-            qx = c.cx + c.f * th * cos(ph); qy = c.cy - c.f * th * sin(ph)
+        if (!placedPixel(rig, i, x, y, z, out)) return false
+        var qx = out[0]
+        var qy = out[1]
+        rig.bend?.let { grid ->
+            PinWarp.sample(grid, i * PinWarp.FLOATS, qx, qy, out)
+            qx += out[0]
+            qy += out[1]
         }
+        val c = QuadRig.CAMS[i]
         out[0] = qx + c.offX; out[1] = qy + c.offY
-        return qx >= 1f && qx <= QuadRig.QUARTER_W - 2f && qy >= 1f && qy <= QuadRig.QUARTER_H - 2f &&
-            hypot(qx - c.cx, qy - c.cy) <= QuadRig.MAX_RADIUS
+        return shows(i, qx, qy)
     }
 
     // ---- saving ----
@@ -214,6 +329,16 @@ object ManualAlign {
         }
         return quad.takeIf { usable(it) }
     }
+
+    /** A camera's added dots as text, "x,y,z,u,v" each, to the tenth of a millimetre. */
+    fun encodePins(pins: List<AlignPin>): String =
+        pins.joinToString(" ") { "${round4(it.x)},${round4(it.y)},${round4(it.z)},${round4(it.u)},${round4(it.v)}" }
+
+    /** The dots back from [encodePins]'s text; a piece that is not five numbers is skipped. */
+    fun decodePins(text: String): List<AlignPin> = text.trim().split(' ').mapNotNull { dot ->
+        val n = dot.split(',').mapNotNull { it.toFloatOrNull()?.takeIf(Float::isFinite) }
+        if (n.size == 5) AlignPin(n[0], n[1], n[2], n[3], n[4]) else null
+    }.take(PinWarp.MAX_PINS)
 
     private fun round4(v: Float) = Math.round(v * 10000f) / 10000f
 }
