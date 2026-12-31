@@ -994,6 +994,30 @@ private class RealityThread(
         tri()
         curStat = next
         statsReady = true
+        logStats()
+    }
+
+    private var statPasses = 0
+
+    /**
+     * The first, 10th and 30th colour matching, with what the four pictures hold at their middles,
+     * into the log: a black or odd picture on some device then explains itself in the report.
+     */
+    private fun logStats() {
+        statPasses++
+        if (statPasses != 1 && statPasses != 10 && statPasses != 30) return
+        val px = ByteBuffer.allocateDirect(4 * 8).order(ByteOrder.nativeOrder())
+        GLES30.glReadPixels(0, 0, 4, 2, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, px)
+        val gains = (0 until 4).joinToString(" ") { i -> (0..3).joinToString(",") { k -> "${px.get(16 + i * 4 + k).toInt() and 255}" } }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, frameFbo)
+        val one = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder())
+        val middles = listOf(1 to 1, 3 to 1, 1 to 3, 3 to 3).joinToString(" ") { (x, y) ->
+            one.position(0)
+            GLES30.glReadPixels(FRAME_W * x / 4, FRAME_H * y / 4, 1, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, one)
+            (0..2).joinToString(",") { k -> "${one.get(k).toInt() and 255}" }
+        }
+        val error = GLES30.glGetError()
+        AppLog.i("reality", "Colour matching $statPasses: gains $gains; pictures $middles; gl 0x${Integer.toHexString(error)}")
     }
 
     /** Where the seam between cameras runs from each corner, and the exposure across it (D130). */

@@ -198,10 +198,9 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
     }
 
     var asking by remember { mutableStateOf(false) }
-    var savedSome by rememberSaveable { mutableStateOf(false) }
     fun leave() {
         vm.close()
-        onClose(savedSome)
+        onClose(false)
     }
     val back = { if (now.unsaved) asking = true else leave() }
     BackHandler { back() }
@@ -221,7 +220,6 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
                     Button(
                         onClick = {
                             vm.save()
-                            savedSome = true
                             vm.close()
                             onClose(true)
                         },

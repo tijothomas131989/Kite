@@ -191,6 +191,8 @@ esac
 # and the editor waits for a parked car). Buttons are found by name, so the layout can change.
 tap() { # text or description, times
   local at
+  # The emulator's software GPU can be slow enough for Android to offer to close the app: wait it out.
+  [ "$1" = Wait ] || tap Wait > /dev/null 2>&1 || true
   timeout 30 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
   at=$(timeout 15 adb exec-out cat /sdcard/ui.xml | python3 -c '
 import re,sys
@@ -226,6 +228,7 @@ case "$KIND" in
       tap "Save and use" && up && sleep 10 && grab 55-reality-align-after
       down; tap "My alignment" && up && sleep 8 && grab 56-reality-align-off
       timeout 15 adb logcat -d -s Kite/align:I Kite/reality:I | tail -n 20
+      timeout 15 adb logcat -d | grep -E "ANR in|Input dispatching timed out|Skipped [0-9]+ frames" | tail -n 8
       adb shell am force-stop $PKG
       adb shell am start -W -n "$ACT" > /dev/null
       sleep 5
