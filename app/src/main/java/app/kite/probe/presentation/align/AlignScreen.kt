@@ -226,6 +226,7 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
     ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             val wide = maxWidth > maxHeight
+            val below = maxHeight * 0.48f
             val picture: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier) {
                     Box(
@@ -264,7 +265,7 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
             } else {
                 Column(Modifier.fillMaxSize()) {
                     picture(Modifier.fillMaxWidth().weight(1f))
-                    Panel(state, vm, close.shown, Modifier.fillMaxWidth().height(maxHeight * 0.48f).verticalScroll(rememberScrollState()))
+                    Panel(state, vm, close.shown, Modifier.fillMaxWidth().height(below).verticalScroll(rememberScrollState()))
                 }
             }
         }

@@ -37,8 +37,8 @@ internal suspend fun alignFrame(context: Context, uri: Uri, atMs: Long): Bitmap?
         r.setDataSource(context, uri)
         val f = r.getFrameAtTime(atMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST) ?: return@withContext null
         val soft = if (f.config == Bitmap.Config.ARGB_8888) f else f.copy(Bitmap.Config.ARGB_8888, false)
-        if (soft.width == QuadRig.FRAME_W && soft.height == QuadRig.FRAME_H) soft
-        else Bitmap.createScaledBitmap(soft, QuadRig.FRAME_W, QuadRig.FRAME_H, true)
+        val w = QuadRig.FRAME_W.toInt(); val h = QuadRig.FRAME_H.toInt()
+        if (soft.width == w && soft.height == h) soft else Bitmap.createScaledBitmap(soft, w, h, true)
     } catch (e: Exception) {
         AppLog.i("align", "Frame at $atMs ms not read: ${e.javaClass.simpleName}: ${e.message}")
         null
