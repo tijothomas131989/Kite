@@ -938,6 +938,13 @@ private class RealityThread(
         val unit = st[0]
         GLES30.glActiveTexture(GLES30.GL_TEXTURE3); GLES30.glGetIntegerv(GLES30.GL_TEXTURE_BINDING_2D, st, 0)
         AppLog.i("reality", "PROBE uStats loc ${realProg.loc("uStats")} unit $unit unit3 ${st[0]} stats ${statTex[curStat]}")
+        val seen = (1..4).joinToString(" ; ") { n -> realProg.float("uProbe", n.toFloat()); tri(); at() }
+        realProg.float("uProbe", 0f)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+        val tp = IntArray(4)
+        GLES30.glGetTexParameteriv(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, tp, 0)
+        GLES30.glGetTexParameteriv(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, tp, 1)
+        AppLog.i("reality", "PROBE shader reads fetch;sample;grade;math = $seen filters ${tp[0]},${tp[1]}")
         realProg.float("uGrade", 0f); tri()
         val plain = at()
         val v = IntArray(1)
@@ -2215,6 +2222,7 @@ ${CAMS}
 uniform vec3 uFw, uRt, uUp;
 uniform vec2 uHalf;
 uniform vec4 uMain;
+uniform float uProbe;
 in vec2 vUv;
 out vec4 o;
 // Camera i's picture straight along d: a turn of the eye only, so nothing need be known of how far
@@ -2255,6 +2263,11 @@ void main() {
         if (fw > 0.0) { sum += (1.0 - w) * fill / fw; w = 1.0; }
     }
     o = vec4(w > 0.0 ? sum / w : vec3(0.07, 0.08, 0.1), 1.0);
+    // TEMPORARY probe: what this shader reads of the matching values.
+    if (uProbe > 0.5) o = vec4(texelFetch(uStats, ivec2(0, 1), 0).rgb, 1.0);
+    if (uProbe > 1.5) o = vec4(texture(uStats, vec2(0.125, 0.75)).rgb, 1.0);
+    if (uProbe > 2.5) o = vec4(uGrade, balanceWith(texelFetch(uStats, ivec2(0, 1), 0), vec3(0.5)).rg, 1.0);
+    if (uProbe > 3.5) o = vec4(balanceWith(vec4(0.2, 0.2, 0.2, 0.0), vec3(0.5)), 1.0);
 }
 """
 
