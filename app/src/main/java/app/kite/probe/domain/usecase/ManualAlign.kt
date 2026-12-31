@@ -25,12 +25,15 @@ object ManualAlign {
     /** A side of a camera's picture is at least this long, metres. */
     const val MIN_SIDE_M = 0.3f
 
-    /** Where the dots start: well inside each camera's view, clear of our car. Seen from above, front up. */
+    /**
+     * Where the dots start: well inside each camera's view, clear of our car, and near enough
+     * (4 m at most) for the picture to still show the road's grain. Seen from above, front up.
+     */
     val DEFAULTS: List<List<RoadPoint>> = listOf(
-        listOf(RoadPoint(-2.4f, 5.5f), RoadPoint(2.4f, 5.5f), RoadPoint(1.6f, 2.5f), RoadPoint(-1.6f, 2.5f)),
-        listOf(RoadPoint(-1.6f, -2.5f), RoadPoint(1.6f, -2.5f), RoadPoint(2.4f, -5.5f), RoadPoint(-2.4f, -5.5f)),
-        listOf(RoadPoint(-3.2f, 2.2f), RoadPoint(-1.2f, 2.2f), RoadPoint(-1.2f, -2.2f), RoadPoint(-3.2f, -2.2f)),
-        listOf(RoadPoint(1.2f, 2.2f), RoadPoint(3.2f, 2.2f), RoadPoint(3.2f, -2.2f), RoadPoint(1.2f, -2.2f)),
+        listOf(RoadPoint(-2.2f, 4.0f), RoadPoint(2.2f, 4.0f), RoadPoint(1.4f, 2.5f), RoadPoint(-1.4f, 2.5f)),
+        listOf(RoadPoint(-1.4f, -2.5f), RoadPoint(1.4f, -2.5f), RoadPoint(2.2f, -4.0f), RoadPoint(-2.2f, -4.0f)),
+        listOf(RoadPoint(-2.6f, 1.7f), RoadPoint(-1.2f, 1.7f), RoadPoint(-1.2f, -1.7f), RoadPoint(-2.6f, -1.7f)),
+        listOf(RoadPoint(1.2f, 1.7f), RoadPoint(2.6f, 1.7f), RoadPoint(2.6f, -1.7f), RoadPoint(1.2f, -1.7f)),
     )
 
     /** The cameras that share ground with camera i: its neighbours round the car. */
@@ -241,7 +244,7 @@ data class TopView(val x: Float, val y: Float, val mpp: Float) {
         const val MAX_MPP = 0.05f
 
         /** A view that shows [span] metres across the smaller side of a picture of this size, round the car. */
-        fun fitting(width: Float, height: Float, span: Float = 13f): TopView =
+        fun fitting(width: Float, height: Float, span: Float = 10f): TopView =
             TopView(0f, 0f, (span / minOf(width, height).coerceAtLeast(1f)).coerceIn(MIN_MPP, MAX_MPP))
     }
 }

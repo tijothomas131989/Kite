@@ -18,8 +18,8 @@ enum class AlignShow { ALL, NEIGHBOURS, ALONE }
 /** The steps the arrows move a dot by, with the road the close-up shows at each. */
 enum class AlignStep(val metres: Float, val closeSpan: Float, val label: String) {
     FINE(0.001f, 0.4f, "1 mm"),
-    MIDDLE(0.01f, 0.8f, "1 cm"),
-    COARSE(0.05f, 2.0f, "5 cm"),
+    MIDDLE(0.01f, 1.0f, "1 cm"),
+    COARSE(0.05f, 2.5f, "5 cm"),
 }
 
 data class AlignUiState(

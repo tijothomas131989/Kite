@@ -76,6 +76,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -205,12 +206,18 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
     val back = { if (now.unsaved) asking = true else leave() }
     BackHandler { back() }
 
+    val screen = LocalConfiguration.current
+    val landscape = screen.screenWidthDp > screen.screenHeightDp
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Adjust cameras", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
                 actions = {
+                    if (landscape) {
+                        PictureChips(state, vm)
+                        Box(Modifier.width(16.dp))
+                    }
                     Button(
                         onClick = {
                             vm.save()
@@ -225,7 +232,7 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
         },
     ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-            val wide = maxWidth > maxHeight
+            val wide = landscape
             val below = maxHeight * 0.48f
             val picture: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier) {
@@ -260,12 +267,12 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
                     picture(Modifier.weight(1f))
-                    Panel(state, vm, close.shown, Modifier.width(372.dp).verticalScroll(rememberScrollState()))
+                    Panel(state, vm, close.shown, pictureChips = false, Modifier.width(372.dp).verticalScroll(rememberScrollState()))
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
                     picture(Modifier.fillMaxWidth().weight(1f))
-                    Panel(state, vm, close.shown, Modifier.fillMaxWidth().height(below).verticalScroll(rememberScrollState()))
+                    Panel(state, vm, close.shown, pictureChips = true, Modifier.fillMaxWidth().height(below).verticalScroll(rememberScrollState()))
                 }
             }
         }
@@ -397,17 +404,23 @@ private fun hitTest(state: AlignUiState, at: Offset, w: Float, h: Float, grab: F
     return best
 }
 
+/** Which picture the dots place: the lens curve taken out, or the raw fisheye. */
+@Composable
+private fun PictureChips(state: AlignUiState, vm: AlignViewModel) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = state.draft.picture == AlignPicture.CORRECTED, onClick = { vm.picture(AlignPicture.CORRECTED) }, label = { Text("Corrected view") })
+        FilterChip(selected = state.draft.picture == AlignPicture.FISHEYE, onClick = { vm.picture(AlignPicture.FISHEYE) }, label = { Text("Fisheye view") })
+    }
+}
+
 /** The choices, the selected dot close up with its arrows, and the resets. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Panel(state: AlignUiState, vm: AlignViewModel, close: ImageBitmap?, modifier: Modifier) {
+private fun Panel(state: AlignUiState, vm: AlignViewModel, close: ImageBitmap?, pictureChips: Boolean, modifier: Modifier) {
     val pal = LocalPalette.current
-    Column(modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = state.draft.picture == AlignPicture.CORRECTED, onClick = { vm.picture(AlignPicture.CORRECTED) }, label = { Text("Corrected view") })
-            FilterChip(selected = state.draft.picture == AlignPicture.FISHEYE, onClick = { vm.picture(AlignPicture.FISHEYE) }, label = { Text("Fisheye view") })
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (pictureChips) PictureChips(state, vm)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             CAMERA_NAMES.forEachIndexed { i, name ->
                 FilterChip(
                     selected = state.camera == i,
@@ -417,13 +430,8 @@ private fun Panel(state: AlignUiState, vm: AlignViewModel, close: ImageBitmap?, 
                 )
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((show, label) in listOf(AlignShow.ALL to "All four", AlignShow.NEIGHBOURS to "With neighbours", AlignShow.ALONE to "Alone")) {
-                FilterChip(selected = state.show == show, onClick = { vm.show(show) }, label = { Text(label) })
-            }
-        }
         Card(colors = CardDefaults.cardColors(containerColor = pal.card.c()), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(10.dp)) {
+            Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                 Text("${CAMERA_NAMES[state.camera]} camera, ${HANDLE_NAMES[state.handle]}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 val p = state.selected
                 Text(
@@ -432,8 +440,9 @@ private fun Panel(state: AlignUiState, vm: AlignViewModel, close: ImageBitmap?, 
                     fontFamily = FontFamily.Monospace,
                     color = pal.muted.c(),
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    Box(Modifier.size(168.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF12141A))) {
+                // The close-up and its arrows side by side, so both are on the car unit's screen.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    Box(Modifier.size(156.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF12141A))) {
                         close?.let { Image(it, contentDescription = "Close-up round the selected dot", modifier = Modifier.fillMaxSize()) }
                         Canvas(Modifier.fillMaxSize()) {
                             // The window is still; the dot moves in it.
@@ -447,7 +456,7 @@ private fun Panel(state: AlignUiState, vm: AlignViewModel, close: ImageBitmap?, 
                             drawCircle(color, radius = 5.dp.toPx(), center = o, style = Stroke(1.5.dp.toPx()))
                         }
                         Text(
-                            "${metres(state.step.closeSpan).trimEnd('0').trimEnd('.')} m across",
+                            "${String.format(Locale.ROOT, "%.1f", state.step.closeSpan)} m across",
                             fontSize = 11.sp,
                             color = Color.White,
                             modifier = Modifier.align(Alignment.BottomStart).padding(4.dp),
@@ -455,10 +464,15 @@ private fun Panel(state: AlignUiState, vm: AlignViewModel, close: ImageBitmap?, 
                     }
                     ArrowPad(vm)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Step", fontSize = 14.sp)
                     for (step in AlignStep.entries) FilterChip(selected = state.step == step, onClick = { vm.step(step) }, label = { Text(step.label) })
                 }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((show, label) in listOf(AlignShow.ALL to "All four", AlignShow.NEIGHBOURS to "With neighbours", AlignShow.ALONE to "Alone")) {
+                FilterChip(selected = state.show == show, onClick = { vm.show(show) }, label = { Text(label) })
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -473,6 +487,7 @@ private fun Panel(state: AlignUiState, vm: AlignViewModel, close: ImageBitmap?, 
                 "A camera shows about 1.5 cm of road per pixel at 3 m, so 1 mm steps are finer than what can be seen.",
             fontSize = 12.sp,
             color = pal.muted.c(),
+            modifier = Modifier.padding(bottom = 8.dp),
         )
     }
 }
@@ -490,12 +505,12 @@ private fun ArrowPad(vm: AlignViewModel) {
         for (row in rows) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (key in row) {
                 if (key == null) {
-                    Box(Modifier.size(52.dp))
+                    Box(Modifier.size(48.dp))
                     continue
                 }
                 val (sign, dir, name) = key
                 Box(
-                    Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+                    Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
                         .semantics { contentDescription = name }
                         .pointerInput(dir) {
                             detectTapGestures(onPress = {

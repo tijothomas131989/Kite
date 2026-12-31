@@ -187,7 +187,7 @@ case "$KIND" in
 esac
 
 # The camera alignment editor (D168) on the development clip: its layout on the car unit's size and
-# a phone, a dot moved with the arrows, saved, and the reality view after. No demo car (it moves,
+# a phone, and the 3D view before and after. No demo car (it moves,
 # and the editor waits for a parked car). Buttons are found by name, so the layout can change.
 tap() { # text or description, times
   local at
@@ -209,14 +209,22 @@ case "$KIND" in
     if [ -f "$CLIP" ] && timeout 120 adb push "$CLIP" /data/local/tmp/footage.mp4 > /dev/null \
       && timeout 30 adb shell run-as $PKG mkdir -p files/shot \
       && timeout 60 adb shell run-as $PKG cp /data/local/tmp/footage.mp4 files/shot/footage.mp4; then
-      adb logcat -c || true
-      timeout 60 adb shell am start -S -W -n "$ACT" --es shot_screen REALITY --es shot_footage shot/footage.mp4 \
-        --ef shot_reality_scale 0.25 --ez shot_align true > /dev/null || echo "am start did not return"
-      sleep 25
-      timeout 30 adb exec-out screencap -p > "$OUT/50-reality-align.png"
-      echo "shot 50-reality-align"
-      tap "Right" 1 && tap "Up" 20 && sleep 4 && timeout 30 adb exec-out screencap -p > "$OUT/51-reality-align-moved.png"
-      tap "Save and use" && sleep 12 && timeout 30 adb exec-out screencap -p > "$OUT/52-reality-align-saved.png"
+      # Plays to 8 s and pauses; then the 3D view as the app places the cameras (before), the editor,
+      # a camera moved and saved (after), and "My alignment" off again (compare).
+      adb shell am force-stop $PKG
+      reality_at 50-reality-align-real 8.0 --es shot_footage shot/footage.mp4 --ef shot_reality_scale 0.25
+      SIZE=$(adb shell wm size | tr -d '\r' | awk -F'[ x]' '/size/{a=$3; b=$4} END{print (a>b)?a" "b:b" "a}')
+      [ "$KIND" = phone ] && SIZE=$(echo "$SIZE" | awk '{print $2" "$1}')
+      read -r W H <<< "$SIZE"
+      down() { timeout 20 adb shell input swipe $((W / 8)) $((H * 4 / 5)) $((W / 8)) $((H / 5)) 600; sleep 2; }
+      up() { for _ in 1 2; do timeout 20 adb shell input swipe $((W / 8)) $((H / 3)) $((W / 8)) $((H * 9 / 10)) 300; sleep 1; done; sleep 2; }
+      grab() { timeout 30 adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
+      down; tap "3D drone view" && up && sleep 6 && grab 51-reality-align-before
+      down; tap "Adjust cameras" && sleep 10 && grab 52-reality-align-editor
+      tap "Right" && tap "Up" 20 && sleep 4 && grab 53-reality-align-moved
+      tap "Fisheye view" && sleep 4 && grab 54-reality-align-fisheye && tap "Corrected view" && sleep 1
+      tap "Save and use" && up && sleep 10 && grab 55-reality-align-after
+      down; tap "My alignment" && up && sleep 8 && grab 56-reality-align-off
       timeout 15 adb logcat -d -s Kite/align:I Kite/reality:I | tail -n 20
       adb shell am force-stop $PKG
       adb shell am start -W -n "$ACT" > /dev/null

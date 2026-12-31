@@ -78,7 +78,7 @@ class ManualAlignTest {
         val q = ManualAlign.DEFAULTS[0]
         val middle = ManualAlign.handle(q, 4)
         assertEquals(0f, middle.x, 1e-6f)
-        assertEquals(5.5f, middle.y, 1e-6f)
+        assertEquals(4.0f, middle.y, 1e-6f)
         val moved = ManualAlign.move(q, 4, 0.1f, 0.2f)
         assertEquals(RoadPoint(q[0].x + 0.1f, q[0].y + 0.2f), moved[0])
         assertEquals(RoadPoint(q[1].x + 0.1f, q[1].y + 0.2f), moved[1])
