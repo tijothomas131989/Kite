@@ -442,7 +442,7 @@ data class TopView(val x: Float, val y: Float, val mpp: Float) {
         const val MAX_MPP = 0.05f
 
         /** A view that shows [span] metres across the smaller side of a picture of this size, round the car. */
-        fun fitting(width: Float, height: Float, span: Float = 14f): TopView =
+        fun fitting(width: Float, height: Float, span: Float = 17f): TopView =
             TopView(0f, 0f, (span / minOf(width, height).coerceAtLeast(1f)).coerceIn(MIN_MPP, MAX_MPP))
     }
 }
