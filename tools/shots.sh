@@ -186,8 +186,8 @@ case "$KIND" in
     ;;
 esac
 
-# The camera alignment editor (D168) on the development clip: its layout on the car unit's size and
-# a phone, and the 3D view before and after. No demo car (it moves,
+# The camera alignment editor (D168) on the development clip: the real view, then the editor's layout
+# on the car unit's size and a phone, a camera moved, saved and read back. No demo car (it moves,
 # and the editor waits for a parked car). Buttons are found by name, so the layout can change.
 tap() { # text or description, times
   local at
@@ -222,17 +222,21 @@ case "$KIND" in
       down() { timeout 20 adb shell input swipe $((W / 8)) $((H * 4 / 5)) $((W / 8)) $((H / 5)) 600; sleep 2; }
       up() { for _ in 1 2; do timeout 20 adb shell input swipe $((W / 8)) $((H / 3)) $((W / 8)) $((H * 9 / 10)) 300; sleep 1; done; sleep 2; }
       grab() { timeout 30 adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
-      # The editor over the real view (cheap to draw), then the 3D view with the moved camera and
-      # with "My alignment" off again.
+      # The editor over the real view (cheap to draw): a moved camera, the fisheye picture, saved, and
+      # the editor again after a restart. The 3D drone view is left out: a frame of it takes seconds on
+      # the emulator's software GPU and the app stops answering.
       down; tap "Adjust cameras" && sleep 10 && grab 52-reality-align-editor
       tap "Right" && tap "Up" 20 && sleep 4 && grab 53-reality-align-moved
       tap "Fisheye view" && sleep 4 && grab 54-reality-align-fisheye && tap "Corrected view" && sleep 1
-      tap "Save and use" && sleep 20 && up && sleep 20 && grab 55-reality-align-after
-      down; tap "My alignment" && sleep 5 && up && sleep 20 && grab 56-reality-align-off
+      tap "Save and use" && sleep 2
+      timeout 30 adb shell am force-stop $PKG
+      timeout 60 adb shell am start -W -n "$ACT" --es shot_screen REALITY --es shot_footage shot/footage.mp4 --ez shot_align true > /dev/null || echo "am start did not return"
+      sleep 25
+      tap "Right" && sleep 4 && grab 55-reality-align-reopened
       timeout 15 adb logcat -d -s Kite/align:I Kite/reality:I | tail -n 20
       timeout 15 adb logcat -d | grep -E "ANR in|Input dispatching timed out|Skipped [0-9]+ frames" | tail -n 8
-      adb shell am force-stop $PKG
-      adb shell am start -W -n "$ACT" > /dev/null
+      timeout 30 adb shell am force-stop $PKG
+      timeout 60 adb shell am start -W -n "$ACT" > /dev/null || echo "am start did not return"
       sleep 5
     else
       echo "::warning::No clip, no alignment screenshots"

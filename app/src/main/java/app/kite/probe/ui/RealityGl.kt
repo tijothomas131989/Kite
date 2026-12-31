@@ -933,6 +933,11 @@ private class RealityThread(
             return (0..3).joinToString(",") { k -> "${one.get(k).toInt() and 255}" }
         }
         val graded = at()
+        val st = IntArray(1)
+        GLES30.glGetUniformiv(realProg.id, realProg.loc("uStats"), st, 0)
+        val unit = st[0]
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE3); GLES30.glGetIntegerv(GLES30.GL_TEXTURE_BINDING_2D, st, 0)
+        AppLog.i("reality", "PROBE uStats loc ${realProg.loc("uStats")} unit $unit unit3 ${st[0]} stats ${statTex[curStat]}")
         realProg.float("uGrade", 0f); tri()
         val plain = at()
         val v = IntArray(1)
@@ -2098,7 +2103,12 @@ vec3 gradeBy(sampler2D st, int i, vec3 c) {
     if (uGrade > 0.5) c = balanceWith(texelFetch(st, ivec2(i, 1), 0), c);
     return look(c);
 }
-vec3 grade(int i, vec3 c) { return gradeBy(uStats, i, c); }
+// Reads uStats itself rather than handing the sampler on: on the CI emulator that hand-over
+// read the wrong texture and painted the graded picture black.
+vec3 grade(int i, vec3 c) {
+    if (uGrade > 0.5) c = balanceWith(texelFetch(uStats, ivec2(i, 1), 0), c);
+    return look(c);
+}
 // The lenses darken towards their rim (D122, measured on clips A, B and C: the same ground spot seen
 // by one camera at two angles off its axis): 0.90 at 60°, 0.81 at 75°, 0.68 at 92°. Undone here, so
 // the road beside the car (seen at the rim, and kept as the sharpest view) is not darker than ahead.
