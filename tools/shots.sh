@@ -237,6 +237,10 @@ case "$KIND" in
       # The 3D bowl mode (D171): turned to the right camera, a dot moved there, then the front.
       tap "3D bowl" && sleep 8 && grab 56-reality-align-bowl
       tap "Front" && sleep 6 && tap "Up" 10 && sleep 6 && grab 57-reality-align-bowl-front
+      # The export of the dots (D174), at the foot of the panel.
+      for _ in 1 2; do timeout 20 adb shell input swipe $((W - 40)) $((H * 4 / 5)) $((W - 40)) $((H / 4)) 400; sleep 2; done
+      tap "Copy" && sleep 3; grab 57b-reality-align-export
+      for _ in 1 2 3; do timeout 20 adb shell input swipe $((W - 40)) $((H * 2 / 5)) $((W - 40)) $((H * 9 / 10)) 300; sleep 1; done
       tap "Top view" && sleep 4
       # Saving switches to the 3D view, which can take the phone emulator itself down: the saved
       # settings are read back on the car unit's size only.

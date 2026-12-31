@@ -1,8 +1,13 @@
 package app.kite.probe.presentation.align
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -86,6 +91,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.kite.probe.domain.model.AlignPicture
 import app.kite.probe.domain.model.RoadPoint
@@ -101,6 +107,11 @@ import app.kite.probe.ui.AlignShot
 import app.kite.probe.ui.LocalPalette
 import app.kite.probe.ui.alignFrame
 import app.kite.probe.ui.c
+import app.kite.probe.ui.launchSafely
+import app.kite.probe.ui.safeShare
+import java.io.File
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -652,6 +663,7 @@ private fun Panel(state: AlignUiState, vm: AlignViewModel, close: ImageBitmap?, 
             OutlinedButton(onClick = vm::resetCamera) { Text("Reset ${CAMERA_NAMES[state.camera].lowercase(Locale.ROOT)}") }
             OutlinedButton(onClick = vm::resetAll) { Text("Reset all") }
         }
+        ExportCard(state, vm)
         Text(
             "Drag a dot or a square on the picture, or use the arrows. " +
                 (if (state.mode == AlignMode.BOWL) "Drag elsewhere to turn the view round the car and up or down; two fingers zoom and move. Arrows move along the car's own lines, as you see them. "
@@ -663,6 +675,67 @@ private fun Panel(state: AlignUiState, vm: AlignViewModel, close: ImageBitmap?, 
             color = pal.muted.c(),
             modifier = Modifier.padding(bottom = 8.dp),
         )
+    }
+}
+
+/**
+ * The dots as a file to send: the same dots serve the top view and the 3D bowl. Apart from the
+ * diagnostics report on purpose (owner, D174).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExportCard(state: AlignUiState, vm: AlignViewModel) {
+    val container = LocalAppContainer.current
+    val context = LocalContext.current
+    val pal = LocalPalette.current
+    var message by remember { mutableStateOf<String?>(null) }
+    fun text() = vm.export(container.diagnostics.about(), LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT)))
+    fun fileName() = "kite-alignment-${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm", Locale.ROOT))}.json"
+
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val ok = runCatching { context.contentResolver.openOutputStream(uri)!!.use { it.write(text().toByteArray()) } }.isSuccess
+            message = if (ok) "File saved." else "The file could not be saved."
+        }
+    }
+
+    fun share() {
+        // The same folder and provider as the reports (res/xml/file_paths.xml).
+        val sent = runCatching {
+            val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+            val file = File(dir, fileName()).apply { writeText(text()) }
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
+            val send = Intent(Intent.ACTION_SEND)
+                .setType("application/json")
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .putExtra(Intent.EXTRA_SUBJECT, "Kite camera alignment")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            safeShare(context, send, "Share the alignment file")
+        }
+        message = if (sent.isSuccess) null else "The file could not be written."
+    }
+
+    Card(colors = CardDefaults.cardColors(containerColor = pal.card.c()), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text("Export the dots", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "All 16 dots, for the top view and the 3D bowl, corrected and fisheye." +
+                    if (state.unsaved) " Includes moves not yet saved." else "",
+                fontSize = 12.sp,
+                color = pal.muted.c(),
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { share() }) { Text("Share") }
+                OutlinedButton(onClick = { save.launchSafely(context, fileName(), "saving a file") }) { Text("Save file") }
+                OutlinedButton(onClick = {
+                    val ok = runCatching {
+                        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Kite alignment", text()))
+                    }.isSuccess
+                    message = if (ok) "Copied." else "This device could not copy it."
+                }) { Text("Copy") }
+            }
+            message?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+        }
     }
 }
 

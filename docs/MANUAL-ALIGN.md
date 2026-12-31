@@ -82,4 +82,9 @@ picture, not a placing on the road, so they are not changed.
 - Card: the selected dot close up (this camera over its neighbour, half and half, with a cross), its
   x and y, 8 arrows, step 1 mm / 1 cm / 5 cm, reset dot.
 - Save and use · reset this camera · reset all. Leaving with unsaved moves asks first.
+- **Export the dots** (D174): share, save or copy a small JSON file with the dots on screen (corrected
+  and fisheye, the same for top view and 3D bowl), the starting dots and the app version, so a good
+  placing can be built into a later version. It is not part of the diagnostics report. When building
+  it in: keep the starting dots as the warp's reference (`ManualAlign.DEFAULTS`) and ship the placed
+  dots as the dots.
 - On the reality view, **My alignment** on/off compares the two.

@@ -5,6 +5,7 @@ import app.kite.probe.domain.model.AlignPicture
 import app.kite.probe.domain.model.CameraAlignment
 import app.kite.probe.domain.model.RoadPoint
 import app.kite.probe.domain.repository.AlignmentStore
+import app.kite.probe.domain.usecase.AlignExport
 import app.kite.probe.domain.usecase.ManualAlign
 import app.kite.probe.domain.usecase.OrbitView
 import app.kite.probe.domain.usecase.TopView
@@ -156,4 +157,7 @@ class AlignViewModel(private val store: AlignmentStore) : ViewModel() {
     }
 
     fun view(view: TopView) = _state.update { it.copy(view = view) }
+
+    /** The dots on the screen, saved or not, as a file's text (see [AlignExport]). */
+    fun export(about: String, at: String): String = AlignExport.text(_state.value.draft, about, at)
 }
