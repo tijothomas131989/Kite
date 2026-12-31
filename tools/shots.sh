@@ -234,7 +234,9 @@ case "$KIND" in
       down; tap "Adjust cameras" && sleep 10 && grab 52-reality-align-editor
       timeout 15 adb logcat -d -s Kite/align:I Kite/footage:I | tail -n 25
       tap "Right" && tap "Up" 20 && sleep 4 && grab 53-reality-align-moved
-      # A dot added inside the right camera's picture, about 1.9 m right of the car, then dragged (D175).
+      # A dot added inside the right camera's picture, about 1.9 m right of the car, then dragged
+      # (D175); then the dot at the top of that camera's outline, 5.8 m out, pulled in (D180). The
+      # top view shows 14 m across its smaller side, the car in its middle.
       if tap "＋ Add dot"; then
         read -r PX PY SPAN <<< "$(timeout 15 adb exec-out cat /sdcard/ui.xml | python3 -c '
 import re,sys
@@ -244,11 +246,16 @@ for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
         x0,y0,x1,y1=map(int,re.findall(r"\d+", a["bounds"]))
         print((x0+x1)//2,(y0+y1)//2,min(x1-x0,y1-y0)); break')"
         if [ -n "${SPAN:-}" ]; then
-          timeout 15 adb shell input tap $((PX + SPAN * 19 / 100)) $PY; sleep 3
-          timeout 20 adb shell input swipe $((PX + SPAN * 19 / 100)) $PY $((PX + SPAN * 19 / 100)) $((PY - SPAN / 20)) 900
+          AT=$((PX + SPAN * 136 / 1000))
+          timeout 15 adb shell input tap $AT $PY; sleep 3
+          timeout 20 adb shell input swipe $AT $PY $AT $((PY - SPAN / 28)) 900
           sleep 4; grab 53b-reality-align-dot
+          OUT_X=$((PX + SPAN * 415 / 1000)); OUT_Y=$((PY - SPAN * 126 / 1000))
+          timeout 20 adb shell input swipe $OUT_X $OUT_Y $((OUT_X - SPAN / 16)) $OUT_Y 900
+          sleep 4; grab 53c-reality-align-outline
         fi
       fi
+      tap "Overlap" && sleep 4 && grab 53d-reality-align-overlap && tap "Overlap" && sleep 1
       tap "Fisheye view" && sleep 4 && grab 54-reality-align-fisheye && tap "Corrected view" && sleep 1
       # The 3D bowl mode (D171): turned to the right camera, a dot moved there, then the front.
       tap "3D bowl" && sleep 8 && grab 56-reality-align-bowl

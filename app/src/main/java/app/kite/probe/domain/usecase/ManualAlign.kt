@@ -22,6 +22,8 @@ object ManualAlign {
     const val CORNERS = 4
     /** Handles of a camera: 0..3 its corner dots, 4..7 its sides (far, right, near, left). */
     const val HANDLES = 8
+    /** Handles from here on are the eight round the camera's outline ([Outlines]), D180. */
+    const val OUTLINE = 100
     /** No dot goes farther than this from the middle of the car, metres. */
     const val LIMIT_M = 12f
     /** A side of a camera's picture is at least this long, metres. */
@@ -217,7 +219,7 @@ object ManualAlign {
     enum class DotProblem {
         /** The bend would fold the picture over itself. */
         FOLD,
-        /** An added dot's place is out of what the camera shows. */
+        /** A dot's place is out of the camera's reach, or hidden from it by our car. */
         UNSEEN,
         /** Two dots hold nearly the same spot of the picture. */
         CLOSE,
@@ -225,7 +227,13 @@ object ManualAlign {
         FULL,
     }
 
-    private fun inPicture(x: Float, y: Float) = x >= 0f && x <= QuadRig.QUARTER_W && y >= 0f && y <= QuadRig.QUARTER_H
+    /**
+     * True when camera [i] placed by [rig] can hold a dot at (x, y, z): its lens looks that way and
+     * our car does not stand between; [at] gets the pixel its corner dots' placing reads there,
+     * which may lie outside the picture: the bend brings it back in (D179).
+     */
+    private fun reaches(rig: Rig, i: Int, x: Float, y: Float, z: Float, at: FloatArray): Boolean =
+        placedPixel(rig, i, x, y, z, at) && PinWarp.covers(at[0], at[1]) && !QuadRig.blocked(QuadRig.CAMS[i], x, y, z)
 
     /**
      * The bend of camera [i] (already placed by its corners in [rig]) that holds [pins]: at each
@@ -241,7 +249,7 @@ object ManualAlign {
         for (p in corners) { x[n] = p.x; y[n] = p.y; n++ }
         val at = FloatArray(2)
         for (pin in pins) {
-            if (!placedPixel(rig, i, pin.x, pin.y, pin.z, at) || !inPicture(at[0], at[1])) continue
+            if (!reaches(rig, i, pin.x, pin.y, pin.z, at)) continue
             if ((0 until n).any { hypot(x[it] - at[0], y[it] - at[1]) < 1f }) continue
             x[n] = at[0]; y[n] = at[1]; sx[n] = pin.u - at[0]; sy[n] = pin.v - at[1]; n++
         }
@@ -259,7 +267,7 @@ object ManualAlign {
         val taken = startPixels(i).toMutableList()
         val at = FloatArray(2)
         for (pin in pins) {
-            if (!placedPixel(rig, i, pin.x, pin.y, pin.z, at) || !inPicture(at[0], at[1])) return DotProblem.UNSEEN
+            if (!reaches(rig, i, pin.x, pin.y, pin.z, at)) return DotProblem.UNSEEN
             if (taken.any { hypot(it.x - at[0], it.y - at[1]) < PinWarp.APART }) return DotProblem.CLOSE
             taken += RoadPoint(at[0], at[1])
         }
@@ -277,12 +285,77 @@ object ManualAlign {
         val rig = builtIn().also { it.fisheye = alignment.picture == AlignPicture.FISHEYE }
         placeCorners(rig, i, alignment.quads[i])
         val at = FloatArray(2)
-        if (!placedPixel(rig, i, x, y, z, at) || !inPicture(at[0], at[1])) return null
+        if (!reaches(rig, i, x, y, z, at)) return null
         val shift = FloatArray(2)
         warp(rig, i, alignment.pins[i])?.shift(at[0], at[1], shift)
         val u = at[0] + shift[0]
         val v = at[1] + shift[1]
         return if (shows(i, u, v)) AlignPin(x, y, z, u, v) else null
+    }
+
+    /**
+     * The point of the 3D views' surface that camera [i], placed by [rig] (bend and all), paints
+     * pixel (u, v) of its picture on: [lookup] the other way round. Null when that pixel lands
+     * nowhere the camera can show it.
+     */
+    fun placeOf(rig: Rig, i: Int, u: Float, v: Float): Point3? {
+        var x = u
+        var y = v
+        val grid = rig.bend
+        if (grid != null) {
+            // Where p + shift(p) is (u, v), by Newton's steps.
+            val off = i * PinWarp.FLOATS
+            val s = FloatArray(2); val sx = FloatArray(2); val sy = FloatArray(2)
+            for (n in 0 until 20) {
+                PinWarp.sample(grid, off, x, y, s)
+                val ex = x + s[0] - u; val ey = y + s[1] - v
+                if (hypot(ex, ey) < 0.01f) break
+                PinWarp.sample(grid, off, x + 1f, y, sx)
+                PinWarp.sample(grid, off, x, y + 1f, sy)
+                val a = 1f + sx[0] - s[0]; val b = sy[0] - s[0]
+                val c = sx[1] - s[1]; val d = 1f + sy[1] - s[1]
+                val det = a * d - b * c
+                if (det < 0.01f) return null
+                x -= (d * ex - b * ey) / det
+                y -= (a * ey - c * ex) / det
+            }
+        }
+        val ray = ray(rig, i, x, y) ?: return null
+        val cam = QuadRig.CAMS[i]
+        val place = Bowl.hit(Point3(cam.px, cam.py, cam.pz), ray) ?: return null
+        val back = FloatArray(2)
+        if (!lookup(rig, i, place.x, place.y, place.z, back)) return null
+        if (hypot(back[0] - cam.offX - u, back[1] - cam.offY - v) > 1f) return null
+        return place.takeUnless { QuadRig.blocked(cam, it.x, it.y, it.z) }
+    }
+
+    /** The unit direction from camera [i] that its corner dots' placing reads pixel (x, y) along; null when none. */
+    private fun ray(rig: Rig, i: Int, x: Float, y: Float): Point3? {
+        val c = QuadRig.CAMS[i]
+        // Rows of the matrix the direction is read with, and what it must give.
+        val m: FloatArray
+        val want: FloatArray
+        if (rig.fisheye) {
+            m = rig.raw.copyOfRange(i * 9, i * 9 + 9)
+            want = floatArrayOf(x, y, 1f)
+        } else {
+            val th = hypot(x - c.cx, y - c.cy) / c.f
+            if (th > QuadRig.MAX_THETA) return null
+            val ph = atan2(c.cy - y, x - c.cx)
+            val o = i * 3
+            m = floatArrayOf(rig.r[o], rig.r[o + 1], rig.r[o + 2], rig.u[o], rig.u[o + 1], rig.u[o + 2], rig.d[o], rig.d[o + 1], rig.d[o + 2])
+            want = floatArrayOf(sin(th) * cos(ph), sin(th) * sin(ph), cos(th))
+        }
+        // Cramer's rule.
+        fun det(a: Float, b: Float, c: Float, d: Float, e: Float, f: Float, g: Float, h: Float, k: Float): Double =
+            a.toDouble() * (e.toDouble() * k - f.toDouble() * h) - b.toDouble() * (d.toDouble() * k - f.toDouble() * g) +
+                c.toDouble() * (d.toDouble() * h - e.toDouble() * g)
+        val all = det(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8])
+        if (abs(all) < 1e-12) return null
+        val vx = det(want[0], m[1], m[2], want[1], m[4], m[5], want[2], m[7], m[8]) / all
+        val vy = det(m[0], want[0], m[2], m[3], want[1], m[5], m[6], want[2], m[8]) / all
+        val vz = det(m[0], m[1], want[0], m[3], m[4], want[1], m[6], m[7], want[2]) / all
+        return Point3(vx.toFloat(), vy.toFloat(), vz.toFloat()).unit()
     }
 
     /** True when pixel (u, v) of camera [i]'s 640×360 picture is picture: inside the lens's circle and the quarter. */
@@ -369,7 +442,7 @@ data class TopView(val x: Float, val y: Float, val mpp: Float) {
         const val MAX_MPP = 0.05f
 
         /** A view that shows [span] metres across the smaller side of a picture of this size, round the car. */
-        fun fitting(width: Float, height: Float, span: Float = 10f): TopView =
+        fun fitting(width: Float, height: Float, span: Float = 14f): TopView =
             TopView(0f, 0f, (span / minOf(width, height).coerceAtLeast(1f)).coerceIn(MIN_MPP, MAX_MPP))
     }
 }

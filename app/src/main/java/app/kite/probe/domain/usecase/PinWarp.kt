@@ -34,7 +34,7 @@ class PinWarp private constructor(
         val s = FloatArray(2)
         for (j in 0 until ROWS) {
             for (i in 0 until COLS) {
-                shift((i * STEP).toFloat(), (j * STEP).toFloat(), s)
+                shift((X0 + i * STEP).toFloat(), (Y0 + j * STEP).toFloat(), s)
                 val at = offset + (j * COLS + i) * 2
                 out[at] = s[0]
                 out[at + 1] = s[1]
@@ -43,16 +43,22 @@ class PinWarp private constructor(
     }
 
     companion object {
-        /** A camera takes this many added dots. */
-        const val MAX_PINS = 16
+        /** A camera takes this many dots besides its corner dots: added ones and moved outline ones. */
+        const val MAX_PINS = 24
         /** How far from a dot the picture still bends, pixels of the camera's 640×360. */
         const val REACH = 240f
         /** Two dots nearer than this in the camera's picture cannot both be held. */
         const val APART = 6f
-        /** The grid the shader reads: a node every [STEP] pixels, [COLS] × [ROWS] a camera. */
+        /**
+         * The grid the shader reads: a node every [STEP] pixels from ([X0], [Y0]), [COLS] × [ROWS]
+         * a camera. It reaches well past the 640×360 picture, as far as a lens looks, so a dot can
+         * pull the picture beyond its old edge (D179).
+         */
         const val STEP = 8
-        const val COLS = 81
-        const val ROWS = 46
+        const val X0 = -160
+        const val Y0 = -200
+        const val COLS = 121
+        const val ROWS = 96
         /** Numbers of one camera's grid. */
         const val FLOATS = COLS * ROWS * 2
         /** The bent picture keeps at least this much of its size everywhere; less is a fold. */
@@ -100,10 +106,13 @@ class PinWarp private constructor(
             return PinWarp(x.copyOf(), y.copyOf(), solve(sx), solve(sy))
         }
 
+        /** True when the grid holds pixel ([x], [y]). */
+        fun covers(x: Float, y: Float) = x >= X0 && x <= X0 + (COLS - 1) * STEP && y >= Y0 && y <= Y0 + (ROWS - 1) * STEP
+
         /** A baked grid's shift at pixel ([x], [y]), as the shader's texture read gives it. */
         fun sample(grid: FloatArray, offset: Int, x: Float, y: Float, out: FloatArray) {
-            val gx = (x / STEP).coerceIn(0f, COLS - 1f)
-            val gy = (y / STEP).coerceIn(0f, ROWS - 1f)
+            val gx = ((x - X0) / STEP).coerceIn(0f, COLS - 1f)
+            val gy = ((y - Y0) / STEP).coerceIn(0f, ROWS - 1f)
             val i = gx.toInt().coerceAtMost(COLS - 2)
             val j = gy.toInt().coerceAtMost(ROWS - 2)
             val fx = gx - i
@@ -117,14 +126,17 @@ class PinWarp private constructor(
         }
 
         /**
-         * True when a baked grid folds the picture (or nearly), anywhere within [radius] of the lens
-         * centre ([cx], [cy]): some piece of it would show twice, or back to front.
+         * True when a baked grid folds the picture (or nearly) where it shows: some piece of it
+         * would show twice, or back to front. Where it shows is within [radius] of the lens centre
+         * ([cx], [cy]), before the bend or after it.
          */
         fun folds(grid: FloatArray, offset: Int, cx: Float, cy: Float, radius: Float): Boolean {
             for (j in 0 until ROWS - 1) {
                 for (i in 0 until COLS - 1) {
-                    if (hypot((i + 0.5f) * STEP - cx, (j + 0.5f) * STEP - cy) > radius) continue
                     val at = offset + (j * COLS + i) * 2
+                    val x = X0 + (i + 0.5f) * STEP
+                    val y = Y0 + (j + 0.5f) * STEP
+                    if (hypot(x - cx, y - cy) > radius && hypot(x + grid[at] - cx, y + grid[at + 1] - cy) > radius) continue
                     val right = at + 2
                     val down = at + COLS * 2
                     val dxx = 1f + (grid[right] - grid[at]) / STEP

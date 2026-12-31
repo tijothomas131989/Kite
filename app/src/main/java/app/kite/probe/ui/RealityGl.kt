@@ -1,5 +1,6 @@
 package app.kite.probe.ui
 
+import app.kite.probe.domain.usecase.Bowl
 import app.kite.probe.domain.usecase.MeshBuilder
 import app.kite.probe.domain.usecase.CarModel
 import android.annotation.SuppressLint
@@ -340,10 +341,12 @@ internal class RealityVideoView(
 internal object CameraShader {
     /** GLSL ES 3.00: the camera uniforms, see(), lens() and look(). Its uBend is [upload]ed; uBent 1 when it holds a bend. */
     val source: String get() = RealityThread.CAMS
-    /** The 3D views' seam: its angle from each corner (rad) and its soft width low down and up high. */
-    val seamAngle = RealityThread.SEAM_MIN + (RealityThread.SEAM_MAX - RealityThread.SEAM_MIN) * RealityThread.SEAM_AT
-    const val SEAM_RAD = RealityThread.SEAM_RAD
-    const val SEAM_HIGH_RAD = RealityThread.SEAM_HIGH_RAD
+    /** GLSL: stitched(), what the 3D views show at a point of their surface; after [source]. */
+    val stitch: String get() = RealityThread.STITCH
+    /** Where the seam runs, as a share of its range, and the heights the surround fades into the sky between. */
+    const val SEAM_AT = RealityThread.SEAM_AT
+    const val BOWL_SOFT_M = RealityThread.BOWL_SOFT_M
+    const val BOWL_TOP_M = RealityThread.BOWL_TOP_M
     /** uCamA: each camera's quarter of the frame and its lens centre. */
     val lensA = FloatArray(16)
     /** uCamB: focal length and position. */
@@ -1973,9 +1976,9 @@ void main() {
          * The seam from each corner of our car runs at [SEAM_AT] of the way between these angles
          * (radians from straight ahead or behind): fixed, about 45° (D171).
          */
-        const val SEAM_MIN = 0.25f
-        const val SEAM_MAX = 1.32f
-        const val SEAM_AT = 0.5f
+        const val SEAM_MIN = Bowl.SEAM_MIN
+        const val SEAM_MAX = Bowl.SEAM_MAX
+        const val SEAM_AT = Bowl.SEAM_AT
         /** Points a side of the ground two cameras share at a corner (stats pass, D165). */
         const val STAT_SIDE = 6
         const val WALL_DETAIL1 = 0.3f
@@ -2165,7 +2168,7 @@ bool see(int i, vec3 p, out vec2 uv, out float edge, out float len, out float th
         q = uCamA[i].zw + uCamB[i].x * th * vec2(dir.x, -dir.y);
     }
     if (uBent > 0.5) {
-        vec2 node = clamp(q / ${PinWarp.STEP}.0, vec2(0.0), vec2(${PinWarp.COLS}.0 - 1.0, ${PinWarp.ROWS}.0 - 1.0));
+        vec2 node = clamp((q - vec2(${PinWarp.X0}.0, ${PinWarp.Y0}.0)) / ${PinWarp.STEP}.0, vec2(0.0), vec2(${PinWarp.COLS}.0 - 1.0, ${PinWarp.ROWS}.0 - 1.0));
         vec2 at = (node + vec2(0.5, float(i * ${PinWarp.ROWS}) + 0.5)) / vec2(${PinWarp.COLS}.0, 4.0 * ${PinWarp.ROWS}.0);
         vec2 shift = textureLod(uBend, at, 0.0).rg;
         q += shift;
@@ -2182,7 +2185,13 @@ bool see(int i, vec3 p, out vec2 uv, out float edge, out float len, out float th
     if (edge < 1e-3 || blocked(pos, p)) return false;
     return true;
 }
+// The frame's texture has the picture's bottom row first, as decoded video; the editor's, loaded
+// from a picture, has the top row first.
+#ifdef FRAME_TOP_FIRST
+vec3 pick(sampler2D f, vec2 uv) { return texture(f, uv).rgb; }
+#else
 vec3 pick(sampler2D f, vec2 uv) { return texture(f, vec2(uv.x, 1.0 - uv.y)).rgb; }
+#endif
 
 // How clear a camera's line is to the point it sees at uv, len metres away: 1 when nothing
 // stands nearer on that line by more than m0 + share × len, 0 when a splat does (a pole before
@@ -2199,6 +2208,57 @@ float clearOf(vec2 uv, float len) { return clearBy(uv, len, ${OCCL_M}, ${OCCL_SH
 // a car's roof behind its side, the fused surface is too rough to tell, and the camera's pixel
 // there is still the same thing.
 float clearSplat(vec2 uv, float len) { return clearBy(uv, len, ${OCCL_SPLAT_M}, ${OCCL_SPLAT_SHARE}); }
+"""
+
+        // What the surround shows at a point of its surface, for the 3D views and the alignment
+        // editor alike (D178), so what is aligned there is what the views show.
+        val STITCH = """
+// One camera for each direction, with a narrow seam from each corner of our car, as factory 360°
+// systems stitch (D130). Mixing two cameras over a wide wedge drew every standing thing twice (they
+// see it from places metres apart). Camera order: front, rear, left, right. Where the camera of
+// that direction cannot see p, the others fill in. [frac]: where the seam runs, as a share of its
+// range; [gain]: the end cameras' colour minus the side ones' there, to even out exposure; [use]:
+// 1 for each camera drawn. rgb, and a = how clearly it is seen.
+vec4 stitched(vec3 p, float frac, vec3 gain, vec4 use) {
+    float dx = max(abs(p.x) - ${QuadRig.BODY_X}, 0.0);
+    float dy = max(abs(p.y) - ${QuadRig.BODY_Y}, 0.0);
+    // 0 straight ahead or behind, 90° straight to the side, seen from the nearest corner.
+    float a = atan(dx, max(dy, 1e-3));
+    float seam = mix(${SEAM_MIN}, ${SEAM_MAX}, frac);
+    // Up high, where the two cameras see quite different things, the seam is wide (D133).
+    float band = mix(${SEAM_RAD}, ${SEAM_HIGH_RAD}, smoothstep(0.5, 1.8, p.z));
+    float ends = 1.0 - smoothstep(seam - band, seam + band, a);
+    // Exposure evened out across the seam, fading away from it.
+    vec3 even = gain * (1.0 - smoothstep(0.0, 0.6, abs(a - seam)));
+    float sector[4];
+    sector[0] = p.y > 0.0 ? ends : 0.0;
+    sector[1] = p.y > 0.0 ? 0.0 : ends;
+    sector[2] = p.x < 0.0 ? 1.0 - ends : 0.0;
+    sector[3] = p.x < 0.0 ? 0.0 : 1.0 - ends;
+    vec3 s = vec3(0.0);
+    float ws = 0.0;
+    float cover = 0.0;
+    for (int i = 0; i < 4; i++) {
+        if (use[i] < 0.5) continue;
+        vec2 uv; float edge; float len; float th;
+        if (!see(i, p, uv, edge, len, th)) continue;
+        // High up the picture ends where the lens or its quarter does (D133): a wide soft edge
+        // there, into the sky, not a cut one. Low down only the usual narrow one.
+        float high = smoothstep(0.4, 1.8, p.z);
+        vec2 at = uv * vec2(${QuadRig.FRAME_W}, ${QuadRig.FRAME_H}) - uCamA[i].xy;
+        float room = min(min(at.x, ${QuadRig.QUARTER_W} - at.x), min(at.y, ${QuadRig.QUARTER_H} - at.y));
+        // The lens's black rim starts before the picture ends.
+        room = min(room, ${SKY_RIM_PX} - length(at - uCamA[i].zw));
+        float soft = mix(1.0, smoothstep(0.0, ${SKY_EDGE_PX}, room), high);
+        // The same wide edge where one camera takes over from another up there.
+        float w = sector[i] * edge * (0.02 + 0.98 * soft) + 1e-3 * edge * edge * edge;
+        vec3 seen = pick(uFrame, uv);
+        s += (grade(i, lens(seen, th)) + (i < 2 ? -even : even)) * w;
+        ws += w;
+        cover = max(cover, edge * soft * (1.0 - smoothstep(mix(1.20, 0.95, high), 1.55, th)));
+    }
+    return ws > 0.0 ? vec4(s / ws, cover) : vec4(0.0);
+}
 """
 
         // One flat view for the depth model (D131), cut from the frame as GlFrames cuts it from the
@@ -3244,49 +3304,11 @@ float bowlHit(vec3 e, vec3 d) {
     return 1e9;
 }
 
-// What the bowl shows at p (D130): one camera for each direction, with a narrow seam from each
-// corner of our car, as factory 360° systems stitch. Mixing two cameras over a wide wedge drew
-// every standing thing twice (they see it from places metres apart). Camera order: front, rear,
-// left, right. Where the camera of that direction cannot see p, the others fill in. rgb, and a =
-// how clearly it is seen.
+// What the bowl shows at p: the shared stitching, with the seam's measured exposure.
+${STITCH}
 vec4 bowlSee(vec3 p) {
-    float dx = max(abs(p.x) - ${QuadRig.BODY_X}, 0.0);
-    float dy = max(abs(p.y) - ${QuadRig.BODY_Y}, 0.0);
-    // 0 straight ahead or behind, 90° straight to the side, seen from the nearest corner.
-    float a = atan(dx, max(dy, 1e-3));
     vec4 sm = texelFetch(uSeam, ivec2((p.x < 0.0 ? 0 : 1) + (p.y > 0.0 ? 0 : 2), 0), 0);
-    float seam = mix(${SEAM_MIN}, ${SEAM_MAX}, sm.r);
-    // Up high, where the two cameras see quite different things, the seam is wide (D133).
-    float band = mix(${SEAM_RAD}, ${SEAM_HIGH_RAD}, smoothstep(0.5, 1.8, p.z));
-    float ends = 1.0 - smoothstep(seam - band, seam + band, a);
-    // Exposure evened out across the seam, fading away from it.
-    vec3 gain = (sm.gba * 2.0 - 1.0) * 0.5 * (1.0 - smoothstep(0.0, 0.6, abs(a - seam)));
-    float sector[4];
-    sector[0] = p.y > 0.0 ? ends : 0.0;
-    sector[1] = p.y > 0.0 ? 0.0 : ends;
-    sector[2] = p.x < 0.0 ? 1.0 - ends : 0.0;
-    sector[3] = p.x < 0.0 ? 0.0 : 1.0 - ends;
-    vec3 s = vec3(0.0);
-    float ws = 0.0;
-    float cover = 0.0;
-    for (int i = 0; i < 4; i++) {
-        vec2 uv; float edge; float len; float th;
-        if (!see(i, p, uv, edge, len, th)) continue;
-        // High up the picture ends where the lens or its quarter does (D133): a wide soft edge
-        // there, into the sky, not a cut one. Low down only the usual narrow one.
-        float high = smoothstep(0.4, 1.8, p.z);
-        vec2 at = uv * vec2(${QuadRig.FRAME_W}, ${QuadRig.FRAME_H}) - uCamA[i].xy;
-        float room = min(min(at.x, ${QuadRig.QUARTER_W} - at.x), min(at.y, ${QuadRig.QUARTER_H} - at.y));
-        // The lens's black rim starts before the picture ends.
-        room = min(room, ${SKY_RIM_PX} - length(at - uCamA[i].zw));
-        float soft = mix(1.0, smoothstep(0.0, ${SKY_EDGE_PX}, room), high);
-        // The same wide edge where one camera takes over from another up there.
-        float w = sector[i] * edge * (0.02 + 0.98 * soft) + 1e-3 * edge * edge * edge;
-        s += (grade(i, lens(pick(uFrame, uv), th)) + (i < 2 ? -gain : gain)) * w;
-        ws += w;
-        cover = max(cover, edge * soft * (1.0 - smoothstep(mix(1.20, 0.95, high), 1.55, th)));
-    }
-    return ws > 0.0 ? vec4(s / ws, cover) : vec4(0.0);
+    return stitched(p, sm.r, (sm.gba * 2.0 - 1.0) * 0.5, vec4(1.0));
 }
 
 // What shows where no lens reaches, up above (D133): a sky, pale in the measured horizon colour

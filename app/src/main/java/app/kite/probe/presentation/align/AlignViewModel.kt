@@ -10,6 +10,7 @@ import app.kite.probe.domain.usecase.AlignExport
 import app.kite.probe.domain.usecase.Bowl
 import app.kite.probe.domain.usecase.ManualAlign
 import app.kite.probe.domain.usecase.OrbitView
+import app.kite.probe.domain.usecase.Outlines
 import app.kite.probe.domain.usecase.PinWarp
 import app.kite.probe.domain.usecase.Point3
 import app.kite.probe.domain.usecase.TopView
@@ -31,17 +32,19 @@ enum class AlignStep(val metres: Float, val closeSpan: Float, val label: String)
     COARSE(0.05f, 2.5f, "5 cm"),
 }
 
-/** An added dot goes no farther than this from the middle of the car, metres (the 3D views end at 90). */
+/** A dot off the road box goes no farther than this from the middle of the car, metres (the 3D views end at 90). */
 private const val PIN_LIMIT_M = 100f
 
 private fun onRoad(p: RoadPoint) = Point3(p.x, p.y, 0f)
+
+private fun AlignPin.place() = Point3(x, y, z)
 
 data class AlignUiState(
     val draft: CameraAlignment = ManualAlign.initial(),
     val saved: CameraAlignment = ManualAlign.initial(),
     /** The camera being placed. */
     val camera: Int = 0,
-    /** Its selected handle: 0..3 a corner, 4..7 a side, 8 onwards an added dot. */
+    /** Its selected handle: 0..3 a road box corner, 4..7 its side, 8 onwards an added dot, 100 onwards the outline. */
     val handle: Int = 0,
     val show: AlignShow = AlignShow.ALL,
     val step: AlignStep = AlignStep.MIDDLE,
@@ -58,7 +61,12 @@ data class AlignUiState(
     val problem: ManualAlign.DotProblem? = null,
     /** Dots not saved last time were brought back. */
     val restored: Boolean = false,
+    /** The selected camera is also laid half over the rest, to compare. */
+    val overlap: Boolean = false,
 ) {
+    /** The draft's placing, worked out once a draft. */
+    val rig: ManualAlign.Rig by lazy { ManualAlign.rig(draft) }
+
     val unsaved: Boolean
         get() = draft.corrected != saved.corrected || draft.fisheye != saved.fisheye || draft.picture != saved.picture ||
             draft.correctedPins != saved.correctedPins || draft.fisheyePins != saved.fisheyePins
@@ -66,12 +74,41 @@ data class AlignUiState(
     /** The camera's added dots. */
     val pins: List<AlignPin> get() = draft.pins[camera]
 
-    /** The added dot selected; null when a corner or side is. */
-    val pin: AlignPin? get() = pins.getOrNull(handle - ManualAlign.HANDLES)
+    /** The selected camera's outline. */
+    val outline get() = Outlines.of(camera, draft.picture)
 
-    /** Where the selected dot is kept: metres round the car, z up. */
+    /** Which outline handle is selected; -1 when none. */
+    val outlineHandle: Int get() = if (handle >= ManualAlign.OUTLINE) handle - ManualAlign.OUTLINE else -1
+
+    /** Where among [pins] the selection's dot is; -1 when it has none. */
+    val pinIndex: Int
+        get() = when {
+            outlineHandle >= 0 -> outline.pinOf(pins, outlineHandle)
+            handle >= ManualAlign.HANDLES -> (handle - ManualAlign.HANDLES).takeIf { it < pins.size } ?: -1
+            else -> -1
+        }
+
+    /** The selected dot that holds a piece of picture: added, or a moved outline dot; else null. */
+    val pin: AlignPin? get() = pins.getOrNull(pinIndex)
+
+    /** The added dots' places in [pins], in the order they are numbered; moved outline dots are not among them. */
+    val added: List<Int> get() = pins.indices.filter { outline.handleOf(pins[it]) < 0 }
+
+    /** Where camera [i]'s outline dot [h] is: where it was put, else where its pixel shows now; null when nowhere. */
+    fun outlinePlace(i: Int, h: Int): Point3? {
+        val line = Outlines.of(i, draft.picture)
+        val held = draft.pins[i].getOrNull(line.pinOf(draft.pins[i], h))
+        return if (held != null) Bowl.shown(i, held.place()) else ManualAlign.placeOf(rig, i, line.handles[h].u, line.handles[h].v)
+    }
+
+    /** Where the selected dot is: metres round the car, z up. */
     val selected: Point3
-        get() = pin?.let { Point3(it.x, it.y, it.z) } ?: onRoad(ManualAlign.handle(draft.quads[camera], handle.coerceAtMost(ManualAlign.HANDLES - 1)))
+        get() = pin?.place()
+            ?: (if (outlineHandle >= 0) outlinePlace(camera, outlineHandle) else null)
+            ?: onRoad(ManualAlign.handle(draft.quads[camera], if (handle < ManualAlign.HANDLES) handle else 0))
+
+    /** The selected dot as it shows on the 3D views' surface. */
+    val shown: Point3 get() = Bowl.shown(camera, selected)
 
     /** The cameras drawn, bit i. */
     val cameraBits: Int
@@ -124,7 +161,8 @@ class AlignViewModel(private val store: AlignmentStore) : ViewModel() {
 
     /** The close-up centred again on the selection, which is one this state has. */
     private fun AlignUiState.centred(): AlignUiState {
-        val s = if (handle >= ManualAlign.HANDLES && pin == null) copy(handle = 0) else this
+        val gone = if (outlineHandle >= 0) outlinePlace(camera, outlineHandle) == null else handle >= ManualAlign.HANDLES && pin == null
+        val s = if (gone) copy(handle = 0) else this
         return s.copy(anchor = s.selected)
     }
 
@@ -133,7 +171,9 @@ class AlignViewModel(private val store: AlignmentStore) : ViewModel() {
     /** Picks a camera; in 3D the view turns to its side. */
     fun camera(camera: Int) {
         _state.update {
-            it.copy(camera = camera, handle = if (it.handle < ManualAlign.HANDLES) it.handle else 0, problem = null).centred()
+            // A road box or outline dot has its like on every camera; an added one does not.
+            val same = it.handle < ManualAlign.HANDLES || it.handle >= ManualAlign.OUTLINE
+            it.copy(camera = camera, handle = if (same) it.handle else 0, problem = null).centred()
         }
         if (_state.value.mode == AlignMode.BOWL) faceCamera()
     }
@@ -156,35 +196,48 @@ class AlignViewModel(private val store: AlignmentStore) : ViewModel() {
 
     fun show(show: AlignShow) = _state.update { it.copy(show = show) }
 
+    fun overlap(on: Boolean) = _state.update { it.copy(overlap = on) }
+
     fun step(step: AlignStep) = _state.update { it.copy(step = step).centred() }
 
-    /** Moves the selected dot or side by metres on the road. */
+    /** Moves the selected dot by metres: a road box dot on the road, any other along the surface. */
     fun move(dx: Float, dy: Float) = _state.update { s ->
-        if (s.pin == null) {
+        if (s.handle < ManualAlign.HANDLES) {
             val quad = ManualAlign.move(s.draft.quads[s.camera], s.handle, dx, dy)
             follow(taken(s, s.draft.withQuad(s.camera, quad)))
         } else {
-            // In 3D from where the dot shows on the bowl; from above from the road it shows.
-            val from = if (s.mode == AlignMode.BOWL) Bowl.shown(s.camera, s.selected) else Bowl.roadUnder(s.camera, s.selected)?.let(::onRoad)
-            if (from == null) {
-                // Up on the wall, so not in the view from above: the screen says so.
-                s
-            } else {
-                // Far enough for any place the views show: a dot never jumps to a limit nearer than it is.
-                val x = (from.x + dx).coerceIn(-PIN_LIMIT_M, PIN_LIMIT_M)
-                val y = (from.y + dy).coerceIn(-PIN_LIMIT_M, PIN_LIMIT_M)
-                follow(taken(s, placed(s, Point3(x, y, if (s.mode == AlignMode.BOWL) Bowl.height(x, y) else 0f))))
-            }
+            // Far enough for any place the views show: a dot never jumps to a limit nearer than it is.
+            val from = s.shown
+            val x = (from.x + dx).coerceIn(-PIN_LIMIT_M, PIN_LIMIT_M)
+            val y = (from.y + dy).coerceIn(-PIN_LIMIT_M, PIN_LIMIT_M)
+            follow(taken(s, placed(s, Point3(x, y, Bowl.height(x, y)))))
         }
     }
 
-    /** Puts the selected added dot at [place] (a finger dragged it over the bowl). */
-    fun movePin(place: Point3) = _state.update { s -> if (s.pin == null) s else follow(taken(s, placed(s, place))) }
+    /** A finger dragged the selected dot to [place] on the surface. */
+    fun drag(place: Point3) {
+        val s = _state.value
+        if (s.handle >= ManualAlign.HANDLES) {
+            _state.update { follow(taken(it, placed(it, place))) }
+        } else {
+            val road = Bowl.roadUnder(s.camera, place) ?: return
+            val at = ManualAlign.handle(s.draft.quads[s.camera], s.handle)
+            move(road.x - at.x, road.y - at.y)
+        }
+    }
 
-    /** The draft with the selected added dot at [place], holding the same piece of picture. */
+    /**
+     * The draft with the selection's dot at [place], holding the same piece of picture; an outline
+     * dot moved for the first time becomes a dot of its own here.
+     */
     private fun placed(s: AlignUiState, place: Point3): CameraAlignment {
-        val k = s.handle - ManualAlign.HANDLES
-        val list = s.pins.mapIndexed { i, p -> if (i == k) p.copy(x = place.x, y = place.y, z = place.z) else p }
+        val k = s.pinIndex
+        val list = if (k >= 0) {
+            s.pins.mapIndexed { i, p -> if (i == k) p.copy(x = place.x, y = place.y, z = place.z) else p }
+        } else {
+            val at = s.outline.handles.getOrNull(s.outlineHandle) ?: return s.draft
+            s.pins + AlignPin(place.x, place.y, place.z, at.u, at.v)
+        }
         return s.draft.withPins(s.camera, list)
     }
 
@@ -241,12 +294,16 @@ class AlignViewModel(private val store: AlignmentStore) : ViewModel() {
         keep()
     }
 
-    /** Takes the selected added dot away; its piece of picture goes back. */
+    /** Takes the selection's dot away: an added dot goes, a moved outline dot goes back with the picture. */
     fun removePin() {
         _state.update { s ->
-            val k = s.handle - ManualAlign.HANDLES
-            if (s.pin == null) s
-            else s.copy(draft = s.draft.withPins(s.camera, s.pins.filterIndexed { i, _ -> i != k }), handle = 0, problem = null).centred()
+            val k = s.pinIndex
+            if (k < 0) s
+            else s.copy(
+                draft = s.draft.withPins(s.camera, s.pins.filterIndexed { i, _ -> i != k }),
+                handle = if (s.outlineHandle >= 0) s.handle else 0,
+                problem = null,
+            ).centred()
         }
         keep()
     }
@@ -266,7 +323,7 @@ class AlignViewModel(private val store: AlignmentStore) : ViewModel() {
         keep()
     }
 
-    /** The camera's corner dots back to the start, and its added dots gone. */
+    /** The camera's road box back to the start, and its added and outline dots gone. */
     fun resetCamera() {
         _state.update { s ->
             s.copy(draft = s.draft.withQuad(s.camera, ManualAlign.DEFAULTS[s.camera]).withPins(s.camera, emptyList()), problem = null).centred()

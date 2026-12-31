@@ -23,6 +23,23 @@ start at fixed points well inside that camera's view (`ManualAlign.defaults`). M
 the piece of picture under it: the whole picture is stretched by the one perspective warp
 (homography) that takes the four starting points to the four dots.
 
+## Outlines, joins and reach (D178–D180)
+
+Owner, 31 Dec 2026: a fallen post was right in the editor but broken in the 3D drone view; a dot
+could not be moved up on the left camera; the outline covered only a small part of each picture.
+
+- **The editor is the 3D view.** Each spot comes from one camera, split by a join about 45° out
+  from each corner of the car (`RealityThread.STITCH`, one shader for both). The joins are drawn
+  as dashed lines. Correct a spot with the dots of the camera that paints it; the editor says which
+  one when it is not the selected camera. **Overlap** lays the selected camera over the rest.
+- **Standing things** (a post, a car) are seen by two cameras from places up to 2 m apart, so at a
+  join they line up only if both cameras have a dot on the thing itself. A car beside us is painted
+  flat on the road and wall: dots move it, but cannot stand it up.
+- **Outline:** the edge of each camera's whole picture, with 8 dots (corners and side middles).
+  A moved one is kept like an added dot; "Put dot back" lets it go.
+- **Reach:** a dot can go wherever the lens still sees what it holds, also past the old edge of the
+  picture. In Fisheye view a camera ends at its own height.
+
 ## The maths, and why nothing else has to change
 
 The views already place a camera's pixels with three directions per camera (forward, right, up).
@@ -51,8 +68,8 @@ on both edges and in the middle, fixing the middle spoilt the other. Four corner
 perspective warp, so only the four points under them are held. The added dots hold more.
 
 - **Add dot**, then tap a spot that looks wrong. Nothing changes: the new dot holds the piece of
-  picture shown there. Drag it (or use the arrows) to where that spot belongs. Up to 16 a camera,
-  on the road, and in 3D bowl mode also on the wall. Corrected and fisheye keep their own.
+  picture shown there. Drag it (or use the arrows) to where that spot belongs. Up to 24 a camera
+  with the moved outline dots, on the road, and in 3D bowl mode also on the wall. Corrected and fisheye keep their own.
 - A dot keeps its place in metres (x right, y ahead, z up) and the pixel of the camera's picture it
   holds there. **Only the user moves or removes it.** Moving another dot, or a corner dot, changes
   the picture between the dots, not under them. A move that would fold the picture, put two dots
@@ -60,8 +77,8 @@ perspective warp, so only the four points under them are held. The added dots ho
 - **The maths** (`PinWarp`): where the corner warp reads pixel `p`, the picture is read at
   `p + shift(p)`. The shift is a sum of smooth bumps (Wendland C2, reach 240 pixels) solved so that
   it is exactly right at each added dot and zero at the four corner dots. A new dot's shift is what
-  is there already, so adding changes nothing. Each camera's shift is baked on an 81×46 grid into
-  one small texture the camera shader reads, so the bowl, drone view, 3D world live layers and the
+  is there already, so adding changes nothing. Each camera's shift is baked on a 121×96 grid, wider
+  than its picture, into one small texture the camera shader reads, so the bowl, drone view, 3D world live layers and the
   editor follow it alike.
 - Between dots the picture bends smoothly. To keep a line straight, put a few dots along it.
 
@@ -92,10 +109,11 @@ different far shape (flat road farther out), not done: it changes the 3D views.
 | domain | `model/CameraAlignment.kt` | corner and added dots per camera for corrected and fisheye, on/off |
 | domain | `usecase/ManualAlign.kt` | starting dots, moving a dot or side, what is allowed, the warp maths, the top view's screen ↔ road, text form for saving |
 | domain | `usecase/PinWarp.kt` | the added dots' bend: solving, baking, fold check (D175) |
+| domain | `usecase/Outlines.kt` | each camera's outline and its 8 dots, from its own picture (D180) |
 | domain | `repository/AlignmentStore.kt` | load, save, the unsaved draft |
 | data | `align/PrefsAlignmentStore.kt` | preferences `alignment`, in the backup; `alignment_draft` for an edit not yet saved |
 | domain | `usecase/AlignOrbit.kt` | the 3D mode: the bowl's shape, where a dot shows on it, the viewpoint, screen ↔ road, arrows |
-| ui | `AlignRender.kt` | reads the video frame with the video decoder and the GPU; draws the top view, the 3D bowl and the close-up (off screen, GLES 3), with the same camera shader as the views |
+| ui | `AlignRender.kt` | reads the video frame with the video decoder and the GPU; draws the top view, the 3D bowl and the close-up (off screen, GLES 3), with the same camera shader and stitching as the views |
 | ui | `RealityGl.kt` | draws with a given alignment; only the reality view gives one |
 | presentation | `align/AlignViewModel.kt`, `AlignScreen.kt` | the editor |
 
@@ -103,16 +121,18 @@ different far shape (flat road farther out), not done: it changes the 3D views.
 
 - Two ways of looking, chosen on the picture: **Top view** (the road from above) and **3D bowl** (D171:
   the reality view's bowl from any side). Both show one video moment (a slider picks it) and the same
-  16 dots; what is moved in one is moved in the other.
-- 3D bowl: a finger on a dot drags it along the surface (a dot beyond the flat road is drawn on the
-  wall, where the line from its camera meets it); elsewhere it turns the view round the car and up or
+  dots, outlines and joins; what is moved in one is moved in the other.
+- A finger on a dot drags it along the surface (a road box dot beyond the flat road is drawn on the
+  wall, where the line from its camera meets it).
+- 3D bowl: elsewhere it turns the view round the car and up or
   down; two fingers zoom and move. Picking a camera turns the view to it. Arrows move as seen on the
   screen, along the car's own axes. The close-up is a narrow look from the same place.
 - Top view: one finger on a dot or a side square drags it; on the road it moves the view; two fingers zoom.
 - Camera chips; show this camera alone, with its two neighbours, or all four. The card with the dot
   is beside the picture on a wide screen (the car unit) and under it on a tall one.
 - Card: the selected dot close up (this camera over its neighbour, half and half, with a cross), its
-  x, y (and z up), 8 arrows, step 1 mm / 1 cm / 5 cm, reset dot, or remove dot for an added one.
+  x, y (and z up), 8 arrows, step 1 mm / 1 cm / 5 cm, reset dot, remove dot for an added one, or put
+  back a moved outline dot.
 - Added dots are numbered and are taken on the selected camera only, so none moves by a slip.
 - Save and use · reset this camera · reset all (the resets ask first). Leaving with unsaved moves
   asks first. Every change is also kept as a draft on the device, so a car unit that loses power

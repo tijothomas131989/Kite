@@ -27,6 +27,26 @@ data class ScreenPoint(val x: Float, val y: Float)
  * sides, then rising with the square of the distance. The same formula as the shader's.
  */
 object Bowl {
+    /**
+     * The seam between an end camera and a side camera, from each corner of our car: at [SEAM_AT]
+     * of the way between these angles (radians from straight ahead or behind), fixed (D171).
+     */
+    const val SEAM_MIN = 0.25f
+    const val SEAM_MAX = 1.32f
+    const val SEAM_AT = 0.5f
+    const val SEAM = SEAM_MIN + (SEAM_MAX - SEAM_MIN) * SEAM_AT
+
+    /**
+     * The camera (front, rear, left, right) the 3D view paints the surface at (x, y) with, where
+     * that camera can see it: ahead or behind within [SEAM] of straight from our car's nearest
+     * corner, else the side.
+     */
+    fun painter(x: Float, y: Float): Int {
+        val dx = max(kotlin.math.abs(x) - QuadRig.BODY_X, 0f)
+        val dy = max(kotlin.math.abs(y) - QuadRig.BODY_Y, 0f)
+        return if (kotlin.math.atan2(dx, max(dy, 1e-3f)) <= SEAM) { if (y > 0f) 0 else 1 } else { if (x < 0f) 2 else 3 }
+    }
+
     /** Height of the bowl over the ground at (x, y), metres. */
     fun height(x: Float, y: Float): Float {
         val rr = hypot(max(kotlin.math.abs(x) - QuadRig.BODY_X, 0f), max(kotlin.math.abs(y) - QuadRig.BODY_Y, 0f))
@@ -147,7 +167,7 @@ data class Pinhole(val eye: Point3, val forward: Point3, val right: Point3, val 
 data class OrbitView(
     val azimuth: Float = 0f,
     val elevation: Float = 45f,
-    val distance: Float = 9f,
+    val distance: Float = 12f,
     val x: Float = 0f,
     val y: Float = 0f,
 ) {
@@ -220,7 +240,7 @@ data class OrbitView(
             }
             // Front, rear, left, right.
             val azimuth = floatArrayOf(0f, 180f, 270f, 90f)[camera]
-            return OrbitView(azimuth, 52f, 8f, x.coerceIn(-6f, 6f), y.coerceIn(-6f, 6f))
+            return OrbitView(azimuth, 52f, 11f, x.coerceIn(-6f, 6f), y.coerceIn(-6f, 6f))
         }
     }
 }

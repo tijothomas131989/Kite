@@ -70,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import app.kite.probe.domain.model.AlignPicture
 import app.kite.probe.domain.model.CameraAlignment
 import app.kite.probe.domain.usecase.FootageMotion
 import app.kite.probe.domain.usecase.FootageTrack
@@ -248,7 +249,7 @@ private fun RealityBody(
     var positionMs by remember(uri) { mutableIntStateOf(0) }
     var playing by remember(uri) { mutableStateOf(false) }
     var videoError by remember(uri) { mutableStateOf<String?>(null) }
-    // The owner's dots (D168): only the bowl and the 3D world follow them.
+    // The owner's dots (D168): only the bowl and the 3D world follow them, stitched as the editor shows (D178).
     val placing = remember(alignment) { ManualAlign.activeRig(alignment) }
     LaunchedEffect(placing, playback.gl) { playback.gl?.setAlignment(placing) }
     // Just saved: show the 3D view, where the dots are seen.
@@ -604,7 +605,7 @@ private fun RealityBody(
                     )
                     FilterChip(selected = false, onClick = { playback.pause(); playing = false; onAdjust() }, label = { Text("Adjust cameras") })
                     Text(
-                        if (alignment.on) "Test: the 3D views place the cameras by your dots. Tap again to compare with the app's own."
+                        if (alignment.on) "Test: the 3D views place the cameras by your dots (${placedBy(alignment)}). Tap again to compare with the app's own."
                         else "Test: move the dots on each camera's picture yourself, then compare.",
                         fontSize = 13.sp,
                         color = pal.muted.c(),
@@ -919,4 +920,11 @@ private fun PathView(track: FootageTrack, size: Int, row: Int, modifier: Modifie
             drawCircle(Color.White, radius = 6.dp.toPx(), center = o)
         }
     }
+}
+
+/** Which dots place the cameras: of the corrected or the fisheye picture, and how many beyond the road boxes. */
+private fun placedBy(alignment: CameraAlignment): String {
+    val kind = if (alignment.picture == AlignPicture.CORRECTED) "Corrected view" else "Fisheye view"
+    val dots = alignment.pins.sumOf { it.size }
+    return if (dots == 0) kind else "$kind, $dots added and outline ${if (dots == 1) "dot" else "dots"}"
 }

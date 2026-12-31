@@ -134,6 +134,21 @@ object QuadRig {
     /** The mask starts this much above a line, so the paint's edge does not leak onto the road, quarter pixels. */
     private const val OUTLINE_MARGIN = 4
 
+    /** The first row of camera [cam]'s own picture that is our car at column [x]; the picture's height where none is. */
+    fun ownCarTop(cam: Int, x: Float): Float {
+        var top = QUARTER_H
+        for ((c, line) in OUTLINES) {
+            if (c != cam) continue
+            var i = 0
+            while (i + 3 < line.size) {
+                val x0 = line[i]; val x1 = line[i + 2]
+                if (x >= x0 && x <= x1 && x1 > x0) top = min(top, line[i + 1] + (line[i + 3] - line[i + 1]) * (x - x0) / (x1 - x0) - OUTLINE_MARGIN)
+                i += 2
+            }
+        }
+        return top
+    }
+
     /** Sets our car's pixels to 255 in [mask], a frame of [w] × [h] (the 1280×720 picture at any size). */
     fun maskBody(mask: ByteArray, w: Int, h: Int) {
         val sx = w / FRAME_W; val sy = h / FRAME_H

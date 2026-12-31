@@ -33,10 +33,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * What one drawing of the alignment editor shows: the road from above in [view], or, with [lens]
- * set, the 3D bowl as that viewpoint sees it; from the cameras in [cameras] (bit i) placed by
- * [rig]. [focus] is drawn half and half over the others where both see the same road, so a misfit
- * shows as a double; -1 for none.
+ * What one drawing of the alignment editor shows: the 3D views' surface seen from above in [view],
+ * or, with [lens] set, as that viewpoint sees it; from the cameras in [cameras] (bit i) placed by
+ * [rig], stitched as the 3D views stitch them (D178). With [overlap] the camera [focus] is also
+ * laid half over the rest, to compare two cameras where they meet.
  */
 internal data class AlignShot(
     val rig: ManualAlign.Rig,
@@ -44,6 +44,7 @@ internal data class AlignShot(
     val focus: Int,
     val view: TopView? = null,
     val lens: Pinhole? = null,
+    val overlap: Boolean = false,
 )
 
 /**
@@ -196,6 +197,7 @@ internal class AlignRenderer {
         val on = FloatArray(4) { if (shot.cameras and (1 shl it) != 0) 1f else 0f }
         GLES30.glUniform4f(loc("uShow"), on[0], on[1], on[2], on[3])
         GLES30.glUniform1i(loc("uFocus"), shot.focus)
+        GLES30.glUniform1f(loc("uOverlap"), if (shot.overlap) 1f else 0f)
         GLES30.glBindVertexArray(vao)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
         val buf = pixels!!
@@ -246,8 +248,9 @@ internal class AlignRenderer {
         surface = EGL14.eglCreatePbufferSurface(display, configs[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
         check(surface != EGL14.EGL_NO_SURFACE && EGL14.eglMakeCurrent(display, surface, surface, context)) { "no drawing surface" }
 
-        program = link(HEAD + VS, HEAD + CameraShader.source + FS)
-        bowlProgram = link(HEAD + VS, HEAD + CameraShader.source + BOWL_FS)
+        val surface = HEAD + "#define FRAME_TOP_FIRST\n" + CameraShader.source + CameraShader.stitch + SURFACE
+        program = link(HEAD + VS, surface + TOP_FS)
+        bowlProgram = link(HEAD + VS, surface + BOWL_FS)
         val ids = IntArray(1)
         GLES30.glGenVertexArrays(1, ids, 0); vao = ids[0]
         GLES30.glBindVertexArray(vao)
@@ -334,58 +337,57 @@ internal class AlignRenderer {
 layout(location = 0) in vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
 """
-        const val FS = """
-uniform vec4 uView;
+        // The surface the 3D views paint (their bowlH, D129) and what they paint on it (D178).
+        val SURFACE = """
 uniform vec2 uSize;
 uniform vec4 uShow;
 uniform int uFocus;
+uniform float uOverlap;
 out vec4 o;
-void main() {
-    // Row 0 of the picture is its top: x right and y forward on the road, as TopView has it.
-    vec2 s = gl_FragCoord.xy - 0.5 * uSize;
-    vec3 p = vec3(uView.x + s.x * uView.z, uView.y - s.y * uView.z, 0.0);
-    vec3 back = vec3(0.07, 0.08, 0.1);
-    vec3 sum = vec3(0.0), own = vec3(0.0);
-    float w = 0.0, seen = 0.0, ownSeen = 0.0;
-    for (int i = 0; i < 4; i++) {
-        if (uShow[i] < 0.5) continue;
-        vec2 uv;
-        float edge, len, th;
-        if (!see(i, p, uv, edge, len, th)) continue;
-        vec3 c = look(lens(texture(uFrame, uv).rgb, th));
-        float vis = smoothstep(0.0, 0.25, edge);
-        if (i == uFocus) { own = c; ownSeen = vis; continue; }
-        float k = edge / max(len * len, 0.5);
-        sum += c * k;
-        w += k;
-        seen = max(seen, vis);
-    }
-    vec3 col = mix(back, w > 0.0 ? sum / w : back, seen);
-    col = mix(col, own, ownSeen * mix(1.0, 0.5, seen));
-    o = vec4(col, 1.0);
-}
-"""
-
-        // The 3D bowl of the reality view (its bowlH, bowlHit and seams; D129, D130), seen from any
-        // side. On the flat road the pictures are laid over one another as in the top view, so a
-        // misfit shows double; on the wall, where the cameras' views differ anyway, one camera for
-        // each direction, as the 3D view joins them. Row 0 of the picture is its top, as Pinhole.
-        val BOWL_FS = """
-uniform vec3 uEye;
-uniform vec3 uFw;
-uniform vec3 uRt;
-uniform vec3 uUp;
-uniform vec2 uHalf;
-uniform vec2 uSize;
-uniform vec4 uShow;
-uniform int uFocus;
-out vec4 o;
+const vec3 BACK = vec3(0.07, 0.08, 0.1);
 
 float bowlH(vec2 xy) {
     float rr = length(max(abs(xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}), 0.0));
     float far = max(rr - ${SurroundShape.FLAT_M}, 0.0);
     return ${SurroundShape.BOWL_RISE} * far * far;
 }
+// The colour of the surface at p: as the 3D view stitches the cameras; where our car stands, its
+// shade; up where the view goes into the sky, dark. With uOverlap the selected camera lies half
+// over the rest wherever it sees, so the two show double where they do not fit.
+vec3 painted(vec3 p) {
+    vec2 q = abs(p.xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y});
+    if (q.x < 0.0 && q.y < 0.0) return vec3(0.16, 0.17, 0.2);
+    vec4 c = stitched(p, ${CameraShader.SEAM_AT}, vec3(0.0), uShow);
+    vec3 col = mix(BACK, c.rgb, smoothstep(0.0, mix(0.2, 0.9, smoothstep(0.4, 1.8, p.z)), c.a));
+    if (uOverlap > 0.5 && uFocus >= 0) {
+        vec2 uv; float edge; float len; float th;
+        if (see(uFocus, p, uv, edge, len, th)) {
+            vec3 own = pick(uFrame, uv);
+            col = mix(col, grade(uFocus, lens(own, th)), 0.5 * smoothstep(0.0, 0.25, edge));
+        }
+    }
+    return mix(col, BACK, smoothstep(${CameraShader.BOWL_SOFT_M}, ${CameraShader.BOWL_TOP_M}, p.z));
+}
+"""
+
+        // From straight above: x right and y forward, as TopView has it. Row 0 is the picture's top.
+        const val TOP_FS = """
+uniform vec4 uView;
+void main() {
+    vec2 s = gl_FragCoord.xy - 0.5 * uSize;
+    vec2 xy = vec2(uView.x + s.x * uView.z, uView.y - s.y * uView.z);
+    o = vec4(painted(vec3(xy, bowlH(xy))), 1.0);
+}
+"""
+
+        // The same surface from any side. Row 0 of the picture is its top, as Pinhole.
+        val BOWL_FS = """
+uniform vec3 uEye;
+uniform vec3 uFw;
+uniform vec3 uRt;
+uniform vec3 uUp;
+uniform vec2 uHalf;
+
 float bowlHit(vec3 e, vec3 d) {
     bool inside = e.z > bowlH(e.xy);
     if (inside && d.z < -1e-4) {
@@ -417,46 +419,8 @@ float bowlHit(vec3 e, vec3 d) {
 void main() {
     vec2 ndc = vec2(2.0 * gl_FragCoord.x / uSize.x - 1.0, 1.0 - 2.0 * gl_FragCoord.y / uSize.y);
     vec3 d = normalize(uFw + ndc.x * uHalf.x * uRt + ndc.y * uHalf.y * uUp);
-    vec3 back = vec3(0.07, 0.08, 0.1);
     float tb = bowlHit(uEye, d);
-    if (tb > 1e8) { o = vec4(back, 1.0); return; }
-    vec3 p = uEye + tb * d;
-    vec2 q = abs(p.xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y});
-    // Where our car stands: no camera sees under it.
-    if (q.x < 0.0 && q.y < 0.0) { o = vec4(0.16, 0.17, 0.2, 1.0); return; }
-    float a = atan(max(q.x, 0.0), max(max(q.y, 0.0), 1e-3));
-    float band = mix(${CameraShader.SEAM_RAD}, ${CameraShader.SEAM_HIGH_RAD}, smoothstep(0.5, 1.8, p.z));
-    float ends = 1.0 - smoothstep(${CameraShader.seamAngle} - band, ${CameraShader.seamAngle} + band, a);
-    float sector[4];
-    sector[0] = p.y > 0.0 ? ends : 0.0;
-    sector[1] = p.y > 0.0 ? 0.0 : ends;
-    sector[2] = p.x < 0.0 ? 1.0 - ends : 0.0;
-    sector[3] = p.x < 0.0 ? 0.0 : 1.0 - ends;
-    // Flat road: as the top view. Wall: by direction.
-    vec3 road = vec3(0.0), wall = vec3(0.0), own = vec3(0.0);
-    float roadW = 0.0, wallW = 0.0, roadSeen = 0.0, wallSeen = 0.0, ownSeen = 0.0;
-    for (int i = 0; i < 4; i++) {
-        if (uShow[i] < 0.5) continue;
-        vec2 uv;
-        float edge, len, th;
-        if (!see(i, p, uv, edge, len, th)) continue;
-        vec3 c = look(lens(texture(uFrame, uv).rgb, th));
-        float w = sector[i] * edge + 1e-3 * edge * edge * edge;
-        wall += c * w;
-        wallW += w;
-        wallSeen = max(wallSeen, edge * (1.0 - smoothstep(1.20, 1.55, th)));
-        float vis = smoothstep(0.0, 0.25, edge);
-        if (i == uFocus) { own = c; ownSeen = vis; continue; }
-        float k = edge / max(len * len, 0.5);
-        road += c * k;
-        roadW += k;
-        roadSeen = max(roadSeen, vis);
-    }
-    vec3 ground = mix(back, roadW > 0.0 ? road / roadW : back, roadSeen);
-    ground = mix(ground, own, ownSeen * mix(1.0, 0.5, roadSeen));
-    vec3 up = wallW > 0.0 ? mix(back, wall / wallW, smoothstep(0.0, 0.2, wallSeen)) : back;
-    vec3 col = mix(ground, up, smoothstep(0.05, 0.3, p.z));
-    o = vec4(col, 1.0);
+    o = vec4(tb > 1e8 ? BACK : painted(uEye + tb * d), 1.0);
 }
 """
     }
