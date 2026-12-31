@@ -24,7 +24,12 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -49,9 +54,13 @@ internal data class AlignShot(
 internal suspend fun alignFrame(context: Context, uri: Uri, atMs: Long): Bitmap? = GlFrames.onOwnThread {
     var gl: GlFrames? = null
     var decoder: FrameDecoder? = null
+    val watch = watchSlow("Reading the frame")
     try {
+        AppLog.i("align", "Reading the frame at $atMs ms")
         gl = GlFrames()
+        AppLog.i("align", "Frame reader's graphics ready")
         decoder = FrameDecoder(context, uri, gl)
+        AppLog.i("align", "Decoder ready: ${decoder.description}")
         // A little inside the end: there is no frame at the very last moment.
         val length = decoder.durationSec
         val at = (atMs / 1000.0).coerceIn(0.0, if (length > 0.5f) length - 0.2 else Double.MAX_VALUE)
@@ -66,7 +75,11 @@ internal suspend fun alignFrame(context: Context, uri: Uri, atMs: Long): Bitmap?
             AppLog.i("align", "No frame at $atMs ms")
             null
         } else {
-            Bitmap.createBitmap(QuadRig.FRAME_W.toInt(), QuadRig.FRAME_H.toInt(), Bitmap.Config.ARGB_8888).also { gl.colour(it) }
+            AppLog.i("align", "Frame decoded (${decoder.missed} missed); reading its colours")
+            Bitmap.createBitmap(QuadRig.FRAME_W.toInt(), QuadRig.FRAME_H.toInt(), Bitmap.Config.ARGB_8888).also {
+                gl.colour(it)
+                AppLog.i("align", "Frame at $atMs ms read")
+            }
         }
     } catch (e: CancellationException) {
         throw e
@@ -74,8 +87,20 @@ internal suspend fun alignFrame(context: Context, uri: Uri, atMs: Long): Bitmap?
         AppLog.i("align", "Frame at $atMs ms not read: ${e.javaClass.simpleName}: ${e.message}")
         null
     } finally {
+        watch.cancel()
         decoder?.close()
         gl?.release()
+    }
+}
+
+/** Says where this thread stands when [what] takes long: a stuck call logs nothing of its own. */
+private fun watchSlow(what: String): Job {
+    val here = Thread.currentThread()
+    return CoroutineScope(Dispatchers.Default).launch {
+        for (seconds in listOf(8, 30)) {
+            delay(if (seconds == 8) 8_000L else 22_000L)
+            AppLog.i("align", "$what: still going after $seconds s, at " + here.stackTrace.take(10).joinToString(" < "))
+        }
     }
 }
 
@@ -110,6 +135,7 @@ internal class AlignRenderer {
 
     /** The frame the next drawings show, with our own car's pixels ([mask], 640×360). */
     suspend fun setFrame(frame: Bitmap, mask: ByteArray) = onThread {
+        AppLog.i("align", "Giving the frame to the editor")
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, frameTex)
         // Row 0 of the texture is the picture's top, as the shader's uv has it.
@@ -120,6 +146,7 @@ internal class AlignRenderer {
         val buf = ByteBuffer.allocateDirect(mask.size).put(mask).also { it.position(0) }
         GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_R8, FootageMotion.W, FootageMotion.H, 0, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, buf)
         hasFrame = true
+        AppLog.i("align", "Editor has the frame")
     }
 
     /** Draws [shot] into [into] (its size is the picture's); false when it could not. */
@@ -187,6 +214,7 @@ internal class AlignRenderer {
     private suspend fun <T> onThread(block: () -> T): T? {
         if (failure != null || executor.isShutdown) return null
         return withContext(dispatcher) {
+            val watch = watchSlow("Drawing")
             try {
                 if (program == 0) start()
                 block()
@@ -194,6 +222,8 @@ internal class AlignRenderer {
                 failure = e.message ?: e.javaClass.simpleName
                 AppLog.i("align", "Drawing off: $failure")
                 null
+            } finally {
+                watch.cancel()
             }
         }
     }
@@ -215,7 +245,9 @@ internal class AlignRenderer {
         check(surface != EGL14.EGL_NO_SURFACE && EGL14.eglMakeCurrent(display, surface, surface, context)) { "no drawing surface" }
 
         program = link(HEAD + VS, HEAD + CameraShader.source + FS)
+        AppLog.i("align", "Top view shader ready")
         bowlProgram = link(HEAD + VS, HEAD + CameraShader.source + BOWL_FS)
+        AppLog.i("align", "3D bowl shader ready")
         val ids = IntArray(1)
         GLES30.glGenVertexArrays(1, ids, 0); vao = ids[0]
         GLES30.glBindVertexArray(vao)

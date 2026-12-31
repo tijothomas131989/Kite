@@ -232,6 +232,7 @@ case "$KIND" in
       # the editor again after a restart. The 3D drone view is left out: a frame of it takes seconds on
       # the emulator's software GPU and the app stops answering.
       down; tap "Adjust cameras" && sleep 10 && grab 52-reality-align-editor
+      timeout 15 adb logcat -d -s Kite/align:I Kite/footage:I | tail -n 25
       tap "Right" && tap "Up" 20 && sleep 4 && grab 53-reality-align-moved
       tap "Fisheye view" && sleep 4 && grab 54-reality-align-fisheye && tap "Corrected view" && sleep 1
       # The 3D bowl mode (D171): turned to the right camera, a dot moved there, then the front.
@@ -251,7 +252,8 @@ case "$KIND" in
         sleep 25
         tap "Right" && sleep 4 && grab 55-reality-align-reopened
       fi
-      timeout 15 adb logcat -d -s Kite/align:I Kite/reality:I | tail -n 20
+      echo "--- editor log"; timeout 15 adb logcat -d -s Kite/align:I | tail -n 60
+      timeout 15 adb logcat -d -s Kite/reality:I | tail -n 20
       timeout 15 adb logcat -d | grep -E "ANR in|Input dispatching timed out|Skipped [0-9]+ frames" | tail -n 8
       # Files page: a recording plays inside Kite, and a cut-off one says so (D172).
       timeout 30 adb shell am force-stop $PKG
