@@ -1,0 +1,247 @@
+package app.kite.probe.domain.usecase
+
+import app.kite.probe.domain.model.AlignPicture
+import app.kite.probe.domain.model.CameraAlignment
+import app.kite.probe.domain.model.RoadPoint
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+
+/**
+ * The maths of the manual alignment (docs/MANUAL-ALIGN.md, D168). A camera's picture is placed by
+ * the four dots of [CameraAlignment]: the perspective warp of the road that takes the starting dots to
+ * them. As a warp of the directions seen from the camera it is linear, so it folds into the three
+ * vectors the views already use for each camera ([Rig]), and the raw picture has its own matrix.
+ */
+object ManualAlign {
+    const val CAMERAS = 4
+    const val CORNERS = 4
+    /** Handles of a camera: 0..3 its corner dots, 4..7 its sides (far, right, near, left). */
+    const val HANDLES = 8
+    /** No dot goes farther than this from the middle of the car, metres. */
+    const val LIMIT_M = 12f
+    /** A side of a camera's picture is at least this long, metres. */
+    const val MIN_SIDE_M = 0.3f
+
+    /** Where the dots start: well inside each camera's view, clear of our car. Seen from above, front up. */
+    val DEFAULTS: List<List<RoadPoint>> = listOf(
+        listOf(RoadPoint(-2.4f, 5.5f), RoadPoint(2.4f, 5.5f), RoadPoint(1.6f, 2.5f), RoadPoint(-1.6f, 2.5f)),
+        listOf(RoadPoint(-1.6f, -2.5f), RoadPoint(1.6f, -2.5f), RoadPoint(2.4f, -5.5f), RoadPoint(-2.4f, -5.5f)),
+        listOf(RoadPoint(-3.2f, 2.2f), RoadPoint(-1.2f, 2.2f), RoadPoint(-1.2f, -2.2f), RoadPoint(-3.2f, -2.2f)),
+        listOf(RoadPoint(1.2f, 2.2f), RoadPoint(3.2f, 2.2f), RoadPoint(3.2f, -2.2f), RoadPoint(1.2f, -2.2f)),
+    )
+
+    /** The cameras that share ground with camera i: its neighbours round the car. */
+    val NEIGHBOURS = listOf(intArrayOf(2, 3), intArrayOf(2, 3), intArrayOf(0, 1), intArrayOf(0, 1))
+
+    fun initial(): CameraAlignment = CameraAlignment(on = false, picture = AlignPicture.CORRECTED, corrected = DEFAULTS, fisheye = DEFAULTS)
+
+    /** Where handle [h] of a quad is: a corner, or the middle of a side. */
+    fun handle(quad: List<RoadPoint>, h: Int): RoadPoint {
+        if (h < CORNERS) return quad[h]
+        val a = quad[h - CORNERS]; val b = quad[(h - CORNERS + 1) % CORNERS]
+        return RoadPoint((a.x + b.x) / 2f, (a.y + b.y) / 2f)
+    }
+
+    /**
+     * The quad with handle [h] moved by ([dx], [dy]) metres: a corner alone, or both ends of a side.
+     * Unchanged when the move would fold the picture or make it vanishingly small.
+     */
+    fun move(quad: List<RoadPoint>, h: Int, dx: Float, dy: Float): List<RoadPoint> {
+        val moved = if (h < CORNERS) intArrayOf(h) else intArrayOf(h - CORNERS, (h - CORNERS + 1) % CORNERS)
+        val next = quad.mapIndexed { i, p ->
+            if (i in moved) RoadPoint((p.x + dx).coerceIn(-LIMIT_M, LIMIT_M), (p.y + dy).coerceIn(-LIMIT_M, LIMIT_M)) else p
+        }
+        return if (usable(next)) next else quad
+    }
+
+    /** Four dots that still make a picture: going round the same way (clockwise from above), never folded. */
+    fun usable(quad: List<RoadPoint>): Boolean {
+        if (quad.size != CORNERS) return false
+        for (i in 0 until CORNERS) {
+            val a = quad[i]; val b = quad[(i + 1) % CORNERS]; val c = quad[(i + 2) % CORNERS]
+            if (!a.x.isFinite() || !a.y.isFinite() || hypot(b.x - a.x, b.y - a.y) < MIN_SIDE_M) return false
+            // Every corner turns right, clearly: convex and not mirrored.
+            if ((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) > -0.02f) return false
+        }
+        return true
+    }
+
+    /**
+     * The homography (row-major 3×3) with h(from[k]) ∝ to[k], scaled so that its third row is
+     * positive at the four points; null when the points do not give one.
+     */
+    fun homography(from: List<RoadPoint>, to: List<RoadPoint>): DoubleArray? {
+        val a = Array(8) { DoubleArray(9) }
+        for (k in 0 until CORNERS) {
+            val x = from[k].x.toDouble(); val y = from[k].y.toDouble()
+            val u = to[k].x.toDouble(); val v = to[k].y.toDouble()
+            a[2 * k] = doubleArrayOf(x, y, 1.0, 0.0, 0.0, 0.0, -u * x, -u * y, u)
+            a[2 * k + 1] = doubleArrayOf(0.0, 0.0, 0.0, x, y, 1.0, -v * x, -v * y, v)
+        }
+        // Gauss-Jordan with the largest pivot of each column.
+        for (col in 0 until 8) {
+            var best = col
+            for (r in col + 1 until 8) if (abs(a[r][col]) > abs(a[best][col])) best = r
+            if (abs(a[best][col]) < 1e-9) return null
+            val t = a[col]; a[col] = a[best]; a[best] = t
+            for (r in 0 until 8) {
+                if (r == col) continue
+                val f = a[r][col] / a[col][col]
+                for (c in col until 9) a[r][c] -= f * a[col][c]
+            }
+        }
+        val h = DoubleArray(9) { if (it < 8) a[it][8] / a[it][it] else 1.0 }
+        var sign = 0
+        for (p in from) {
+            val w = h[6] * p.x + h[7] * p.y + h[8]
+            val s = if (w > 0) 1 else -1
+            if (abs(w) < 1e-9 || (sign != 0 && s != sign)) return null
+            sign = s
+        }
+        if (sign < 0) for (i in h.indices) h[i] = -h[i]
+        return h
+    }
+
+    /** What the camera shader is given: 4 × 3 directions each, and 4 × 9 raw-picture matrices (row-major). */
+    class Rig {
+        val d = FloatArray(12)
+        val r = FloatArray(12)
+        val u = FloatArray(12)
+        val raw = FloatArray(36)
+        /** True: the raw fisheye picture is placed, by [raw]. */
+        var fisheye = false
+    }
+
+    /** The app's own placing. */
+    fun builtIn(): Rig = Rig().also { out ->
+        QuadRig.CAMS.forEachIndexed { i, c ->
+            for (k in 0..2) { out.d[i * 3 + k] = c.d[k]; out.r[i * 3 + k] = c.r[k]; out.u[i * 3 + k] = c.u[k] }
+        }
+    }
+
+    /** What the views use: the dots' placing when switched on, else null (the app's own). */
+    fun activeRig(alignment: CameraAlignment): Rig? = if (alignment.on) rig(alignment) else null
+
+    /** The placing by [alignment]'s dots (whether or not it is switched on). */
+    fun rig(alignment: CameraAlignment): Rig {
+        val out = builtIn()
+        out.fisheye = alignment.picture == AlignPicture.FISHEYE
+        val pix = FloatArray(3)
+        for (i in 0 until CAMERAS) {
+            val c = QuadRig.CAMS[i]
+            val dots = alignment.quads[i].takeIf { usable(it) } ?: DEFAULTS[i]
+            val cx = c.px.toDouble(); val cy = c.py.toDouble(); val cz = c.pz.toDouble()
+            // Direction from the camera of a road point (x, y, 1), and back.
+            val m = doubleArrayOf(1.0, 0.0, -cx, 0.0, 1.0, -cy, 0.0, 0.0, -cz)
+            val mi = doubleArrayOf(1.0, 0.0, -cx / cz, 0.0, 1.0, -cy / cz, 0.0, 0.0, -1.0 / cz)
+            if (out.fisheye) {
+                // Road to raw pixel: at the starting dots, what the lens shows there.
+                val pixels = DEFAULTS[i].map { p ->
+                    QuadRig.project(c, p.x, p.y, 0f, pix)
+                    RoadPoint(pix[0] - c.offX, pix[1] - c.offY)
+                }
+                val f = homography(dots, pixels) ?: continue
+                val raw = mul(f, mi)
+                for (k in 0 until 9) out.raw[i * 9 + k] = raw[k].toFloat()
+            } else {
+                // Road back to road: a dot shows what the app's own placing shows at its starting point.
+                val g = homography(dots, DEFAULTS[i]) ?: continue
+                val n = mul(mul(m, g), mi)
+                for ((src, dst) in listOf(c.d to out.d, c.r to out.r, c.u to out.u)) {
+                    // Nᵀ × vector.
+                    for (k in 0..2) dst[i * 3 + k] = (n[k] * src[0] + n[3 + k] * src[1] + n[6 + k] * src[2]).toFloat()
+                }
+            }
+        }
+        return out
+    }
+
+    private fun mul(a: DoubleArray, b: DoubleArray) = DoubleArray(9) { i ->
+        val r = i / 3; val c = i % 3
+        a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c]
+    }
+
+    /**
+     * The pixel (in the 1280×720 frame) camera [i] paints the point (x, y, z) with, as the shader
+     * does it; false when it cannot. For tests and checks; the views do this on the GPU.
+     */
+    fun lookup(rig: Rig, i: Int, x: Float, y: Float, z: Float, out: FloatArray): Boolean {
+        val c = QuadRig.CAMS[i]
+        val vx = x - c.px; val vy = y - c.py; val vz = z - c.pz
+        val qx: Float; val qy: Float
+        if (rig.fisheye) {
+            // Stretched raw picture: road seen from above only, and only in front of the lens.
+            val len = hypot(hypot(vx, vy), vz)
+            if (vz >= 0f || (vx * rig.d[i * 3] + vy * rig.d[i * 3 + 1] + vz * rig.d[i * 3 + 2]) < cos(QuadRig.MAX_THETA) * len) return false
+            val m = rig.raw
+            val o = i * 9
+            val w = m[o + 6] * vx + m[o + 7] * vy + m[o + 8] * vz
+            if (w <= 1e-5f) return false
+            qx = (m[o] * vx + m[o + 1] * vy + m[o + 2] * vz) / w
+            qy = (m[o + 3] * vx + m[o + 4] * vy + m[o + 5] * vz) / w
+        } else {
+            val o = i * 3
+            val a = vx * rig.r[o] + vy * rig.r[o + 1] + vz * rig.r[o + 2]
+            val b = vx * rig.u[o] + vy * rig.u[o + 1] + vz * rig.u[o + 2]
+            val zz = vx * rig.d[o] + vy * rig.d[o + 1] + vz * rig.d[o + 2]
+            val th = atan2(hypot(a, b), zz)
+            if (th > QuadRig.MAX_THETA) return false
+            val ph = atan2(b, a)
+            qx = c.cx + c.f * th * cos(ph); qy = c.cy - c.f * th * sin(ph)
+        }
+        out[0] = qx + c.offX; out[1] = qy + c.offY
+        return qx >= 1f && qx <= QuadRig.QUARTER_W - 2f && qy >= 1f && qy <= QuadRig.QUARTER_H - 2f &&
+            hypot(qx - c.cx, qy - c.cy) <= QuadRig.MAX_RADIUS
+    }
+
+    // ---- saving ----
+
+    /** A camera's four dots as text, "x,y x,y x,y x,y", to the tenth of a millimetre. */
+    fun encode(quad: List<RoadPoint>): String = quad.joinToString(" ") { "${round4(it.x)},${round4(it.y)}" }
+
+    /** The dots back from [encode]'s text; null when it is not four usable dots. */
+    fun decode(text: String): List<RoadPoint>? {
+        val quad = text.trim().split(' ').map { pair ->
+            val x = pair.substringBefore(',').toFloatOrNull() ?: return null
+            val y = pair.substringAfter(',', "").toFloatOrNull() ?: return null
+            RoadPoint(x, y)
+        }
+        return quad.takeIf { usable(it) }
+    }
+
+    private fun round4(v: Float) = Math.round(v * 10000f) / 10000f
+}
+
+/**
+ * The editor's top view of the road: [x], [y] the road point in the middle of the picture,
+ * [mpp] metres to a screen pixel. Front is up, right is right.
+ */
+data class TopView(val x: Float, val y: Float, val mpp: Float) {
+    fun roadX(sx: Float, width: Float): Float = x + (sx - width / 2f) * mpp
+    fun roadY(sy: Float, height: Float): Float = y - (sy - height / 2f) * mpp
+    fun screenX(rx: Float, width: Float): Float = width / 2f + (rx - x) / mpp
+    fun screenY(ry: Float, height: Float): Float = height / 2f - (ry - y) / mpp
+
+    /** The view after zooming by [factor] with the road under screen point ([sx], [sy]) staying there. */
+    fun zoomed(factor: Float, sx: Float, sy: Float, width: Float, height: Float): TopView {
+        val next = (mpp / factor).coerceIn(MIN_MPP, MAX_MPP)
+        val rx = roadX(sx, width); val ry = roadY(sy, height)
+        return TopView(rx - (sx - width / 2f) * next, ry + (sy - height / 2f) * next, next)
+    }
+
+    /** The view after the finger dragged the road by ([dx], [dy]) screen pixels. */
+    fun panned(dx: Float, dy: Float): TopView =
+        copy(x = (x - dx * mpp).coerceIn(-ManualAlign.LIMIT_M, ManualAlign.LIMIT_M), y = (y + dy * mpp).coerceIn(-ManualAlign.LIMIT_M, ManualAlign.LIMIT_M))
+
+    companion object {
+        const val MIN_MPP = 0.001f
+        const val MAX_MPP = 0.05f
+
+        /** A view that shows [span] metres across the smaller side of a picture of this size, round the car. */
+        fun fitting(width: Float, height: Float, span: Float = 13f): TopView =
+            TopView(0f, 0f, (span / minOf(width, height).coerceAtLeast(1f)).coerceIn(MIN_MPP, MAX_MPP))
+    }
+}

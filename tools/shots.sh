@@ -186,6 +186,47 @@ case "$KIND" in
     ;;
 esac
 
+# The camera alignment editor (D168) on the development clip: its layout on the car unit's size and
+# a phone, a dot moved with the arrows, saved, and the reality view after. No demo car (it moves,
+# and the editor waits for a parked car). Buttons are found by name, so the layout can change.
+tap() { # text or description, times
+  local at
+  timeout 30 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+  at=$(timeout 15 adb exec-out cat /sdcard/ui.xml | python3 -c '
+import re,sys
+want=sys.argv[1]
+for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    a=dict(re.findall(r"([\w-]+)=\"([^\"]*)\"", n))
+    if want in (a.get("text"), a.get("content-desc")):
+        x0,y0,x1,y1=map(int,re.findall(r"\d+", a["bounds"]))
+        print((x0+x1)//2,(y0+y1)//2); break' "$1")
+  if [ -z "$at" ]; then echo "::warning::No '$1' on screen"; return 1; fi
+  for _ in $(seq 1 "${2:-1}"); do timeout 15 adb shell input tap $at; sleep 0.3; done
+}
+case "$KIND" in
+  car853|phone)
+    CLIP=dev-assets/footage/360-quad-19s.mp4
+    if [ -f "$CLIP" ] && timeout 120 adb push "$CLIP" /data/local/tmp/footage.mp4 > /dev/null \
+      && timeout 30 adb shell run-as $PKG mkdir -p files/shot \
+      && timeout 60 adb shell run-as $PKG cp /data/local/tmp/footage.mp4 files/shot/footage.mp4; then
+      adb logcat -c || true
+      timeout 60 adb shell am start -S -W -n "$ACT" --es shot_screen REALITY --es shot_footage shot/footage.mp4 \
+        --ef shot_reality_scale 0.25 --ez shot_align true > /dev/null || echo "am start did not return"
+      sleep 25
+      timeout 30 adb exec-out screencap -p > "$OUT/50-reality-align.png"
+      echo "shot 50-reality-align"
+      tap "Right" 1 && tap "Up" 20 && sleep 4 && timeout 30 adb exec-out screencap -p > "$OUT/51-reality-align-moved.png"
+      tap "Save and use" && sleep 12 && timeout 30 adb exec-out screencap -p > "$OUT/52-reality-align-saved.png"
+      timeout 15 adb logcat -d -s Kite/align:I Kite/reality:I | tail -n 20
+      adb shell am force-stop $PKG
+      adb shell am start -W -n "$ACT" > /dev/null
+      sleep 5
+    else
+      echo "::warning::No clip, no alignment screenshots"
+    fi
+    ;;
+esac
+
 # No crash: the app must still be running.
 timeout 30 adb shell pidof $PKG > /dev/null || { echo "::error::The app is not running after the screenshots"; adb logcat -d -b crash | tail -50; exit 1; }
 adb logcat -d -b crash > "$OUT/crash-log.txt"

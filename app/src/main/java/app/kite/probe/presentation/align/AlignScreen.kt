@@ -1,0 +1,522 @@
+package app.kite.probe.presentation.align
+
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.kite.probe.domain.model.AlignPicture
+import app.kite.probe.domain.model.RoadPoint
+import app.kite.probe.domain.usecase.ManualAlign
+import app.kite.probe.domain.usecase.QuadRig
+import app.kite.probe.domain.usecase.TopView
+import app.kite.probe.presentation.profile.LocalAppContainer
+import app.kite.probe.ui.AlignRenderer
+import app.kite.probe.ui.AlignShot
+import app.kite.probe.ui.LocalPalette
+import app.kite.probe.ui.alignFrame
+import app.kite.probe.ui.c
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.launch
+
+private val CAMERA_NAMES = listOf("Front", "Rear", "Left", "Right")
+/** One colour for each camera's dots and outline: far apart from each other and from road grey. */
+private val CAMERA_COLORS = listOf(Color(0xFFFFD740), Color(0xFFFF5252), Color(0xFF40C4FF), Color(0xFF69F0AE))
+/** Handle names, the dots as seen from above with the front up. */
+private val HANDLE_NAMES = listOf("far left dot", "far right dot", "near right dot", "near left dot", "far side", "right side", "near side", "left side")
+/** The top view is drawn at most this wide, and scaled up: kind to budget GPUs. */
+private const val DRAW_MAX_W = 1100
+/** The close-up's picture, pixels square. */
+private const val CLOSE_PX = 360
+/** A finger this near a dot takes it. */
+private val GRAB = 28.dp
+
+/** Two bitmaps drawn into in turn, so the one on screen is not written over. */
+private class Pictures {
+    private val maps = arrayOfNulls<Bitmap>(2)
+    private var at = 0
+    var shown: ImageBitmap? by mutableStateOf(null)
+        private set
+
+    fun next(w: Int, h: Int): Bitmap {
+        at = 1 - at
+        val b = maps[at]
+        if (b != null && b.width == w && b.height == h) return b
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { maps[at] = it }
+    }
+
+    fun show(b: Bitmap) {
+        shown = b.asImageBitmap()
+    }
+}
+
+/**
+ * The manual camera alignment (docs/MANUAL-ALIGN.md, D168): the road from above, made of one
+ * video moment, with four dots on each camera's picture to drag or nudge until the pictures fit.
+ * [startMs] is where the video stood. [onClose] with true when something was saved.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, onClose: (Boolean) -> Unit) {
+    val container = LocalAppContainer.current
+    val context = LocalContext.current
+    val vm: AlignViewModel = viewModel { AlignViewModel(container.alignment) }
+    val state by vm.state.collectAsState()
+    LaunchedEffect(Unit) { vm.open() }
+
+    val renderer = remember { AlignRenderer() }
+    DisposableEffect(renderer) { onDispose { renderer.close() } }
+    var atMs by rememberSaveable { mutableLongStateOf(startMs) }
+    var frames by remember { mutableIntStateOf(0) }
+    var frameFailed by remember { mutableStateOf(false) }
+    val mask = remember(carMask) { carMask ?: ByteArray(640 * 360).also { QuadRig.maskBody(it, 640, 360) } }
+    // The moment's frame, once the slider rests.
+    LaunchedEffect(atMs, mask) {
+        delay(120)
+        val frame = alignFrame(context, uri, atMs)
+        frameFailed = frame == null
+        if (frame != null) {
+            renderer.setFrame(frame, mask)
+            frames++
+        }
+    }
+
+    var canvas by remember { mutableStateOf(IntSize.Zero) }
+    LaunchedEffect(canvas, state.view == null) {
+        if (canvas.width > 0 && canvas.height > 0 && state.view == null) vm.view(TopView.fitting(canvas.width.toFloat(), canvas.height.toFloat()))
+    }
+    val top = remember { Pictures() }
+    val close = remember { Pictures() }
+    var failure by remember { mutableStateOf<String?>(null) }
+    val now by rememberUpdatedState(state)
+    // Draw what changed; while one drawing runs, only the latest of the waiting ones is kept.
+    LaunchedEffect(renderer) {
+        snapshotFlow { listOf(now.draft, now.view, now.cameraBits, now.camera, now.anchor, now.step, canvas, frames) }
+            .conflate()
+            .collect {
+                val s = now
+                val view = s.view ?: return@collect
+                if (frames == 0 || canvas.width <= 0 || canvas.height <= 0) return@collect
+                val rig = ManualAlign.rig(s.draft)
+                val scale = minOf(1f, DRAW_MAX_W.toFloat() / canvas.width)
+                val w = (canvas.width * scale).toInt().coerceAtLeast(16)
+                val h = (canvas.height * scale).toInt().coerceAtLeast(16)
+                val big = top.next(w, h)
+                if (renderer.draw(AlignShot(rig, view.copy(mpp = view.mpp / scale), s.cameraBits, s.camera), big)) top.show(big)
+                // The close-up: this camera over the ones it shares that ground with.
+                val pair = ManualAlign.NEIGHBOURS[s.camera].fold(1 shl s.camera) { bits, j -> bits or (1 shl j) }
+                val small = close.next(CLOSE_PX, CLOSE_PX)
+                val zoom = TopView(s.anchor.x, s.anchor.y, s.step.closeSpan / CLOSE_PX)
+                if (renderer.draw(AlignShot(rig, zoom, pair, s.camera), small)) close.show(small)
+                failure = renderer.failure
+            }
+    }
+
+    var asking by remember { mutableStateOf(false) }
+    var savedSome by rememberSaveable { mutableStateOf(false) }
+    fun leave() {
+        vm.close()
+        onClose(savedSome)
+    }
+    val back = { if (now.unsaved) asking = true else leave() }
+    BackHandler { back() }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Adjust cameras", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
+                navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                actions = {
+                    Button(
+                        onClick = {
+                            vm.save()
+                            savedSome = true
+                            vm.close()
+                            onClose(true)
+                        },
+                        modifier = Modifier.padding(end = 8.dp),
+                    ) { Text("Save and use") }
+                },
+            )
+        },
+    ) { padding ->
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            val wide = maxWidth > maxHeight
+            val picture: @Composable (Modifier) -> Unit = { modifier ->
+                Column(modifier) {
+                    Box(
+                        Modifier.fillMaxWidth().weight(1f).clipToBounds().background(Color(0xFF12141A)).onSizeChanged { canvas = it },
+                    ) {
+                        top.shown?.let { Image(it, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()) }
+                        Dots(state, vm, Modifier.fillMaxSize())
+                        val note = when {
+                            failure != null -> "This device cannot draw the editor: $failure"
+                            frameFailed -> "This moment of the video could not be read. Move the slider."
+                            frames == 0 -> "Reading the video…"
+                            else -> null
+                        }
+                        note?.let { Text(it, color = Color.White, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center).padding(12.dp)) }
+                        TextButton(
+                            onClick = { if (canvas.width > 0) vm.view(TopView.fitting(canvas.width.toFloat(), canvas.height.toFloat())) },
+                            modifier = Modifier.align(Alignment.TopEnd),
+                        ) { Text("Whole car", color = Color.White) }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp)) {
+                        Text("Moment ${clock(atMs)}", fontSize = 13.sp, modifier = Modifier.padding(end = 8.dp))
+                        Slider(
+                            value = if (durationMs > 0) (atMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
+                            onValueChange = { atMs = (it * durationMs).toLong() },
+                            enabled = durationMs > 0,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            if (wide) {
+                Row(Modifier.fillMaxSize()) {
+                    picture(Modifier.weight(1f))
+                    Panel(state, vm, close.shown, Modifier.width(372.dp).verticalScroll(rememberScrollState()))
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    picture(Modifier.fillMaxWidth().weight(1f))
+                    Panel(state, vm, close.shown, Modifier.fillMaxWidth().height(maxHeight * 0.48f).verticalScroll(rememberScrollState()))
+                }
+            }
+        }
+    }
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text("Leave without saving?") },
+            text = { Text("The dots go back to what was saved last.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    asking = false
+                    leave()
+                }) { Text("Leave") }
+            },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text("Stay") } },
+        )
+    }
+}
+
+/** The dots, sides, our car and a metre grid over the top view; touch moves dots and the view. */
+@Composable
+private fun Dots(state: AlignUiState, vm: AlignViewModel, modifier: Modifier) {
+    val now by rememberUpdatedState(state)
+    Canvas(
+        modifier.semantics { contentDescription = "Road from above. Drag a dot or a side square; drag the road to move; two fingers zoom." }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val w = size.width.toFloat(); val h = size.height.toFloat()
+                    val hit = hitTest(now, down.position, w, h, GRAB.toPx())
+                    if (hit != null) vm.select(hit.first, hit.second)
+                    var dragging = false
+                    var fingers = 1
+                    var total = Offset.Zero
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) break
+                        val view = now.view ?: continue
+                        if (pressed.size >= 2) {
+                            fingers = 2
+                            val centre = event.calculateCentroid()
+                            val pan = event.calculatePan()
+                            vm.view(view.zoomed(event.calculateZoom(), centre.x, centre.y, w, h).panned(pan.x, pan.y))
+                        } else if (fingers == 1) {
+                            var by = pressed[0].positionChange()
+                            total += by
+                            // A tap selects without moving anything.
+                            if (!dragging) {
+                                if (total.getDistance() < viewConfiguration.touchSlop) continue
+                                dragging = true
+                                by = total
+                            }
+                            if (hit != null) vm.move(by.x * view.mpp, -by.y * view.mpp) else vm.view(view.panned(by.x, by.y))
+                        }
+                        event.changes.forEach { it.consume() }
+                    }
+                    if (dragging && hit != null) vm.settle()
+                }
+            },
+    ) {
+        val view = state.view ?: return@Canvas
+        fun at(p: RoadPoint) = Offset(view.screenX(p.x, size.width), view.screenY(p.y, size.height))
+        drawGrid(view)
+        // Our car.
+        val a = at(RoadPoint(-QuadRig.BODY_X, QuadRig.BODY_Y))
+        val b = at(RoadPoint(QuadRig.BODY_X, -QuadRig.BODY_Y))
+        drawRect(Color.White.copy(alpha = 0.85f), topLeft = a, size = Size(b.x - a.x, b.y - a.y), style = Stroke(2.dp.toPx()))
+        drawLine(Color.White.copy(alpha = 0.85f), at(RoadPoint(0f, 1.1f)), at(RoadPoint(0f, 1.6f)), strokeWidth = 3.dp.toPx())
+        for (i in 0 until ManualAlign.CAMERAS) {
+            val selected = i == state.camera
+            if (!selected && state.show != AlignShow.ALL) continue
+            val quad = state.draft.quads[i]
+            val color = CAMERA_COLORS[i]
+            val path = Path()
+            quad.forEachIndexed { k, p -> val o = at(p); if (k == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y) }
+            path.close()
+            drawPath(path, color.copy(alpha = if (selected) 1f else 0.55f), style = Stroke((if (selected) 2f else 1f).dp.toPx()))
+            for (k in 0 until ManualAlign.CORNERS) {
+                val o = at(quad[k])
+                drawCircle(Color.Black.copy(alpha = 0.6f), radius = 9.dp.toPx(), center = o)
+                drawCircle(color, radius = 7.dp.toPx(), center = o)
+            }
+            if (selected) for (k in ManualAlign.CORNERS until ManualAlign.HANDLES) {
+                val o = at(ManualAlign.handle(quad, k))
+                val half = 6.dp.toPx()
+                drawRect(Color.Black.copy(alpha = 0.6f), Offset(o.x - half - 2f, o.y - half - 2f), Size(2 * half + 4f, 2 * half + 4f))
+                drawRect(color, Offset(o.x - half, o.y - half), Size(2 * half, 2 * half))
+            }
+        }
+        val sel = at(state.selected)
+        drawCircle(Color.White, radius = 14.dp.toPx(), center = sel, style = Stroke(2.5.dp.toPx()))
+    }
+}
+
+private fun DrawScope.drawGrid(view: TopView) {
+    val line = Color.White.copy(alpha = 0.12f)
+    var x = kotlin.math.ceil(view.roadX(0f, size.width))
+    while (view.screenX(x, size.width) <= size.width) {
+        val sx = view.screenX(x, size.width)
+        drawLine(line, Offset(sx, 0f), Offset(sx, size.height))
+        x += 1f
+    }
+    var y = kotlin.math.floor(view.roadY(0f, size.height))
+    while (view.screenY(y, size.height) <= size.height) {
+        val sy = view.screenY(y, size.height)
+        drawLine(line, Offset(0f, sy), Offset(size.width, sy))
+        y -= 1f
+    }
+}
+
+/** The dot or side under the finger: corners first, the selected camera's before the others'. */
+private fun hitTest(state: AlignUiState, at: Offset, w: Float, h: Float, grab: Float): Pair<Int, Int>? {
+    val view = state.view ?: return null
+    fun distance(p: RoadPoint) = hypot(view.screenX(p.x, w) - at.x, view.screenY(p.y, h) - at.y)
+    val cameras = listOf(state.camera) + if (state.show == AlignShow.ALL) (0 until ManualAlign.CAMERAS).filter { it != state.camera } else emptyList()
+    var best: Pair<Int, Int>? = null
+    var bestD = grab
+    for (i in cameras) {
+        val quad = state.draft.quads[i]
+        val handles = if (i == state.camera) ManualAlign.HANDLES else ManualAlign.CORNERS
+        for (k in 0 until handles) {
+            // Sides and other cameras' dots give way to the selected camera's dots.
+            val d = distance(ManualAlign.handle(quad, k)) + (if (k >= ManualAlign.CORNERS) grab * 0.2f else 0f) + (if (i != state.camera) grab * 0.1f else 0f)
+            if (d < bestD) { bestD = d; best = i to k }
+        }
+    }
+    return best
+}
+
+/** The choices, the selected dot close up with its arrows, and the resets. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Panel(state: AlignUiState, vm: AlignViewModel, close: ImageBitmap?, modifier: Modifier) {
+    val pal = LocalPalette.current
+    Column(modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = state.draft.picture == AlignPicture.CORRECTED, onClick = { vm.picture(AlignPicture.CORRECTED) }, label = { Text("Corrected view") })
+            FilterChip(selected = state.draft.picture == AlignPicture.FISHEYE, onClick = { vm.picture(AlignPicture.FISHEYE) }, label = { Text("Fisheye view") })
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CAMERA_NAMES.forEachIndexed { i, name ->
+                FilterChip(
+                    selected = state.camera == i,
+                    onClick = { vm.camera(i) },
+                    label = { Text(name) },
+                    leadingIcon = { Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(CAMERA_COLORS[i])) },
+                )
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((show, label) in listOf(AlignShow.ALL to "All four", AlignShow.NEIGHBOURS to "With neighbours", AlignShow.ALONE to "Alone")) {
+                FilterChip(selected = state.show == show, onClick = { vm.show(show) }, label = { Text(label) })
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = pal.card.c()), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(10.dp)) {
+                Text("${CAMERA_NAMES[state.camera]} camera, ${HANDLE_NAMES[state.handle]}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                val p = state.selected
+                Text(
+                    "${metres(abs(p.x))} m ${if (p.x < 0) "left" else "right"} · ${metres(abs(p.y))} m ${if (p.y < 0) "behind" else "ahead"}",
+                    fontSize = 14.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = pal.muted.c(),
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    Box(Modifier.size(168.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF12141A))) {
+                        close?.let { Image(it, contentDescription = "Close-up round the selected dot", modifier = Modifier.fillMaxSize()) }
+                        Canvas(Modifier.fillMaxSize()) {
+                            // The window is still; the dot moves in it.
+                            val k = size.width / state.step.closeSpan
+                            val o = Offset(size.width / 2 + (state.selected.x - state.anchor.x) * k, size.height / 2 - (state.selected.y - state.anchor.y) * k)
+                            val color = CAMERA_COLORS[state.camera]
+                            drawLine(color, Offset(o.x, o.y - 26.dp.toPx()), Offset(o.x, o.y - 5.dp.toPx()), strokeWidth = 1.5.dp.toPx())
+                            drawLine(color, Offset(o.x, o.y + 5.dp.toPx()), Offset(o.x, o.y + 26.dp.toPx()), strokeWidth = 1.5.dp.toPx())
+                            drawLine(color, Offset(o.x - 26.dp.toPx(), o.y), Offset(o.x - 5.dp.toPx(), o.y), strokeWidth = 1.5.dp.toPx())
+                            drawLine(color, Offset(o.x + 5.dp.toPx(), o.y), Offset(o.x + 26.dp.toPx(), o.y), strokeWidth = 1.5.dp.toPx())
+                            drawCircle(color, radius = 5.dp.toPx(), center = o, style = Stroke(1.5.dp.toPx()))
+                        }
+                        Text(
+                            "${metres(state.step.closeSpan).trimEnd('0').trimEnd('.')} m across",
+                            fontSize = 11.sp,
+                            color = Color.White,
+                            modifier = Modifier.align(Alignment.BottomStart).padding(4.dp),
+                        )
+                    }
+                    ArrowPad(vm)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                    Text("Step", fontSize = 14.sp)
+                    for (step in AlignStep.entries) FilterChip(selected = state.step == step, onClick = { vm.step(step) }, label = { Text(step.label) })
+                }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = vm::resetHandle) { Text(if (state.handle < ManualAlign.CORNERS) "Reset dot" else "Reset side") }
+            OutlinedButton(onClick = vm::resetCamera) { Text("Reset ${CAMERA_NAMES[state.camera].lowercase(Locale.ROOT)}") }
+            OutlinedButton(onClick = vm::resetAll) { Text("Reset all") }
+        }
+        Text(
+            "Drag a dot or a square on the picture, or use the arrows. Drag the road to move; two fingers zoom. Where two cameras see the " +
+                "same ground, a double line means they do not fit yet. " +
+                (if (state.draft.picture == AlignPicture.FISHEYE) "Fisheye view lays the raw picture on the road only: walls of the 3D view stay empty. " else "") +
+                "A camera shows about 1.5 cm of road per pixel at 3 m, so 1 mm steps are finer than what can be seen.",
+            fontSize = 12.sp,
+            color = pal.muted.c(),
+        )
+    }
+}
+
+/** Eight directions round the middle; hold one to keep moving. */
+@Composable
+private fun ArrowPad(vm: AlignViewModel) {
+    val rows = listOf(
+        listOf(Triple("↖", -1 to 1, "Up left"), Triple("↑", 0 to 1, "Up"), Triple("↗", 1 to 1, "Up right")),
+        listOf(Triple("←", -1 to 0, "Left"), null, Triple("→", 1 to 0, "Right")),
+        listOf(Triple("↙", -1 to -1, "Down left"), Triple("↓", 0 to -1, "Down"), Triple("↘", 1 to -1, "Down right")),
+    )
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (row in rows) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (key in row) {
+                if (key == null) {
+                    Box(Modifier.size(52.dp))
+                    continue
+                }
+                val (sign, dir, name) = key
+                Box(
+                    Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+                        .semantics { contentDescription = name }
+                        .pointerInput(dir) {
+                            detectTapGestures(onPress = {
+                                vm.nudge(dir.first, dir.second)
+                                val repeat = scope.launch {
+                                    delay(400)
+                                    while (true) {
+                                        vm.nudge(dir.first, dir.second)
+                                        delay(60)
+                                    }
+                                }
+                                tryAwaitRelease()
+                                repeat.cancel()
+                            })
+                        },
+                    contentAlignment = Alignment.Center,
+                ) { Text(sign, fontSize = 24.sp) }
+            }
+        }
+    }
+}
+
+private fun metres(v: Float) = String.format(Locale.ROOT, "%.3f", v)
+
+private fun clock(ms: Long): String = "%d:%02d".format(Locale.ROOT, ms / 60_000, ms / 1000 % 60)

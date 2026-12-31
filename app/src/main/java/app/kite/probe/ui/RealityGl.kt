@@ -27,6 +27,7 @@ import app.kite.probe.domain.usecase.DepthViews
 import app.kite.probe.domain.usecase.FootageMotion
 import app.kite.probe.domain.usecase.KWorld
 import app.kite.probe.domain.usecase.LookAround
+import app.kite.probe.domain.usecase.ManualAlign
 import app.kite.probe.domain.usecase.LiveMesh
 import app.kite.probe.domain.usecase.MeshGeometry
 import app.kite.probe.domain.usecase.MeshMoment
@@ -146,6 +147,8 @@ internal class RealityVideoView(
     @Volatile private var splats: SplatCloud? = null
     @Volatile private var splatStore: SplatStore? = null
     @Volatile private var meshStore: MeshStore? = null
+    /** The owner's dots (D168), given by the reality view; null is the app's own placing. */
+    @Volatile private var align: ManualAlign.Rig? = null
 
     private var thread: RealityThread? = null
     private var player: MediaPlayer? = null
@@ -182,6 +185,13 @@ internal class RealityVideoView(
             }
             true
         }
+    }
+
+    /** Places the cameras by the owner's dots (D168), or with [rig] null as the app does itself. */
+    fun setAlignment(rig: ManualAlign.Rig?) {
+        align = rig
+        thread?.align = rig
+        thread?.requestRender()
     }
 
     /** Turns the real view to [yaw] degrees clockwise from ahead, the short way round. */
@@ -249,7 +259,7 @@ internal class RealityVideoView(
             // A thread that was stopped meanwhile must not get the camera or the player.
             main.post { if (thread === drawing) { if (uri == null) startLive(surface) else startPlayer(surface) } }
         }
-            .also { it.mask = mask; it.world = world; it.splats = splats; it.splatStore = splatStore; it.meshStore = meshStore; it.start() }
+            .also { it.mask = mask; it.world = world; it.splats = splats; it.splatStore = splatStore; it.meshStore = meshStore; it.align = align; it.start() }
     }
 
     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
@@ -322,6 +332,26 @@ internal class RealityVideoView(
     }
 }
 
+/**
+ * The camera part of the views' shader, for the other drawing of the same cameras (the alignment
+ * editor, AlignRender): one lens model and one camera placing for both.
+ */
+internal object CameraShader {
+    /** GLSL ES 3.00: the camera uniforms, see(), lens() and look(). */
+    val source: String get() = RealityThread.CAMS
+    /** uCamA: each camera's quarter of the frame and its lens centre. */
+    val lensA = FloatArray(16)
+    /** uCamB: focal length and position. */
+    val lensB = FloatArray(16)
+
+    init {
+        QuadRig.CAMS.forEachIndexed { i, c ->
+            lensA[i * 4] = c.offX; lensA[i * 4 + 1] = c.offY; lensA[i * 4 + 2] = c.cx; lensA[i * 4 + 3] = c.cy
+            lensB[i * 4] = c.f; lensB[i * 4 + 1] = c.px; lensB[i * 4 + 2] = c.py; lensB[i * 4 + 3] = c.pz
+        }
+    }
+}
+
 /** EGL thread: video texture in, drone view out. Draws when a video frame comes or the view moves. */
 private class RealityThread(
     private val output: SurfaceTexture,
@@ -343,6 +373,9 @@ private class RealityThread(
     private val frames = AtomicInteger(0)
     @Volatile var mask: ByteArray? = null
     private var maskUploaded: ByteArray? = null
+    /** The owner's dots (D168), and the placing the remembered layers were drawn with. */
+    @Volatile var align: ManualAlign.Rig? = null
+    private var alignDrawn: ManualAlign.Rig? = null
     /** The measured world (D93) and what of it is uploaded: its things (height, side colour) and road colours, on the memory grid's square at 10 cm. */
     @Volatile var world: KWorld.World? = null
     private var worldUp: KWorld.World? = null
@@ -484,17 +517,12 @@ private class RealityThread(
     private var lastPoseTime = -1f
     private var memTick = 0
 
-    // Rig uniforms, packed once.
-    private val camA = FloatArray(16); private val camB = FloatArray(16)
-    private val camD = FloatArray(12); private val camR = FloatArray(12); private val camU = FloatArray(12)
-
-    init {
-        QuadRig.CAMS.forEachIndexed { i, c ->
-            camA[i * 4] = c.offX; camA[i * 4 + 1] = c.offY; camA[i * 4 + 2] = c.cx; camA[i * 4 + 3] = c.cy
-            camB[i * 4] = c.f; camB[i * 4 + 1] = c.px; camB[i * 4 + 2] = c.py; camB[i * 4 + 3] = c.pz
-            for (k in 0..2) { camD[i * 3 + k] = c.d[k]; camR[i * 3 + k] = c.r[k]; camU[i * 3 + k] = c.u[k] }
-        }
-    }
+    // Rig uniforms, packed once: the lenses, and the app's own placing.
+    private val camA = CameraShader.lensA
+    private val camB = CameraShader.lensB
+    private val camD = ManualAlign.builtIn().d
+    private val camR = ManualAlign.builtIn().r
+    private val camU = ManualAlign.builtIn().u
 
     fun requestRender() = lock.withLock { dirty = true; wake.signalAll() }
     fun resize(w: Int, h: Int) = lock.withLock { width = w; height = h; resized = true; dirty = true; wake.signalAll() }
@@ -782,11 +810,20 @@ private class RealityThread(
             maskUploaded = m
         }
 
+        // Another placing (D168): what was remembered was placed the old way, so it starts again.
+        val placing = align
+        if (placing !== alignDrawn) {
+            alignDrawn = placing
+            statsReady = false
+            worldReady = false
+            stale = stale || frameSeen
+        }
+
         val px = pose.x; val py = pose.y; val ph = pose.heading; val pt = pose.timeSec
         if (view.drone && view.real) {
             stale = stale || fresh
             // The cameras are matched to each other here too (D165).
-            if (fresh) stats(if (statsReady) 0.12f else 1f)
+            if (fresh) stats(if (statsReady) 0.12f else 1f, placed = false)
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             realView(w, h)
             inset(w, h)
@@ -874,7 +911,7 @@ private class RealityThread(
         LookAround.frame(yaw, pose.lookFov, w.toFloat() / h.coerceAtLeast(1), lookAxes, lookHalf)
         LookAround.weights(yaw, lookCams)
         realProg.use()
-        rig(realProg)
+        rig(realProg, placed = false)
         realProg.vec3("uFw", lookAxes[0], lookAxes[1], lookAxes[2])
         realProg.vec3("uRt", lookAxes[3], lookAxes[4], lookAxes[5])
         realProg.vec3("uUp", lookAxes[6], lookAxes[7], lookAxes[8])
@@ -901,7 +938,7 @@ private class RealityThread(
         val y = (h - phh) / 2
         GLES30.glViewport(x, y, pw, phh)
         sideProg.use()
-        rig(sideProg)
+        rig(sideProg, placed = false)
         sideProg.int("uCam", if (left) 2 else 3)
         sideProg.vec4("uPanel", x.toFloat(), y.toFloat(), pw.toFloat(), phh.toFloat())
         // Looking out of that side towards the near thing, as from a window.
@@ -947,11 +984,11 @@ private class RealityThread(
     }
 
     /** Each camera matched to its neighbours, smoothed over a few frames, for grade() (D165). */
-    private fun stats(rate: Float) {
+    private fun stats(rate: Float, placed: Boolean = true) {
         val next = 1 - curStat
         target(statFbo[next], 4, 2)
         statProg.use()
-        rig(statProg, grade = false)
+        rig(statProg, grade = false, placed = placed)
         bind2d(5, statTex[curStat]); statProg.int("uStatPrev", 5)
         statProg.float("uStatRate", rate)
         tri()
@@ -1032,7 +1069,7 @@ private class RealityThread(
     private fun shapeView(v: DepthView, out: ByteBuffer) {
         target(shapeFbo, DepthViews.W, DepthViews.H)
         shapeProg.use()
-        rig(shapeProg, grade = false)
+        rig(shapeProg, grade = false, placed = false)
         shapeProg.int("uCam", v.camIndex)
         shapeProg.vec3("uD", v.d[0], v.d[1], v.d[2])
         shapeProg.vec3("uR", v.r[0], v.r[1], v.r[2])
@@ -1128,7 +1165,7 @@ private class RealityThread(
     private fun sky(reset: Boolean) {
         target(skyRawFbo, SKY_N, 2)
         skyRawProg.use()
-        rig(skyRawProg)
+        rig(skyRawProg, placed = false)
         tri()
         val next = 1 - curSky
         target(skyFbo[next], SKY_N, 2)
@@ -1160,12 +1197,22 @@ private class RealityThread(
         tri()
     }
 
-    private fun rig(p: Prog, grade: Boolean = true) {
+    /**
+     * The cameras for [p]. [placed]: follow the owner's dots (D168) where they are on. Not for
+     * a camera's own picture (real view, side close-up, depth views) nor the sky, which place
+     * nothing on the road.
+     */
+    private fun rig(p: Prog, grade: Boolean = true, placed: Boolean = true) {
+        val own = if (placed) alignDrawn else null
         GLES30.glUniform4fv(p.loc("uCamA"), 4, camA, 0)
         GLES30.glUniform4fv(p.loc("uCamB"), 4, camB, 0)
-        GLES30.glUniform3fv(p.loc("uCamD"), 4, camD, 0)
-        GLES30.glUniform3fv(p.loc("uCamR"), 4, camR, 0)
-        GLES30.glUniform3fv(p.loc("uCamU"), 4, camU, 0)
+        GLES30.glUniform3fv(p.loc("uCamD"), 4, own?.d ?: camD, 0)
+        GLES30.glUniform3fv(p.loc("uCamR"), 4, own?.r ?: camR, 0)
+        GLES30.glUniform3fv(p.loc("uCamU"), 4, own?.u ?: camU, 0)
+        val flat = own?.takeIf { it.fisheye }
+        p.float("uFlat", if (flat != null) 1f else 0f)
+        // Row by row, as ManualAlign writes them.
+        if (flat != null) GLES30.glUniformMatrix3fv(p.loc("uRaw"), 4, true, flat.raw, 0)
         p.float("uHasMask", if (maskUploaded != null) 1f else 0f)
         bind2d(0, frameTex); p.int("uFrame", 0)
         bind2d(1, maskTex); p.int("uMask", 1)
@@ -1958,6 +2005,9 @@ uniform vec4 uCamB[4];
 uniform vec3 uCamD[4];
 uniform vec3 uCamR[4];
 uniform vec3 uCamU[4];
+// The raw fisheye picture placed by the owner's dots (D168): ray from the camera to raw pixel.
+uniform mat3 uRaw[4];
+uniform float uFlat;
 uniform float uGrade;
 // What each camera sees nearest now (V4.4): the splats' distances from it, laid out as the
 // four-camera frame; on (1) once it is drawn for the frame.
@@ -2026,15 +2076,25 @@ bool see(int i, vec3 p, out vec2 uv, out float edge, out float len, out float th
     vec3 v = p - pos;
     len = length(v);
     vec3 n = v / max(len, 1e-4);
-    float zz = dot(n, uCamD[i]);
-    float a = dot(n, uCamR[i]);
-    float b = dot(n, uCamU[i]);
-    th = atan(length(vec2(a, b)), zz);
     uv = vec2(0.0);
     edge = 0.0;
-    if (th > ${QuadRig.MAX_THETA}) return false;
-    vec2 dir = normalize(vec2(a, b) + vec2(1e-7, 0.0));
-    vec2 q = uCamA[i].zw + uCamB[i].x * th * vec2(dir.x, -dir.y);
+    th = 0.0;
+    vec2 q;
+    if (uFlat > 0.5) {
+        // Stretched raw picture: road seen from above only, and only in front of the lens.
+        vec3 h = uRaw[i] * v;
+        if (v.z >= 0.0 || h.z <= 1e-5 || dot(n, uCamD[i]) < cos(${QuadRig.MAX_THETA})) return false;
+        q = h.xy / h.z;
+        th = length(q - uCamA[i].zw) / uCamB[i].x;
+    } else {
+        float zz = dot(n, uCamD[i]);
+        float a = dot(n, uCamR[i]);
+        float b = dot(n, uCamU[i]);
+        th = atan(length(vec2(a, b)), zz);
+        if (th > ${QuadRig.MAX_THETA}) return false;
+        vec2 dir = normalize(vec2(a, b) + vec2(1e-7, 0.0));
+        q = uCamA[i].zw + uCamB[i].x * th * vec2(dir.x, -dir.y);
+    }
     float rq = length(q - uCamA[i].zw);
     if (rq > ${QuadRig.MAX_RADIUS}) return false;
     if (q.x < 1.0 || q.x > ${QuadRig.QUARTER_W - 2f} || q.y < 1.0 || q.y > ${QuadRig.QUARTER_H - 2f}) return false;

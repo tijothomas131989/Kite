@@ -2,6 +2,7 @@ package app.kite.probe.di
 
 import android.content.Context
 import app.kite.probe.check.AndroidCarTestActions
+import app.kite.probe.data.align.PrefsAlignmentStore
 import app.kite.probe.data.bluetooth.AndroidBluetoothAdapters
 import app.kite.probe.data.bluetooth.ObdManagerLink
 import app.kite.probe.data.carcheck.PrefsCarTestStore
@@ -10,6 +11,7 @@ import app.kite.probe.data.device.AndroidDeviceFeatures
 import app.kite.probe.data.home.LegacyHomeSource
 import app.kite.probe.data.settings.PrefsSettingsRepository
 import app.kite.probe.data.usb.AndroidUsbAdapters
+import app.kite.probe.domain.repository.AlignmentStore
 import app.kite.probe.domain.repository.BluetoothAdapters
 import app.kite.probe.domain.repository.CarData
 import app.kite.probe.domain.repository.DeviceFeatures
@@ -38,6 +40,8 @@ class AppContainer(
     val settings: SettingsRepository = PrefsSettingsRepository(context)
     val deviceFeatures: DeviceFeatures = AndroidDeviceFeatures(context)
     val detectUiProfile = DetectUiProfile()
+    /** The owner's manual camera alignment (D168). */
+    val alignment: AlignmentStore = PrefsAlignmentStore(context)
 
     // OBD helper (plan Phase 2). Made on first use: Bluetooth is not touched at start.
     val bluetooth: BluetoothAdapters by lazy { AndroidBluetoothAdapters(context) }
