@@ -750,6 +750,8 @@ private fun Panel(state: AlignUiState, vm: AlignViewModel, close: ImageBitmap?, 
                 "Round dots with a white middle run round the camera's whole picture (the outline); the small box on the road is its road box. " +
                 "Add dot: tap a spot that looks wrong, then drag the new dot to where that spot belongs. " +
                 "A dot holds its piece of the picture where you put it, and only you move it. " +
+                "Place dots by marks lying flat on the road, such as painted lines: a thing that stands up fits only " +
+                "at this one moment, and the road goes wrong once the car moves. " +
                 "Drag a dot or a square on the picture, or use the arrows. " +
                 (if (state.mode == AlignMode.BOWL) "Drag elsewhere to turn the view round the car and up or down; two fingers zoom and move. Arrows move along the car's own lines, as you see them. "
                 else "Drag the road to move; two fingers zoom. ") +

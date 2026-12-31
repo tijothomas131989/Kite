@@ -40,6 +40,14 @@ could not be moved up on the left camera; the outline covered only a small part 
 - **Reach:** a dot can go wherever the lens still sees what it holds, also past the old edge of the
   picture. In Fisheye view a camera ends at its own height.
 
+## Where to put dots
+
+A dot moves a piece of the picture, and a piece of picture is a line of sight, not a place. It is
+right for whatever lies at the height it was set for. Put dots by marks **flat on the road**. A
+thing that stands up misleads: the front camera is 0.55 m up, so the top of a 20 cm thing 4 m ahead
+looks to it like a road mark 6.3 m ahead. Dots that make it fit bend the road by that much, which
+shows as soon as the car moves and flat road passes through the same part of the picture.
+
 ## The maths, and why nothing else has to change
 
 The views already place a camera's pixels with three directions per camera (forward, right, up).

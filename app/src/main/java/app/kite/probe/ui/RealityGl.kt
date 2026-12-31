@@ -844,8 +844,9 @@ private class RealityThread(
         val placing = align
         if (placing !== alignDrawn) {
             alignDrawn = placing
+            AppLog.i("reality", if (placing == null) "Cameras placed by the app's own calibration" else "Cameras placed by the owner's dots (${if (placing.fisheye) "fisheye" else "corrected"}${if (placing.bend != null) ", with added and outline dots" else ""})")
             placing?.bend?.let {
-                bind2d(BEND_UNIT, bendTex)
+                bind2d(TexUnit.BEND, bendTex)
                 CameraShader.upload(it)
             }
             statsReady = false
@@ -1023,7 +1024,7 @@ private class RealityThread(
         target(statFbo[next], 4, 2)
         statProg.use()
         rig(statProg, grade = false, placed = placed)
-        bind2d(5, statTex[curStat]); statProg.int("uStatPrev", 5)
+        statProg.sample("uStatPrev", TexUnit.PREVIOUS, statTex[curStat])
         statProg.float("uStatRate", rate)
         tri()
         curStat = next
@@ -1060,7 +1061,7 @@ private class RealityThread(
         target(seamFbo[next], 4, 1)
         seamProg.use()
         rig(seamProg)
-        bind2d(5, seamTex[curSeam]); seamProg.int("uSeamPrev", 5)
+        seamProg.sample("uSeamPrev", TexUnit.PREVIOUS, seamTex[curSeam])
         seamProg.float("uSeamRate", rate)
         setShape(seamProg)
         tri()
@@ -1068,7 +1069,7 @@ private class RealityThread(
     }
 
     private fun setShape(p: Prog) {
-        bind2d(PROFILE_UNIT, profileTex); p.int("uProfile", PROFILE_UNIT)
+        p.sample("uProfile", TexUnit.PROFILE, profileTex)
         p.float("uProfileOn", if (view.bowl && shapeOn) 1f else 0f)
     }
 
@@ -1117,7 +1118,7 @@ private class RealityThread(
             profileBuf.put(0).put(-1)
         }
         profileBuf.position(0)
-        bind2d(PROFILE_UNIT, profileTex)
+        bind2d(TexUnit.PROFILE, profileTex)
         GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, SurroundShape.BINS, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, profileBuf)
         // Keep drawing until the shape has arrived, also while the video stands still.
         if (off > 0.05f) requestRender()
@@ -1161,9 +1162,9 @@ private class RealityThread(
         occProg.vec4("uKeyPose", keyX, keyY, cos(kr).toFloat(), sin(kr).toFloat())
         occProg.vec4("uOccRect", occ.x0, occ.y0, occ.size, OCC.toFloat())
         occProg.float("uMoving", if (moving) 1f else 0f)
-        bind2d(5, occ.tex[occ.cur]); occProg.int("uOccPrev", 5)
-        bind2d(8, keyTex); occProg.int("uKey", 8)
-        bind2d(9, keyStatTex); occProg.int("uKeyStats", 9)
+        occProg.sample("uOccPrev", TexUnit.PREVIOUS, occ.tex[occ.cur])
+        occProg.sample("uKey", TexUnit.KEY, keyTex)
+        occProg.sample("uKeyStats", TexUnit.KEY_STATS, keyStatTex)
         tri()
         occ.cur = next
     }
@@ -1175,12 +1176,12 @@ private class RealityThread(
         obsProg.use()
         rig(obsProg)
         setPose(obsProg, px, py, ph)
-        bind2d(10, occ.tex[occ.cur]); obsProg.int("uOcc", 10)
+        obsProg.sample("uOcc", TexUnit.OCC, occ.tex[occ.cur])
         obsProg.vec4("uOccRect", occ.x0, occ.y0, occ.size, OCC.toFloat())
-        bind2d(12, worldHTex); obsProg.int("uWorldH", 12)
+        obsProg.sample("uWorldH", TexUnit.WORLD_H, worldHTex)
         obsProg.vec4("uMemRect", mem.x0, mem.y0, mem.size, 1f)
         obsProg.float("uWorldOn", if (worldUp != null) 1f else 0f)
-        bind2d(5, obsTex[curObs]); obsProg.int("uObsPrev", 5)
+        obsProg.sample("uObsPrev", TexUnit.PREVIOUS, obsTex[curObs])
         obsProg.float("uObsReset", if (reset) 1f else 0f)
         tri()
         curObs = next
@@ -1190,7 +1191,7 @@ private class RealityThread(
     private fun walls() {
         target(wallFbo, WALL_N, 1)
         wallProg.use()
-        bind2d(11, obsTex[curObs]); wallProg.int("uObs", 11)
+        wallProg.sample("uObs", TexUnit.OBS, obsTex[curObs])
         tri()
     }
 
@@ -1213,7 +1214,7 @@ private class RealityThread(
         rig(envProg)
         val hr = Math.toRadians(ph.toDouble())
         envProg.vec4("uPose", 0f, 0f, cos(hr).toFloat(), sin(hr).toFloat())
-        bind2d(5, envTex[curEnv]); envProg.int("uEnvPrev", 5)
+        envProg.sample("uEnvPrev", TexUnit.PREVIOUS, envTex[curEnv])
         envProg.float("uEnvReset", if (reset) 1f else 0f)
         tri()
         curEnv = next
@@ -1228,8 +1229,8 @@ private class RealityThread(
         val next = 1 - curSky
         target(skyFbo[next], SKY_N, 2)
         skyProg.use()
-        bind2d(5, skyRawTex); skyProg.int("uSkyRaw", 5)
-        bind2d(12, skyTex[curSky]); skyProg.int("uSkyPrev", 12)
+        skyProg.sample("uSkyRaw", TexUnit.PREVIOUS, skyRawTex)
+        skyProg.sample("uSkyPrev", TexUnit.SKY_PREVIOUS, skyTex[curSky])
         skyProg.float("uSkyRate", if (reset) 1f else 0.15f)
         tri()
         curSky = next
@@ -1241,7 +1242,7 @@ private class RealityThread(
         if (if (fill) vh < h else vh > h) { vh = h; vw = h * 16 / 9 }
         GLES30.glViewport(x + (w - vw) / 2, y + (h - vh) / 2, vw, vh)
         rawProg.use()
-        bind2d(0, frameTex); rawProg.int("uFrame", 0)
+        rawProg.sample("uFrame", TexUnit.FRAME, frameTex)
         // The texture's v goes up, the camera's corner is counted from the top.
         val c = QuadRig.CAMS.getOrNull(cam)
         if (c == null) {
@@ -1271,17 +1272,17 @@ private class RealityThread(
         p.float("uFlat", if (flat != null) 1f else 0f)
         // Row by row, as ManualAlign writes them.
         if (flat != null) GLES30.glUniformMatrix3fv(p.loc("uRaw"), 4, true, flat.raw, 0)
-        bind2d(BEND_UNIT, bendTex); p.int("uBend", BEND_UNIT)
+        p.sample("uBend", TexUnit.BEND, bendTex)
         p.float("uBent", if (own?.bend != null) 1f else 0f)
         p.float("uHasMask", if (maskUploaded != null) 1f else 0f)
-        bind2d(0, frameTex); p.int("uFrame", 0)
-        bind2d(1, maskTex); p.int("uMask", 1)
-        bind2d(3, statTex[curStat]); p.int("uStats", 3)
+        p.sample("uFrame", TexUnit.FRAME, frameTex)
+        p.sample("uMask", TexUnit.MASK, maskTex)
+        p.sample("uStats", TexUnit.STATS, statTex[curStat])
         p.float("uGrade", if (grade && statsReady) 1f else 0f)
-        bind2d(4, envTex[curEnv]); p.int("uEnv", 4)
-        bind2d(6, wallTex); p.int("uWalls", 6)
-        bind2d(7, skyTex[curSky]); p.int("uSky", 7)
-        bind2d(OCCL_UNIT, occlTex); p.int("uOccl", OCCL_UNIT)
+        p.sample("uEnv", TexUnit.ENV, envTex[curEnv])
+        p.sample("uWalls", TexUnit.WALLS, wallTex)
+        p.sample("uSky", TexUnit.SKY, skyTex[curSky])
+        p.sample("uOccl", TexUnit.OCCL, occlTex)
         p.float("uOcclOn", if (occlReady) 1f else 0f)
     }
 
@@ -1319,12 +1320,12 @@ private class RealityThread(
         droneProg.vec2("uHalf", halfX, halfY)
         setPose(droneProg, px, py, ph)
         droneProg.vec4("uMemRect", mem.x0, mem.y0, mem.size, if (worldReady) 1f else 0f)
-        bind2d(2, mem.tex[mem.cur]); droneProg.int("uMemory", 2)
-        bind2d(13, worldGTex); droneProg.int("uWorldG", 13)
+        droneProg.sample("uMemory", TexUnit.MEMORY, mem.tex[mem.cur])
+        droneProg.sample("uWorldG", TexUnit.WORLD_G, worldGTex)
         droneProg.float("uWorldOn", if (worldUp != null) 1f else 0f)
         droneProg.float("uSplatsOn", if (target != 0) 1f else 0f)
         droneProg.float("uBowl", if (view.bowl) 1f else 0f)
-        bind2d(5, seamTex[curSeam]); droneProg.int("uSeam", 5)
+        droneProg.sample("uSeam", TexUnit.SEAM, seamTex[curSeam])
         setShape(droneProg)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, target)
         GLES30.glViewport(0, 0, w, h)
@@ -1355,7 +1356,7 @@ private class RealityThread(
         carProg.vec2("uHalf", cam[11], cam[12])
         val c = view.carColor
         carProg.vec3("uCarColor", ((c shr 16) and 0xFF) / 255f, ((c shr 8) and 0xFF) / 255f, (c and 0xFF) / 255f)
-        bind2d(CAR_UNIT, carMaskTex); carProg.int("uCarMask", CAR_UNIT)
+        carProg.sample("uCarMask", TexUnit.CAR_MASK, carMaskTex)
         GLES30.glBindVertexArray(carVao)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, carCount)
         GLES30.glBindVertexArray(vao)
@@ -1522,7 +1523,7 @@ private class RealityThread(
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
         overProg.use()
-        bind2d(0, sceneTex); overProg.int("uScene", 0)
+        overProg.sample("uScene", TexUnit.SCENE, sceneTex)
         tri()
         GLES30.glDisable(GLES30.GL_BLEND)
     }
@@ -1607,8 +1608,8 @@ private class RealityThread(
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glViewport(0, 0, w, h)
         composeProg.use()
-        bind2d(0, sceneTex); composeProg.int("uScene", 0)
-        bind2d(1, accTex); composeProg.int("uAcc", 1)
+        composeProg.sample("uScene", TexUnit.SCENE, sceneTex)
+        composeProg.sample("uAcc", TexUnit.ACCUM, accTex)
         composeProg.float("uGain", accGain)
         tri()
     }
@@ -1631,7 +1632,7 @@ private class RealityThread(
         occlProg.use()
         occlReady = false // not read while it is drawn
         rig(occlProg, grade = false)
-        bind2d(OCCL_UNIT, 0) // the map is drawn into: not bound for reading meanwhile
+        bind2d(TexUnit.OCCL, 0) // the map is drawn into: not bound for reading meanwhile
         setPose(occlProg, px, py, ph)
         occlProg.float("uPointMax", pointMax)
         GLES30.glBindVertexArray(splatVao)
@@ -1658,7 +1659,7 @@ private class RealityThread(
         memProg.vec4("uRegion", si.toFloat(), sj.toFloat(), SCRATCH.toFloat(), MEM.toFloat())
         // Detail seen long ago counts a little less, so a better view now takes over: one step in 8 bits every 4 frames.
         memProg.float("uDecay", if (++memTick % 4 == 0) 1f / 255f else 0f)
-        bind2d(2, mem.tex[mem.cur]); memProg.int("uMemory", 2)
+        memProg.sample("uMemory", TexUnit.MEMORY, mem.tex[mem.cur])
         tri()
         // Copy the updated square back into the mosaic.
         val x0 = si.coerceAtLeast(0); val y0 = sj.coerceAtLeast(0)
@@ -1737,9 +1738,28 @@ private class RealityThread(
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
     }
 
-    private fun bind2d(unit: Int, tex: Int) {
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + unit)
+    private fun bind2d(unit: TexUnit, tex: Int) {
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + unit.ordinal)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex)
+    }
+
+    /** Gives sampler [name] of this program the texture [tex], on [unit]. */
+    private fun Prog.sample(name: String, unit: TexUnit, tex: Int) {
+        bind2d(unit, tex)
+        int(name, unit.ordinal)
+    }
+
+    /**
+     * The texture units, one for each thing a shader samples, numbered by their order here so no
+     * two can share one. They did (D181): the dots' bend and the occlusion map were both on 14,
+     * the map was bound last, and no added dot ever reached the 3D views. OpenGL ES 3 has at
+     * least 32 units.
+     */
+    private enum class TexUnit {
+        FRAME, MASK, MEMORY, STATS, ENV,
+        /** A pass's own last result; each pass binds its own. */
+        PREVIOUS,
+        WALLS, SKY, KEY, KEY_STATS, PROFILE, OCC, OBS, WORLD_H, SKY_PREVIOUS, WORLD_G, SEAM, OCCL, BEND, CAR_MASK, SCENE, ACCUM,
     }
 
     private fun colorTex(w: Int, h: Int, filter: Int = GLES30.GL_LINEAR): Int {
@@ -1881,8 +1901,6 @@ private class RealityThread(
         const val OCCL_PREFER = 0.25f
         /** The map is written this many splat radii behind each splat. */
         const val OCCL_BIAS_R = 2f
-        const val OCCL_UNIT = 14
-        const val CAR_UNIT = 15
 
         // Our car's mesh, seen as the drone camera sees it (the same rays as DRONE_FS).
         const val CAR_VS = """
@@ -1947,8 +1965,6 @@ void main() {
         const val SHAPE_KNEE = 0.6f
         /** How quickly the shape follows what is measured, seconds. */
         const val SHAPE_EASE_S = 0.12f
-        /** The texture unit of the shape, free in the drone and seam passes. */
-        const val PROFILE_UNIT = 9
         /** The side close-up (D132): width as a share of the screen, height as a share of that,
          * angle across (radians) and how far down it looks (slope of the middle row). */
         const val SIDE_W = 0.3f
@@ -1970,8 +1986,6 @@ void main() {
         const val SEAM_RAD = 0.07f
         /** …and this up high, where a narrow one showed as a cut edge (D133). */
         const val SEAM_HIGH_RAD = 0.3f
-        /** The texture unit of the added dots' bend (the others are 0..13). */
-        const val BEND_UNIT = 14
         /**
          * The seam from each corner of our car runs at [SEAM_AT] of the way between these angles
          * (radians from straight ahead or behind): fixed, about 45° (D171).
