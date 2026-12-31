@@ -918,6 +918,32 @@ private class RealityThread(
         realProg.vec2("uHalf", lookHalf[0], lookHalf[1])
         realProg.vec4("uMain", lookCams[0], lookCams[1], lookCams[2], lookCams[3])
         tri()
+        probeReal(w, h)
+    }
+
+    private var probes = 0
+
+    /** TEMPORARY: why is the real view black on the CI emulator? */
+    private fun probeReal(w: Int, h: Int) {
+        if (!statsReady || ++probes !in intArrayOf(2, 12)) return
+        val one = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder())
+        fun at(): String {
+            one.position(0)
+            GLES30.glReadPixels(w / 2, h / 2, 1, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, one)
+            return (0..3).joinToString(",") { k -> "${one.get(k).toInt() and 255}" }
+        }
+        val graded = at()
+        realProg.float("uGrade", 0f); tri()
+        val plain = at()
+        val v = IntArray(1)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0); GLES30.glGetIntegerv(GLES30.GL_TEXTURE_BINDING_2D, v, 0)
+        val bound = v[0]
+        GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, v, 0)
+        val target = v[0]
+        GLES30.glValidateProgram(realProg.id)
+        GLES30.glGetProgramiv(realProg.id, GLES30.GL_VALIDATE_STATUS, v, 0)
+        AppLog.i("reality", "PROBE $probes ${w}x$h graded $graded plain $plain tex0 $bound frame $frameTex fbo $target valid ${v[0]} ${GLES30.glGetProgramInfoLog(realProg.id)} " +
+            "cam ${camA.take(4)} ${camB.take(4)} d ${camD.take(3)} look ${lookAxes.take(9)} main ${lookCams.toList()} half ${lookHalf.toList()} gl 0x${Integer.toHexString(GLES30.glGetError())}")
     }
 
     private fun showSide(side: CloseSide, name: String, pt: Float): Boolean {

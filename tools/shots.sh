@@ -214,19 +214,21 @@ case "$KIND" in
       # Plays to 8 s and pauses; then the 3D view as the app places the cameras (before), the editor,
       # a camera moved and saved (after), and "My alignment" off again (compare).
       adb shell am force-stop $PKG
-      reality_at 50-reality-align-real 8.0 --es shot_footage shot/footage.mp4 --ef shot_reality_scale 0.25
+      reality_at 50-reality-align-real 8.0 --es shot_footage shot/footage.mp4 --ef shot_reality_scale 0.2
+      timeout 15 adb logcat -d -s Kite/reality:I | grep -E "PROBE|Colour matching"
       SIZE=$(adb shell wm size | tr -d '\r' | awk -F'[ x]' '/size/{a=$3; b=$4} END{print (a>b)?a" "b:b" "a}')
       [ "$KIND" = phone ] && SIZE=$(echo "$SIZE" | awk '{print $2" "$1}')
       read -r W H <<< "$SIZE"
       down() { timeout 20 adb shell input swipe $((W / 8)) $((H * 4 / 5)) $((W / 8)) $((H / 5)) 600; sleep 2; }
       up() { for _ in 1 2; do timeout 20 adb shell input swipe $((W / 8)) $((H / 3)) $((W / 8)) $((H * 9 / 10)) 300; sleep 1; done; sleep 2; }
       grab() { timeout 30 adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
-      down; tap "3D drone view" && up && sleep 6 && grab 51-reality-align-before
+      # The editor over the real view (cheap to draw), then the 3D view with the moved camera and
+      # with "My alignment" off again.
       down; tap "Adjust cameras" && sleep 10 && grab 52-reality-align-editor
       tap "Right" && tap "Up" 20 && sleep 4 && grab 53-reality-align-moved
       tap "Fisheye view" && sleep 4 && grab 54-reality-align-fisheye && tap "Corrected view" && sleep 1
-      tap "Save and use" && up && sleep 10 && grab 55-reality-align-after
-      down; tap "My alignment" && up && sleep 8 && grab 56-reality-align-off
+      tap "Save and use" && sleep 20 && up && sleep 20 && grab 55-reality-align-after
+      down; tap "My alignment" && sleep 5 && up && sleep 20 && grab 56-reality-align-off
       timeout 15 adb logcat -d -s Kite/align:I Kite/reality:I | tail -n 20
       timeout 15 adb logcat -d | grep -E "ANR in|Input dispatching timed out|Skipped [0-9]+ frames" | tail -n 8
       adb shell am force-stop $PKG
