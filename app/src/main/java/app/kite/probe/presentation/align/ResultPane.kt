@@ -59,7 +59,11 @@ import app.kite.probe.domain.usecase.TopView
 import app.kite.probe.ui.AlignRenderer
 import app.kite.probe.ui.PlayerAsk
 import app.kite.probe.ui.playResult
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+
+/** How often the player is started before it says why nothing shows. */
+private const val PLAYER_TRIES = 3
 
 /** What the result player shows. Kept by the editor, so hiding the player loses nothing. */
 @Stable
@@ -97,6 +101,8 @@ internal fun ResultPane(
     draft: CameraAlignment,
     unsavedDots: Int,
     state: ResultState,
+    /** False until the video may be opened. */
+    ready: Boolean,
     big: Boolean,
     onBig: () -> Unit,
     onEditHere: (Long) -> Unit,
@@ -133,15 +139,24 @@ internal fun ResultPane(
         if (state.seekMs != state.positionMs) state.seek(state.positionMs)
         onDispose { state.playing = false }
     }
-    LaunchedEffect(uri, mask) {
-        playResult(
-            context, uri, mask, renderer, ask,
-            into = pictures::next,
-            show = pictures::show,
-            at = { if (ask.value.seekNo == state.seekNo) state.positionMs = it },
-            ended = { state.playing = false },
-            failed = { failure = it },
-        )
+    // Once the editor has its picture; a video read before stays open.
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(ready) { if (ready) open = true }
+    LaunchedEffect(uri, mask, open) {
+        if (!open) return@LaunchedEffect
+        // It returns only when it cannot go on: tried again a few times before that is left said.
+        repeat(PLAYER_TRIES) { n ->
+            delay(n * 1000L)
+            failure = null
+            playResult(
+                context, uri, mask, renderer, ask,
+                into = pictures::next,
+                show = pictures::show,
+                at = { if (ask.value.seekNo == state.seekNo) state.positionMs = it },
+                ended = { state.playing = false },
+                failed = { failure = it },
+            )
+        }
     }
     val lifecycle = (context as? ComponentActivity)?.lifecycle
     DisposableEffect(lifecycle) {

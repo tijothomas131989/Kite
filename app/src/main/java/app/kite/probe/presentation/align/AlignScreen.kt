@@ -96,7 +96,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -148,6 +147,8 @@ private val OUTLINE_NAMES = listOf("top left", "top", "top right", "right", "bot
 private const val DRAW_MAX_W = 1100
 /** The close-up's picture, pixels square. */
 private const val CLOSE_PX = 360
+/** How often a moment's frame is tried before the editor says it cannot be read. */
+private const val FRAME_TRIES = 3
 /** A finger this near a dot takes it. */
 private val GRAB = 28.dp
 /** Half metre pieces a join is drawn in from each corner of our car. */
@@ -221,7 +222,14 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
     // The moment's frame, once the slider rests.
     LaunchedEffect(atMs, mask) {
         delay(120)
-        val frame = alignFrame(context, uri, atMs)
+        frameFailed = false
+        // A device whose video decoders are all busy for a moment is asked again.
+        var frame = alignFrame(context, uri, atMs)
+        var tries = 1
+        while (frame == null && tries < FRAME_TRIES) {
+            delay(1000L * tries++)
+            frame = alignFrame(context, uri, atMs)
+        }
         frameFailed = frame == null
         if (frame != null) {
             renderer.setFrame(frame, mask)
@@ -369,6 +377,8 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
                         if (pane == Panes.EDIT) picture(of)
                         else ResultPane(
                             uri, mask, durationMs, state.draft, state.unsavedDots, result,
+                            // The editor's own frame first: two decoders starting at once can fail.
+                            ready = frames > 0 || frameFailed,
                             big = panes == Panes.RESULT,
                             onBig = { panes = if (panes == Panes.RESULT) Panes.BOTH else Panes.RESULT },
                             onEditHere = { atMs = it },
@@ -738,7 +748,6 @@ private fun Panel(state: AlignUiState, vm: AlignViewModel, close: ImageBitmap?, 
                             "${metres(abs(p.x))} m ${if (p.x < 0) "left" else "right"} · ${metres(abs(p.y))} m ${if (p.y < 0) "behind" else "ahead"}" +
                                 if (p.z > 0.001f) " · ${metres(p.z)} m up" else "",
                             fontSize = 13.sp,
-                            fontFamily = FontFamily.Monospace,
                             color = pal.muted.c(),
                         )
                     }
