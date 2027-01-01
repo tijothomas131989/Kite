@@ -292,7 +292,11 @@ object ObdManager {
                             statusText = if (failedTries == 0) "Connecting to $name…"
                             else "Connecting to $name, try ${failedTries + 1} of ${AdapterNames.MAX_FAILED_TRIES}. Last try: $lastReason."
                         }
+                        // Both lines in the journal: a connect that never returns shows as the first one alone.
+                        AppLog.i("obd", "Opening $name")
+                        val asked = SystemClock.elapsedRealtime()
                         transport = open()
+                        AppLog.i("obd", "Opened $name in ${SystemClock.elapsedRealtime() - asked} ms")
                         opened = true
                         connectedAtMs = SystemClock.elapsedRealtime()
                         state = ObdState.STARTING

@@ -1,5 +1,6 @@
 package app.kite.probe.footage
 
+import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.opengl.EGL14
 import android.opengl.EGLConfig
@@ -34,13 +35,13 @@ import kotlinx.coroutines.withContext
  * this object: its own OpenGL ES 3 context, with no window. Buffers are made once (rule 7).
  * Call [release] when done.
  */
-class GlFrames {
+class GlFrames : FrameTarget {
     private val display: EGLDisplay
     private val context: EGLContext
     private val eglSurface: EGLSurface
     private val oes: Int
     private val st: SurfaceTexture
-    val surface: Surface
+    override val surface: Surface
     private val callbacks = HandlerThread("footage-frames").apply { start() }
     private val lock = ReentrantLock()
     private val arrived = lock.newCondition()
@@ -126,7 +127,7 @@ class GlFrames {
     }
 
     /** Waits up to [timeoutMs] for the frame the decoder just drew and takes it in; false if none came. */
-    fun await(timeoutMs: Long): Boolean {
+    override fun await(timeoutMs: Long): Boolean {
         val got = lock.withLock {
             var left = timeoutMs * 1_000_000L
             while (!pending && left > 0) left = arrived.awaitNanos(left)
@@ -158,6 +159,43 @@ class GlFrames {
         GLES30.glReadPixels(0, 0, PACKED_W, FootageMotion.H, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, packed)
         packed.position(0)
         packed.get(out, 0, FootageMotion.W * FootageMotion.H)
+    }
+
+    /**
+     * The last frame in full colour into [out] (ARGB_8888, [QuadRig.FRAME_W] × [QuadRig.FRAME_H],
+     * a video of another size is stretched to it), top row first. The GPU converts the decoder's
+     * colour format, so it is right on every device. For single pictures, not for every frame.
+     */
+    fun colour(out: Bitmap) {
+        val w = QuadRig.FRAME_W.toInt()
+        val h = QuadRig.FRAME_H.toInt()
+        check(out.width == w && out.height == h && out.config == Bitmap.Config.ARGB_8888) { "picture must be $w×$h ARGB" }
+        val tex = gen { GLES30.glGenTextures(1, it, 0) }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex)
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, w, h, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+        val fbo = gen { GLES30.glGenFramebuffers(1, it, 0) }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo)
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, tex, 0)
+        check(GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE) { "colour frame buffer incomplete" }
+        val prog = link(VS, COLOUR_FS)
+        GLES30.glViewport(0, 0, w, h)
+        GLES30.glUseProgram(prog)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oes)
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(prog, "uVideo"), 0)
+        GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(prog, "uTex"), 1, false, texM, 0)
+        GLES30.glBindVertexArray(vao)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+        val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+        GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 1)
+        GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+        val error = GLES30.glGetError()
+        GLES30.glDeleteProgram(prog)
+        GLES30.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
+        GLES30.glDeleteTextures(1, intArrayOf(tex), 0)
+        check(error == GLES30.GL_NO_ERROR) { "colour read error 0x${Integer.toHexString(error)}" }
+        buf.position(0)
+        out.copyPixelsFromBuffer(buf)
     }
 
     /**
@@ -293,6 +331,21 @@ void main() {
     vec2 f = q + uOff;
     vec2 uv = (uTex * vec4(f.x / ${QuadRig.FRAME_W}, 1.0 - f.y / ${QuadRig.FRAME_H}, 0.0, 1.0)).xy;
     gl_FragColor = ok ? vec4(texture2D(uVideo, uv).rgb, 1.0) : vec4(0.5, 0.5, 0.5, 0.0);
+}
+"""
+
+        // Buffer row 0 is the picture's top row, as in GRAY_FS.
+        val COLOUR_FS = """#extension GL_OES_EGL_image_external : require
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform samplerExternalOES uVideo;
+uniform mat4 uTex;
+void main() {
+    vec2 p = vec2(gl_FragCoord.x / ${QuadRig.FRAME_W}, 1.0 - gl_FragCoord.y / ${QuadRig.FRAME_H});
+    gl_FragColor = vec4(texture2D(uVideo, (uTex * vec4(p, 0.0, 1.0)).xy).rgb, 1.0);
 }
 """
 

@@ -61,14 +61,28 @@ step() { # name, then wait
 echo "Start (first run, welcome screen)"
 adb shell am start -W -n $PKG/app.kite.probe.MainActivity > /dev/null
 step 01-start 6
+# Every permission the welcome asks for is given beforehand, so "Continue" goes straight on
+# without Android's boxes (the crash hunt covers an app with no permissions).
+for P in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION CAMERA BLUETOOTH_CONNECT BLUETOOTH_SCAN POST_NOTIFICATIONS; do
+  adb shell pm grant $PKG android.permission.$P 2>/dev/null || true
+done
+adb shell am start -W -n $PKG/app.kite.probe.MainActivity > /dev/null
 # A slow emulator can still be drawing the welcome. A missed tap leaves nothing for the
 # backup check at the end to bring back, so wait for the button and stop if it never shows.
 for i in 1 2 3 4 5 6; do
-  tap_text "Try the demo car" && break
-  if [ "$i" = 6 ]; then echo "::error::The welcome screen never showed 'Try the demo car'"; exit 1; fi
+  tap_text "Continue" && break
+  if [ "$i" = 6 ]; then echo "::error::The welcome screen never showed 'Continue'"; exit 1; fi
   sleep 5
 done
-step 02-demo 8
+step 02-continue 8
+# Leave the one-time setup page, so the taps below reach Home.
+leave_setup() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  if adb shell cat /sdcard/ui.xml | grep -q 'text="Set up Kite"'; then
+    adb shell input keyevent KEYCODE_BACK; step "$1" 4
+  fi
+}
+leave_setup 02b-home
 for t in Papers Expenses Health More Dash; do tap_text "$t"; step "03-$t" 4; done
 tap_text "More"; step 04-more 3
 tap_text "Open-source licences"; step 05-licences 4
@@ -82,14 +96,9 @@ adb shell am force-stop $PKG
 for P in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION CAMERA BLUETOOTH_CONNECT POST_NOTIFICATIONS; do
   adb shell pm grant $PKG android.permission.$P 2>/dev/null || true
 done
-# The first start after the welcome leaves Android's permission box open in Kite's task: clear it.
 adb shell am start -W --activity-clear-task -n $PKG/app.kite.probe.MainActivity > /dev/null
 step 10-granted 10
-# Leave the one-time setup page, so the taps below reach Home.
-adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-if adb shell cat /sdcard/ui.xml | grep -q 'text="Set up Kite"'; then
-  adb shell input keyevent KEYCODE_BACK; step 10b-home 4
-fi
+leave_setup 10b-home
 for t in Papers Expenses Health More Dash; do tap_text "$t"; step "11-$t" 4; done
 echo "Rotate"
 adb shell settings put system accelerometer_rotation 0
@@ -112,7 +121,7 @@ adb install -r "$APK" > /dev/null || { echo "::error::Reinstall failed"; exit 1;
 welcome_shown() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
   adb shell cat /sdcard/ui.xml > "$OUT/ui.xml"
-  grep -q 'text="Try the demo car' "$OUT/ui.xml"
+  grep -q 'text="Your data stays on this device"' "$OUT/ui.xml"
 }
 adb shell am start -W -n $PKG/app.kite.probe.MainActivity > /dev/null
 step 20-after-reinstall 8

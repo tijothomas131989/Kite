@@ -62,6 +62,20 @@ object QuadRig {
     const val LENS_B = 0.0375f
     const val LENS_MAX = 1.5f
 
+    /**
+     * The look of every camera picture after lens and camera matching (D166), from the owner's
+     * reference photo (30 Dec 2026): a warm daylight white balance (its road measures red ÷ green
+     * 1.29 and blue ÷ green 0.85; these gains bring ours to about 1.22 and 0.87, a shade milder),
+     * blacks lifted by [LOOK_LIFT], and highlights above [LOOK_KNEE] rolled off towards
+     * [LOOK_TOP] so that nothing burns out.
+     */
+    const val LOOK_R = 1.12f
+    const val LOOK_G = 0.96f
+    const val LOOK_B = 0.83f
+    const val LOOK_LIFT = 0.03f
+    const val LOOK_KNEE = 0.68f
+    const val LOOK_TOP = 0.95f
+
     fun lensGain(theta: Float): Float {
         val t2 = theta * theta
         return min(exp(LENS_A * t2 + LENS_B * t2 * t2), LENS_MAX)
@@ -119,6 +133,21 @@ object QuadRig {
     )
     /** The mask starts this much above a line, so the paint's edge does not leak onto the road, quarter pixels. */
     private const val OUTLINE_MARGIN = 4
+
+    /** The first row of camera [cam]'s own picture that is our car at column [x]; the picture's height where none is. */
+    fun ownCarTop(cam: Int, x: Float): Float {
+        var top = QUARTER_H
+        for ((c, line) in OUTLINES) {
+            if (c != cam) continue
+            var i = 0
+            while (i + 3 < line.size) {
+                val x0 = line[i]; val x1 = line[i + 2]
+                if (x >= x0 && x <= x1 && x1 > x0) top = min(top, line[i + 1] + (line[i + 3] - line[i + 1]) * (x - x0) / (x1 - x0) - OUTLINE_MARGIN)
+                i += 2
+            }
+        }
+        return top
+    }
 
     /** Sets our car's pixels to 255 in [mask], a frame of [w] × [h] (the 1280×720 picture at any size). */
     fun maskBody(mask: ByteArray, w: Int, h: Int) {

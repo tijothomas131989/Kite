@@ -90,6 +90,11 @@ android {
         minSdk = 26
         targetSdk = 36
         buildConfigField("String", "COMMIT", "\"$commitSha\"")
+        // The depth model (D93, D107). Off in 0.4.7, to see on the car unit whether it is what
+        // closes the app (owner, D164); on again in 0.4.8. CI's world check builds with it on
+        // (-PkiteDepthModel=true), so that path stays tested.
+        val depthModel = (project.findProperty("kiteDepthModel") as String?)?.toBoolean() ?: false
+        buildConfigField("boolean", "DEPTH_MODEL", "$depthModel")
     }
 
     // Two builds from one code base (D41):

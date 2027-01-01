@@ -28,6 +28,9 @@ gh secret set KEY_PASSWORD -R tijothomas131989/Kite < kite-drive-upload-password
 gh secret set KEY_ALIAS -R tijothomas131989/Kite --body upload
 ```
 
+Without Termux, in the phone's browser: github.com → the Kite repository → Settings → Secrets and variables → Actions, and set the same four secrets. `KEYSTORE_BASE64` is the .jks file written as base64 text (ask Claude for it); `KEY_ALIAS` is `upload`.
+The APK and AAB Generator and the Release workflow check the saved key against Play's certificate and stop if it is another one.
+
 Until then, run Actions → Play release with signing `unsigned-draft`, and ask Claude to sign the bundle.
 If the upload key is ever lost, Play can reset it, because Google holds the real app-signing key (Play App Signing).
 
@@ -53,7 +56,7 @@ Until the four signing secrets exist, Claude builds 0.3.0 and later with `unsign
 |---|---|
 | Privacy policy | https://tijothomas131989.github.io/Kite/privacy.html |
 | Ads | **No**, the app has no ads. |
-| Sign-in details (was "App access") | **Is any part of your app restricted? No.** No sign-in, payments, codes or PINs; every screen opens without a car through the demo car. If Play still offers a notes box, paste section 5. |
+| Sign-in details (was "App access") | **Is any part of your app restricted? No.** No sign-in, payments, codes or PINs; every screen opens without a car (live values stay empty). If Play still offers a notes box, paste section 5. |
 | Content rating | Questionnaire, category **Utility, Productivity, Communication or Other**. Answer **No** to violence, sexual content, language, controlled substances, gambling and user-generated content. Users interact or exchange content: **No** (Connect to family hands files to Android's share menu, and can send the car's details over Bluetooth from the user's phone to their own car screen; there is no chat, no profiles visible to others and no in-app messaging). Shares location with other users: **No**. Digital purchases: **No**. Unrestricted internet access: **No** (the app only downloads its own map files; it has no browser). Expected rating: Everyone / 3+. |
 | Target audience | **18 and over** only. Not designed for children. |
 | News app | No. |
@@ -67,18 +70,18 @@ Until the four signing secrets exist, Claude builds 0.3.0 and later with `unsign
 
 ## 5. App access: instructions for the reviewer
 
-Paste this into App access → Add instructions (name: "Demo car"):
+Paste this into App access → Add instructions (name: "Without a car"):
 
 > No account or login. The app works offline; the internet is used only to download map files on Wi-Fi (or on mobile data if the user turns that on in Settings → Maps).
-> Most screens use live data from a car's OBD-II adapter. To review without a car:
-> 1. On first start, tap "Try the demo car first (no permissions)". Or open Settings (the gear; "More" on a phone) → Demo car.
-> 2. Dash: the simulated car drives with speed, RPM, coolant and a check-engine lamp.
-> 3. Health: two sample fault codes (P0133, P0420) explained, with a verdict.
+> Live values come from a car's OBD-II adapter and GPS. Without a car, every screen opens and live values stay empty:
+> 1. On first start, tap "Continue"; each permission can be refused. Press Back to leave the setup page.
+> 2. Dash: the dashboard, with no car values until an adapter is connected.
+> 3. Health: says what it needs, and shows fault codes once a car is connected.
 > 4. Papers and Expenses need no car: add a date or an expense by hand. To test SMS fill-in, paste this into the Expenses SMS box: "Rs.135.00 debited from your FASTag for KL07CD4321 at Paliyekkara Toll Plaza on 10-12-26 12:41. Avl Bal Rs.1,240.50"
 > 5. Cameras: shows the cameras the device makes available. A phone shows its own cameras.
 > 6. Maps: on Wi-Fi, open Settings → Maps → All of India → Kerala → Kottayam → Download. The queue shows progress, Pause and Resume. Then open the map from Home.
 > 7. Settings → Connect to family and Backup and restore: send or save files through Android's own share menu and file picker.
-> Permissions are all optional. With a real car, forms lock while it moves; the demo car never locks anything. Stop the demo in Settings → Demo car.
+> Permissions are all optional. Forms lock while the car moves.
 
 Before you paste: install the release on a phone and check steps 2, 3 and 4 still match exactly what you see. The sample SMS is the one the unit tests use (`ExpensesTest`).
 

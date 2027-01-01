@@ -407,7 +407,26 @@ fun FilesScreen(onBack: () -> Unit, onReality: () -> Unit) {
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
         )
     }
-    viewing?.let { e -> ImageViewer(e, onClose = { viewing = null }, onShare = { share(context, e) }) }
+    viewing?.let { e ->
+        if (e.kind == FileKind.VIDEO) {
+            VideoViewer(
+                e, FileStore.file(context, e),
+                onClose = { viewing = null },
+                onShare = { share(context, e) },
+                onOtherApp = { openElsewhere(context, e) },
+                onReality = if (FileLibrary.canReplay(e)) {
+                    {
+                        viewing = null
+                        RealityState.open(Uri.fromFile(FileStore.file(context, e)), e.name)
+                        onReality()
+                    }
+                } else null,
+                onDelete = { viewing = null; deleting = e },
+            )
+        } else {
+            ImageViewer(e, onClose = { viewing = null }, onShare = { share(context, e) })
+        }
+    }
 }
 
 private const val MAX_PICK = 20
@@ -705,9 +724,13 @@ private fun ImageViewer(e: FileEntry, onClose: () -> Unit, onShare: () -> Unit) 
     }
 }
 
-/** Photos open inside Kite; PDFs and videos in the device's viewer. */
+/** Photos and videos open inside Kite; PDFs and the rest in the device's viewer. */
 private fun openOrView(context: android.content.Context, e: FileEntry, view: (FileEntry) -> Unit) {
-    if (e.kind == FileKind.IMAGE) { view(e); return }
+    if (e.kind == FileKind.IMAGE || e.kind == FileKind.VIDEO) { view(e); return }
+    openElsewhere(context, e)
+}
+
+private fun openElsewhere(context: android.content.Context, e: FileEntry) {
     val uri = FileStore.uriOf(context, FileStore.file(context, e))
     val intent = Intent(Intent.ACTION_VIEW)
         .setDataAndType(uri, FileStore.mimeOf(e))

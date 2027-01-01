@@ -126,6 +126,17 @@ jobs:
             echo "KITE_UPLOAD_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
             echo "SIGNED=yes" >> "$GITHUB_ENV"
             echo "Signing with the upload key from the repository secrets."
+            # Stop before the build if it is not Play's key; a check run without a release only warns.
+            if ! MSG=$(tools/check_upload_key.sh "$RUNNER_TEMP/upload.jks"); then
+              if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+                echo "::error::$MSG"
+                rm -f "$RUNNER_TEMP/upload.jks"
+                exit 1
+              fi
+              echo "::warning::$MSG"
+            else
+              echo "$MSG"
+            fi
           else
             echo "SIGNED=no" >> "$GITHUB_ENV"
             echo "No upload key secrets: the bundle is unsigned and the Kite APK is the debug build."

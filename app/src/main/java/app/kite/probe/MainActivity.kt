@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         app.kite.probe.drive.DriveController.visible = false
         AppLog.i("app", "Left the screen (another app, home, or screen off)")
+        app.kite.probe.drive.DriveSettings.viewSettled()
         super.onStop()
     }
 

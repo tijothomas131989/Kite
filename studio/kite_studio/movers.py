@@ -2,8 +2,9 @@
 
 A splat world is built as if nothing moves, so traffic turns into smears. The detector is
 YOLOX-s (Apache-2.0) as published by the OpenCV model zoo, run by OpenCV. It is used here only,
-never in the app. Parked vehicles are left out too: from one box it cannot be told that they
-stayed where they were.
+never in the app. From one box it cannot be told that a vehicle stayed where it was, so all are left out
+while the camera path is solved; those that turn out to have surely been parked are then shown
+again (unhide), to be built from the pictures.
 """
 
 import hashlib
@@ -98,16 +99,21 @@ def cover(shape, boxes):
     return out
 
 
-def find(views, kept, detector, render, log=print, every=200):
+def find(views, kept, detector, render, log=print, every=200, seen=None):
     """{(view name, frame number): True where something that can move is}, and the share of the
-    usable picture that this takes away."""
+    usable picture that this takes away. seen(view, frame number, picture, boxes) is told of each
+    picture with something in it."""
     hidden, taken, usable = {}, 0, 0
     total = len(views) * len(kept)
     log(f"looking for people, vehicles and animals in {total} pictures")
     done = 0
     for number, frame in kept:
         for view in views:
-            mask = cover(view.valid.shape, detector(render(view, frame)))
+            picture = render(view, frame)
+            boxes = detector(picture)
+            if seen is not None and len(boxes):
+                seen(view, number, picture, boxes)
+            mask = cover(view.valid.shape, boxes)
             if mask.any():
                 hidden[(view.name, number)] = mask
             taken += int((mask & view.valid).sum())
@@ -116,6 +122,22 @@ def find(views, kept, detector, render, log=print, every=200):
             if done % every == 0:
                 log(f"looked at {done} of {total} pictures")
     return hidden, taken / max(usable, 1)
+
+
+def unhide(hidden, detections, shown):
+    """hidden without the boxes that may be learned from after all. detections: {(view, frame):
+    boxes}; shown: {(view, frame): set of (x0, y0, x1, y1)}. Whatever another box covers stays
+    hidden."""
+    out = dict(hidden)
+    for key, which in shown.items():
+        if key not in out:
+            continue
+        mask = cover(out[key].shape, [box for box in detections[key] if tuple(float(v) for v in box[:4]) not in which])
+        if mask.any():
+            out[key] = mask
+        else:
+            del out[key]
+    return out
 
 
 def usable(view, number, hidden):

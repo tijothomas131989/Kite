@@ -6,8 +6,10 @@ import android.util.AtomicFile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.kite.probe.domain.usecase.GpsDrive
 import app.kite.probe.domain.usecase.MovingRule
 import app.kite.probe.location.GpsMonitor
+import app.kite.probe.log.AppLog
 import app.kite.probe.obd.ObdManager
 import java.io.File
 import java.time.LocalDate
@@ -22,6 +24,8 @@ import kotlinx.serialization.json.Json
 data class DashState(
     val speedObd: Double?,
     val speedGps: Double?,
+    /** GPS shows a real drive ([GpsDrive]), not one stray reading. */
+    val gpsDriving: Boolean = false,
     val rpm: Double?,
     val coolantC: Double?,
     val fuelPct: Double?,
@@ -67,6 +71,8 @@ object Drive {
     private var started = false
     private lateinit var file: AtomicFile
     private val trip = TripComputer()
+    private val gpsDrive = GpsDrive()
+    private var wasMoving = false
 
     var profile by mutableStateOf(CarProfile())
         private set
@@ -96,7 +102,7 @@ object Drive {
     /** True when either speed source says the car is moving: editing is locked then. */
     fun isMoving(): Boolean {
         val d = dash ?: return false
-        return MovingRule.isMoving(d.speedObd, d.speedGps, ObdManager.isDemo)
+        return MovingRule.isMoving(d.speedObd, d.gpsDriving, ObdManager.isDemo)
     }
 
     private suspend fun loop() {
@@ -110,6 +116,21 @@ object Drive {
 
             val speedObd = v(0x0D)
             val speedGps = GpsMonitor.freshSpeedKmh()
+            val fix = GpsMonitor.fix
+            val gpsDriving = gpsDrive.update(now, speedGps, fix?.latitude ?: 0.0, fix?.longitude ?: 0.0, fix?.accuracyM)
+            // Said at each change, so a report shows what locked the pages.
+            val moving = MovingRule.isMoving(speedObd, gpsDriving, ObdManager.isDemo)
+            if (moving != wasMoving) {
+                wasMoving = moving
+                AppLog.i(
+                    "drive",
+                    when {
+                        !moving -> "Car standing: pages unlocked"
+                        gpsDriving -> "Car moving by GPS (${speedGps?.toInt()} km/h, accuracy ${fix?.accuracyM?.toInt()} m): pages locked"
+                        else -> "Car moving by its own speed (${speedObd?.toInt()} km/h): pages locked"
+                    },
+                )
+            }
             val rpm = v(0x0C)
             val engineRunning = (rpm ?: 0.0) > 300
             val prof = profile
@@ -167,6 +188,7 @@ object Drive {
             dash = DashState(
                 speedObd = speedObd,
                 speedGps = speedGps,
+                gpsDriving = gpsDriving,
                 rpm = rpm,
                 coolantC = v(0x05),
                 fuelPct = fuelPct,

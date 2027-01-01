@@ -104,6 +104,15 @@ internal fun SettingsCardGrid(cards: List<SettingCard>) {
     }
 }
 
+/** One card across the whole row: the only entry of its section. */
+@Composable
+internal fun SettingsWideCard(card: SettingCard) {
+    val height = settingsCardHeight(LocalConfiguration.current.screenHeightDp, LocalDensity.current.fontScale)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        SettingCardView(card, maxWidth - 20.dp, Modifier.fillMaxWidth().height(height))
+    }
+}
+
 /**
  * The text size, at most [TITLE_SP], at which the longest word of [title] fits
  * [width]: a word is then never broken in the middle ("Cross-che / ck").

@@ -64,6 +64,15 @@ shot 21-maps 6 --ez shot_seed true --es shot_screen MAPS
 # Settings → Backup and restore (plan 4.1).
 shot 22-backup 5 --ez shot_seed true --es shot_screen BACKUP
 shot 23-profile 5 --ez shot_seed true --es shot_screen PROFILE
+# Settings → Car check (one button, test details) and Settings → Diagnostics.
+shot 27-car-check 6 --ez shot_seed true --es shot_screen CAR_CHECK
+shot 28-diagnostics 5 --ez shot_seed true --es shot_screen DIAGNOSTICS
+# The same page scrolled to its charts and report buttons (D173).
+read -r DW DH <<< "$(adb shell wm size | tr -d '\r' | awk -F'[ x]' '/size/{a=$3; b=$4} END{print a" "b}')"
+case "$KIND" in phone|tv) ;; *) if [ "$DW" -lt "$DH" ]; then t=$DW; DW=$DH; DH=$t; fi ;; esac
+timeout 20 adb shell input swipe $((DW / 2)) $((DH * 4 / 5)) $((DW / 2)) $((DH / 5)) 600; sleep 3
+adb exec-out screencap -p > "$OUT/28b-diagnostics-charts.png"
+echo "shot 28b-diagnostics-charts"
 # Settings → Connect to family (D71).
 shot 26-family 5 --ez shot_seed true --es shot_screen FAMILY
 # Car settings: plate with its RTO, the car picked from Kite's list (plan 4.4–4.5, D63).
@@ -180,6 +189,135 @@ esac
 case "$KIND" in
   tablet|car853)
     shot 40-home-camera 12 --ez shot_seed true --es shot_screen DASHBOARD --es shot_home_view CAMERAS
+    ;;
+esac
+
+# The camera alignment editor (D168) on the development clip: the real view, then the editor's layout
+# on the car unit's size and a phone, a camera moved, saved and read back. No demo car (it moves,
+# and the editor waits for a parked car). Buttons are found by name, so the layout can change.
+tap() { # text or description, times
+  local at
+  # The emulator's software GPU can be slow enough for Android to offer to close the app: wait it out.
+  [ "$1" = Wait ] || tap Wait > /dev/null 2>&1 || true
+  timeout 30 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+  # The first that says so; with TAP=last, the last (the editor's two views have the same chips).
+  at=$(timeout 15 adb exec-out cat /sdcard/ui.xml | python3 -c '
+import re,sys
+want=sys.argv[1]
+found=[]
+for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    a=dict(re.findall(r"([\w-]+)=\"([^\"]*)\"", n))
+    if want in (a.get("text"), a.get("content-desc")):
+        x0,y0,x1,y1=map(int,re.findall(r"\d+", a["bounds"]))
+        found.append(((x0+x1)//2,(y0+y1)//2))
+if found: print(*found[-1 if sys.argv[2]=="last" else 0])' "$1" "${TAP:-first}")
+  if [ -z "$at" ]; then echo "::warning::No '$1' on screen"; return 1; fi
+  for _ in $(seq 1 "${2:-1}"); do timeout 15 adb shell input tap $at; sleep 0.3; done
+}
+case "$KIND" in
+  car853|phone)
+    CLIP=dev-assets/footage/360-quad-19s.mp4
+    if [ -f "$CLIP" ] && timeout 120 adb push "$CLIP" /data/local/tmp/footage.mp4 > /dev/null \
+      && timeout 30 adb shell run-as $PKG mkdir -p files/shot \
+      && timeout 60 adb shell run-as $PKG cp /data/local/tmp/footage.mp4 files/shot/footage.mp4; then
+      # Plays to 8 s and pauses; then the 3D view as the app places the cameras (before), the editor,
+      # a camera moved and saved (after), and "My alignment" off again (compare).
+      adb shell am force-stop $PKG
+      reality_at 50-reality-align-real 8.0 --es shot_footage shot/footage.mp4 --ef shot_reality_scale 0.2
+      timeout 15 adb logcat -d -s Kite/reality:I | grep "Colour matching"
+      SIZE=$(adb shell wm size | tr -d '\r' | awk -F'[ x]' '/size/{a=$3; b=$4} END{print (a>b)?a" "b:b" "a}')
+      [ "$KIND" = phone ] && SIZE=$(echo "$SIZE" | awk '{print $2" "$1}')
+      read -r W H <<< "$SIZE"
+      down() { timeout 20 adb shell input swipe $((W / 8)) $((H * 4 / 5)) $((W / 8)) $((H / 5)) 600; sleep 2; }
+      up() { for _ in 1 2; do timeout 20 adb shell input swipe $((W / 8)) $((H / 3)) $((W / 8)) $((H * 9 / 10)) 300; sleep 1; done; sleep 2; }
+      grab() { timeout 30 adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
+      # The editor over the real view (cheap to draw): a moved camera, the fisheye picture, saved, and
+      # the editor again after a restart. The 3D drone view is left out: a frame of it takes seconds on
+      # the emulator's software GPU and the app stops answering.
+      down; tap "Adjust cameras" && sleep 10 && grab 52-reality-align-editor
+      timeout 15 adb logcat -d -s Kite/align:I Kite/footage:I | tail -n 25
+      tap "Right" && tap "Up" 20 && sleep 4 && grab 53-reality-align-moved
+      # A dot added inside the right camera's picture, about 1.9 m right of the car, then dragged
+      # (D175); then the dot at the top of that camera's outline, 5.8 m out, pulled in (D180). The
+      # top view shows 17 m across its smaller side, the car in its middle.
+      # The dot just moved is saved by itself (D184); the result view beside it plays (D185).
+      tap "Save dot" && sleep 2 && grab 53a-reality-align-dot-saved
+      tap "Play" && sleep 5 && grab 53e-reality-align-result-playing && tap "Pause" && sleep 2
+      TAP=last tap "3D bowl" && sleep 8 && grab 53f-reality-align-result-bowl
+      TAP=last tap "Top view" && sleep 3
+      if tap "＋ Add dot"; then
+        read -r PX PY SPAN <<< "$(timeout 15 adb exec-out cat /sdcard/ui.xml | python3 -c '
+import re,sys
+for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    a=dict(re.findall(r"([\w-]+)=\"([^\"]*)\"", n))
+    if a.get("content-desc","").startswith("Road from above"):
+        x0,y0,x1,y1=map(int,re.findall(r"\d+", a["bounds"]))
+        print((x0+x1)//2,(y0+y1)//2,min(x1-x0,y1-y0)); break')"
+        if [ -n "${SPAN:-}" ]; then
+          AT=$((PX + SPAN * 112 / 1000))
+          timeout 15 adb shell input tap $AT $PY; sleep 3
+          timeout 20 adb shell input swipe $AT $PY $AT $((PY - SPAN / 34)) 900
+          sleep 4; grab 53b-reality-align-dot
+          OUT_X=$((PX + SPAN * 342 / 1000)); OUT_Y=$((PY - SPAN * 104 / 1000))
+          timeout 20 adb shell input swipe $OUT_X $OUT_Y $((OUT_X - SPAN / 16)) $OUT_Y 900
+          sleep 4; grab 53c-reality-align-outline
+        fi
+      fi
+      # The overlap switch is below the card: the panel is scrolled to it and back.
+      timeout 20 adb shell input swipe $((W - 40)) $((H * 4 / 5)) $((W - 40)) $((H * 2 / 5)) 600; sleep 2
+      tap "Overlap" && sleep 4 && grab 53d-reality-align-overlap && tap "Overlap" && sleep 1
+      for _ in 1 2; do timeout 20 adb shell input swipe $((W - 40)) $((H * 3 / 5)) $((W - 40)) $((H * 9 / 10)) 300; sleep 1; done
+      tap "Fisheye view" && sleep 4 && grab 54-reality-align-fisheye && tap "Corrected view" && sleep 1
+      # The 3D bowl mode (D171): turned to the right camera, a dot moved there, then the front.
+      tap "3D bowl" && sleep 8 && grab 56-reality-align-bowl
+      tap "Front" && sleep 6 && tap "Up" 10 && sleep 6 && grab 57-reality-align-bowl-front
+      # The export of the dots (D174), at the foot of the panel.
+      for _ in 1 2; do timeout 20 adb shell input swipe $((W - 40)) $((H * 4 / 5)) $((W - 40)) $((H / 4)) 400; sleep 2; done
+      tap "Copy" && sleep 3; grab 57b-reality-align-export
+      for _ in 1 2 3; do timeout 20 adb shell input swipe $((W - 40)) $((H * 2 / 5)) $((W - 40)) $((H * 9 / 10)) 300; sleep 1; done
+      tap "Top view" && sleep 4
+      # A drive seen by GPS covers the editor, and stopping brings it back as it was (D182).
+      if [ "$KIND" = car853 ]; then
+        for i in $(seq 1 14); do timeout 10 adb emu geo fix 19.2600 "$(python3 -c "print(42.4400 + $i * 0.0001)")" 50 8 14 > /dev/null; sleep 1; done
+        grab 57c-reality-align-moving
+        for _ in $(seq 1 8); do timeout 10 adb emu geo fix 19.2600 42.4414 50 8 0 > /dev/null; sleep 1; done
+        grab 57d-reality-align-stopped
+        timeout 15 adb logcat -d -s Kite/drive:I | tail -n 10
+      fi
+      # Saving switches to the 3D view, which can take the phone emulator itself down: the saved
+      # settings are read back on the car unit's size only.
+      if [ "$KIND" = car853 ]; then
+        # The device log is kept as it comes: should the emulator die drawing the 3D view, it is all there is.
+        adb logcat -v time > /tmp/save-logcat.txt 2>&1 &
+        LOG_PID=$!
+        tap "Save all" && sleep 2
+        echo "after Save: $(timeout 10 adb shell echo device answers 2>&1)"
+        timeout 30 adb shell am force-stop $PKG
+        timeout 60 adb shell am start -W -n "$ACT" --es shot_screen REALITY --es shot_footage shot/footage.mp4 --ez shot_align true > /dev/null || echo "am start did not return"
+        sleep 25
+        tap "Right" && sleep 4 && grab 55-reality-align-reopened
+        kill "$LOG_PID" 2>/dev/null || true
+        grep -E "Kite|FATAL|AndroidRuntime|DEBUG  |libc  |EGL|GLES|emuglGLES|lowmemory|ANR in" /tmp/save-logcat.txt | grep -v "Colour matching" | tail -n 80
+      fi
+      echo "--- editor log"; timeout 15 adb logcat -d -s Kite/align:I | tail -n 60
+      timeout 15 adb logcat -d -s Kite/reality:I | tail -n 20
+      timeout 15 adb logcat -d | grep -E "ANR in|Input dispatching timed out|Skipped [0-9]+ frames" | tail -n 8
+      # Files page: a recording plays inside Kite, and a cut-off one says so (D172).
+      timeout 30 adb shell am force-stop $PKG
+      timeout 60 adb shell run-as $PKG sh -c "'mkdir -p files/sessions/shot/media && cp files/shot/footage.mp4 files/sessions/shot/media/drive.mp4 && echo cut > files/sessions/shot/media/cut.mp4'"
+      for video in drive cut; do
+        timeout 60 adb shell am start -S -W -n "$ACT" --es shot_screen FILES > /dev/null || echo "am start did not return"
+        sleep 6
+        for _ in 1 2 3 4; do tap "shot $video.mp4" > /dev/null 2>&1 && break; down; done
+        sleep 6; grab "58-files-video-$video"
+      done
+      timeout 30 adb shell run-as $PKG rm -rf files/sessions/shot
+      timeout 30 adb shell am force-stop $PKG
+      timeout 60 adb shell am start -W -n "$ACT" > /dev/null || echo "am start did not return"
+      sleep 5
+    else
+      echo "::warning::No clip, no alignment screenshots"
+    fi
     ;;
 esac
 

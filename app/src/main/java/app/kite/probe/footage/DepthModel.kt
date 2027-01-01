@@ -1,6 +1,7 @@
 package app.kite.probe.footage
 
 import android.content.Context
+import app.kite.probe.BuildConfig
 import app.kite.probe.domain.usecase.DepthViews
 import app.kite.probe.log.AppLog
 import org.tensorflow.lite.Interpreter
@@ -77,8 +78,12 @@ class DepthModel private constructor(private val interpreter: Interpreter) : Aut
         private const val M0 = 0.5f; private const val M1 = 0.5f; private const val M2 = 0.5f
         private const val S0 = 2f; private const val S1 = 2f; private const val S2 = 2f
 
-        /** Loads the model from the app; throws when it is missing or LiteRT cannot run it. */
+        /** False in a build made without the model (D164): nothing may then load or run it. */
+        val ON: Boolean = BuildConfig.DEPTH_MODEL
+
+        /** Loads the model from the app; throws when it is off, missing, or LiteRT cannot run it. */
         fun open(context: Context, threads: Int = 4): DepthModel {
+            check(ON) { "the depth model is off in this version" }
             val fd = context.assets.openFd(ASSET)
             val map = fd.use { d ->
                 FileInputStream(d.fileDescriptor).use { s ->

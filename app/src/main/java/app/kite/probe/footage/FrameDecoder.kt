@@ -16,11 +16,11 @@ import java.nio.ByteBuffer
 /**
  * One pass over a video's frames with Android's own decoder (D86, D93). With [gl], each frame is
  * drawn into its GPU texture (the same pixels the player shows) and [next] returns once it is
- * there, so the caller can read it back ([GlFrames.gray], [GlFrames.view]). Without, [next] fills
+ * there, so the caller can use it ([GlFrames.gray], [GlFrames.view]). Without, [next] fills
  * the grey frame from the decoder's brightness plane (fallback for devices where the GPU path
  * cannot start). Call [close] when done; the decoder and extractor are released.
  */
-internal class FrameDecoder(context: Context, uri: Uri, private val gl: GlFrames?) : AutoCloseable {
+internal class FrameDecoder(context: Context, uri: Uri, private val gl: FrameTarget?) : AutoCloseable {
     private val ex = MediaExtractor()
     private val codec: MediaCodec
     val durationSec: Float
@@ -29,6 +29,8 @@ internal class FrameDecoder(context: Context, uri: Uri, private val gl: GlFrames
     private val info = MediaCodec.BufferInfo()
     private var inputDone = false
     private var ended = false
+    /** Something has been given to the codec. */
+    private var fed = false
 
     /** Frames the GPU did not receive in time (logged). */
     var missed = 0; private set
@@ -61,7 +63,9 @@ internal class FrameDecoder(context: Context, uri: Uri, private val gl: GlFrames
      * up to [sec] come first; [next] with `notBefore` skips them without drawing them.
      */
     fun seekTo(sec: Float) {
-        codec.flush()
+        // A codec that has been given nothing yet is not flushed: a flush just after start() can
+        // throw away the stream's set-up data before the codec has read it, and it then stalls.
+        if (fed) codec.flush()
         ex.seekTo((sec * 1e6).toLong().coerceAtLeast(0L), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
         inputDone = false
         ended = false
@@ -70,9 +74,11 @@ internal class FrameDecoder(context: Context, uri: Uri, private val gl: GlFrames
     /**
      * Decodes up to the next frame and returns its time in seconds, or -1 at the end of the video.
      * With the GPU the frame is in [gl]; without, its brightness is in [gray] (640×360). Frames
-     * before [notBefore] seconds are passed over (not drawn).
+     * before [notBefore] seconds are passed over (not drawn). -1 also when the decoder takes
+     * nothing and gives nothing for [STALL_MS]: a stuck decoder must not hang its reader.
      */
     suspend fun next(gray: ByteArray?, notBefore: Double = -1.0): Double {
+        var moved = System.nanoTime()
         while (!ended) {
             currentCoroutineContext().ensureActive()
             if (!inputDone) {
@@ -87,6 +93,8 @@ internal class FrameDecoder(context: Context, uri: Uri, private val gl: GlFrames
                         codec.queueInputBuffer(i, 0, n, ex.sampleTime, 0)
                         ex.advance()
                     }
+                    fed = true
+                    moved = System.nanoTime()
                 }
             }
             val o = codec.dequeueOutputBuffer(info, TIMEOUT_US)
@@ -95,7 +103,14 @@ internal class FrameDecoder(context: Context, uri: Uri, private val gl: GlFrames
                 AppLog.i("footage", "Decoder output: ${describe(codec.outputFormat)}")
                 continue
             }
-            if (o < 0) continue
+            if (o < 0) {
+                if (System.nanoTime() - moved > STALL_MS * 1_000_000L) {
+                    AppLog.i("footage", "Decoder stalled: nothing in or out for ${STALL_MS / 1000} s")
+                    return -1.0
+                }
+                continue
+            }
+            moved = System.nanoTime()
             if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) ended = true
             val sec = info.presentationTimeUs / 1e6
             val ok = if (info.size <= 0 || (sec < notBefore && !ended)) {
@@ -124,6 +139,8 @@ internal class FrameDecoder(context: Context, uri: Uri, private val gl: GlFrames
 
     companion object {
         private const val TIMEOUT_US = 10_000L
+        /** A decoder that does nothing this long is given up on. */
+        private const val STALL_MS = 10_000L
         /** How long to wait for a decoded frame to reach the GPU texture. */
         private const val FRAME_WAIT_MS = 500L
 

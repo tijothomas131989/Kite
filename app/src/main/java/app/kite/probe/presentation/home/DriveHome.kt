@@ -105,6 +105,9 @@ internal enum class HomeView(val label: String, val needsCamera: Boolean) {
         }
 }
 
+/** A picture view that ran this long did not close Kite. */
+private const val VIEW_SETTLE_MS = 15_000L
+
 /** Where the fisheye view can look: all four pictures, or one camera (its index in [QuadRig.CAMS]). */
 private val FISHEYE_SIDES = listOf("All" to -1, "Front" to 0, "Right" to 3, "Back" to 1, "Left" to 2)
 
@@ -165,6 +168,13 @@ internal fun TabletHomeContent(
     // The car is not on the loaded map: the 3D map shows a preview drive (D81).
     LaunchedEffect(view, index != null, realCar) { WorldPreview.on = view == HomeView.MAP && !realCar }
     DisposableEffect(Unit) { onDispose { WorldPreview.on = false } }
+    // Field report 30 Dec 2026: Kite closed on a picture view, then again at every start.
+    DisposableEffect(view) {
+        DriveSettings.viewShown(view.name)
+        if (view != HomeView.CAR && view != HomeView.DIALS) DriveSettings.viewStarting(view.name)
+        onDispose { DriveSettings.viewSettled() }
+    }
+    LaunchedEffect(view) { delay(VIEW_SETTLE_MS); DriveSettings.viewSettled() }
     val round = HomeView.entries.filter { !it.needsCamera || cameraViews }
     val after = { v: HomeView -> round[(round.indexOf(v) + 1) % round.size] }
     val next: () -> Unit = {

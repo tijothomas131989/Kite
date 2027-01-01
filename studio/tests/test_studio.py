@@ -3,6 +3,7 @@
     python -m unittest discover -s studio/tests
 """
 
+import math
 import os
 import re
 import sys
@@ -19,7 +20,7 @@ sys.path.insert(0, HERE)
 
 import batch  # noqa: E402
 import slow_raster  # noqa: E402
-from kite_studio import frames, movers, poses, report, rig, train  # noqa: E402
+from kite_studio import align, colour, frames, movers, poses, report, rig, things, train  # noqa: E402
 
 KOTLIN = os.path.join(HERE, "..", "..", "app", "src", "main", "java", "app", "kite", "probe", "domain", "usecase", "QuadRig.kt")
 
@@ -46,6 +47,99 @@ class CalibrationTest(unittest.TestCase):
         for name, direction in want.items():
             d, _, _ = rig.basis(cameras[name]["yaw_left_deg"], cameras[name]["pitch_down_deg"])
             self.assertGreater(float(d[:2] @ direction), 0.3, name)
+
+
+def painted(calibration, road, seed=0):
+    """A quad frame of what these cameras see of a flat road painted with `road`, 1 cm a pixel."""
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    for cam in calibration["cameras"]:
+        u, v = np.meshgrid(np.arange(640) + 0.5, np.arange(360) + 0.5)
+        ray = rig.rays(calibration, cam, u, v)
+        far = cam["position"][2] / np.maximum(-ray[..., 2], 0.02)
+        x = cam["position"][0] + ray[..., 0] * far
+        y = cam["position"][1] + ray[..., 1] * far
+        col, row = [((v / 0.01 + road.shape[0] / 2) % road.shape[0]).astype(np.float32) for v in (x, y)]
+        seen = cv2.remap(road, col, row, cv2.INTER_LINEAR)
+        seen[ray[..., 2] > -0.02] = 128
+        ox, oy = cam["quarter"]
+        frame[oy : oy + 360, ox : ox + 640] = seen
+    return frame
+
+
+class AlignTest(unittest.TestCase):
+    # What the app's own code reads for the dots of app_alignment.json: camera, a place round the
+    # car (x right, y ahead, z up), the pixel of the quad picture it paints that place with.
+    APP = [
+        (0, -5.1, 4.95, 0.0, 141.3367, 158.9951),
+        (0, -1.7, 3.75, 0.9, 192.8568, 99.8592),
+        (0, 1.7, 4.2, 0.9, 463.9312, 109.0918),
+        (0, 5.1, 3.15, 0.0, 582.2656, 182.4378),
+        (1, -5.1, -3.0, 0.0, 1231.4839, 225.9963),
+        (1, -1.36, -4.8, 0.9, 1064.4629, 109.6796),
+        (1, 2.04, -4.65, 0.0, 859.1618, 157.5553),
+        (1, 5.1, -4.2, 0.0, 764.7467, 159.4812),
+        (2, -5.1, -3.0, 0.0, 141.3317, 452.9126),
+        (2, -3.57, -0.75, 0.0, 190.0192, 463.5125),
+        (2, -2.04, 1.5, 0.0, 362.7334, 523.6716),
+        (2, 0.85, 4.35, 0.0, 566.1337, 679.6818),
+        (3, -0.51, 4.8, 0.0, 673.59, 596.1585),
+        (3, 2.04, -5.25, 0.0, 1222.4626, 582.1166),
+        (3, 3.57, -1.05, 0.0, 1099.6326, 482.245),
+        (3, 5.1, 3.15, 0.0, 880.8273, 410.2744),
+    ]
+
+    def test_the_owners_dots_are_read_as_the_app_reads_them(self):
+        calibration = rig.load()
+        name, data = align.find(os.path.join(HERE, "app_alignment.json"))
+        dotted, moved, notes = align.dots(calibration, data)
+        self.assertEqual((["front", "rear", "left", "right"], []), (moved, notes))
+        for index, x, y, z, u, v in self.APP:
+            px, py, _, _ = rig.project(dotted, dotted["cameras"][index], np.array([[y, -x, z]]))
+            self.assertAlmostEqual(u, float(px[0]), delta=0.1)
+            self.assertAlmostEqual(v, float(py[0]), delta=0.1)
+
+    def test_dots_left_where_they_start_change_nothing(self):
+        start = {key: {n: " ".join(f"{x},{y}" for x, y in q) for n, q in zip(align.NAMES, align.START)} for key in ("corrected", "fisheye")}
+        _, moved, notes = align.dots(rig.load(), {"format": 2, **start})
+        self.assertEqual(([], []), (moved, notes))
+
+    def test_a_pixel_and_its_direction_are_one_with_every_correction(self):
+        calibration = rig.load()
+        _, data = align.find(HERE)
+        dotted, _, _ = align.dots(calibration, data)
+        params = np.tile([0.02, -0.01, 0.015, 0.02], 4)
+        both = align.moved_by(dotted, params)
+        u, v = np.meshgrid(np.linspace(200, 440, 5), np.linspace(190, 300, 4))
+        for cam in both["cameras"]:
+            points = np.array(cam["position"]) + rig.rays(both, cam, u, v) * 4.0
+            px, py, _, _ = rig.project(both, cam, points)
+            np.testing.assert_allclose(px - cam["quarter"][0], u, atol=0.05)
+            np.testing.assert_allclose(py - cam["quarter"][1], v, atol=0.05)
+
+    def test_a_camera_that_has_turned_is_brought_back_by_the_road(self):
+        rng = np.random.default_rng(1)
+        road = cv2.GaussianBlur(rng.integers(0, 255, (2400, 2400), np.uint8), (0, 0), 2.5)
+        road = cv2.cvtColor(cv2.normalize(road, None, 0, 255, cv2.NORM_MINMAX), cv2.COLOR_GRAY2BGR)
+        calibration = rig.load()
+        really = np.zeros(16)
+        really[2 * 4 + 2] = np.radians(2.0)  # the left camera sits 2 degrees round from its figures
+        truth = align.moved_by(calibration, really)
+        kept = [(n, painted(truth, np.roll(road, n * 37, axis=1))) for n in range(12)]
+        chosen, report = align.correct(calibration, kept, log=lambda _: None)
+        gaps = report["road_apart_cm"]
+        self.assertGreater(gaps["as measured"], 5.0)
+        self.assertLess(gaps["as measured, corrected"], 2.0)
+        self.assertEqual("as measured, corrected", report["using"])
+        left, report = align.correct(calibration, kept, log=lambda _: None, fit=False)
+        self.assertEqual("as measured", report["using"])
+        self.assertNotIn("turn", left["cameras"][2])
+
+    def test_a_road_with_nothing_to_see_moves_no_camera(self):
+        calibration = rig.load()
+        flat = [(n, np.full((720, 1280, 3), 120, np.uint8)) for n in range(4)]
+        chosen, report = align.correct(calibration, flat, log=lambda _: None)
+        self.assertFalse(report["road_checked"])
+        self.assertNotIn("turn", chosen["cameras"][0])
 
 
 class ViewsTest(unittest.TestCase):
@@ -124,8 +218,10 @@ class TrainingTest(unittest.TestCase):
             self.assertEqual(1, numbers["held_out_pictures"])
             self.assertIsNotNone(numbers["psnr_db"])
             report.save_ply(trainer.params, os.path.join(out, "a.ply"))
-            report.fly_through(trainer, scene, out, width=48, height=36, frames_out=3)
-            for name in ("compare.jpg", "a.ply", "free.mp4"):
+            walker = things.Thing("person", (0, 0, 200), False, {0: (1.0, 0.0, 0.0, 0.0)})
+            report.fly_through(trainer, scene, out, width=48, height=36, frames_out=3, objects=[walker])
+            report.road_from_above(trainer, scene, out, metres=8.0, pixels=64, objects=[walker])
+            for name in ("compare.jpg", "a.ply", "free.mp4", "road.jpg"):
                 self.assertGreater(os.path.getsize(os.path.join(out, name)), 100, name)
 
 
@@ -255,6 +351,202 @@ class StepSizeTest(unittest.TestCase):
         settings = train.Settings(steps=10, road_spacing=1.0, road_reach=2.0, sky_size=16)
         trainer = train.Trainer(scene, far, K, settings, render=slow_raster.render, device="cpu")
         self.assertEqual(trainer.scene_scale, settings.extent)
+
+
+class WholeVideoTest(unittest.TestCase):
+    def test_three_minutes_are_six_parts_and_a_short_end_joins_the_last(self):
+        self.assertEqual(batch.parts(180.0, 30.0), [(30.0 * i, 30.0) for i in range(6)])
+        self.assertEqual(batch.parts(185.0, 30.0)[-1], (150.0, 35.0))
+        self.assertEqual(batch.parts(200.0, 30.0)[-1], (180.0, 30.0))
+        self.assertEqual(batch.parts(19.0, 30.0), [(0.0, 30.0)])
+
+    def test_all_builds_each_part_of_the_video(self):
+        with tempfile.TemporaryDirectory() as root:
+            video = cv2.VideoWriter(os.path.join(root, "Drive1.avi"), cv2.VideoWriter_fourcc(*"MJPG"), 2, (64, 36))
+            for _ in range(2 * 65):
+                video.write(np.zeros((36, 64, 3), np.uint8))
+            video.release()
+            ran = []
+
+            def run(command):
+                ran.append((command[command.index("--start") + 1], command[command.index("--seconds") + 1]))
+                return 1
+
+            lines = batch.main([root, "Drive1:all", "--seconds", "30", "--out", os.path.join(root, "out")], run=run)
+        self.assertEqual(ran, [("0", "30"), ("30", "35")])
+        self.assertEqual([line.split(":")[0] for line in lines], ["Drive1-part1", "Drive1-part2"])
+
+
+class ColourTest(unittest.TestCase):
+    def test_the_same_look_as_the_app(self):
+        source = open(KOTLIN).read()
+        for name in ("LOOK_R", "LOOK_G", "LOOK_B", "LOOK_LIFT", "LOOK_KNEE", "LOOK_TOP"):
+            kotlin = float(re.search(rf"const val {name} = ([0-9.]+)f", source).group(1))
+            self.assertEqual(kotlin, getattr(colour, name), name)
+
+    def test_a_dark_camera_and_a_tinted_one_come_to_match_the_others(self):
+        calibration = rig.load()
+        calibration["lens_gain"] = {"a": 0.0, "b": 0.0, "max": 1.0}
+        frame = np.full((720, 1280, 3), 110, np.uint8)
+        frame[:360, :640] = 80  # the front camera darker
+        frame[360:, :640] = (130, 110, 100)  # the left one bluish (BGR)
+        done, after, found = colour.match(calibration, [(0, frame), (2, frame)], log=lambda _: None)
+        ratios, counts = colour.corner_ratios(done[0][1], colour.lens_map(after), colour.shared_ground(after))
+        self.assertTrue((counts > 30).all(), counts)
+        self.assertLess(float(np.abs(ratios).max()), 0.06)
+        self.assertGreater(found["front"][0], 1.15)
+        self.assertLess(found["left"][2], found["left"][0])  # its blue turned down most
+
+    def test_a_step_that_changes_with_distance_is_shaded_away(self):
+        calibration = rig.load()
+        calibration["lens_gain"] = {"a": 0.0, "b": 0.0, "max": 1.0}
+        frame = np.full((720, 1280, 3), 110, np.uint8)
+        # the front camera: brighter near the top of its picture (far off) than at the bottom
+        frame[:360, :640] = np.linspace(180, 60, 360).astype(np.uint8)[:, None, None]
+        samples, lens, one = colour.seam_samples(calibration), colour.lens_map(calibration), np.ones((4, 3))
+        before, known = colour.seam_ratios(frame, lens, one, samples)
+        done, after, _ = colour.match(calibration, [(0, frame)], log=lambda _: None)
+        left, _ = colour.seam_ratios(done[0][1], colour.lens_map(after), one, samples)
+        self.assertGreater(float(np.abs(before[:2][known[:2]]).max()), 0.15)
+        self.assertLess(float(np.abs(left[known]).max()), 0.08)
+
+    def test_the_shading_leaves_no_step_at_any_seam(self):
+        calibration = rig.load()
+        ratios = np.random.default_rng(1).uniform(-0.3, 0.3, (4, colour.SEAM_BINS, 3))
+        shade = colour.seam_gains(colour.seam_field(calibration), ratios)
+        body, slope = calibration["body"], np.tan(colour.SEAM_RAD)
+        for k, (end, side) in enumerate(colour.CORNERS):
+            sx, sy = (1 if end == 0 else -1), (1 if side == 2 else -1)
+            for row in (3, 5):
+                t = colour.SEAM_NEAR * colour.SEAM_STEP**row
+                spot = np.array([[sx * (body["x"] + t * np.cos(colour.SEAM_RAD)), sy * (body["y"] + t * np.cos(colour.SEAM_RAD) * slope), 0.0]])
+                got = []
+                for index in (end, side):
+                    cam = calibration["cameras"][index]
+                    u, v, _, ok = rig.project(calibration, cam, spot)
+                    self.assertTrue(ok[0])
+                    got.append(shade[index][int(v[0]) - cam["quarter"][1], int(u[0]) - cam["quarter"][0]])
+                # each side takes half: together they make up the whole difference
+                np.testing.assert_allclose(np.log(got[1] / got[0]), ratios[k, row], atol=0.03)
+
+    def test_matched_frames_need_no_further_lens_correction(self):
+        frame = np.full((720, 1280, 3), 100, np.uint8)
+        _, after, _ = colour.match(rig.load(), [(0, frame)], log=lambda _: None)
+        self.assertTrue(all(np.allclose(v.gain, 1.0) for v in rig.make_views(after)))
+
+
+def driving(moments, step=0.6):
+    """A car driving straight ahead along x, `step` metres a moment (two frames)."""
+    path = {}
+    for i in range(moments):
+        path[2 * i] = np.eye(4)
+        path[2 * i][0, 3] = step * i
+    return path
+
+
+def seen_at(path, frame, world, kind="car", score=0.8):
+    local = path[frame][:3, :3].T @ (np.array([*world, 0.0]) - path[frame][:3, 3])
+    return things.Seen(frame, kind, local[:2], score, (10, 20, 200), False)
+
+
+class ThingsTest(unittest.TestCase):
+    def test_a_point_on_the_road_is_found_again_from_its_pixel(self):
+        for view in rig.make_views(rig.load()):
+            want = view.position[:2] + 5.0 * view.rotation[2][:2] / np.linalg.norm(view.rotation[2][:2])
+            cam = view.rotation @ (np.array([*want, 0.0]) - view.position)
+            u = cam[0] / cam[2] * rig.VIEW_F + rig.VIEW_W / 2
+            v = cam[1] / cam[2] * rig.VIEW_F + rig.VIEW_H / 2
+            np.testing.assert_allclose(things.ground_spot(view, u, v), want, atol=1e-6)
+        self.assertIsNone(things.ground_spot(rig.make_views(rig.load())[0], rig.VIEW_W / 2, 10))  # sky
+
+    def test_a_box_becomes_a_thing_beside_the_road_with_the_colour_seen(self):
+        view = next(v for v in rig.make_views(rig.load()) if v.name == "front_l")
+        picture = np.full((rig.VIEW_H, rig.VIEW_W, 3), (5, 6, 7), np.uint8)
+        got = things.sight(view, 4, picture, np.array([[200.0, 120, 260, 220, 0.9, 2]]), movers.KINDS)
+        self.assertEqual([("car", (5, 6, 7), False)], [(s.kind, s.colour, s.cut) for s in got])
+        self.assertGreater(got[0].at[0], view.position[0])  # ahead of the front camera
+
+    def test_two_views_of_one_car_are_one_car(self):
+        a = things.Seen(0, "car", np.array([6.0, 2.0]), 0.9, (0, 0, 0), False)
+        b = things.Seen(0, "truck", np.array([6.8, 2.3]), 0.5, (0, 0, 0), False)
+        c = things.Seen(0, "person", np.array([6.2, 2.0]), 0.5, (0, 0, 0), False)
+        self.assertEqual(["car", "person"], [s.kind for s in things.once([a, b, c])])
+        # the same direction from two cameras, their distances apart: one car. From one camera: two.
+        near = things.Seen(0, "car", np.array([6.0, -6.0]), 0.5, (0, 0, 0), False, "right")
+        far = things.Seen(0, "car", np.array([8.6, -8.2]), 0.9, (0, 0, 0), False, "front")
+        self.assertEqual([near], things.once([far, near]))
+        far.camera = "right"
+        self.assertEqual(2, len(things.once([far, near])))
+
+    def test_a_parked_car_stands_still_and_a_walker_moves(self):
+        path = driving(30)
+        found = {}
+        for i, f in enumerate(sorted(path)):
+            wobble = 0.3 * math.sin(i)
+            found[f] = [seen_at(path, f, (12 + wobble, 4)), seen_at(path, f, (8 + 0.2 * i, -3), "person")]
+        found[10].append(seen_at(path, 10, (3, 9), "dog"))  # once: not a thing
+        got = {t.kind: t for t in things.build(found, path)}
+        self.assertEqual({"car", "person"}, set(got))
+        self.assertTrue(got["car"].still)
+        self.assertFalse(got["person"].still)
+        x, y, z, heading = got["car"].poses[0]
+        self.assertAlmostEqual(x, 12, delta=0.4)
+        self.assertAlmostEqual(y, 4, delta=0.05)
+        self.assertAlmostEqual(heading, 0.0)  # along the road
+        first, last = got["person"].poses[0], got["person"].poses[58]
+        self.assertAlmostEqual(last[0] - first[0], 29 * 0.2, delta=1.5)
+        self.assertAlmostEqual(got["person"].poses[30][3], 0.0, delta=0.1)  # walking the way we drive
+        self.assertEqual({"car, standing": 1, "person, moving": 1}, things.counts(list(got.values())))
+
+    def test_a_parked_car_is_never_put_on_the_strip_we_drove_through(self):
+        path = driving(40)
+        found = {f: [seen_at(path, f, (10, 0.5))] for f in sorted(path)}
+        (car,) = things.build(found, path)
+        x, y, _, heading = car.poses[0]
+        self.assertGreater(y, things.OUR_HALF_WIDTH + things.SIZES["car"][1] / 2)
+        self.assertAlmostEqual(x, 10, delta=0.4)
+        self.assertAlmostEqual(heading, 0.0)
+
+    def test_only_a_surely_parked_vehicle_is_built_from_the_pictures(self):
+        path = driving(40)
+        found = {}
+        for f in sorted(path):
+            parked, walker = seen_at(path, f, (12, 4)), seen_at(path, f, (8 + 0.1 * f, -3), "person")
+            parked.view, parked.box = "front_l", (10.0, 10.0, 60.0, 40.0)
+            walker.view, walker.box = "front_r", (70.0, 10.0, 90.0, 60.0)
+            found[f] = [parked, walker]
+        got = things.build(found, path)
+        self.assertEqual({"car": True, "person": False}, {t.kind: t.parked for t in got})
+        shown = things.parked_boxes(got)
+        self.assertEqual({("front_l", f) for f in path}, set(shown))
+        # its boxes are learned from again, but not where another thing stands before it
+        detections = {("front_l", 0): [(10.0, 10.0, 60.0, 40.0, 0.9, 2), (40.0, 10.0, 55.0, 70.0, 0.9, 0)]}
+        hidden = {key: movers.cover((336, 448), boxes) for key, boxes in detections.items()}
+        after = movers.unhide(hidden, detections, shown)[("front_l", 0)]
+        self.assertFalse(after[20, 20])
+        self.assertTrue(after[20, 45])
+
+    def test_a_car_barely_passed_stays_a_stand_in(self):
+        path = driving(3)
+        (car,) = things.build({f: [seen_at(path, f, (6, 4))] for f in sorted(path)}, path)
+        self.assertTrue(car.still)
+        self.assertFalse(car.parked)
+
+    def test_the_shapes_have_the_size_of_their_kind(self):
+        for kind, (length, width, height) in things.SIZES.items():
+            points = np.array([p for corners, _, _ in things.shape(kind, (100, 100, 100)) for p in corners])
+            size = points.max(0) - points.min(0)
+            self.assertAlmostEqual(size[0], length, delta=0.12 * length, msg=kind)
+            self.assertAlmostEqual(size[1], width, delta=0.2 * width, msg=kind)
+            self.assertAlmostEqual(points[:, 2].max(), height, delta=0.06, msg=kind)
+            self.assertAlmostEqual(points[:, 2].min(), 0.0, delta=0.01, msg=kind)
+
+    def test_what_moves_shows_only_while_seen_and_a_parked_car_always(self):
+        car = things.Thing("car", (0, 0, 0), True, {0: (5.0, 0.0, 0.0, 0.0)})
+        dog = things.Thing("dog", (0, 0, 0), False, {0: (6.0, 0.0, 0.0, 0.0)})
+        self.assertEqual(len(things.faces([car, dog], 0)), len(things.faces([car], 0)) + len(things.faces([dog], 0)))
+        self.assertEqual(len(things.faces([car, dog], 200)), len(things.faces([car], 0)))
+        self.assertEqual(things.faces([car], 0, around=(100.0, 0.0)), [])
 
 
 class MoversTest(unittest.TestCase):

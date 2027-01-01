@@ -14,7 +14,7 @@ Since the first audit (13 Dec, kept below for history) the Play build gained off
 | No foreground service, no background location, no high-rate sensors, no AD_ID in the Play build. Map downloads use the job scheduler on Wi-Fi (mobile data only when the user turns it on, D83) | **Done** |
 | Privacy policy (web and in-app, identical, effective 18 Dec): map downloads, family sharing, Gemini, backup, delete-all | **Done** |
 | Data safety: still "no data collected or shared" (reasons in `store/PLAY-CONSOLE.md` §7) | **Done** (owner confirms on Google's help page) |
-| Content rating, target audience 18+, ads none, app access notes with demo car and maps | **Done** (`store/PLAY-CONSOLE.md` §4–6) |
+| Content rating, target audience 18+, ads none, app access notes without a car, and maps | **Done** (`store/PLAY-CONSOLE.md` §4–6) |
 | Listing texts: title, short (78/80), full (3,968/4000), release notes 0.3.0 and 1.0.0 | **Done** (`store/listing/`) |
 | Icon, feature graphic, TV banner | **Done** |
 | Phone and tablet screenshots, refreshed by CI on every app change | **Done** |
@@ -59,7 +59,7 @@ Your answers: package `in.Kite.app` (used as `in.kite.app`, see below), name Kit
 | 5 | Privacy policy link in More, `docs/privacy.html` | **Done**, but GitHub Pages must be switched on by you (`docs/.nojekyll` serves the files as they are) |
 | 5 | Delete all my data | **Done** |
 | 5 | Data safety answers and SDK list | **Done** (`store/PLAY-CONSOLE.md`) |
-| 6 | Demo mode on every main screen; reviewer instructions | **Done** (demo car with sample fault codes; Papers and Expenses need no car) |
+| 6 | Demo mode on every main screen; reviewer instructions | **Changed** (demo car buttons off since D183; every screen still opens without a car) |
 | 7 | No prompts or typing while moving | **Done** (welcome, Allow buttons, More → App all lock while moving) |
 | 7 | Phones, tablets, 1280×720, rotation, edge-to-edge | **Partly**: emulator screenshots at 1080×1920 and 1920×1080; the X30 itself still needs the helper |
 | 7 | No crash on denied permission / no internet | **Partly**: smoke test on the emulator in CI; a real-device pass is still needed |
@@ -161,7 +161,7 @@ Every permission the app asks for today (from `AndroidManifest.xml`):
 
 | Item | Status | Finding |
 |---|---|---|
-| Demo mode | **Partly** | The **Demo car** simulates OBD (dashboard, trip, lamps, Health). Papers, Expenses and Themes need no car. **No demo for cameras** (empty without a camera), Health shows no sample fault codes, and USB has no demo. Needs a single "Try demo" switch that fills every main screen. |
+| Demo mode | **Off** (D183) | When on, the **Demo car** simulates OBD (dashboard, trip, lamps, Health). Papers, Expenses and Themes need no car. **No demo for cameras** (empty without a camera), Health shows no sample fault codes, and USB has no demo. Needs a single "Try demo" switch that fills every main screen. |
 | Instructions for the Google reviewer | **Missing** | To write (short, in Play Console's App access section). |
 
 ## 7. Safety and quality

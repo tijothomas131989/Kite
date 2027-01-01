@@ -79,7 +79,8 @@ object CarLink {
     @Volatile private var answer: Boolean? = null
 
     @Volatile private var waiting: CountDownLatch? = null
-    private var server: BluetoothServerSocket? = null
+    @Volatile private var server: BluetoothServerSocket? = null
+    @Volatile private var opening = false
     private var guessed: DeviceRole = DeviceRole.CAR
     private var carData: CarData? = null
 
@@ -129,9 +130,27 @@ object CarLink {
 
     // ------------------------------------------------------------ car screen
 
+    /**
+     * Opens the link off the main thread: on a car unit Bluetooth took up to four minutes to
+     * answer (field report 30 Dec 2026), and the screen stayed blank all that time.
+     */
     fun startListening(context: Context) {
         val app = context.applicationContext
-        if (server != null || problem(app) != null) return
+        if (server != null || opening) return
+        opening = true
+        Thread({
+            try {
+                open(app)
+            } finally {
+                opening = false
+            }
+        }, "kite-car-link-open").apply { isDaemon = true }.start()
+    }
+
+    private fun open(app: Context) {
+        if (problem(app) != null) return
+        AppLog.i("link", "Opening the Bluetooth link")
+        val asked = android.os.SystemClock.elapsedRealtime()
         val socket = try {
             adapter(app)?.listenUsingRfcommWithServiceRecord(SERVICE_NAME, SERVICE) ?: return
         } catch (e: IOException) {
@@ -142,6 +161,12 @@ object CarLink {
             AppLog.i("link", "Cannot listen: ${e.message}")
             return
         }
+        // Switched to "phone" while Bluetooth was answering.
+        if (role != DeviceRole.CAR) {
+            runCatching { socket.close() }
+            return
+        }
+        AppLog.i("link", "Bluetooth link opened in ${android.os.SystemClock.elapsedRealtime() - asked} ms")
         server = socket
         listening = true
         Thread({ accept(app, socket) }, "kite-car-link").apply { isDaemon = true }.start()
@@ -289,14 +314,14 @@ object CarLink {
         val app = context.applicationContext
         val target = car ?: return
         if (role != DeviceRole.PHONE || sending) return
-        problem(app)?.let {
-            if (!onlyIfChanged) note = it
-            return
-        }
         sending = true
         if (!onlyIfChanged) note = "Sending to ${target.name}…"
         Thread({
             try {
+                problem(app)?.let {
+                    if (!onlyIfChanged) note = it
+                    return@Thread
+                }
                 val (details, message) = share(app)
                 // Nothing to say before a car is set up.
                 if (details.make == null && details.model == null && details.colourHex == null) {

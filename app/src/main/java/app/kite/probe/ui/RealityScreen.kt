@@ -70,17 +70,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import app.kite.probe.domain.model.AlignPicture
+import app.kite.probe.domain.model.CameraAlignment
 import app.kite.probe.domain.usecase.FootageMotion
 import app.kite.probe.domain.usecase.FootageTrack
+import app.kite.probe.domain.usecase.ManualAlign
 import app.kite.probe.domain.usecase.StillPixels
 import app.kite.probe.domain.usecase.SplatCloud
 import app.kite.probe.domain.usecase.WorldGrid
+import app.kite.probe.footage.DepthModel
 import app.kite.probe.footage.FootageReader
 import app.kite.probe.footage.RealityState
 import app.kite.probe.footage.WorldJob
 import app.kite.probe.footage.WorldStore
 import app.kite.probe.domain.usecase.DepthViews
 import app.kite.probe.log.AppLog
+import app.kite.probe.presentation.align.AlignScreen
+import app.kite.probe.presentation.profile.LocalAppContainer
 import app.kite.probe.trip.Drive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -105,6 +111,14 @@ fun RealityScreen(onBack: () -> Unit) {
     if (Drive.isMoving() || uri == null) full = false
     val shotFull = ScreenshotHook.realityFull
     LaunchedEffect(shotFull) { shotFull?.let { full = it; ScreenshotHook.realityFull = null } }
+    // The manual camera alignment (D168): its editor lies over this page, which keeps its place in the video.
+    val store = LocalAppContainer.current.alignment
+    var alignment by remember { mutableStateOf(store.load()) }
+    var adjusting by rememberSaveable { mutableStateOf(false) }
+    var showPlaced by remember { mutableIntStateOf(0) }
+    if (uri == null) adjusting = false
+    val shotAlign = ScreenshotHook.alignEditor
+    LaunchedEffect(shotAlign) { shotAlign?.let { adjusting = it; ScreenshotHook.alignEditor = null } }
     Scaffold(
         topBar = {
             if (!full) TopAppBar(
@@ -115,11 +129,56 @@ fun RealityScreen(onBack: () -> Unit) {
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(if (full) androidx.compose.foundation.layout.PaddingValues() else padding), contentAlignment = Alignment.TopCenter) {
             when {
-                // Rule 4: a video and a 3D view are not for the driver.
-                Drive.isMoving() -> Message("Park to use the reality view", "It plays a video and a 3D view, so it waits until the car stands still.")
+                // Rule 4: a video and a 3D view are not for the driver. With the editor open the
+                // page stays as it is (paused, under the editor's park cover), so stopping brings
+                // back the same moment and view, and nothing is built anew (D182).
+                Drive.isMoving() && !adjusting -> Message(PARK_TITLE, PARK_WHY)
                 uri == null -> ChooseVideo()
-                else -> RealityBody(uri, full) { full = it }
+                else -> RealityBody(
+                    uri, full,
+                    alignment = alignment,
+                    showPlaced = showPlaced,
+                    onUseAlignment = { on -> alignment = alignment.copy(on = on).also(store::save) },
+                    onAdjust = { adjusting = true },
+                ) { full = it }
             }
+        }
+    }
+    if (adjusting && uri != null) {
+        AlignScreen(
+            uri = uri,
+            startMs = (RealityState.watchSec * 1000).toLong(),
+            durationMs = ((RealityState.info?.durationSec ?: 0f) * 1000).toLong(),
+            carMask = RealityState.carMask,
+            moving = Drive.isMoving(),
+        ) { saved ->
+            adjusting = false
+            alignment = store.load()
+            if (saved) showPlaced++
+        }
+        // Rule 4: while the car moves the editor is covered, not closed, so nothing placed is lost (D182).
+        if (Drive.isMoving()) ParkCover(onBack)
+    }
+}
+
+private const val PARK_TITLE = "Park to use the reality view"
+private const val PARK_WHY = "It plays a video and a 3D view, so it waits until the car stands still."
+
+/** The park message laid over the editor; Back leaves the page, and the dots wait in their draft. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ParkCover(onBack: () -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Adjust cameras", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+            )
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            Message(PARK_TITLE, "$PARK_WHY Your dots are kept.")
         }
     }
 }
@@ -192,7 +251,15 @@ private class Playback {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) -> Unit) {
+private fun RealityBody(
+    uri: android.net.Uri,
+    full: Boolean,
+    alignment: CameraAlignment,
+    showPlaced: Int,
+    onUseAlignment: (Boolean) -> Unit,
+    onAdjust: () -> Unit,
+    setFull: (Boolean) -> Unit,
+) {
     val context = LocalContext.current
     val pal = LocalPalette.current
     val track = RealityState.track
@@ -202,13 +269,24 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
     val gpu = remember { RealityGl.supported(context) } && !RealityGl.failed
     var drone by rememberSaveable { mutableStateOf(true) }
     // D136: looking out from the car is the main view. D129: the drone view is the surround bowl;
-    // the measured 3D world (splats, mesh) is a test.
-    var real by rememberSaveable { mutableStateOf(true) }
+    // the measured 3D world (splats, mesh) is a test. With the owner's dots on, the page opens on
+    // the 3D view, the one that uses them: the look out never does (D186).
+    var real by rememberSaveable { mutableStateOf(!alignment.on) }
     val measured = RealityState.wantWorld
     var durationMs by remember(uri) { mutableIntStateOf(0) }
     var positionMs by remember(uri) { mutableIntStateOf(0) }
     var playing by remember(uri) { mutableStateOf(false) }
     var videoError by remember(uri) { mutableStateOf<String?>(null) }
+    // The owner's dots (D168): only the bowl and the 3D world follow them, stitched as the editor shows (D178).
+    val placing = remember(alignment) { ManualAlign.activeRig(alignment) }
+    LaunchedEffect(placing, playback.gl) { playback.gl?.setAlignment(placing) }
+    // Just saved: show the 3D view, where the dots are seen.
+    LaunchedEffect(showPlaced) {
+        if (showPlaced > 0) {
+            drone = true
+            real = false
+        }
+    }
 
     // Read the car's movement (and where our own car is in the picture) out of the whole video once.
     LaunchedEffect(uri) {
@@ -261,6 +339,8 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
                 } else {
                     savedSplats?.close()
                     savedMesh?.close()
+                    // A world saved earlier still shows; a new one needs the model (D164).
+                    check(DepthModel.ON) { "the depth model is off in this version; new 3D worlds return in the next one" }
                     RealityState.worldProgress = 0f
                     val splats = SplatCloud()
                     val store = WorldStore.newSplats(context, uri, length)
@@ -302,7 +382,7 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
         // reaches the next one (4 of 12 on the owner's phone), and that thin world was what every
         // replay showed. So once it is there, it is built again with every view at every moment,
         // behind the view, and takes its place when done; replays then show the whole world.
-        if (RealityState.world == null || WorldStore.isFull(context, uri, length)) return@LaunchedEffect
+        if (!DepthModel.ON || RealityState.world == null || WorldStore.isFull(context, uri, length)) return@LaunchedEffect
         if (built && WorldJob.lastThin == 0) { WorldStore.markFull(context, uri, length); return@LaunchedEffect }
         RealityState.fullProgress = 0f
         val splats2 = SplatCloud()
@@ -459,7 +539,7 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
                 .clip(RoundedCornerShape(12.dp)),
         ) {
             if (gpu) {
-                RealityPane(uri, pose, drone, real, !measured, if (full) barPx else 0, Modifier.fillMaxSize(), playback, onPrepared = { durationMs = it }, onError = { videoError = it })
+                RealityPane(uri, pose, drone, real, !measured, placing, if (full) barPx else 0, Modifier.fillMaxSize(), playback, onPrepared = { durationMs = it }, onError = { videoError = it })
             } else {
                 VideoPane(uri, Modifier.fillMaxSize(), playback, onPrepared = { durationMs = it }, onError = { videoError = it })
             }
@@ -528,10 +608,34 @@ private fun RealityBody(uri: android.net.Uri, full: Boolean, setFull: (Boolean) 
                     Text(
                         when {
                             !drone -> "The 2×2 picture exactly as the camera recorded it."
+                            real && alignment.on -> "Looking out from the car. Your dots are not used in this view: see 3D drone view."
                             real -> "Looking out from the car: the cameras' own pictures with the lens curve taken out. Drag to look round; up and down to zoom."
                             measured -> "Test: a 3D world measured from the video (depth model). Drag to fly round the car."
                             else -> "The cameras' own pictures wrapped round the car, as a 360° camera does. Drag to fly round it; up and down to come closer."
                         },
+                        fontSize = 13.sp,
+                        color = pal.muted.c(),
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                    )
+                }
+            }
+
+            if (gpu) {
+                // The manual camera alignment (D168), an experiment beside the app's own placing.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = alignment.on,
+                        onClick = {
+                            val on = !alignment.on
+                            onUseAlignment(on)
+                            if (on && (!drone || real)) { drone = true; real = false }
+                        },
+                        label = { Text("My alignment") },
+                    )
+                    FilterChip(selected = false, onClick = { playback.pause(); playing = false; onAdjust() }, label = { Text("Adjust cameras") })
+                    Text(
+                        if (alignment.on) "Test: the 3D views place the cameras by your dots (${placedBy(alignment)}). Tap again to compare with the app's own."
+                        else "Test: move the dots on each camera's picture yourself, then compare.",
                         fontSize = 13.sp,
                         color = pal.muted.c(),
                         modifier = Modifier.align(Alignment.CenterVertically),
@@ -661,6 +765,7 @@ private fun RealityPane(
     drone: Boolean,
     real: Boolean,
     bowl: Boolean,
+    placing: ManualAlign.Rig?,
     bottomInset: Int,
     modifier: Modifier,
     playback: Playback,
@@ -676,6 +781,7 @@ private fun RealityPane(
                     it.setWorld(RealityState.world)
                     it.setSplats(RealityState.splatStore, RealityState.splats)
                     it.setMesh(RealityState.meshStore)
+                    it.setAlignment(placing)
                     playback.gl = it
                 }
             },
@@ -843,4 +949,11 @@ private fun PathView(track: FootageTrack, size: Int, row: Int, modifier: Modifie
             drawCircle(Color.White, radius = 6.dp.toPx(), center = o)
         }
     }
+}
+
+/** Which dots place the cameras: of the corrected or the fisheye picture, and how many beyond the road boxes. */
+private fun placedBy(alignment: CameraAlignment): String {
+    val kind = if (alignment.picture == AlignPicture.CORRECTED) "Corrected view" else "Fisheye view"
+    val dots = alignment.pins.sumOf { it.size }
+    return if (dots == 0) kind else "$kind, $dots added and outline ${if (dots == 1) "dot" else "dots"}"
 }

@@ -15,11 +15,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Email
@@ -35,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,9 +55,7 @@ import app.kite.probe.domain.model.LampKind
 import app.kite.probe.domain.model.ProfileDecision
 import app.kite.probe.domain.model.ScreenLayoutChoice
 import app.kite.probe.domain.model.UiProfile
-import app.kite.probe.export.Exporter
-import app.kite.probe.location.GpsMonitor
-import app.kite.probe.log.CrashLog
+import app.kite.probe.domain.usecase.DemoCar
 import app.kite.probe.log.SessionLog
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.ObdState
@@ -77,8 +73,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 enum class Screen {
-    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, REPORT, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP, MAPS, BACKUP, PROFILE, FAMILY, FILES, REALITY, CAR_CHECK, RECORDING, SETUP, APPS, DIRECTIONS
+    DASHBOARD, SETTINGS, DEVICE, GRAPHICS, CAMERAS, SENSORS, LOCATION, OBD, CAR_PROFILE, CROSS_CHECK, STRESS, THEMES, PAPERS, EXPENSES, HEALTH, LICENCES, PRIVACY, SCREEN_LAYOUT, OBD_HELPER, MAP, MAPS, BACKUP, PROFILE, FAMILY, FILES, REALITY, CAR_CHECK, RECORDING, SETUP, APPS, DIRECTIONS, DIAGNOSTICS
 }
+
+private val CAR_CHECK_STACK = "${Screen.DASHBOARD.name},${Screen.SETTINGS.name},${Screen.CAR_CHECK.name}"
 
 /**
  * Routing: the car dashboard is home. A small back stack kept as
@@ -91,6 +89,26 @@ fun ProbeApp() {
     val screen = runCatching { Screen.valueOf(stack.substringAfterLast(',')) }.getOrDefault(Screen.DASHBOARD)
     val open = { s: Screen -> stack = "$stack,${s.name}" }
     val back = { stack = stack.substringBeforeLast(',', Screen.DASHBOARD.name) }
+    // The recorder notes every page here, in the one place that decides which is shown.
+    val diagnostics = app.kite.probe.presentation.profile.LocalAppContainer.current.diagnostics
+    LaunchedEffect(screen) { diagnostics.screen(screen.name) }
+    // Car check's "Run all": a view test shows Home, then comes back; after a crash in a run,
+    // open Car check, which goes on with the next test.
+    val tests = app.kite.probe.presentation.profile.LocalAppContainer.current.carTests
+    val testRun by tests.run.collectAsState()
+    val resumeTests by tests.resumeWanted.collectAsState()
+    val testingView = testRun.active && testRun.steps.any { (step, r) -> step.view != null && r.state == app.kite.probe.domain.model.StepState.RUNNING }
+    var showingView by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(testingView) {
+        if (testingView) {
+            stack = Screen.DASHBOARD.name
+            showingView = true
+        } else if (showingView) {
+            showingView = false
+            stack = CAR_CHECK_STACK
+        }
+    }
+    LaunchedEffect(resumeTests) { if (resumeTests) stack = CAR_CHECK_STACK }
     // Debug screenshots (D41): CI asks for a screen with an intent extra.
     LaunchedEffect(ScreenshotHook.requestedStack) {
         ScreenshotHook.requestedStack?.let { stack = it; ScreenshotHook.requestedStack = null }
@@ -199,20 +217,20 @@ fun ProbeApp() {
         Screen.CAR_PROFILE -> CarProfileScreen(back, onFamily = { open(Screen.FAMILY) })
         Screen.CROSS_CHECK -> CrossCheckScreen(back)
         Screen.STRESS -> if (app.kite.probe.drive.RecorderService.recording) CameraBusy("Stress test", back) else StressScreen(back)
-        Screen.CAR_CHECK -> CarCheckScreen(back) { open(Screen.REPORT) }
+        Screen.CAR_CHECK -> app.kite.probe.presentation.carcheck.CarCheckScreen(back, open)
         Screen.RECORDING -> RecordingScreen(back) { open(Screen.SETUP) }
         Screen.SETUP -> SetupScreen(onDone = back, onObd = { open(Screen.OBD_HELPER) })
         Screen.APPS -> AllAppsScreen(back) { selectTab(Tab.MORE) }
         Screen.DIRECTIONS -> Page(title = "Go to", onBack = back) {
             item { DirectionsContent(onStarted = { stack = Screen.DASHBOARD.name }, onBack = back) }
         }
-        Screen.REPORT -> ReportScreen(back)
+        Screen.DIAGNOSTICS -> app.kite.probe.presentation.diagnostics.DiagnosticsScreen(back, onCarCheck = { open(Screen.CAR_CHECK) })
         Screen.THEMES -> ThemesScreen(back)
         Screen.LICENCES -> LicencesScreen(back)
         Screen.MAPS -> MapsScreen(back)
         Screen.BACKUP -> BackupScreen(back)
         Screen.PROFILE -> ProfileScreen(back)
-        Screen.FAMILY -> FamilyScreen(back, onBackup = { open(Screen.BACKUP) }, onReport = { open(Screen.REPORT) })
+        Screen.FAMILY -> FamilyScreen(back, onBackup = { open(Screen.BACKUP) }, onReport = { open(Screen.CAR_CHECK) })
         Screen.PRIVACY -> PrivacyScreen(back)
         Screen.REALITY -> RealityScreen(back)
         Screen.SCREEN_LAYOUT -> app.kite.probe.presentation.settings.ScreenLayoutScreen(back)
@@ -249,13 +267,6 @@ private fun layoutNote(d: ProfileDecision): String =
 
 private class Check(val title: String, val screen: Screen?, val status: Status?, val running: Boolean, val note: String? = null, val icon: ImageVector? = null)
 
-private fun locationStatus(): Status? = when {
-    GpsMonitor.fix != null -> Status.OK
-    GpsMonitor.problem != null -> Status.FAILED
-    GpsMonitor.running -> Status.PARTIAL
-    else -> null
-}
-
 private fun familyNote(): String {
     val n = app.kite.probe.family.FamilyStore.members.size
     return if (n == 0) "send car data, photos, backups" else "$n member${if (n == 1) "" else "s"}"
@@ -282,10 +293,10 @@ private fun obdNote(): String? = when {
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onOpen: (Screen) -> Unit) {
     val context = LocalContext.current
-    val r = ProbeRunner
-    val crashes = remember { CrashLog.earlierCrashes(context) }
-    var storedMb by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(Unit) { storedMb = withContext(Dispatchers.IO) { Exporter.storedBytes(context) / 1_000_000 } }
+    val diagnostics = app.kite.probe.presentation.profile.LocalAppContainer.current.diagnostics
+    var problems by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(Unit) { problems = withContext(Dispatchers.IO) { diagnostics.problems().size } }
+    val problemNote = problems?.let { if (it == 0) "no problems recorded" else "$it problem${if (it == 1) "" else "s"} recorded" } ?: "what went wrong"
     val car = listOf(
         Check("My profile", Screen.PROFILE, null, false, note = app.kite.probe.profile.ProfileStore.profile.name.ifBlank { "not filled in" }, icon = Icons.Filled.Person),
         Check("Connect to family", Screen.FAMILY, null, false, note = familyNote(), icon = Icons.Filled.Favorite),
@@ -299,44 +310,27 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (Screen) -> Unit) {
         Check("Cross-check with the car", Screen.CROSS_CHECK, null, false, note = "${CrossCheckStore.entries.size} saved", icon = Icons.Filled.CheckCircle),
         Check("Backup and restore", Screen.BACKUP, null, false, note = app.kite.probe.backup.Backups.lastBackup?.let { "last ${backupTime(it)}" } ?: "no backup yet", icon = KiteIcons.Download),
     )
-    val checks = listOfNotNull(
-        Check("Device", Screen.DEVICE, r.device?.status, r.deviceRunning, icon = Icons.Filled.Info),
-        Check("Graphics and codecs", Screen.GRAPHICS, r.graphics?.status, r.graphicsRunning, icon = KiteIcons.Memory),
-        Check("Cameras", Screen.CAMERAS, CameraRunner.section?.status, CameraRunner.running, icon = KiteIcons.Camera),
-        Check("Sensors and inputs", Screen.SENSORS, r.sensorsAndInputsStatus, r.sensorsRunning || r.rateTestRunning, icon = KiteIcons.Speed),
-        Check("Location", Screen.LOCATION, locationStatus(), false, icon = KiteIcons.MyLocation),
-        Check("Car check", Screen.CAR_CHECK, null, false, note = "for the helper", icon = KiteIcons.Car),
-        Check("Stress test", Screen.STRESS, StressRunner.result?.status, StressRunner.running, icon = Icons.Filled.Warning).takeIf { BuildConfig.FIELD_TEST },
-        Check("Report and logs", Screen.REPORT, null, false, note = storedMb?.let { "export · $it MB stored" } ?: "export", icon = Icons.Filled.Share),
-    )
+    // One card: the device, camera, sensor and location tests all live inside it.
+    val check = Check("Car check", Screen.CAR_CHECK, null, false, note = "run all tests and build the report", icon = KiteIcons.Car)
     // Swipe pages (plan 3.7): the page is "Settings", with key numbers under the header.
     val wide = LocalUiProfile.current.profile != UiProfile.PHONE
     if (wide) {
-        SettingsGridPage(onBack, onOpen, car, checks, crashes.size, crashes.firstOrNull()?.name)
+        SettingsGridPage(onBack, onOpen, car, check, problemNote)
         return
     }
     Page(title = "More", onBack = onBack) {
         item {
             // The app's logo and name are in the top bar (owner, 18 Dec 2026); the version is under About.
             if (SessionLog.paused) {
-                PlainText("Logging is paused: less than 2 GB free. Export the report, then delete earlier runs.")
-            }
-            if (crashes.isNotEmpty()) {
-                PlainText("The app crashed ${crashes.size}× before (latest ${crashes.first().name}). The report includes it.")
+                PlainText("Logging is paused: less than 2 GB free. Build a report in Car check, then delete earlier runs.")
             }
             SectionTitle("Car")
         }
-        items(car) { check -> CheckRow(check) { check.screen?.let(onOpen) } }
+        items(car) { c -> CheckRow(c) { c.screen?.let(onOpen) } }
         item {
             SectionTitle("Device checks")
-            PlainText("These run by themselves at start. Cameras and the stress test start when you open them.", muted = true)
-        }
-        items(checks) { check -> CheckRow(check) { check.screen?.let(onOpen) } }
-        item {
-            BigButton("Run the tablet checks again", enabled = !r.deviceRunning && !r.graphicsRunning && !r.sensorsRunning) {
-                r.runAll(context, withRateTest = BuildConfig.FIELD_TEST)
-            }
-            AppSection(onOpen)
+            CheckRow(check) { onOpen(Screen.CAR_CHECK) }
+            AppSection(problemNote, onOpen)
         }
     }
 }
@@ -351,12 +345,10 @@ private fun SettingsGridPage(
     onBack: () -> Unit,
     onOpen: (Screen) -> Unit,
     car: List<Check>,
-    checks: List<Check>,
-    crashCount: Int,
-    latestCrash: String?,
+    check: Check,
+    problemNote: String,
 ) {
     val context = LocalContext.current
-    val r = ProbeRunner
     val moving = Drive.isMoving()
     var askDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -369,30 +361,27 @@ private fun SettingsGridPage(
         // The pairing helper sits next to the OBD card.
         add(indexOfFirst { it.title == "OBD-II adapter" } + 1, SettingCard("OBD setup helper", "find, pair and test", Icons.Filled.Search) { onOpen(Screen.OBD_HELPER) })
     }
-    val checkCards = checks.map(::card) + SettingCard(
-        "Run the checks again", if (r.deviceRunning || r.graphicsRunning || r.sensorsRunning) "running…" else "all tablet checks", Icons.Filled.Refresh,
-        enabled = !r.deviceRunning && !r.graphicsRunning && !r.sensorsRunning,
-    ) { r.runAll(context, withRateTest = BuildConfig.FIELD_TEST) }
-    val appCards = listOf(
+    val appCards = listOfNotNull(
+        SettingCard("Diagnostics", problemNote, Icons.Filled.Warning) { onOpen(Screen.DIAGNOSTICS) },
         SettingCard("Privacy policy", "works offline", Icons.Filled.Lock) { onOpen(Screen.PRIVACY) },
         SettingCard("Open-source licences", "who built the parts", Icons.AutoMirrored.Filled.List) { onOpen(Screen.LICENCES) },
         SettingCard("Send feedback", "by email", Icons.Filled.Email) { sendFeedback(context) },
         if (ObdManager.isDemo) {
             SettingCard("Demo car", "on · tap to stop", Icons.Filled.PlayArrow, enabled = !moving, valueColor = DashColors.warn) { ObdManager.disconnect() }
-        } else {
+        } else if (DemoCar.OFFERED) {
             SettingCard("Demo car", "sample data, no car needed", Icons.Filled.PlayArrow, enabled = !moving) { ObdManager.connectDemo(context) }
+        } else {
+            null
         },
         SettingCard("Delete all my data", if (deleting) "deleting…" else "asks first", Icons.Filled.Delete, enabled = !moving && !deleting, danger = true) { askDelete = true },
     )
     Page(title = "Settings", onBack = onBack, maxWidth = 1400.dp) {
         item {
-            if (SessionLog.paused) CenterNote("Logging is paused: less than 2 GB free. Export the report, then delete earlier runs.", muted = false)
-            if (crashCount > 0) CenterNote("The app crashed $crashCount× before (latest $latestCrash). The report includes it.", muted = false)
+            if (SessionLog.paused) CenterNote("Logging is paused: less than 2 GB free. Build a report in Car check, then delete earlier runs.", muted = false)
             SectionTitle("Car", center = true)
             SettingsCardGrid(carCards)
             SectionTitle("Device checks", center = true)
-            CenterNote("These run by themselves at start. Cameras and the stress test start when you open them.")
-            SettingsCardGrid(checkCards)
+            SettingsWideCard(card(check))
             SectionTitle("App", center = true)
             SettingsCardGrid(appCards)
             SectionTitle("About", center = true)
@@ -418,16 +407,17 @@ private fun SettingsGridPage(
 
 /** Privacy, licences, feedback, demo car and delete-all (D41). Nothing here is usable while moving. */
 @Composable
-private fun AppSection(onOpen: (Screen) -> Unit) {
+private fun AppSection(problemNote: String, onOpen: (Screen) -> Unit) {
     val context = LocalContext.current
     val moving = Drive.isMoving()
     SectionTitle("App")
+    AppRow("Diagnostics", problemNote) { onOpen(Screen.DIAGNOSTICS) }
     AppRow("Privacy policy", "works offline") { onOpen(Screen.PRIVACY) }
     AppRow("Open-source licences", null) { onOpen(Screen.LICENCES) }
     AppRow("Send feedback", "by email") { sendFeedback(context) }
     if (ObdManager.isDemo) {
         AppRow("Demo car", "on · tap to stop", enabled = !moving) { ObdManager.disconnect() }
-    } else {
+    } else if (DemoCar.OFFERED) {
         AppRow("Demo car", "sample data, no car needed", enabled = !moving) { ObdManager.connectDemo(context) }
     }
     PlainText("Delete all data removes papers, files you added, expenses, car settings, cars you added, your profile and photo, the family list, downloaded maps, reminders, recordings, logs and report copies. Backup files you saved elsewhere stay.", muted = true)

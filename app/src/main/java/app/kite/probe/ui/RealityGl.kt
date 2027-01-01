@@ -1,5 +1,6 @@
 package app.kite.probe.ui
 
+import app.kite.probe.domain.usecase.Bowl
 import app.kite.probe.domain.usecase.MeshBuilder
 import app.kite.probe.domain.usecase.CarModel
 import android.annotation.SuppressLint
@@ -27,6 +28,8 @@ import app.kite.probe.domain.usecase.DepthViews
 import app.kite.probe.domain.usecase.FootageMotion
 import app.kite.probe.domain.usecase.KWorld
 import app.kite.probe.domain.usecase.LookAround
+import app.kite.probe.domain.usecase.ManualAlign
+import app.kite.probe.domain.usecase.PinWarp
 import app.kite.probe.domain.usecase.LiveMesh
 import app.kite.probe.domain.usecase.MeshGeometry
 import app.kite.probe.domain.usecase.MeshMoment
@@ -39,6 +42,7 @@ import app.kite.probe.domain.usecase.SurroundShape
 import app.kite.probe.domain.usecase.ViewBudget
 import app.kite.probe.domain.usecase.WorldWindow
 import app.kite.probe.drive.CameraHub
+import app.kite.probe.footage.DepthModel
 import app.kite.probe.footage.ShapeWorker
 import app.kite.probe.log.AppLog
 import java.nio.ByteBuffer
@@ -145,6 +149,8 @@ internal class RealityVideoView(
     @Volatile private var splats: SplatCloud? = null
     @Volatile private var splatStore: SplatStore? = null
     @Volatile private var meshStore: MeshStore? = null
+    /** The owner's dots (D168), given by the reality view; null is the app's own placing. */
+    @Volatile private var align: ManualAlign.Rig? = null
 
     private var thread: RealityThread? = null
     private var player: MediaPlayer? = null
@@ -181,6 +187,13 @@ internal class RealityVideoView(
             }
             true
         }
+    }
+
+    /** Places the cameras by the owner's dots (D168), or with [rig] null as the app does itself. */
+    fun setAlignment(rig: ManualAlign.Rig?) {
+        align = rig
+        thread?.align = rig
+        thread?.requestRender()
     }
 
     /** Turns the real view to [yaw] degrees clockwise from ahead, the short way round. */
@@ -244,10 +257,11 @@ internal class RealityVideoView(
     override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
         val w = scaled(width); val h = scaled(height)
         st.setDefaultBufferSize(w, h)
-        thread = RealityThread(st, w, h, this, pose, live = uri == null) { surface ->
-            main.post { if (uri == null) startLive(surface) else startPlayer(surface) }
+        thread = RealityThread(st, w, h, this, pose, live = uri == null) { drawing, surface ->
+            // A thread that was stopped meanwhile must not get the camera or the player.
+            main.post { if (thread === drawing) { if (uri == null) startLive(surface) else startPlayer(surface) } }
         }
-            .also { it.mask = mask; it.world = world; it.splats = splats; it.splatStore = splatStore; it.meshStore = meshStore; it.start() }
+            .also { it.mask = mask; it.world = world; it.splats = splats; it.splatStore = splatStore; it.meshStore = meshStore; it.align = align; it.start() }
     }
 
     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
@@ -265,9 +279,10 @@ internal class RealityVideoView(
         // The camera lets go of the surface before the drawing thread frees it.
         live?.let(CameraHub::detach)
         live = null
-        thread?.finish()
+        val free = thread?.finish() ?: true
         thread = null
-        return true
+        // Still drawing after the wait: the thread frees the surface itself when it is done.
+        return free
     }
 
     override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
@@ -319,6 +334,82 @@ internal class RealityVideoView(
     }
 }
 
+/**
+ * The camera part of the views' shader, for the other drawing of the same cameras (the alignment
+ * editor, AlignRender): one lens model and one camera placing for both.
+ */
+internal object CameraShader {
+    /** GLSL ES 3.00: the camera uniforms, see(), lens() and look(). Its uBend is [upload]ed; uBent 1 when it holds a bend. */
+    val source: String get() = RealityThread.CAMS
+    /** GLSL: stitched(), what the 3D views show at a point of their surface; after [source]. */
+    val stitch: String get() = RealityThread.STITCH
+    /** GLSL: the pass that matches the four cameras' colours into a 4×2 texture, grade()'s uStats (D165). After [source]. */
+    val matching: String get() = "out vec4 o;\nconst vec3 LUM = vec3(0.299, 0.587, 0.114);\n" + RealityThread.STAT_FS
+    /** GLSL: the pass that measures what is left between the cameras along each seam into a 4×[SEAM_BINS] texture, stitch's uSeam (D190). After [source] and a bowlH(). */
+    val evening: String get() = "out vec4 o;\nconst vec3 LUM = vec3(0.299, 0.587, 0.114);\n" + RealityThread.SEAM_FS
+    /**
+     * Runs [matching]'s pass: each of its 4×2 cells is its own drawing, told which it is by
+     * uniforms. A shader that picks a camera from gl_FragCoord asks neighbouring pixels for
+     * different cameras, and some graphics libraries (the CI emulator's) then give them all the
+     * same one: nothing was matched there (D191).
+     */
+    fun match(program: Int, draw: () -> Unit) {
+        val camera = GLES30.glGetUniformLocation(program, "uStatCam")
+        val row = GLES30.glGetUniformLocation(program, "uStatRow")
+        for (y in 0..1) {
+            for (x in 0..3) {
+                GLES30.glViewport(x, y, 1, 1)
+                GLES30.glUniform1i(camera, x)
+                GLES30.glUniform1i(row, y)
+                draw()
+            }
+        }
+    }
+
+    /** Runs [evening]'s pass, one corner (a column) a drawing, for the same reason. */
+    fun even(program: Int, draw: () -> Unit) {
+        val corner = GLES30.glGetUniformLocation(program, "uSeamCorner")
+        for (k in 0..3) {
+            GLES30.glViewport(k, 0, 1, SEAM_BINS)
+            GLES30.glUniform1i(corner, k)
+            draw()
+        }
+    }
+    /** Where the seam runs, as a share of its range, and the heights the surround fades into the sky between. */
+    const val SEAM_AT = RealityThread.SEAM_AT
+    const val SEAM_BINS = RealityThread.SEAM_BINS
+    const val BOWL_SOFT_M = RealityThread.BOWL_SOFT_M
+    const val BOWL_TOP_M = RealityThread.BOWL_TOP_M
+    /** uCamA: each camera's quarter of the frame and its lens centre. */
+    val lensA = FloatArray(16)
+    /** uCamB: focal length and position. */
+    val lensB = FloatArray(16)
+
+    // The added dots' bend (D175), uBend: one band of PinWarp's grid a camera, x and y in half floats.
+    private val bendData = java.nio.ByteBuffer.allocateDirect(QuadRig.CAMS.size * PinWarp.FLOATS * 4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
+
+    /** Makes the bound 2D texture ready for [upload]. */
+    fun storage() {
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RG16F, PinWarp.COLS, PinWarp.ROWS * QuadRig.CAMS.size, 0, GLES30.GL_RG, GLES30.GL_FLOAT, null)
+    }
+
+    /** Puts a rig's bend into the bound 2D texture. Both GL threads use the one buffer. */
+    @Synchronized
+    fun upload(bend: FloatArray) {
+        bendData.position(0)
+        bendData.put(bend)
+        bendData.position(0)
+        GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, PinWarp.COLS, PinWarp.ROWS * QuadRig.CAMS.size, GLES30.GL_RG, GLES30.GL_FLOAT, bendData)
+    }
+
+    init {
+        QuadRig.CAMS.forEachIndexed { i, c ->
+            lensA[i * 4] = c.offX; lensA[i * 4 + 1] = c.offY; lensA[i * 4 + 2] = c.cx; lensA[i * 4 + 3] = c.cy
+            lensB[i * 4] = c.f; lensB[i * 4 + 1] = c.px; lensB[i * 4 + 2] = c.py; lensB[i * 4 + 3] = c.pz
+        }
+    }
+}
+
 /** EGL thread: video texture in, drone view out. Draws when a video frame comes or the view moves. */
 private class RealityThread(
     private val output: SurfaceTexture,
@@ -328,16 +419,21 @@ private class RealityThread(
     private val pose: RealityPose,
     /** Frames come from the camera, which draws at the size it is given. */
     private val live: Boolean,
-    private val onVideoSurface: (Surface) -> Unit,
+    private val onVideoSurface: (RealityThread, Surface) -> Unit,
 ) : Thread("reality-gl") {
     private val lock = ReentrantLock()
     private val wake = lock.newCondition()
     private var dirty = true
     private var resized = true
     private var exit = false
+    private var done = false
+    private var releaseSurface = false
     private val frames = AtomicInteger(0)
     @Volatile var mask: ByteArray? = null
     private var maskUploaded: ByteArray? = null
+    /** The owner's dots (D168), and the placing the remembered layers were drawn with. */
+    @Volatile var align: ManualAlign.Rig? = null
+    private var alignDrawn: ManualAlign.Rig? = null
     /** The measured world (D93) and what of it is uploaded: its things (height, side colour) and road colours, on the memory grid's square at 10 cm. */
     @Volatile var world: KWorld.World? = null
     private var worldUp: KWorld.World? = null
@@ -401,6 +497,7 @@ private class RealityThread(
     private var oes = 0
     private var frameTex = 0; private var frameFbo = 0
     private var maskTex = 0
+    private var bendTex = 0
     private var scratchTex = 0; private var scratchFbo = 0
     /** The ground seen so far (colour, and how much detail it was seen in), 5 cm a texel. */
     private val mem = Grid(MEM, RES)
@@ -479,27 +576,31 @@ private class RealityThread(
     private var lastPoseTime = -1f
     private var memTick = 0
 
-    // Rig uniforms, packed once.
-    private val camA = FloatArray(16); private val camB = FloatArray(16)
-    private val camD = FloatArray(12); private val camR = FloatArray(12); private val camU = FloatArray(12)
-
-    init {
-        QuadRig.CAMS.forEachIndexed { i, c ->
-            camA[i * 4] = c.offX; camA[i * 4 + 1] = c.offY; camA[i * 4 + 2] = c.cx; camA[i * 4 + 3] = c.cy
-            camB[i * 4] = c.f; camB[i * 4 + 1] = c.px; camB[i * 4 + 2] = c.py; camB[i * 4 + 3] = c.pz
-            for (k in 0..2) { camD[i * 3 + k] = c.d[k]; camR[i * 3 + k] = c.r[k]; camU[i * 3 + k] = c.u[k] }
-        }
-    }
+    // Rig uniforms, packed once: the lenses, and the app's own placing.
+    private val camA = CameraShader.lensA
+    private val camB = CameraShader.lensB
+    private val camD = ManualAlign.builtIn().d
+    private val camR = ManualAlign.builtIn().r
+    private val camU = ManualAlign.builtIn().u
 
     fun requestRender() = lock.withLock { dirty = true; wake.signalAll() }
     fun resize(w: Int, h: Int) = lock.withLock { width = w; height = h; resized = true; dirty = true; wake.signalAll() }
 
-    fun finish() {
+    /** Stops the thread and waits a little; false when it has not stopped yet, then it releases [output] itself. */
+    fun finish(): Boolean {
         lock.withLock { exit = true; wake.signalAll() }
         try { join(2000) } catch (_: InterruptedException) { }
+        return lock.withLock {
+            if (!done) {
+                releaseSurface = true
+                AppLog.i("reality", "The camera view is slow to stop")
+            }
+            done
+        }
     }
 
     override fun run() {
+        AppLog.i("draw", "Reality view drawing starts")
         var display = EGL14.EGL_NO_DISPLAY
         var context = EGL14.EGL_NO_CONTEXT
         var surface = EGL14.EGL_NO_SURFACE
@@ -520,7 +621,7 @@ private class RealityThread(
             videoST = st
             val s = Surface(st)
             videoSurface = s
-            onVideoSurface(s)
+            onVideoSurface(this, s)
             AppLog.i("reality", "GPU reality view ready: ${GLES30.glGetString(GLES30.GL_RENDERER)}")
             // Start a little low; it climbs to full when the GPU keeps up.
             var quality = minOf(0.7f, RealityGl.maxQuality)
@@ -597,6 +698,11 @@ private class RealityThread(
                 if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
                 EGL14.eglReleaseThread()
             }
+            AppLog.i("draw", "Reality view drawing stopped")
+            lock.withLock {
+                done = true
+                if (releaseSurface) output.release()
+            }
         }
     }
 
@@ -614,7 +720,7 @@ private class RealityThread(
         scratchTex = colorTex(SCRATCH, SCRATCH); scratchFbo = fbo(scratchTex)
         for (i in 0..1) {
             statTex[i] = colorTex(4, 2, GLES30.GL_NEAREST); statFbo[i] = fbo(statTex[i])
-            seamTex[i] = colorTex(4, 1, GLES30.GL_NEAREST); seamFbo[i] = fbo(seamTex[i])
+            seamTex[i] = colorTex(4, SEAM_BINS); seamFbo[i] = fbo(seamTex[i])
             clear(seamFbo[i], 0.5f)
             envTex[i] = colorTex(ENV_W, ENV_H); envFbo[i] = fbo(envTex[i]); repeatS(envTex[i])
             obsTex[i] = colorTex(OBS_N, 1); obsFbo[i] = fbo(obsTex[i]); repeatS(obsTex[i])
@@ -627,6 +733,10 @@ private class RealityThread(
         skyRawTex = colorTex(SKY_N, 2, GLES30.GL_NEAREST); skyRawFbo = fbo(skyRawTex)
         for (f in skyFbo) clear(f, 0f)
 
+        bendTex = gen { GLES30.glGenTextures(1, it, 0) }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bendTex)
+        texParams(GLES30.GL_LINEAR)
+        CameraShader.storage()
         maskTex = gen { GLES30.glGenTextures(1, it, 0) }
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, maskTex)
         texParams(GLES30.GL_LINEAR)
@@ -763,9 +873,25 @@ private class RealityThread(
             maskUploaded = m
         }
 
+        // Another placing (D168): what was remembered was placed the old way, so it starts again.
+        val placing = align
+        if (placing !== alignDrawn) {
+            alignDrawn = placing
+            AppLog.i("reality", if (placing == null) "Cameras placed by the app's own calibration" else "Cameras placed by the owner's dots (${if (placing.fisheye) "fisheye" else "corrected"}${if (placing.bend != null) ", with added and outline dots" else ""})")
+            placing?.bend?.let {
+                bind2d(TexUnit.BEND, bendTex)
+                CameraShader.upload(it)
+            }
+            statsReady = false
+            worldReady = false
+            stale = stale || frameSeen
+        }
+
         val px = pose.x; val py = pose.y; val ph = pose.heading; val pt = pose.timeSec
         if (view.drone && view.real) {
             stale = stale || fresh
+            // The cameras are matched to each other here too (D165).
+            if (fresh) stats(if (statsReady) 0.12f else 1f, placed = false)
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             realView(w, h)
             inset(w, h)
@@ -773,14 +899,15 @@ private class RealityThread(
         }
         // The splats first: what they hide from each camera is known before anything is painted from the cameras.
         if (view.drone && !view.bowl && pose.set) { uploadSplats(px, py); uploadMesh(pt, px, py) }
-        if (view.drone && view.bowl && pose.set && frameSeen) measure(px, py, ph, pt)
+        // Without the depth model (D164) the surround keeps its fixed bowl.
+        if (DepthModel.ON && view.drone && view.bowl && pose.set && frameSeen) measure(px, py, ph, pt)
         // A frame that came while the real view was shown still has to be taken in by the 3D view.
         if (view.drone && (fresh || stale)) {
             stale = false
             if (pose.set) occlusion(px, py, ph)
             val jump = !worldReady || jumped(pt)
             stats(if (jump || !statsReady) 1f else 0.12f)
-            if (view.bowl) seams(if (jump || !statsReady) 1f else 0.25f)
+            if (view.bowl) seams(if (jump || !statsReady) 1f else 0.06f)
             if (pose.set) {
                 if (jump) resetWorld(px, py)
                 worldReady = true
@@ -852,8 +979,7 @@ private class RealityThread(
         LookAround.frame(yaw, pose.lookFov, w.toFloat() / h.coerceAtLeast(1), lookAxes, lookHalf)
         LookAround.weights(yaw, lookCams)
         realProg.use()
-        // The cameras' own colours: matching them to each other (D89) only washes a single one out.
-        rig(realProg, grade = false)
+        rig(realProg, placed = false)
         realProg.vec3("uFw", lookAxes[0], lookAxes[1], lookAxes[2])
         realProg.vec3("uRt", lookAxes[3], lookAxes[4], lookAxes[5])
         realProg.vec3("uUp", lookAxes[6], lookAxes[7], lookAxes[8])
@@ -880,7 +1006,7 @@ private class RealityThread(
         val y = (h - phh) / 2
         GLES30.glViewport(x, y, pw, phh)
         sideProg.use()
-        rig(sideProg)
+        rig(sideProg, placed = false)
         sideProg.int("uCam", if (left) 2 else 3)
         sideProg.vec4("uPanel", x.toFloat(), y.toFloat(), pw.toFloat(), phh.toFloat())
         // Looking out of that side towards the near thing, as from a window.
@@ -925,34 +1051,58 @@ private class RealityThread(
         walls()
     }
 
-    /** Each camera's typical colour, smoothed over a few frames, for [COMMON]'s grade(). */
-    private fun stats(rate: Float) {
+    /** Each camera matched to its neighbours, smoothed over a few frames, for grade() (D165). */
+    private fun stats(rate: Float, placed: Boolean = true) {
         val next = 1 - curStat
         target(statFbo[next], 4, 2)
         statProg.use()
-        rig(statProg, grade = false)
-        bind2d(5, statTex[curStat]); statProg.int("uStatPrev", 5)
+        rig(statProg, grade = false, placed = placed)
+        statProg.sample("uStatPrev", TexUnit.PREVIOUS, statTex[curStat])
         statProg.float("uStatRate", rate)
-        tri()
+        CameraShader.match(statProg.id) { tri() }
         curStat = next
         statsReady = true
+        logStats()
     }
 
-    /** Where the seam between cameras runs from each corner, and the exposure across it (D130). */
+    private var statPasses = 0
+
+    /**
+     * The first, 10th and 30th colour matching, with what the four pictures hold at their middles,
+     * into the log: a black or odd picture on some device then explains itself in the report.
+     */
+    private fun logStats() {
+        statPasses++
+        if (statPasses != 1 && statPasses != 10 && statPasses != 30) return
+        val px = ByteBuffer.allocateDirect(4 * 8).order(ByteOrder.nativeOrder())
+        GLES30.glReadPixels(0, 0, 4, 2, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, px)
+        val gains = (0 until 4).joinToString(" ") { i -> (0..3).joinToString(",") { k -> "${px.get(16 + i * 4 + k).toInt() and 255}" } }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, frameFbo)
+        val one = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder())
+        val middles = listOf(1 to 1, 3 to 1, 1 to 3, 3 to 3).joinToString(" ") { (x, y) ->
+            one.position(0)
+            GLES30.glReadPixels(FRAME_W * x / 4, FRAME_H * y / 4, 1, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, one)
+            (0..2).joinToString(",") { k -> "${one.get(k).toInt() and 255}" }
+        }
+        val error = GLES30.glGetError()
+        AppLog.i("reality", "Colour matching $statPasses: gains $gains; pictures $middles; gl 0x${Integer.toHexString(error)}")
+    }
+
+    /** What is left between the cameras along each corner's seam (D190); the seam itself stays put (D171). */
     private fun seams(rate: Float) {
         val next = 1 - curSeam
-        target(seamFbo[next], 4, 1)
+        target(seamFbo[next], 4, SEAM_BINS)
         seamProg.use()
         rig(seamProg)
-        bind2d(5, seamTex[curSeam]); seamProg.int("uSeamPrev", 5)
+        seamProg.sample("uSeamPrev", TexUnit.PREVIOUS, seamTex[curSeam])
         seamProg.float("uSeamRate", rate)
         setShape(seamProg)
-        tri()
+        CameraShader.even(seamProg.id) { tri() }
         curSeam = next
     }
 
     private fun setShape(p: Prog) {
-        bind2d(PROFILE_UNIT, profileTex); p.int("uProfile", PROFILE_UNIT)
+        p.sample("uProfile", TexUnit.PROFILE, profileTex)
         p.float("uProfileOn", if (view.bowl && shapeOn) 1f else 0f)
     }
 
@@ -1001,7 +1151,7 @@ private class RealityThread(
             profileBuf.put(0).put(-1)
         }
         profileBuf.position(0)
-        bind2d(PROFILE_UNIT, profileTex)
+        bind2d(TexUnit.PROFILE, profileTex)
         GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, SurroundShape.BINS, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, profileBuf)
         // Keep drawing until the shape has arrived, also while the video stands still.
         if (off > 0.05f) requestRender()
@@ -1011,7 +1161,7 @@ private class RealityThread(
     private fun shapeView(v: DepthView, out: ByteBuffer) {
         target(shapeFbo, DepthViews.W, DepthViews.H)
         shapeProg.use()
-        rig(shapeProg, grade = false)
+        rig(shapeProg, grade = false, placed = false)
         shapeProg.int("uCam", v.camIndex)
         shapeProg.vec3("uD", v.d[0], v.d[1], v.d[2])
         shapeProg.vec3("uR", v.r[0], v.r[1], v.r[2])
@@ -1045,9 +1195,9 @@ private class RealityThread(
         occProg.vec4("uKeyPose", keyX, keyY, cos(kr).toFloat(), sin(kr).toFloat())
         occProg.vec4("uOccRect", occ.x0, occ.y0, occ.size, OCC.toFloat())
         occProg.float("uMoving", if (moving) 1f else 0f)
-        bind2d(5, occ.tex[occ.cur]); occProg.int("uOccPrev", 5)
-        bind2d(8, keyTex); occProg.int("uKey", 8)
-        bind2d(9, keyStatTex); occProg.int("uKeyStats", 9)
+        occProg.sample("uOccPrev", TexUnit.PREVIOUS, occ.tex[occ.cur])
+        occProg.sample("uKey", TexUnit.KEY, keyTex)
+        occProg.sample("uKeyStats", TexUnit.KEY_STATS, keyStatTex)
         tri()
         occ.cur = next
     }
@@ -1059,12 +1209,12 @@ private class RealityThread(
         obsProg.use()
         rig(obsProg)
         setPose(obsProg, px, py, ph)
-        bind2d(10, occ.tex[occ.cur]); obsProg.int("uOcc", 10)
+        obsProg.sample("uOcc", TexUnit.OCC, occ.tex[occ.cur])
         obsProg.vec4("uOccRect", occ.x0, occ.y0, occ.size, OCC.toFloat())
-        bind2d(12, worldHTex); obsProg.int("uWorldH", 12)
+        obsProg.sample("uWorldH", TexUnit.WORLD_H, worldHTex)
         obsProg.vec4("uMemRect", mem.x0, mem.y0, mem.size, 1f)
         obsProg.float("uWorldOn", if (worldUp != null) 1f else 0f)
-        bind2d(5, obsTex[curObs]); obsProg.int("uObsPrev", 5)
+        obsProg.sample("uObsPrev", TexUnit.PREVIOUS, obsTex[curObs])
         obsProg.float("uObsReset", if (reset) 1f else 0f)
         tri()
         curObs = next
@@ -1074,7 +1224,7 @@ private class RealityThread(
     private fun walls() {
         target(wallFbo, WALL_N, 1)
         wallProg.use()
-        bind2d(11, obsTex[curObs]); wallProg.int("uObs", 11)
+        wallProg.sample("uObs", TexUnit.OBS, obsTex[curObs])
         tri()
     }
 
@@ -1097,7 +1247,7 @@ private class RealityThread(
         rig(envProg)
         val hr = Math.toRadians(ph.toDouble())
         envProg.vec4("uPose", 0f, 0f, cos(hr).toFloat(), sin(hr).toFloat())
-        bind2d(5, envTex[curEnv]); envProg.int("uEnvPrev", 5)
+        envProg.sample("uEnvPrev", TexUnit.PREVIOUS, envTex[curEnv])
         envProg.float("uEnvReset", if (reset) 1f else 0f)
         tri()
         curEnv = next
@@ -1107,13 +1257,13 @@ private class RealityThread(
     private fun sky(reset: Boolean) {
         target(skyRawFbo, SKY_N, 2)
         skyRawProg.use()
-        rig(skyRawProg)
+        rig(skyRawProg, placed = false)
         tri()
         val next = 1 - curSky
         target(skyFbo[next], SKY_N, 2)
         skyProg.use()
-        bind2d(5, skyRawTex); skyProg.int("uSkyRaw", 5)
-        bind2d(12, skyTex[curSky]); skyProg.int("uSkyPrev", 12)
+        skyProg.sample("uSkyRaw", TexUnit.PREVIOUS, skyRawTex)
+        skyProg.sample("uSkyPrev", TexUnit.SKY_PREVIOUS, skyTex[curSky])
         skyProg.float("uSkyRate", if (reset) 1f else 0.15f)
         tri()
         curSky = next
@@ -1125,7 +1275,7 @@ private class RealityThread(
         if (if (fill) vh < h else vh > h) { vh = h; vw = h * 16 / 9 }
         GLES30.glViewport(x + (w - vw) / 2, y + (h - vh) / 2, vw, vh)
         rawProg.use()
-        bind2d(0, frameTex); rawProg.int("uFrame", 0)
+        rawProg.sample("uFrame", TexUnit.FRAME, frameTex)
         // The texture's v goes up, the camera's corner is counted from the top.
         val c = QuadRig.CAMS.getOrNull(cam)
         if (c == null) {
@@ -1139,21 +1289,33 @@ private class RealityThread(
         tri()
     }
 
-    private fun rig(p: Prog, grade: Boolean = true) {
+    /**
+     * The cameras for [p]. [placed]: follow the owner's dots (D168) where they are on. Not for
+     * a camera's own picture (real view, side close-up, depth views) nor the sky, which place
+     * nothing on the road.
+     */
+    private fun rig(p: Prog, grade: Boolean = true, placed: Boolean = true) {
+        val own = if (placed) alignDrawn else null
         GLES30.glUniform4fv(p.loc("uCamA"), 4, camA, 0)
         GLES30.glUniform4fv(p.loc("uCamB"), 4, camB, 0)
-        GLES30.glUniform3fv(p.loc("uCamD"), 4, camD, 0)
-        GLES30.glUniform3fv(p.loc("uCamR"), 4, camR, 0)
-        GLES30.glUniform3fv(p.loc("uCamU"), 4, camU, 0)
+        GLES30.glUniform3fv(p.loc("uCamD"), 4, own?.d ?: camD, 0)
+        GLES30.glUniform3fv(p.loc("uCamR"), 4, own?.r ?: camR, 0)
+        GLES30.glUniform3fv(p.loc("uCamU"), 4, own?.u ?: camU, 0)
+        val flat = own?.takeIf { it.fisheye }
+        p.float("uFlat", if (flat != null) 1f else 0f)
+        // Row by row, as ManualAlign writes them.
+        if (flat != null) GLES30.glUniformMatrix3fv(p.loc("uRaw"), 4, true, flat.raw, 0)
+        p.sample("uBend", TexUnit.BEND, bendTex)
+        p.float("uBent", if (own?.bend != null) 1f else 0f)
         p.float("uHasMask", if (maskUploaded != null) 1f else 0f)
-        bind2d(0, frameTex); p.int("uFrame", 0)
-        bind2d(1, maskTex); p.int("uMask", 1)
-        bind2d(3, statTex[curStat]); p.int("uStats", 3)
+        p.sample("uFrame", TexUnit.FRAME, frameTex)
+        p.sample("uMask", TexUnit.MASK, maskTex)
+        p.sample("uStats", TexUnit.STATS, statTex[curStat])
         p.float("uGrade", if (grade && statsReady) 1f else 0f)
-        bind2d(4, envTex[curEnv]); p.int("uEnv", 4)
-        bind2d(6, wallTex); p.int("uWalls", 6)
-        bind2d(7, skyTex[curSky]); p.int("uSky", 7)
-        bind2d(OCCL_UNIT, occlTex); p.int("uOccl", OCCL_UNIT)
+        p.sample("uEnv", TexUnit.ENV, envTex[curEnv])
+        p.sample("uWalls", TexUnit.WALLS, wallTex)
+        p.sample("uSky", TexUnit.SKY, skyTex[curSky])
+        p.sample("uOccl", TexUnit.OCCL, occlTex)
         p.float("uOcclOn", if (occlReady) 1f else 0f)
     }
 
@@ -1191,12 +1353,12 @@ private class RealityThread(
         droneProg.vec2("uHalf", halfX, halfY)
         setPose(droneProg, px, py, ph)
         droneProg.vec4("uMemRect", mem.x0, mem.y0, mem.size, if (worldReady) 1f else 0f)
-        bind2d(2, mem.tex[mem.cur]); droneProg.int("uMemory", 2)
-        bind2d(13, worldGTex); droneProg.int("uWorldG", 13)
+        droneProg.sample("uMemory", TexUnit.MEMORY, mem.tex[mem.cur])
+        droneProg.sample("uWorldG", TexUnit.WORLD_G, worldGTex)
         droneProg.float("uWorldOn", if (worldUp != null) 1f else 0f)
         droneProg.float("uSplatsOn", if (target != 0) 1f else 0f)
         droneProg.float("uBowl", if (view.bowl) 1f else 0f)
-        bind2d(5, seamTex[curSeam]); droneProg.int("uSeam", 5)
+        droneProg.sample("uSeam", TexUnit.SEAM, seamTex[curSeam])
         setShape(droneProg)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, target)
         GLES30.glViewport(0, 0, w, h)
@@ -1227,7 +1389,7 @@ private class RealityThread(
         carProg.vec2("uHalf", cam[11], cam[12])
         val c = view.carColor
         carProg.vec3("uCarColor", ((c shr 16) and 0xFF) / 255f, ((c shr 8) and 0xFF) / 255f, (c and 0xFF) / 255f)
-        bind2d(CAR_UNIT, carMaskTex); carProg.int("uCarMask", CAR_UNIT)
+        carProg.sample("uCarMask", TexUnit.CAR_MASK, carMaskTex)
         GLES30.glBindVertexArray(carVao)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, carCount)
         GLES30.glBindVertexArray(vao)
@@ -1394,7 +1556,7 @@ private class RealityThread(
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
         overProg.use()
-        bind2d(0, sceneTex); overProg.int("uScene", 0)
+        overProg.sample("uScene", TexUnit.SCENE, sceneTex)
         tri()
         GLES30.glDisable(GLES30.GL_BLEND)
     }
@@ -1479,8 +1641,8 @@ private class RealityThread(
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glViewport(0, 0, w, h)
         composeProg.use()
-        bind2d(0, sceneTex); composeProg.int("uScene", 0)
-        bind2d(1, accTex); composeProg.int("uAcc", 1)
+        composeProg.sample("uScene", TexUnit.SCENE, sceneTex)
+        composeProg.sample("uAcc", TexUnit.ACCUM, accTex)
         composeProg.float("uGain", accGain)
         tri()
     }
@@ -1503,7 +1665,7 @@ private class RealityThread(
         occlProg.use()
         occlReady = false // not read while it is drawn
         rig(occlProg, grade = false)
-        bind2d(OCCL_UNIT, 0) // the map is drawn into: not bound for reading meanwhile
+        bind2d(TexUnit.OCCL, 0) // the map is drawn into: not bound for reading meanwhile
         setPose(occlProg, px, py, ph)
         occlProg.float("uPointMax", pointMax)
         GLES30.glBindVertexArray(splatVao)
@@ -1530,7 +1692,7 @@ private class RealityThread(
         memProg.vec4("uRegion", si.toFloat(), sj.toFloat(), SCRATCH.toFloat(), MEM.toFloat())
         // Detail seen long ago counts a little less, so a better view now takes over: one step in 8 bits every 4 frames.
         memProg.float("uDecay", if (++memTick % 4 == 0) 1f / 255f else 0f)
-        bind2d(2, mem.tex[mem.cur]); memProg.int("uMemory", 2)
+        memProg.sample("uMemory", TexUnit.MEMORY, mem.tex[mem.cur])
         tri()
         // Copy the updated square back into the mosaic.
         val x0 = si.coerceAtLeast(0); val y0 = sj.coerceAtLeast(0)
@@ -1609,9 +1771,28 @@ private class RealityThread(
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
     }
 
-    private fun bind2d(unit: Int, tex: Int) {
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + unit)
+    private fun bind2d(unit: TexUnit, tex: Int) {
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + unit.ordinal)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex)
+    }
+
+    /** Gives sampler [name] of this program the texture [tex], on [unit]. */
+    private fun Prog.sample(name: String, unit: TexUnit, tex: Int) {
+        bind2d(unit, tex)
+        int(name, unit.ordinal)
+    }
+
+    /**
+     * The texture units, one for each thing a shader samples, numbered by their order here so no
+     * two can share one. They did (D181): the dots' bend and the occlusion map were both on 14,
+     * the map was bound last, and no added dot ever reached the 3D views. OpenGL ES 3 has at
+     * least 32 units.
+     */
+    private enum class TexUnit {
+        FRAME, MASK, MEMORY, STATS, ENV,
+        /** A pass's own last result; each pass binds its own. */
+        PREVIOUS,
+        WALLS, SKY, KEY, KEY_STATS, PROFILE, OCC, OBS, WORLD_H, SKY_PREVIOUS, WORLD_G, SEAM, OCCL, BEND, CAR_MASK, SCENE, ACCUM,
     }
 
     private fun colorTex(w: Int, h: Int, filter: Int = GLES30.GL_LINEAR): Int {
@@ -1753,8 +1934,6 @@ private class RealityThread(
         const val OCCL_PREFER = 0.25f
         /** The map is written this many splat radii behind each splat. */
         const val OCCL_BIAS_R = 2f
-        const val OCCL_UNIT = 14
-        const val CAR_UNIT = 15
 
         // Our car's mesh, seen as the drone camera sees it (the same rays as DRONE_FS).
         const val CAR_VS = """
@@ -1813,14 +1992,12 @@ void main() {
         const val MEM_ROUND0_M = 4.5f
         const val MEM_ROUND1_M = 6.2f
         /** The surround bowl (D129): past its flat part ([SurroundShape.FLAT_M]) it rises by this × (m past it)². */
-        const val BOWL_RISE = 0.25f
+        const val BOWL_RISE = SurroundShape.BOWL_RISE
         /** Where something stands (D131) it rises by about this much a metre, eased over [SHAPE_KNEE] m. */
         const val SHAPE_SLOPE = 0.8f
         const val SHAPE_KNEE = 0.6f
         /** How quickly the shape follows what is measured, seconds. */
         const val SHAPE_EASE_S = 0.12f
-        /** The texture unit of the shape, free in the drone and seam passes. */
-        const val PROFILE_UNIT = 9
         /** The side close-up (D132): width as a share of the screen, height as a share of that,
          * angle across (radians) and how far down it looks (slope of the middle row). */
         const val SIDE_W = 0.3f
@@ -1842,13 +2019,20 @@ void main() {
         const val SEAM_RAD = 0.07f
         /** …and this up high, where a narrow one showed as a cut edge (D133). */
         const val SEAM_HIGH_RAD = 0.3f
-        /** The seam from each corner of our car runs between these angles (radians from straight ahead or behind)… */
-        const val SEAM_MIN = 0.25f
-        const val SEAM_MAX = 1.32f
-        /** …at one of this many steps, preferring the middle by [SEAM_BIAS], moving only when [SEAM_HOLD] better. */
-        const val SEAM_STEPS = 20
-        const val SEAM_BIAS = 0.02f
-        const val SEAM_HOLD = 0.006f
+        /**
+         * The seam from each corner of our car runs at [SEAM_AT] of the way between these angles
+         * (radians from straight ahead or behind): fixed, about 45° (D171).
+         */
+        const val SEAM_MIN = Bowl.SEAM_MIN
+        const val SEAM_MAX = Bowl.SEAM_MAX
+        const val SEAM_AT = Bowl.SEAM_AT
+        /** Points a side of the ground two cameras share at a corner (stats pass, D165). */
+        const val STAT_SIDE = 6
+        /** The seam measure (D190): rows by distance from the corner, the nearest and the ratio between rows (m), and the log range it holds. */
+        const val SEAM_BINS = 16
+        const val SEAM_NEAR = 0.13f
+        const val SEAM_STEP = 1.3f
+        const val SEAM_RANGE = 1.4f
         const val WALL_DETAIL1 = 0.3f
         /** A live mesh moment is drawn while the car is within this of where it was built (m). */
         const val MESH_NEAR_M = 8f
@@ -1935,6 +2119,14 @@ uniform vec4 uCamB[4];
 uniform vec3 uCamD[4];
 uniform vec3 uCamR[4];
 uniform vec3 uCamU[4];
+// The raw fisheye picture placed by the owner's dots (D168): ray from the camera to raw pixel.
+uniform mat3 uRaw[4];
+uniform float uFlat;
+// The owner's added dots (D175, PinWarp): how far, in pixels, from where the corner dots' placing
+// reads it camera i's picture is read instead; a grid, one band of the texture a camera. highp:
+// pixels do not fit a sampler's default precision.
+uniform highp sampler2D uBend;
+uniform float uBent;
 uniform float uGrade;
 // What each camera sees nearest now (V4.4): the splats' distances from it, laid out as the
 // four-camera frame; on (1) once it is drawn for the frame.
@@ -1957,17 +2149,28 @@ bool blocked(vec3 c, vec3 p) {
     return a < b - 1e-4;
 }
 
-// Camera i's picture brought to one brightness and white balance (D89), by the statistics st:
-// its typical colour (stats pass, row 0) pulled to a common grey (gain in row 1), dark pictures lifted, highlights rolled off.
-vec3 gradeWith(vec4 k, vec3 c) {
+// Every camera pixel goes through two steps, after the lens, in every pass (D165, D166):
+// 1. balance: camera i matched to its neighbours on the road both of them see (stats pass, row 1:
+//    its gain over 5, and how dark the whole scene is, which lifts the shadows);
+// 2. look: the warm daylight tune with soft highlights (QuadRig.LOOK_*).
+vec3 balanceWith(vec4 k, vec3 c) {
     vec3 x = c * k.rgb * 5.0;
     if (k.a > 0.01) x = pow(x, vec3(1.0 - 0.25 * k.a));
-    vec3 t = max(x - 0.55, 0.0) / 0.45;
-    return mix(x, 0.55 + 0.45 * t / (1.0 + t), step(0.55, x));
+    return x;
 }
+vec3 look(vec3 c) {
+    vec3 x = vec3(${QuadRig.LOOK_LIFT}) + (1.0 - ${QuadRig.LOOK_LIFT}) * c * vec3(${QuadRig.LOOK_R}, ${QuadRig.LOOK_G}, ${QuadRig.LOOK_B});
+    vec3 t = max(x - ${QuadRig.LOOK_KNEE}, 0.0) / (${QuadRig.LOOK_TOP} - ${QuadRig.LOOK_KNEE});
+    return mix(x, ${QuadRig.LOOK_KNEE} + (${QuadRig.LOOK_TOP} - ${QuadRig.LOOK_KNEE}) * t / (1.0 + t), step(${QuadRig.LOOK_KNEE}, x));
+}
+// Keep k in a variable of its own: the Android emulator's graphics library (SwiftShader) gives
+// black when a texture read is passed straight into a function.
 vec3 gradeBy(sampler2D st, int i, vec3 c) {
-    if (uGrade < 0.5) return c;
-    return gradeWith(texelFetch(st, ivec2(i, 1), 0), c);  // rgb: gain / 5, a: darkness
+    if (uGrade > 0.5) {
+        vec4 k = texelFetch(st, ivec2(i, 1), 0);
+        c = balanceWith(k, c);
+    }
+    return look(c);
 }
 vec3 grade(int i, vec3 c) { return gradeBy(uStats, i, c); }
 // The lenses darken towards their rim (D122, measured on clips A, B and C: the same ground spot seen
@@ -1982,10 +2185,12 @@ vec3 lens(vec3 c, float th) {
 // stored road was darker than the road the cameras had just painted, and the live part stood on
 // it as a lighter patch with the straight sides of the free-ground map.
 vec3 gradeMean(vec3 c) {
-    if (uGrade < 0.5) return c;
-    vec4 k = 0.25 * (texelFetch(uStats, ivec2(0, 1), 0) + texelFetch(uStats, ivec2(1, 1), 0) +
-        texelFetch(uStats, ivec2(2, 1), 0) + texelFetch(uStats, ivec2(3, 1), 0));
-    return gradeWith(k, c);
+    if (uGrade > 0.5) {
+        vec4 k = 0.25 * (texelFetch(uStats, ivec2(0, 1), 0) + texelFetch(uStats, ivec2(1, 1), 0) +
+            texelFetch(uStats, ivec2(2, 1), 0) + texelFetch(uStats, ivec2(3, 1), 0));
+        c = balanceWith(k, c);
+    }
+    return look(c);
 }
 
 // Where camera i sees the car-frame point p: uv in the frame, how clear of the picture's edges
@@ -1995,15 +2200,32 @@ bool see(int i, vec3 p, out vec2 uv, out float edge, out float len, out float th
     vec3 v = p - pos;
     len = length(v);
     vec3 n = v / max(len, 1e-4);
-    float zz = dot(n, uCamD[i]);
-    float a = dot(n, uCamR[i]);
-    float b = dot(n, uCamU[i]);
-    th = atan(length(vec2(a, b)), zz);
     uv = vec2(0.0);
     edge = 0.0;
-    if (th > ${QuadRig.MAX_THETA}) return false;
-    vec2 dir = normalize(vec2(a, b) + vec2(1e-7, 0.0));
-    vec2 q = uCamA[i].zw + uCamB[i].x * th * vec2(dir.x, -dir.y);
+    th = 0.0;
+    vec2 q;
+    if (uFlat > 0.5) {
+        // Stretched raw picture: road seen from above only, and only in front of the lens.
+        vec3 h = uRaw[i] * v;
+        if (v.z >= 0.0 || h.z <= 1e-5 || dot(n, uCamD[i]) < cos(${QuadRig.MAX_THETA})) return false;
+        q = h.xy / h.z;
+        th = length(q - uCamA[i].zw) / uCamB[i].x;
+    } else {
+        float zz = dot(n, uCamD[i]);
+        float a = dot(n, uCamR[i]);
+        float b = dot(n, uCamU[i]);
+        th = atan(length(vec2(a, b)), zz);
+        if (th > ${QuadRig.MAX_THETA}) return false;
+        vec2 dir = normalize(vec2(a, b) + vec2(1e-7, 0.0));
+        q = uCamA[i].zw + uCamB[i].x * th * vec2(dir.x, -dir.y);
+    }
+    if (uBent > 0.5) {
+        vec2 node = clamp((q - vec2(${PinWarp.X0}.0, ${PinWarp.Y0}.0)) / ${PinWarp.STEP}.0, vec2(0.0), vec2(${PinWarp.COLS}.0 - 1.0, ${PinWarp.ROWS}.0 - 1.0));
+        vec2 at = (node + vec2(0.5, float(i * ${PinWarp.ROWS}) + 0.5)) / vec2(${PinWarp.COLS}.0, 4.0 * ${PinWarp.ROWS}.0);
+        vec2 shift = textureLod(uBend, at, 0.0).rg;
+        q += shift;
+        th = length(q - uCamA[i].zw) / uCamB[i].x;
+    }
     float rq = length(q - uCamA[i].zw);
     if (rq > ${QuadRig.MAX_RADIUS}) return false;
     if (q.x < 1.0 || q.x > ${QuadRig.QUARTER_W - 2f} || q.y < 1.0 || q.y > ${QuadRig.QUARTER_H - 2f}) return false;
@@ -2015,7 +2237,13 @@ bool see(int i, vec3 p, out vec2 uv, out float edge, out float len, out float th
     if (edge < 1e-3 || blocked(pos, p)) return false;
     return true;
 }
+// The frame's texture has the picture's bottom row first, as decoded video; the editor's, loaded
+// from a picture, has the top row first.
+#ifdef FRAME_TOP_FIRST
+vec3 pick(sampler2D f, vec2 uv) { return texture(f, uv).rgb; }
+#else
 vec3 pick(sampler2D f, vec2 uv) { return texture(f, vec2(uv.x, 1.0 - uv.y)).rgb; }
+#endif
 
 // How clear a camera's line is to the point it sees at uv, len metres away: 1 when nothing
 // stands nearer on that line by more than m0 + share × len, 0 when a splat does (a pole before
@@ -2032,6 +2260,83 @@ float clearOf(vec2 uv, float len) { return clearBy(uv, len, ${OCCL_M}, ${OCCL_SH
 // a car's roof behind its side, the fused surface is too rough to tell, and the camera's pixel
 // there is still the same thing.
 float clearSplat(vec2 uv, float len) { return clearBy(uv, len, ${OCCL_SPLAT_M}, ${OCCL_SPLAT_SHARE}); }
+"""
+
+        // What the surround shows at a point of its surface, for the 3D views and the alignment
+        // editor alike (D178), so what is aligned there is what the views show.
+        val STITCH = """
+// One camera for each direction, with a narrow seam from each corner of our car, as factory 360°
+// systems stitch (D130). Mixing two cameras over a wide wedge drew every standing thing twice (they
+// see it from places metres apart). Camera order: front, rear, left, right. Where the camera of
+// that direction cannot see p, the others fill in. [frac]: where the seam runs, as a share of its
+// range; [use]: 1 for each camera drawn. rgb, and a = how clearly it is seen.
+
+// What is still different between the two cameras of each corner after grade(), along its seam
+// (D190): column = corner (front left, front right, rear left, rear right), row = distance from
+// it (${SEAM_NEAR} m × ${SEAM_STEP} per row), rgb = natural log(end ÷ side) / ${SEAM_RANGE} + 0.5.
+uniform sampler2D uSeam;
+vec3 seamStep(int k, vec2 p) {
+    vec2 corner = vec2((k == 0 || k == 2) ? -1.0 : 1.0, k < 2 ? 1.0 : -1.0) * vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y});
+    float row = clamp(log(max(distance(p, corner), ${SEAM_NEAR}) / ${SEAM_NEAR}) / log(${SEAM_STEP}), 0.0, ${SEAM_BINS}.0 - 1.0);
+    return (textureLod(uSeam, vec2((float(k) + 0.5) / 4.0, (row + 0.5) / ${SEAM_BINS}.0), 0.0).rgb - 0.5) * ${SEAM_RANGE};
+}
+// What camera i's colour at p is multiplied by so that it meets its neighbour at both its seams:
+// each of the two takes half of the difference there, sliding from one seam's to the other's
+// across the camera's sector. So no step is left at any seam, near or far.
+vec3 evenOf(int i, vec2 p, float seam) {
+    float t = tan(seam);
+    if (i < 2) {
+        float left = clamp(0.5 - 0.5 * p.x / (${QuadRig.BODY_X} + max(abs(p.y) - ${QuadRig.BODY_Y}, 0.0) * t), 0.0, 1.0);
+        int k = i == 0 ? 0 : 2;
+        vec3 one = seamStep(k + 1, p);
+        vec3 two = seamStep(k, p);
+        return exp(-0.5 * mix(one, two, left));
+    }
+    float front = clamp(0.5 + 0.5 * p.y / (${QuadRig.BODY_Y} + max(abs(p.x) - ${QuadRig.BODY_X}, 0.0) / t), 0.0, 1.0);
+    int k = i == 2 ? 0 : 1;
+    vec3 one = seamStep(k + 2, p);
+    vec3 two = seamStep(k, p);
+    return exp(0.5 * mix(one, two, front));
+}
+
+vec4 stitched(vec3 p, float frac, vec4 use) {
+    float dx = max(abs(p.x) - ${QuadRig.BODY_X}, 0.0);
+    float dy = max(abs(p.y) - ${QuadRig.BODY_Y}, 0.0);
+    // 0 straight ahead or behind, 90° straight to the side, seen from the nearest corner.
+    float a = atan(dx, max(dy, 1e-3));
+    float seam = mix(${SEAM_MIN}, ${SEAM_MAX}, frac);
+    // Up high, where the two cameras see quite different things, the seam is wide (D133).
+    float band = mix(${SEAM_RAD}, ${SEAM_HIGH_RAD}, smoothstep(0.5, 1.8, p.z));
+    float ends = 1.0 - smoothstep(seam - band, seam + band, a);
+    float sector[4];
+    sector[0] = p.y > 0.0 ? ends : 0.0;
+    sector[1] = p.y > 0.0 ? 0.0 : ends;
+    sector[2] = p.x < 0.0 ? 1.0 - ends : 0.0;
+    sector[3] = p.x < 0.0 ? 0.0 : 1.0 - ends;
+    vec3 s = vec3(0.0);
+    float ws = 0.0;
+    float cover = 0.0;
+    for (int i = 0; i < 4; i++) {
+        if (use[i] < 0.5) continue;
+        vec2 uv; float edge; float len; float th;
+        if (!see(i, p, uv, edge, len, th)) continue;
+        // High up the picture ends where the lens or its quarter does (D133): a wide soft edge
+        // there, into the sky, not a cut one. Low down only the usual narrow one.
+        float high = smoothstep(0.4, 1.8, p.z);
+        vec2 at = uv * vec2(${QuadRig.FRAME_W}, ${QuadRig.FRAME_H}) - uCamA[i].xy;
+        float room = min(min(at.x, ${QuadRig.QUARTER_W} - at.x), min(at.y, ${QuadRig.QUARTER_H} - at.y));
+        // The lens's black rim starts before the picture ends.
+        room = min(room, ${SKY_RIM_PX} - length(at - uCamA[i].zw));
+        float soft = mix(1.0, smoothstep(0.0, ${SKY_EDGE_PX}, room), high);
+        // The same wide edge where one camera takes over from another up there.
+        float w = sector[i] * edge * (0.02 + 0.98 * soft) + 1e-3 * edge * edge * edge;
+        vec3 seen = pick(uFrame, uv);
+        s += grade(i, lens(seen, th)) * evenOf(i, p.xy, seam) * w;
+        ws += w;
+        cover = max(cover, edge * soft * (1.0 - smoothstep(mix(1.20, 0.95, high), 1.55, th)));
+    }
+    return ws > 0.0 ? vec4(s / ws, cover) : vec4(0.0);
+}
 """
 
         // One flat view for the depth model (D131), cut from the frame as GlFrames cuts it from the
@@ -2078,7 +2383,7 @@ vec4 along(int i, vec3 d) {
         * smoothstep(0.0, 12.0, min(q.x, ${QuadRig.QUARTER_W} - q.x)) * smoothstep(0.0, 12.0, min(q.y, ${QuadRig.QUARTER_H} - q.y));
     if (e <= 0.0) return vec4(0.0);
     vec2 uv = (q + uCamA[i].xy) / vec2(${QuadRig.FRAME_W}, ${QuadRig.FRAME_H});
-    return vec4(lens(pick(uFrame, uv), th), e);
+    return vec4(grade(i, lens(pick(uFrame, uv), th)), e);
 }
 void main() {
     vec2 s = vUv * 2.0 - 1.0;
@@ -2362,91 +2667,165 @@ void main() {
     o = vec4(mix(prev.rgb, c.rgb, k), max(qm, c.a));
 }
 """
-        // Seam pass (D130): texel k = corner k of our car (front-left, front-right, rear-left,
-        // rear-right). r = where the seam between the end camera and the side camera runs from
-        // that corner: the angle, of those tried, where the two agree best on the bowl (road),
-        // so no passing car or post is cut in two. gba = the end camera's colour minus the side
-        // camera's along it (0.5 = none), to even out their exposure.
+        // Seam pass (D130, D171): texel k = corner k of our car (front-left, front-right,
+        // rear-left, rear-right). r = where the seam between the end camera and the side camera
+        // runs from that corner: a fixed angle, as factory 360° systems have it. It was searched
+        // for on every frame, so the edge of the front picture jumped about while driving.
+        // gba = the end camera's colour minus the side camera's along it (0.5 = none), to even
+        // out their exposure, eased over a second or so.
         val SEAM_FS = """
 uniform sampler2D uSeamPrev;
 uniform float uSeamRate;
+uniform int uSeamCorner; // the column being drawn (CameraShader.even)
 void main() {
-    int k = int(gl_FragCoord.x);
+    int k = uSeamCorner;
+    int row = int(gl_FragCoord.y);
     float sx = (k == 0 || k == 2) ? -1.0 : 1.0;
     float sy = k < 2 ? 1.0 : -1.0;
     int ci = sy > 0.0 ? 0 : 1;
     int cj = sx < 0.0 ? 2 : 3;
-    vec4 prev = texelFetch(uSeamPrev, ivec2(k, 0), 0);
-    float best = 1e9, bestU = 0.5, prevCost = 1e9;
-    vec3 bestD = vec3(0.0);
-    for (int j = 0; j <= ${SEAM_STEPS}; j++) {
-        float u = float(j) / float(${SEAM_STEPS});
-        float a = mix(${SEAM_MIN}, ${SEAM_MAX}, u);
-        vec2 dir = vec2(sx * sin(a), sy * cos(a));
-        float cost = 0.0, ws = 0.0, dn = 0.0;
-        vec3 ds = vec3(0.0);
-        float t = 0.25;
-        for (int n = 0; n < 12; n++) {
-            vec2 xy = vec2(sx * ${QuadRig.BODY_X}, sy * ${QuadRig.BODY_Y}) + dir * t;
+    vec3 prev = texelFetch(uSeamPrev, ivec2(k, row), 0).rgb;
+    float seam = mix(${SEAM_MIN}, ${SEAM_MAX}, ${SEAM_AT});
+    float mid = ${SEAM_NEAR} * pow(${SEAM_STEP}, float(row));
+    vec3 s1 = vec3(0.0);
+    vec3 s2 = vec3(0.0);
+    float n = 0.0;
+    // The road both see round this distance along the seam: two areas' colours, not two points',
+    // which are a little out of line with each other. A small patch, so that the match follows the
+    // cameras closely; where they see too little of it, a wider one, so no distance is left out.
+    for (int wider = 0; wider < 3 && n < 4.0; wider++) {
+        s1 = vec3(0.0);
+        s2 = vec3(0.0);
+        n = 0.0;
+        float reach = 0.4 * float(1 + 2 * wider);
+        for (int j = 0; j < 20; j++) {
+            float t = mid * pow(${SEAM_STEP}, (float(j / 5) - 1.5) * reach);
+            float a = seam + (float(j - 5 * (j / 5)) - 2.0) * 0.04 * float(1 + wider);
+            vec2 xy = vec2(sx * ${QuadRig.BODY_X}, sy * ${QuadRig.BODY_Y}) + vec2(sx * sin(a), sy * cos(a)) * t;
             vec3 p = vec3(xy, bowlH(xy));
-            float w = 1.0 / (1.0 + 0.15 * t);
-            t *= 1.35;
             vec2 uv; float edge; float len; float th;
             if (!see(ci, p, uv, edge, len, th)) continue;
-            vec3 c1 = grade(ci, lens(pick(uFrame, uv), th));
+            vec3 seen1 = pick(uFrame, uv);
+            vec3 c1 = grade(ci, lens(seen1, th));
             if (!see(cj, p, uv, edge, len, th)) continue;
-            vec3 c2 = grade(cj, lens(pick(uFrame, uv), th));
-            float d = dot(abs(c1 - c2), vec3(1.0 / 3.0));
-            cost += min(d, 0.35) * w;
-            ws += w;
-            if (d < 0.2) { ds += c1 - c2; dn += 1.0; }
-        }
-        cost = ws > 0.0 ? cost / ws : 1.0;
-        // The middle is preferred where all is alike (plain road).
-        cost += ${SEAM_BIAS} * abs(u - 0.5) * 2.0;
-        vec3 dm = dn > 0.0 ? ds / dn : vec3(0.0);
-        if (abs(u - prev.r) <= 0.5 / float(${SEAM_STEPS})) prevCost = cost;
-        if (cost < best) { best = cost; bestU = u; bestD = dm; }
-    }
-    // Stay unless clearly better elsewhere, so it does not flicker to and fro.
-    float u = prevCost > best + ${SEAM_HOLD} ? mix(prev.r, bestU, uSeamRate) : prev.r;
-    vec3 gain = clamp(bestD, -0.15, 0.15) * 0.5 + 0.5;
-    o = vec4(u, mix(prev.gba, gain, uSeamRate));
-}
-"""
-
-        // Stats pass: texel i = camera i's typical colour (mean of the square root), smoothed in time.
-        val STAT_FS = """
-uniform sampler2D uStatPrev;
-uniform float uStatRate;
-void main() {
-    int i = int(gl_FragCoord.x);
-    vec2 cc = uCamA[i].zw;
-    vec3 s = vec3(0.0);
-    float n = 0.0;
-    for (int y = 0; y < 14; y++) {
-        for (int x = 0; x < 14; x++) {
-            vec2 q = cc + (vec2(float(x), float(y)) / 13.0 * 2.0 - 1.0) * 260.0;
-            // The ground half of the lens only: the road sets the exposure, not a dark sky or trees.
-            if (q.y < cc.y || length(q - cc) > 265.0 || q.x < 2.0 || q.y < 2.0 || q.x > ${QuadRig.QUARTER_W - 2f} || q.y > ${QuadRig.QUARTER_H - 2f}) continue;
-            vec2 uv = (q + uCamA[i].xy) / vec2(${QuadRig.FRAME_W}, ${QuadRig.FRAME_H});
-            if (uHasMask > 0.5 && texture(uMask, uv).r > 0.5) continue;
-            s += sqrt(texture(uFrame, vec2(uv.x, 1.0 - uv.y)).rgb);
+            vec3 seen2 = pick(uFrame, uv);
+            vec3 c2 = grade(cj, lens(seen2, th));
+            // Black, burnt out, or two different things: none says anything about the cameras.
+            float l1 = dot(c1, LUM);
+            float l2 = dot(c2, LUM);
+            if (min(l1, l2) < 0.04 || max(l1, l2) > 0.96 || dot(abs(c1 - c2), vec3(1.0 / 3.0)) > 0.35) continue;
+            s1 += c1;
+            s2 += c2;
             n += 1.0;
         }
     }
-    vec3 m = n > 0.0 ? s / n : vec3(0.65);
-    vec3 mean = mix(texelFetch(uStatPrev, ivec2(i, 0), 0).rgb, m, uStatRate);
-    if (gl_FragCoord.y < 1.0) { o = vec4(mean, 1.0); return; }
-    // Row 1: the correction itself, worked out once here instead of per pixel.
+    vec3 want = prev;
+    if (n >= 4.0) want = clamp(log((s1 / n + 0.02) / (s2 / n + 0.02)), -0.6, 0.6) / ${SEAM_RANGE} + 0.5;
+    vec3 d = want - prev;
+    // At least one step of the 8-bit texture towards it, or a slow easing would stop short.
+    vec3 move = sign(d) * min(abs(d), max(abs(d) * uSeamRate, vec3(1.0 / 255.0)));
+    o = vec4(prev + move, 1.0);
+}
+"""
+
+        // Stats pass (D165). Row 0, texel k: at corner k of our car (front-left, front-right,
+        // rear-left, rear-right) the end camera and the side camera see the same ground; rgb = how
+        // much brighter the end camera has it (natural log, 0.5 = equal), a = how much of the
+        // ground both saw, smoothed in time. Row 1, texel i: camera i's correction, worked out once
+        // here instead of per pixel. A camera is never judged by its own picture alone: the front
+        // one sees our car's shadow and was taken for dark, lifted 1.5 times and burnt out.
+        val STAT_FS = """
+uniform sampler2D uStatPrev;
+uniform float uStatRate;
+const int SIDE = ${STAT_SIDE};
+// One point of the shared ground: what both cameras of corner k show there. False when either cannot.
+bool both(int k, int n, out vec3 a, out vec3 b) {
+    float sx = (k == 0 || k == 2) ? -1.0 : 1.0;
+    float sy = k < 2 ? 1.0 : -1.0;
+    vec2 g = vec2(float(n % SIDE), float(n / SIDE)) / float(SIDE - 1);
+    vec3 p = vec3(sx * (${QuadRig.BODY_X} + mix(0.15, 2.6, g.x)), sy * (${QuadRig.BODY_Y} + mix(-0.4, 2.2, g.y)), 0.0);
+    vec2 uv; float edge; float len; float th;
+    if (!see(sy > 0.0 ? 0 : 1, p, uv, edge, len, th) || edge < 0.5) return false;
+    a = lens(pick(uFrame, uv), th);
+    if (!see(sx < 0.0 ? 2 : 3, p, uv, edge, len, th) || edge < 0.5) return false;
+    b = lens(pick(uFrame, uv), th);
+    // Black and burnt-out pixels say nothing about exposure.
+    float la = dot(a, LUM), lb = dot(b, LUM);
+    return la > 0.04 && lb > 0.04 && la < 0.95 && lb < 0.95;
+}
+// Corner k now: rgb = log(end ÷ side) as stored, a = the share of the points that agreed. Also the
+// sum of both cameras' colours (seen) and how many (count), for the scene's overall brightness.
+vec4 corner(int k, inout vec3 seen, inout float count) {
+    vec3 sum = vec3(0.0);
+    float n = 0.0;
+    for (int j = 0; j < SIDE * SIDE; j++) {
+        vec3 a, b;
+        if (!both(k, j, a, b)) continue;
+        sum += log(a + 0.02) - log(b + 0.02);
+        n += 1.0;
+        seen += sqrt(a) + sqrt(b);
+        count += 2.0;
+    }
+    vec3 mean = n > 0.0 ? sum / n : vec3(0.0);
+    // Again without the points far from that mean: a kerb or a wheel is not the same spot to both.
+    vec3 close = vec3(0.0);
+    float m = 0.0;
+    for (int j = 0; j < SIDE * SIDE; j++) {
+        vec3 a, b;
+        if (!both(k, j, a, b)) continue;
+        vec3 r = log(a + 0.02) - log(b + 0.02);
+        if (abs(dot(r - mean, LUM)) > 0.35) continue;
+        close += r;
+        m += 1.0;
+    }
+    vec3 ratio = m >= 4.0 ? close / m : vec3(0.0);
+    return vec4(clamp(0.5 + ratio, 0.0, 1.0), m / float(SIDE * SIDE));
+}
+// Corner k smoothed with what it was; a corner that sees too little keeps its last value.
+vec4 smoothed(int k, vec4 now) {
+    vec4 was = texelFetch(uStatPrev, ivec2(k, 0), 0);
+    if (uStatRate < 0.99 && now.a < 0.1) return was;
+    return mix(was, now, uStatRate);
+}
+uniform int uStatCam; // the cell being drawn (CameraShader.match)
+uniform int uStatRow;
+void main() {
+    int i = uStatCam;
+    vec3 seen = vec3(0.0);
+    float count = 0.0;
+    if (uStatRow == 0) { o = smoothed(i, corner(i, seen, count)); return; }
+    // Row 1. The four corners go round the car (front, left, rear, right, front), so their
+    // differences should add to nothing; what is left over is shared out, more to the corners
+    // that saw less. Then the four gains are centred, so matching changes no overall brightness.
+    vec4 c0 = smoothed(0, corner(0, seen, count));
+    vec4 c1 = smoothed(1, corner(1, seen, count));
+    vec4 c2 = smoothed(2, corner(2, seen, count));
+    vec4 c3 = smoothed(3, corner(3, seen, count));
+    vec3 d1 = -(c0.rgb - 0.5);  // front − left
+    vec3 d2 = c2.rgb - 0.5;     // left − rear
+    vec3 d3 = -(c3.rgb - 0.5);  // rear − right
+    vec3 d4 = c1.rgb - 0.5;     // right − front
+    vec4 q = 1.0 / max(vec4(c0.a, c2.a, c3.a, c1.a), vec4(0.05));
+    vec3 over = (d1 + d2 + d3 + d4) / (q.x + q.y + q.z + q.w);
+    d1 -= over * q.x;
+    d2 -= over * q.y;
+    d3 -= over * q.z;
+    vec3 front = vec3(0.0), left = front - d1, rear = left - d2, right = rear - d3;
+    vec3 x = i == 0 ? front : (i == 1 ? rear : (i == 2 ? left : right));
+    x -= 0.25 * (front + rear + left + right);
+    // Cameras of one make differ in exposure more than in colour.
+    float xl = dot(x, LUM);
+    x = clamp(xl, -0.4, 0.4) + clamp(x - xl, vec3(-0.15), vec3(0.15));
+    // The scene's brightness from all the shared ground, one value for all four cameras: never
+    // darken (daylight stays as recorded); lift a dark scene up to 2.2×, then its shadows.
+    vec3 mean = count > 0.0 ? seen / count : vec3(0.65);
     vec3 t = mean * mean;
     float ml = dot(t, LUM);
-    // Never darken (daylight stays as recorded); lift a dark picture up to 2.2×, then its shadows.
     float g = clamp(0.40 / max(ml, 0.02), 1.0, 2.2);
     float dark = clamp((0.30 - ml) / 0.20, 0.0, 1.0);
-    // White balance only as the picture gets dark (street lights are orange); daylight keeps its colour.
+    // White balance only as it gets dark (street lights are orange); daylight keeps its colour.
     vec3 wb = mix(vec3(1.0), clamp(vec3(ml) / max(t, vec3(0.02)), 0.85, 1.18), dark);
-    o = vec4(min(wb * g / 5.0, vec3(1.0)), dark);
+    o = vec4(min(exp(x) * wb * g / 5.0, vec3(1.0)), dark);
 }
 """
         // Depth from motion (D92): one 20 cm texel of the ground round the car. r: something stands
@@ -2985,7 +3364,6 @@ uniform vec2 uHalf;
 uniform float uSplatsOn;
 // 1: the surround bowl (D129), 0: the measured 3D world.
 uniform float uBowl;
-uniform sampler2D uSeam;
 ${VIEW_DEPTH}
 
 // The surround bowl (D129): flat road out to ${SurroundShape.FLAT_M} m from our car's sides (nearer
@@ -3025,49 +3403,10 @@ float bowlHit(vec3 e, vec3 d) {
     return 1e9;
 }
 
-// What the bowl shows at p (D130): one camera for each direction, with a narrow seam from each
-// corner of our car, as factory 360° systems stitch. Mixing two cameras over a wide wedge drew
-// every standing thing twice (they see it from places metres apart). Camera order: front, rear,
-// left, right. Where the camera of that direction cannot see p, the others fill in. rgb, and a =
-// how clearly it is seen.
+// What the bowl shows at p: the shared stitching, with the seam's measured exposure.
+${STITCH}
 vec4 bowlSee(vec3 p) {
-    float dx = max(abs(p.x) - ${QuadRig.BODY_X}, 0.0);
-    float dy = max(abs(p.y) - ${QuadRig.BODY_Y}, 0.0);
-    // 0 straight ahead or behind, 90° straight to the side, seen from the nearest corner.
-    float a = atan(dx, max(dy, 1e-3));
-    vec4 sm = texelFetch(uSeam, ivec2((p.x < 0.0 ? 0 : 1) + (p.y > 0.0 ? 0 : 2), 0), 0);
-    float seam = mix(${SEAM_MIN}, ${SEAM_MAX}, sm.r);
-    // Up high, where the two cameras see quite different things, the seam is wide (D133).
-    float band = mix(${SEAM_RAD}, ${SEAM_HIGH_RAD}, smoothstep(0.5, 1.8, p.z));
-    float ends = 1.0 - smoothstep(seam - band, seam + band, a);
-    // Exposure evened out across the seam, fading away from it.
-    vec3 gain = (sm.gba * 2.0 - 1.0) * 0.5 * (1.0 - smoothstep(0.0, 0.6, abs(a - seam)));
-    float sector[4];
-    sector[0] = p.y > 0.0 ? ends : 0.0;
-    sector[1] = p.y > 0.0 ? 0.0 : ends;
-    sector[2] = p.x < 0.0 ? 1.0 - ends : 0.0;
-    sector[3] = p.x < 0.0 ? 0.0 : 1.0 - ends;
-    vec3 s = vec3(0.0);
-    float ws = 0.0;
-    float cover = 0.0;
-    for (int i = 0; i < 4; i++) {
-        vec2 uv; float edge; float len; float th;
-        if (!see(i, p, uv, edge, len, th)) continue;
-        // High up the picture ends where the lens or its quarter does (D133): a wide soft edge
-        // there, into the sky, not a cut one. Low down only the usual narrow one.
-        float high = smoothstep(0.4, 1.8, p.z);
-        vec2 at = uv * vec2(${QuadRig.FRAME_W}, ${QuadRig.FRAME_H}) - uCamA[i].xy;
-        float room = min(min(at.x, ${QuadRig.QUARTER_W} - at.x), min(at.y, ${QuadRig.QUARTER_H} - at.y));
-        // The lens's black rim starts before the picture ends.
-        room = min(room, ${SKY_RIM_PX} - length(at - uCamA[i].zw));
-        float soft = mix(1.0, smoothstep(0.0, ${SKY_EDGE_PX}, room), high);
-        // The same wide edge where one camera takes over from another up there.
-        float w = sector[i] * edge * (0.02 + 0.98 * soft) + 1e-3 * edge * edge * edge;
-        s += (grade(i, lens(pick(uFrame, uv), th)) + (i < 2 ? -gain : gain)) * w;
-        ws += w;
-        cover = max(cover, edge * soft * (1.0 - smoothstep(mix(1.20, 0.95, high), 1.55, th)));
-    }
-    return ws > 0.0 ? vec4(s / ws, cover) : vec4(0.0);
+    return stitched(p, ${SEAM_AT}, vec4(1.0));
 }
 
 // What shows where no lens reaches, up above (D133): a sky, pale in the measured horizon colour

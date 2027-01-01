@@ -120,6 +120,8 @@ class SurroundShape {
         const val MAX_POINTS = (DepthViews.W + StandingFinder.COL_STEP - 2) / StandingFinder.COL_STEP
         /** The road stays flat this far out where nothing stands, m. */
         const val FLAT_M = 3f
+        /** Past [FLAT_M] the bowl rises by this times the square of the distance, m (D129). */
+        const val BOWL_RISE = 0.25f
         /** …and never stands up nearer to our car's sides than this, m. */
         const val NEAR_M = 0.6f
         /** It starts to stand up this far before the thing, m. */

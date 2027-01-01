@@ -99,9 +99,10 @@ internal class WorldTextureView(context: Context, private val renderer: WorldRen
     }
 
     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-        thread?.finish()
+        val free = thread?.finish() ?: true
         thread = null
-        return true
+        // Still drawing after the wait: the thread frees the surface itself when it is done.
+        return free
     }
 
     override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
@@ -126,17 +127,30 @@ private class GlThread(
     private var dirty = true
     private var resized = true
     private var exit = false
+    private var done = false
+    private var releaseSurface = false
 
     fun requestRender() = lock.withLock { dirty = true; wake.signalAll() }
     fun resize(w: Int, h: Int) = lock.withLock { width = w; height = h; resized = true; dirty = true; wake.signalAll() }
 
-    /** Stops the thread and waits for it, so the surface is released before Android frees it. */
-    fun finish() {
+    /**
+     * Stops the thread and waits for it, so the surface is released before Android frees it.
+     * False when it has not stopped yet: then it releases [texture] itself.
+     */
+    fun finish(): Boolean {
         lock.withLock { exit = true; wake.signalAll() }
         try { join(2000) } catch (_: InterruptedException) { }
+        return lock.withLock {
+            if (!done) {
+                releaseSurface = true
+                AppLog.i("World", "The 3D view is slow to stop")
+            }
+            done
+        }
     }
 
     override fun run() {
+        AppLog.i("draw", "3D map drawing starts")
         var display = EGL14.EGL_NO_DISPLAY
         var context = EGL14.EGL_NO_CONTEXT
         var surface = EGL14.EGL_NO_SURFACE
@@ -178,6 +192,11 @@ private class GlThread(
                 if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
                 if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
                 EGL14.eglReleaseThread()
+            }
+            AppLog.i("draw", "3D map drawing stopped")
+            lock.withLock {
+                done = true
+                if (releaseSurface) texture.release()
             }
         }
     }

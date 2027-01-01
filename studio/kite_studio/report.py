@@ -13,6 +13,7 @@ import torch
 from gsplat import export_splats
 
 from . import rig as rigs
+from . import things
 from .train import ssim_map
 
 
@@ -138,8 +139,14 @@ def car_faces(body):
     return faces
 
 
+def path_times(scene, frames_out):
+    """The moment (frame number, may fall between two) each picture of a path video shows."""
+    return np.linspace(min(scene.car_path), max(scene.car_path), frames_out)
+
+
 def draw_car(image, faces, cam_from_car, K):
-    """Draws the car over the picture, see-through, far faces first. K: 3x3 numpy."""
+    """Draws the car over the picture, see-through, far faces first. K: 3x3 numpy. The faces may
+    be in any frame, with the camera's matrix from that same frame (the world, for other things)."""
     shapes = []
     for corners, colour, solid in faces:
         seen = np.array(corners, float) @ cam_from_car[:3, :3].T + cam_from_car[:3, 3]
@@ -151,18 +158,24 @@ def draw_car(image, faces, cam_from_car, K):
         glass = image.copy()
         cv2.fillPoly(glass, [pixels], colour, cv2.LINE_AA)
         image = cv2.addWeighted(glass, solid, image, 1 - solid, 0)
-        cv2.polylines(image, [pixels], True, (215, 215, 215), 1, cv2.LINE_AA)
+        # our own car is outlined; the solid stand-ins of other things have a darker edge of their colour
+        edge = (215, 215, 215) if solid < 0.95 else tuple(int(c * 0.6) for c in colour)
+        cv2.polylines(image, [pixels], True, edge, 1, cv2.LINE_AA)
     return image
 
 
-def chase(trainer, scene, body, out, width=960, height=540, frames_out=None):
+def in_world(faces, world_from_car):
+    return [(list(np.array(c, float) @ world_from_car[:3, :3].T + world_from_car[:3, 3]), colour, solid) for c, colour, solid in faces]
+
+
+def chase(trainer, scene, body, out, width=960, height=540, frames_out=None, objects=()):
     """car.mp4: the drive seen from behind and above, the splat world around a see-through car."""
     device = trainer.K.device
     K = torch.tensor([[width / 2, 0, width / 2], [0, width / 2, height / 2], [0, 0, 1]], dtype=torch.float32, device=device)
     faces = car_faces(body)
     video = Video(os.path.join(out, "car.mp4"), width, height)
     position, heading = path_poses(scene, frames_out or path_frames(scene))
-    for p, h in zip(position, heading):
+    for p, h, moment in zip(position, heading, path_times(scene, len(position))):
         level = np.array([h[0], h[1], 0.0]) / math.hypot(h[0], h[1])
         world_from_car = np.eye(4)
         world_from_car[:3, :3] = np.stack([level, np.cross([0, 0, 1.0], level), [0, 0, 1.0]], 1)
@@ -171,7 +184,8 @@ def chase(trainer, scene, body, out, width=960, height=540, frames_out=None):
         viewmat = look_at(p - level * 5.5 + [0, 0, 2.3], p + level * 3.0 + [0, 0, 0.5])
         picture = trainer.picture(torch.tensor(viewmat, dtype=torch.float32, device=device), K, width, height)
         picture = cv2.cvtColor((picture.cpu().numpy() * 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
-        video.add(draw_car(picture, faces, viewmat @ world_from_car, K.cpu().numpy()))
+        shown = in_world(faces, world_from_car) + things.faces(objects, moment, around=p)
+        video.add(draw_car(picture, shown, viewmat, K.cpu().numpy()))
     video.close()
 
 
@@ -211,7 +225,7 @@ def real_view(calibration, frame, yaw_deg, width=240, height=180):
     return picture
 
 
-def around(trainer, scene, kept, calibration, out, width=960, height=540, places=3, turn_frames=200):
+def around(trainer, scene, kept, calibration, out, width=960, height=540, places=3, turn_frames=200, objects=()):
     """around.mp4: at a few places on the drive the car stops and the camera goes once round it.
 
     In the corner, what the car's own camera saw in that direction at that moment, to compare.
@@ -235,7 +249,8 @@ def around(trainer, scene, kept, calibration, out, width=960, height=540, places
                 torch.tensor(viewmat, dtype=torch.float32, device=device), K, width, height, near=1.5
             )
             picture = cv2.cvtColor((picture.cpu().numpy() * 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
-            picture = draw_car(picture, faces, viewmat @ world_from_car, K.cpu().numpy())
+            shown = in_world(faces, world_from_car) + things.faces(objects, frame, around=pose[:3, 3])
+            picture = draw_car(picture, shown, viewmat, K.cpu().numpy())
             ahead = world_from_car[:3, :3].T @ viewmat[2, :3]  # where this camera looks, seen from the car
             small = real_view(calibration, frames[frame], math.degrees(math.atan2(ahead[1], ahead[0])))
             picture[10 : 10 + small.shape[0], 10 : 10 + small.shape[1]] = small
@@ -276,21 +291,56 @@ class Video:
         os.replace(self.raw, self.path)
 
 
-def fly_through(trainer, scene, out, width=960, height=540, frames_out=None):
+def fly_through(trainer, scene, out, width=960, height=540, frames_out=None, objects=()):
     """free.mp4: views from places no camera ever was, behind and above, following the drive."""
     device = trainer.K.device
     K = torch.tensor([[width / 2, 0, width / 2], [0, width / 2, height / 2], [0, 0, 1]], dtype=torch.float32, device=device)
     video = Video(os.path.join(out, "free.mp4"), width, height)
     frames_out = frames_out or path_frames(scene)
     position, heading = path_poses(scene, frames_out)
-    for i, (p, h) in enumerate(zip(position, heading)):
+    for i, (p, h, moment) in enumerate(zip(position, heading, path_times(scene, frames_out))):
         side = np.cross([0, 0, 1.0], h)
         sway = math.sin(i / frames_out * 2 * math.pi) * 1.2  # drift left and right of the path
         eye = p - h * 2.5 + side * sway + [0, 0, 2.0]
         viewmat = torch.tensor(look_at(eye, p + h * 5 + [0, 0, 0.6]), dtype=torch.float32, device=device)
         image = trainer.picture(viewmat, K, width, height)
-        video.add(cv2.cvtColor((image.cpu().numpy() * 255).astype(np.uint8), cv2.COLOR_RGB2BGR))
+        picture = cv2.cvtColor((image.cpu().numpy() * 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
+        shown = things.faces(objects, moment, around=p)
+        video.add(draw_car(picture, shown, viewmat.cpu().numpy(), K.cpu().numpy()) if shown else picture)
     video.close()
+
+
+def road_from_above(trainer, scene, out, metres=24.0, pixels=900, most=4, objects=()):
+    """road.jpg: the road seen from straight above, a square every `metres` of the drive, side by
+    side. A painted line or a kerb should run straight (or in one smooth curve) through it: a
+    step or a double line is a camera that does not agree with its neighbour."""
+    device = trainer.K.device
+    height = 60.0  # high above with a narrow view: nearly no leaning of walls into the road
+    K = torch.tensor([[pixels * height / metres, 0, pixels / 2], [0, pixels * height / metres, pixels / 2], [0, 0, 1]], dtype=torch.float32, device=device)
+    order = sorted(scene.car_path)
+    at = np.array([scene.car_path[f][:3, 3] for f in order])
+    along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(at, axis=0), axis=1))])
+    places = min(most, max(1, math.ceil(along[-1] / metres)))
+    squares = []
+    for place in range(places):
+        i = int(np.searchsorted(along, along[-1] * (place + 0.5) / places).clip(0, len(order) - 1))
+        pose = scene.car_path[order[i]]
+        forward = np.array([pose[0, 0], pose[1, 0], 0.0]) / math.hypot(pose[0, 0], pose[1, 0])
+        right = np.cross(forward, [0, 0, 1.0])
+        viewmat = np.eye(4)
+        viewmat[:3, :3] = np.stack([right, -forward, [0, 0, -1.0]])  # the way we drive is up
+        viewmat[:3, 3] = -viewmat[:3, :3] @ (at[i] + [0, 0, height])
+        # only what is near the road: no roofs, wires or crowns of trees over it
+        image = trainer.picture(torch.tensor(viewmat, dtype=torch.float32, device=device), K, pixels, pixels, near=height - 1.0)
+        picture = cv2.cvtColor((image.cpu().numpy() * 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
+        picture = draw_car(picture, things.faces(objects, order[i], around=at[i]), viewmat, K.cpu().numpy())
+        for step in range(-int(metres // 10), int(metres // 10) + 1):  # a mark every 5 m at the edge
+            y = int(pixels / 2 - step * 5 * pixels / metres)
+            cv2.line(picture, (0, y), (14, y), (0, 255, 255), 2)
+        cv2.putText(picture, f"{along[i]:.0f} m", (20, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2, cv2.LINE_AA)
+        squares.append(picture)
+        squares.append(np.full((pixels, 8, 3), 255, np.uint8))
+    cv2.imwrite(os.path.join(out, "road.jpg"), np.hstack(squares[:-1]), [cv2.IMWRITE_JPEG_QUALITY, 92])
 
 
 def replay(trainer, scene, views, kept, out):
