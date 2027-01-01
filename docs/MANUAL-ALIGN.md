@@ -14,7 +14,8 @@ Files → Reality view → **Adjust cameras**. Parked only (rule 4).
 
 **It is an extra tool** (owner, 31 Dec 2026: keep what is there as it is). Nothing changes until
 **My alignment** is switched on, and then only the bowl view and 3D world of the reality view.
-Home, the live camera views, the real view and the cameras as recorded stay as they were.
+Home, the live camera views, the real view and the cameras as recorded stay as they were. With it
+on, the reality view opens on the 3D drone view, the one that uses the dots (D186).
 
 ## The idea
 
@@ -39,6 +40,18 @@ could not be moved up on the left camera; the outline covered only a small part 
   A moved one is kept like an added dot; "Put dot back" lets it go.
 - **Reach:** a dot can go wherever the lens still sees what it holds, also past the old edge of the
   picture. In Fisheye view a camera ends at its own height.
+
+## Saving each dot, and checking the result (D184, D185)
+
+- The selected dot's card says **Saved ✓**, **Not saved**, or **Not held: it moves with the
+  picture** (an outline dot nobody has moved). **Save dot** saves that dot alone. Saving a dot that
+  is not held pins it where it shows now.
+- A dot that fits what is saved only together with the camera's other changes asks to save the
+  whole camera. **Save all** (top bar) saves everything; the editor stays open.
+- The **result** view, beside or under the editing one, plays the video as the dots stand now,
+  saved or not, from above or on the 3D bowl, with nothing drawn over it. Its label counts the
+  dots not saved. **Edit this moment** takes the editing view to the time on show. **Bigger**
+  gives either view the whole space.
 
 ## While the car moves
 
@@ -126,9 +139,11 @@ different far shape (flat road farther out), not done: it changes the 3D views.
 | domain | `repository/AlignmentStore.kt` | load, save, the unsaved draft |
 | data | `align/PrefsAlignmentStore.kt` | preferences `alignment`, in the backup; `alignment_draft` for an edit not yet saved |
 | domain | `usecase/AlignOrbit.kt` | the 3D mode: the bowl's shape, where a dot shows on it, the viewpoint, screen ↔ road, arrows |
+| domain | `usecase/AlignDots.kt` | saving one dot at a time, and what is saved (D184) |
 | ui | `AlignRender.kt` | reads the video frame with the video decoder and the GPU; draws the top view, the 3D bowl and the close-up (off screen, GLES 3), with the same camera shader and stitching as the views |
+| ui | `AlignPlayer.kt` | plays the video into the same drawing for the result view (D185) |
 | ui | `RealityGl.kt` | draws with a given alignment; only the reality view gives one |
-| presentation | `align/AlignViewModel.kt`, `AlignScreen.kt` | the editor |
+| presentation | `align/AlignViewModel.kt`, `AlignScreen.kt`, `ResultPane.kt` | the editor and its result view |
 
 ## Editor
 
@@ -147,8 +162,8 @@ different far shape (flat road farther out), not done: it changes the 3D views.
   x, y (and z up), 8 arrows, step 1 mm / 1 cm / 5 cm, reset dot, remove dot for an added one, or put
   back a moved outline dot.
 - Added dots are numbered and are taken on the selected camera only, so none moves by a slip.
-- Save and use · reset this camera · reset all (the resets ask first). Leaving with unsaved moves
-  asks first. Every change is also kept as a draft on the device, so a car unit that loses power
+- Save dot · Save all · reset this camera · reset all (the resets ask first). Leaving with unsaved
+  moves asks first. Every change is also kept as a draft on the device, so a car unit that loses power
   loses no dots; the editor brings them back as unsaved.
 - **Export the dots** (D174): share, save or copy a small JSON file with the dots on screen (corrected
   and fisheye, the same for top view and 3D bowl), the added dots, the starting dots and the app version, so a good

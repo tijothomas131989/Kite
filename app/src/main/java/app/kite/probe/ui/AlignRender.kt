@@ -2,14 +2,19 @@ package app.kite.probe.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.SurfaceTexture
 import android.net.Uri
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
+import android.opengl.GLES11Ext
 import android.opengl.GLES30
 import android.opengl.GLUtils
+import android.os.Handler
+import android.os.HandlerThread
+import android.view.Surface
 import app.kite.probe.domain.usecase.FootageMotion
 import app.kite.probe.domain.usecase.ManualAlign
 import app.kite.probe.domain.usecase.Pinhole
@@ -18,11 +23,14 @@ import app.kite.probe.domain.usecase.QuadRig
 import app.kite.probe.domain.usecase.SurroundShape
 import app.kite.probe.domain.usecase.TopView
 import app.kite.probe.footage.FrameDecoder
+import app.kite.probe.footage.FrameTarget
 import app.kite.probe.footage.GlFrames
 import app.kite.probe.log.AppLog
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -138,12 +146,97 @@ internal class AlignRenderer {
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, frameTex)
         // Row 0 of the texture is the picture's top, as the shader's uv has it.
         GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, frame, 0)
+        setMask(mask)
+        hasFrame = true
+    }
+
+    private fun setMask(mask: ByteArray) {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, maskTex)
         GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
         val buf = ByteBuffer.allocateDirect(mask.size).put(mask).also { it.position(0) }
         GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_R8, FootageMotion.W, FootageMotion.H, 0, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, buf)
-        hasFrame = true
+    }
+
+    /**
+     * Runs [block] on the drawing thread: a video whose frames go into the drawings ([video]) is
+     * decoded there, because only that thread can take them in.
+     */
+    suspend fun <T> onDrawingThread(block: suspend () -> T): T = withContext(dispatcher) { block() }
+
+    /**
+     * Where a decoder draws a video so that the next drawings show its frames, with our own car's
+     * pixels ([mask]); null when this device cannot. Used and closed on [onDrawingThread].
+     */
+    suspend fun video(mask: ByteArray): Video? = onThread {
+        setMask(mask)
+        Video()
+    }
+
+    /** A decoder's frames, copied on the GPU into the frame texture: nothing is read back. */
+    inner class Video : FrameTarget, AutoCloseable {
+        private val callbacks = HandlerThread("align-video").apply { start() }
+        private val lock = ReentrantLock()
+        private val arrived = lock.newCondition()
+        private var pending = false
+        private val texM = FloatArray(16)
+        private val oes: Int
+        private val st: SurfaceTexture
+        override val surface: Surface
+        private val copy: Int
+        private val copyFbo: Int
+
+        init {
+            val ids = IntArray(1)
+            GLES30.glGenTextures(1, ids, 0); oes = ids[0]
+            GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oes)
+            GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+            st = SurfaceTexture(oes)
+            st.setOnFrameAvailableListener({ lock.withLock { pending = true; arrived.signalAll() } }, Handler(callbacks.looper))
+            surface = Surface(st)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, frameTex)
+            GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, FRAME_W, FRAME_H, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+            GLES30.glGenFramebuffers(1, ids, 0); copyFbo = ids[0]
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, copyFbo)
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, frameTex, 0)
+            check(GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE) { "video frame buffer incomplete" }
+            copy = link(GlFrames.VS, GlFrames.COLOUR_FS, position = "aPos")
+        }
+
+        /** Takes the decoded frame in and copies it to where the drawings read it. */
+        override fun await(timeoutMs: Long): Boolean {
+            val got = lock.withLock {
+                var left = timeoutMs * 1_000_000L
+                while (!pending && left > 0) left = arrived.awaitNanos(left)
+                val p = pending
+                pending = false
+                p
+            }
+            if (!got) return false
+            st.updateTexImage()
+            st.getTransformMatrix(texM)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, copyFbo)
+            GLES30.glViewport(0, 0, FRAME_W, FRAME_H)
+            GLES30.glUseProgram(copy)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oes)
+            GLES30.glUniform1i(GLES30.glGetUniformLocation(copy, "uVideo"), 0)
+            GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(copy, "uTex"), 1, false, texM, 0)
+            GLES30.glBindVertexArray(vao)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+            hasFrame = true
+            return true
+        }
+
+        override fun close() {
+            runCatching { surface.release() }
+            runCatching { st.release() }
+            callbacks.quitSafely()
+        }
     }
 
     /** Draws [shot] into [into] (its size is the picture's); false when it could not. */
@@ -293,7 +386,7 @@ internal class AlignRenderer {
         targetW = w; targetH = h
     }
 
-    private fun link(vs: String, fs: String): Int {
+    private fun link(vs: String, fs: String, position: String? = null): Int {
         fun compile(type: Int, src: String): Int {
             val s = GLES30.glCreateShader(type)
             GLES30.glShaderSource(s, src)
@@ -308,6 +401,8 @@ internal class AlignRenderer {
         val f = compile(GLES30.GL_FRAGMENT_SHADER, fs)
         GLES30.glAttachShader(p, v)
         GLES30.glAttachShader(p, f)
+        // GLSL ES 1.00 has no layout qualifier: its corner attribute is bound to 0 here.
+        position?.let { GLES30.glBindAttribLocation(p, 0, it) }
         GLES30.glLinkProgram(p)
         val ok = IntArray(1)
         GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, ok, 0)
@@ -332,6 +427,8 @@ internal class AlignRenderer {
 
     private companion object {
         const val ES3_BIT = 0x40
+        val FRAME_W = QuadRig.FRAME_W.toInt()
+        val FRAME_H = QuadRig.FRAME_H.toInt()
         const val HEAD = "#version 300 es\nprecision highp float;\nprecision highp int;\n"
         const val VS = """
 layout(location = 0) in vec2 aPos;

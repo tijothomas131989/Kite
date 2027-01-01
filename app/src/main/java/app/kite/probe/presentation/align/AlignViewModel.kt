@@ -6,8 +6,10 @@ import app.kite.probe.domain.model.AlignPin
 import app.kite.probe.domain.model.CameraAlignment
 import app.kite.probe.domain.model.RoadPoint
 import app.kite.probe.domain.repository.AlignmentStore
+import app.kite.probe.domain.usecase.AlignDots
 import app.kite.probe.domain.usecase.AlignExport
 import app.kite.probe.domain.usecase.Bowl
+import app.kite.probe.domain.usecase.DotState
 import app.kite.probe.domain.usecase.ManualAlign
 import app.kite.probe.domain.usecase.OrbitView
 import app.kite.probe.domain.usecase.Outlines
@@ -63,6 +65,10 @@ data class AlignUiState(
     val restored: Boolean = false,
     /** The selected camera is also laid half over the rest, to compare. */
     val overlap: Boolean = false,
+    /** Something was saved since the editor opened. */
+    val wrote: Boolean = false,
+    /** The selected dot could not be saved alone: offer to save its camera (D184). */
+    val needsCamera: Boolean = false,
 ) {
     /** The draft's placing, worked out once a draft. */
     val rig: ManualAlign.Rig by lazy { ManualAlign.rig(draft) }
@@ -70,6 +76,12 @@ data class AlignUiState(
     val unsaved: Boolean
         get() = draft.corrected != saved.corrected || draft.fisheye != saved.fisheye || draft.picture != saved.picture ||
             draft.correctedPins != saved.correctedPins || draft.fisheyePins != saved.fisheyePins
+
+    /** How the selected dot stands against what is saved (D184). */
+    val dot: DotState get() = AlignDots.state(saved, draft, camera, handle)
+
+    /** How many dots are not as saved. */
+    val unsavedDots: Int get() = AlignDots.unsaved(saved, draft)
 
     /** The camera's added dots. */
     val pins: List<AlignPin> get() = draft.pins[camera]
@@ -146,12 +158,48 @@ class AlignViewModel(private val store: AlignmentStore) : ViewModel() {
         store.keepDraft(null)
     }
 
-    /** Saves the draft and switches it on for the reality view. */
+    /** Saves every dot and switches them on for the reality view. */
     fun save() {
         val next = _state.value.draft.copy(on = true)
         store.save(next)
-        _state.update { it.copy(draft = next, saved = next) }
+        _state.update { it.copy(draft = next, saved = next, wrote = true, restored = false, needsCamera = false) }
+        keep()
     }
+
+    /**
+     * Saves the selected dot alone (D184). An outline dot nobody holds is held where it shows now,
+     * so that nothing moves it any more. When the saved dots cannot take this one without the
+     * camera's other changes, [AlignUiState.needsCamera] asks to save the camera.
+     */
+    fun saveDot() {
+        var s = _state.value
+        if (s.outlineHandle >= 0 && s.pin == null) {
+            val at = s.outlinePlace(s.camera, s.outlineHandle) ?: return
+            val next = taken(s, placed(s, at))
+            _state.value = next
+            if (next.problem != null) return
+            s = next
+        }
+        val next = AlignDots.withDot(s.saved, s.draft, s.camera, s.handle)
+        if (next == null) {
+            _state.update { it.copy(needsCamera = true) }
+        } else {
+            store.save(next)
+            _state.update { it.copy(saved = next, wrote = true, restored = false, problem = null) }
+        }
+        keep()
+    }
+
+    /** Saves all dots of the selected camera, and no other camera's. */
+    fun saveCamera() {
+        val s = _state.value
+        val next = AlignDots.withCamera(s.saved, s.draft, s.camera)
+        store.save(next)
+        _state.update { it.copy(saved = next, wrote = true, restored = false, needsCamera = false) }
+        keep()
+    }
+
+    fun keepCamera() = _state.update { it.copy(needsCamera = false) }
 
     /** Keeps the dots as they stand, in case they are never saved. */
     fun keep() {
@@ -204,7 +252,9 @@ class AlignViewModel(private val store: AlignmentStore) : ViewModel() {
     fun move(dx: Float, dy: Float) = _state.update { s ->
         if (s.handle < ManualAlign.HANDLES) {
             val quad = ManualAlign.move(s.draft.quads[s.camera], s.handle, dx, dy)
-            follow(taken(s, s.draft.withQuad(s.camera, quad)))
+            // Refused whole, and said so: a move that takes no dot with it looks like a lost one.
+            if (quad == s.draft.quads[s.camera] && (dx != 0f || dy != 0f)) s.copy(problem = ManualAlign.DotProblem.FOLD)
+            else follow(taken(s, s.draft.withQuad(s.camera, quad)))
         } else {
             // Far enough for any place the views show: a dot never jumps to a limit nearer than it is.
             val from = s.shown
@@ -294,8 +344,18 @@ class AlignViewModel(private val store: AlignmentStore) : ViewModel() {
         keep()
     }
 
-    /** Takes the selection's dot away: an added dot goes, a moved outline dot goes back with the picture. */
+    /**
+     * Takes the selection's dot away, from what is saved too: an added dot goes, a held outline
+     * dot goes back with the picture.
+     */
     fun removePin() {
+        val before = _state.value
+        val gone = before.pin
+        val left = gone?.let { AlignDots.without(before.saved, before.draft.picture, before.camera, it) }
+        if (left != null) {
+            store.save(left)
+            _state.update { it.copy(saved = left, wrote = true) }
+        }
         _state.update { s ->
             val k = s.pinIndex
             if (k < 0) s

@@ -200,14 +200,17 @@ tap() { # text or description, times
   # The emulator's software GPU can be slow enough for Android to offer to close the app: wait it out.
   [ "$1" = Wait ] || tap Wait > /dev/null 2>&1 || true
   timeout 30 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+  # The first that says so; with TAP=last, the last (the editor's two views have the same chips).
   at=$(timeout 15 adb exec-out cat /sdcard/ui.xml | python3 -c '
 import re,sys
 want=sys.argv[1]
+found=[]
 for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
     a=dict(re.findall(r"([\w-]+)=\"([^\"]*)\"", n))
     if want in (a.get("text"), a.get("content-desc")):
         x0,y0,x1,y1=map(int,re.findall(r"\d+", a["bounds"]))
-        print((x0+x1)//2,(y0+y1)//2); break' "$1")
+        found.append(((x0+x1)//2,(y0+y1)//2))
+if found: print(*found[-1 if sys.argv[2]=="last" else 0])' "$1" "${TAP:-first}")
   if [ -z "$at" ]; then echo "::warning::No '$1' on screen"; return 1; fi
   for _ in $(seq 1 "${2:-1}"); do timeout 15 adb shell input tap $at; sleep 0.3; done
 }
@@ -237,6 +240,11 @@ case "$KIND" in
       # A dot added inside the right camera's picture, about 1.9 m right of the car, then dragged
       # (D175); then the dot at the top of that camera's outline, 5.8 m out, pulled in (D180). The
       # top view shows 17 m across its smaller side, the car in its middle.
+      # The dot just moved is saved by itself (D184); the result view beside it plays (D185).
+      tap "Save dot" && sleep 2 && grab 53a-reality-align-dot-saved
+      tap "Play" && sleep 5 && grab 53e-reality-align-result-playing && tap "Pause" && sleep 2
+      TAP=last tap "3D bowl" && sleep 8 && grab 53f-reality-align-result-bowl
+      TAP=last tap "Top view" && sleep 3
       if tap "＋ Add dot"; then
         read -r PX PY SPAN <<< "$(timeout 15 adb exec-out cat /sdcard/ui.xml | python3 -c '
 import re,sys
@@ -282,7 +290,7 @@ for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
         # The device log is kept as it comes: should the emulator die drawing the 3D view, it is all there is.
         adb logcat -v time > /tmp/save-logcat.txt 2>&1 &
         LOG_PID=$!
-        tap "Save and use" && sleep 2
+        tap "Save all" && sleep 2
         echo "after Save: $(timeout 10 adb shell echo device answers 2>&1)"
         timeout 30 adb shell am force-stop $PKG
         timeout 60 adb shell am start -W -n "$ACT" --es shot_screen REALITY --es shot_footage shot/footage.mp4 --ez shot_align true > /dev/null || echo "am start did not return"

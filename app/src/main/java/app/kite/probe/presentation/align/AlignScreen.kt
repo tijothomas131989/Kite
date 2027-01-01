@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,6 +56,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -103,6 +106,7 @@ import app.kite.probe.domain.model.AlignPicture
 import app.kite.probe.domain.model.AlignPin
 import app.kite.probe.domain.model.RoadPoint
 import app.kite.probe.domain.usecase.Bowl
+import app.kite.probe.domain.usecase.DotState
 import app.kite.probe.domain.usecase.OrbitView
 import app.kite.probe.domain.usecase.Outlines
 import app.kite.probe.domain.usecase.Point3
@@ -113,6 +117,7 @@ import app.kite.probe.domain.usecase.TopView
 import app.kite.probe.presentation.profile.LocalAppContainer
 import app.kite.probe.ui.AlignRenderer
 import app.kite.probe.ui.AlignShot
+import app.kite.probe.ui.DashColors
 import app.kite.probe.ui.LocalPalette
 import app.kite.probe.ui.alignFrame
 import app.kite.probe.ui.c
@@ -126,6 +131,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
@@ -151,7 +157,7 @@ private const val GRID_M = 7
 private const val SIDE_PIECES = 8
 
 /** Two bitmaps drawn into in turn, so the one on screen is not written over. */
-private class Pictures {
+internal class Pictures {
     private val maps = arrayOfNulls<Bitmap>(2)
     private var at = 0
     var shown: ImageBitmap? by mutableStateOf(null)
@@ -169,15 +175,31 @@ private class Pictures {
     }
 }
 
+/** Which of the editor's two views is on the screen. */
+private enum class Panes { BOTH, EDIT, RESULT }
+
+/** A chip lying on a picture. */
+@Composable
+internal fun PaneChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        colors = FilterChipDefaults.filterChipColors(containerColor = Color.Black.copy(alpha = 0.55f), labelColor = Color.White),
+    )
+}
+
 /**
  * The manual camera alignment (docs/MANUAL-ALIGN.md, D168): one video moment on the road from
  * above or on the 3D bowl seen from any side (D171), with four dots on each camera's picture, and
- * any added inside it (D175), to drag or nudge until the pictures fit.
- * [startMs] is where the video stood. [onClose] with true when something was saved.
+ * any added inside it (D175), to drag or nudge until the pictures fit. Beside it the result
+ * plays, with no dots (D185). Each dot can be saved by itself (D184).
+ * [startMs] is where the video stood. While the car [moving], nothing plays. [onClose] with true
+ * when something was saved.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, onClose: (Boolean) -> Unit) {
+fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, moving: Boolean, onClose: (Boolean) -> Unit) {
     val container = LocalAppContainer.current
     val context = LocalContext.current
     val vm: AlignViewModel = viewModel { AlignViewModel(container.alignment) }
@@ -202,9 +224,22 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
     }
 
     var canvas by remember { mutableStateOf(IntSize.Zero) }
+    // The top view fits the whole car at first, and keeps showing as much when its pane changes size.
+    var fitted by remember { mutableIntStateOf(0) }
     LaunchedEffect(canvas, state.view == null) {
-        if (canvas.width > 0 && canvas.height > 0 && state.view == null) vm.view(TopView.fitting(canvas.width.toFloat(), canvas.height.toFloat()))
+        val side = minOf(canvas.width, canvas.height)
+        if (side <= 0) return@LaunchedEffect
+        val v = vm.state.value.view
+        if (v == null) vm.view(TopView.fitting(canvas.width.toFloat(), canvas.height.toFloat()))
+        else if (fitted > 0 && fitted != side) vm.view(v.copy(mpp = (v.mpp * fitted / side).coerceIn(TopView.MIN_MPP, TopView.MAX_MPP)))
+        fitted = side
     }
+    var panes by rememberSaveable { mutableStateOf(Panes.BOTH) }
+    val result = remember { ResultState(atMs) }
+    // A paused result shows the moment being edited.
+    LaunchedEffect(atMs) { if (!result.playing && result.positionMs != atMs) result.seek(atMs) }
+    // Rule 4: nothing plays for a moving car.
+    SideEffect { if (moving && result.playing) result.playing = false }
     val top = remember { Pictures() }
     val close = remember { Pictures() }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -239,8 +274,9 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
 
     var asking by remember { mutableStateOf(false) }
     fun leave() {
+        val wrote = vm.state.value.wrote
         vm.close()
-        onClose(false)
+        onClose(wrote)
     }
     val back = { if (now.unsaved) asking = true else leave() }
     BackHandler { back() }
@@ -257,21 +293,17 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
                         PictureChips(state, vm)
                         Box(Modifier.width(16.dp))
                     }
-                    Button(
-                        onClick = {
-                            vm.save()
-                            vm.close()
-                            onClose(true)
-                        },
-                        modifier = Modifier.padding(end = 8.dp),
-                    ) { Text("Save and use") }
+                    val all = !state.unsaved && state.saved.on
+                    Button(onClick = vm::save, enabled = !all, modifier = Modifier.padding(end = 8.dp)) {
+                        Text(if (all) "All saved ✓" else "Save all")
+                    }
                 },
             )
         },
     ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             val wide = landscape
-            val below = maxHeight * 0.48f
+            val below = maxHeight * (if (panes == Panes.BOTH) 0.44f else 0.48f)
             val picture: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier) {
                     Box(
@@ -307,17 +339,18 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
                                 colors = FilterChipDefaults.filterChipColors(containerColor = Color.Black.copy(alpha = 0.55f), labelColor = Color.White),
                             )
                         }
-                        ModeChips(state, vm, Modifier.align(Alignment.TopStart).padding(start = 6.dp))
-                        TextButton(
-                            onClick = {
+                        FlowRow(Modifier.align(Alignment.TopStart).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            PaneChip("Top view", state.mode == AlignMode.TOP) { vm.mode(AlignMode.TOP) }
+                            PaneChip("3D bowl", state.mode == AlignMode.BOWL) { vm.mode(AlignMode.BOWL) }
+                            PaneChip("Whole car", false) {
                                 if (state.mode == AlignMode.BOWL) vm.orbit(OrbitView())
                                 else if (canvas.width > 0) vm.view(TopView.fitting(canvas.width.toFloat(), canvas.height.toFloat()))
-                            },
-                            modifier = Modifier.align(Alignment.TopEnd),
-                        ) { Text("Whole car", color = Color.White) }
+                            }
+                            PaneChip(if (panes == Panes.EDIT) "Show both" else "Bigger", false) { panes = if (panes == Panes.EDIT) Panes.BOTH else Panes.EDIT }
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp)) {
-                        Text("Moment ${clock(atMs)}", fontSize = 13.sp, modifier = Modifier.padding(end = 8.dp))
+                        Text("Edit ${clock(atMs)}", fontSize = 13.sp, modifier = Modifier.padding(end = 8.dp))
                         Slider(
                             value = if (durationMs > 0) (atMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
                             onValueChange = { atMs = (it * durationMs).toLong() },
@@ -327,14 +360,40 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
                     }
                 }
             }
+            val views: @Composable (Modifier) -> Unit = { modifier ->
+                BoxWithConstraints(modifier) {
+                    // Side by side where there is more width than height, else one over the other.
+                    val beside = maxWidth >= maxHeight
+                    val one: @Composable (Panes, Modifier) -> Unit = { pane, of ->
+                        if (pane == Panes.EDIT) picture(of)
+                        else ResultPane(
+                            uri, mask, durationMs, state.draft, state.unsavedDots, result,
+                            big = panes == Panes.RESULT,
+                            onBig = { panes = if (panes == Panes.RESULT) Panes.BOTH else Panes.RESULT },
+                            onEditHere = { atMs = it },
+                            modifier = of,
+                        )
+                    }
+                    val shown = if (panes == Panes.BOTH) listOf(Panes.EDIT, Panes.RESULT) else listOf(panes)
+                    if (beside) {
+                        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            for (pane in shown) key(pane) { one(pane, Modifier.weight(1f).fillMaxHeight()) }
+                        }
+                    } else {
+                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            for (pane in shown) key(pane) { one(pane, Modifier.fillMaxWidth().weight(1f)) }
+                        }
+                    }
+                }
+            }
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
-                    picture(Modifier.weight(1f))
+                    views(Modifier.weight(1f).fillMaxHeight())
                     Panel(state, vm, close.shown, pictureChips = false, Modifier.width(372.dp).verticalScroll(rememberScrollState()))
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
-                    picture(Modifier.fillMaxWidth().weight(1f))
+                    views(Modifier.fillMaxWidth().weight(1f))
                     Panel(state, vm, close.shown, pictureChips = true, Modifier.fillMaxWidth().height(below).verticalScroll(rememberScrollState()))
                 }
             }
@@ -344,7 +403,7 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
         AlertDialog(
             onDismissRequest = { asking = false },
             title = { Text("Leave without saving?") },
-            text = { Text("The dots go back to what was saved last.") },
+            text = { Text("Dots you have not saved go back to what was saved last.") },
             confirmButton = {
                 TextButton(onClick = {
                     asking = false
@@ -352,6 +411,16 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
                 }) { Text("Leave") }
             },
             dismissButton = { TextButton(onClick = { asking = false }) { Text("Stay") } },
+        )
+    }
+    if (state.needsCamera) {
+        val camera = CAMERA_NAMES[state.camera].lowercase(Locale.ROOT)
+        AlertDialog(
+            onDismissRequest = vm::keepCamera,
+            title = { Text("Save the whole $camera camera?") },
+            text = { Text("This dot does not fit with what is saved for the $camera camera. Save it together with that camera's other dots?") },
+            confirmButton = { TextButton(onClick = vm::saveCamera) { Text("Save camera") } },
+            dismissButton = { TextButton(onClick = vm::keepCamera) { Text("Not now") } },
         )
     }
 }
@@ -401,21 +470,6 @@ private fun DrawScope.drawPin(at: Offset, color: Color, number: Int?, text: Text
     drawCircle(Color.White, radius = 6.5.dp.toPx(), center = at)
     val label = text.measure("$number", TextStyle(color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Bold))
     drawText(label, topLeft = Offset(at.x - label.size.width / 2f, at.y - label.size.height / 2f))
-}
-
-/** The two ways of looking, on the picture itself so they are there on every screen. */
-@Composable
-private fun ModeChips(state: AlignUiState, vm: AlignViewModel, modifier: Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((mode, label) in listOf(AlignMode.TOP to "Top view", AlignMode.BOWL to "3D bowl")) {
-            FilterChip(
-                selected = state.mode == mode,
-                onClick = { vm.mode(mode) },
-                label = { Text(label) },
-                colors = FilterChipDefaults.filterChipColors(containerColor = Color.Black.copy(alpha = 0.55f), labelColor = Color.White),
-            )
-        }
-    }
 }
 
 /** How the surface lies on the screen: seen from above, or from any side. */
@@ -661,6 +715,26 @@ private fun Panel(state: AlignUiState, vm: AlignViewModel, close: ImageBitmap?, 
                     else -> HANDLE_NAMES[state.handle]
                 }
                 Text("${CAMERA_NAMES[state.camera]} camera, $name", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val stands = state.dot
+                    Text(
+                        when (stands) {
+                            DotState.SAVED -> "Saved ✓"
+                            DotState.UNSAVED -> "Not saved"
+                            DotState.FREE -> "Not held: it moves with the picture"
+                        },
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = when (stands) {
+                            DotState.SAVED -> DashColors.ok
+                            DotState.UNSAVED -> DashColors.warn
+                            DotState.FREE -> pal.muted.c()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    val side = state.handle in ManualAlign.CORNERS until ManualAlign.HANDLES
+                    Button(onClick = vm::saveDot, enabled = stands != DotState.SAVED) { Text(if (side) "Save side" else "Save dot") }
+                }
                 val p = state.selected
                 Text(
                     "${metres(abs(p.x))} m ${if (p.x < 0) "left" else "right"} · ${metres(abs(p.y))} m ${if (p.y < 0) "behind" else "ahead"}" +
@@ -846,19 +920,28 @@ private fun ArrowPad(vm: AlignViewModel) {
                     Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
                         .semantics { contentDescription = name }
                         .pointerInput(dir) {
-                            detectTapGestures(onPress = {
-                                vm.nudge(dir.first, dir.second)
-                                val repeat = scope.launch {
-                                    delay(400)
-                                    while (true) {
-                                        vm.nudge(dir.first, dir.second)
-                                        delay(60)
+                            // A step on a tap, steps on and on while held; a finger that only
+                            // scrolls the panel from here does neither.
+                            var repeat: Job? = null
+                            detectTapGestures(
+                                onPress = {
+                                    tryAwaitRelease()
+                                    repeat?.cancel()
+                                    vm.keep()
+                                },
+                                onLongPress = {
+                                    repeat = scope.launch {
+                                        while (true) {
+                                            vm.nudge(dir.first, dir.second)
+                                            delay(60)
+                                        }
                                     }
-                                }
-                                tryAwaitRelease()
-                                repeat.cancel()
-                                vm.keep()
-                            })
+                                },
+                                onTap = {
+                                    vm.nudge(dir.first, dir.second)
+                                    vm.keep()
+                                },
+                            )
                         },
                     contentAlignment = Alignment.Center,
                 ) { Text(sign, fontSize = 24.sp) }
@@ -869,4 +952,4 @@ private fun ArrowPad(vm: AlignViewModel) {
 
 private fun metres(v: Float) = String.format(Locale.ROOT, "%.3f", v)
 
-private fun clock(ms: Long): String = "%d:%02d".format(Locale.ROOT, ms / 60_000, ms / 1000 % 60)
+internal fun clock(ms: Long): String = "%d:%02d".format(Locale.ROOT, ms / 60_000, ms / 1000 % 60)

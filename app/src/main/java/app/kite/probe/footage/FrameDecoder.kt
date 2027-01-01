@@ -16,11 +16,11 @@ import java.nio.ByteBuffer
 /**
  * One pass over a video's frames with Android's own decoder (D86, D93). With [gl], each frame is
  * drawn into its GPU texture (the same pixels the player shows) and [next] returns once it is
- * there, so the caller can read it back ([GlFrames.gray], [GlFrames.view]). Without, [next] fills
+ * there, so the caller can use it ([GlFrames.gray], [GlFrames.view]). Without, [next] fills
  * the grey frame from the decoder's brightness plane (fallback for devices where the GPU path
  * cannot start). Call [close] when done; the decoder and extractor are released.
  */
-internal class FrameDecoder(context: Context, uri: Uri, private val gl: GlFrames?) : AutoCloseable {
+internal class FrameDecoder(context: Context, uri: Uri, private val gl: FrameTarget?) : AutoCloseable {
     private val ex = MediaExtractor()
     private val codec: MediaCodec
     val durationSec: Float

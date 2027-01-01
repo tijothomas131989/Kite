@@ -150,6 +150,7 @@ fun RealityScreen(onBack: () -> Unit) {
             startMs = (RealityState.watchSec * 1000).toLong(),
             durationMs = ((RealityState.info?.durationSec ?: 0f) * 1000).toLong(),
             carMask = RealityState.carMask,
+            moving = Drive.isMoving(),
         ) { saved ->
             adjusting = false
             alignment = store.load()
@@ -268,8 +269,9 @@ private fun RealityBody(
     val gpu = remember { RealityGl.supported(context) } && !RealityGl.failed
     var drone by rememberSaveable { mutableStateOf(true) }
     // D136: looking out from the car is the main view. D129: the drone view is the surround bowl;
-    // the measured 3D world (splats, mesh) is a test.
-    var real by rememberSaveable { mutableStateOf(true) }
+    // the measured 3D world (splats, mesh) is a test. With the owner's dots on, the page opens on
+    // the 3D view, the one that uses them: the look out never does (D186).
+    var real by rememberSaveable { mutableStateOf(!alignment.on) }
     val measured = RealityState.wantWorld
     var durationMs by remember(uri) { mutableIntStateOf(0) }
     var positionMs by remember(uri) { mutableIntStateOf(0) }
@@ -606,6 +608,7 @@ private fun RealityBody(
                     Text(
                         when {
                             !drone -> "The 2×2 picture exactly as the camera recorded it."
+                            real && alignment.on -> "Looking out from the car. Your dots are not used in this view: see 3D drone view."
                             real -> "Looking out from the car: the cameras' own pictures with the lens curve taken out. Drag to look round; up and down to zoom."
                             measured -> "Test: a 3D world measured from the video (depth model). Drag to fly round the car."
                             else -> "The cameras' own pictures wrapped round the car, as a 360° camera does. Drag to fly round it; up and down to come closer."

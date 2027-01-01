@@ -35,13 +35,13 @@ import kotlinx.coroutines.withContext
  * this object: its own OpenGL ES 3 context, with no window. Buffers are made once (rule 7).
  * Call [release] when done.
  */
-class GlFrames {
+class GlFrames : FrameTarget {
     private val display: EGLDisplay
     private val context: EGLContext
     private val eglSurface: EGLSurface
     private val oes: Int
     private val st: SurfaceTexture
-    val surface: Surface
+    override val surface: Surface
     private val callbacks = HandlerThread("footage-frames").apply { start() }
     private val lock = ReentrantLock()
     private val arrived = lock.newCondition()
@@ -127,7 +127,7 @@ class GlFrames {
     }
 
     /** Waits up to [timeoutMs] for the frame the decoder just drew and takes it in; false if none came. */
-    fun await(timeoutMs: Long): Boolean {
+    override fun await(timeoutMs: Long): Boolean {
         val got = lock.withLock {
             var left = timeoutMs * 1_000_000L
             while (!pending && left > 0) left = arrived.awaitNanos(left)
