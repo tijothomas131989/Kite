@@ -200,7 +200,6 @@ internal class AlignRenderer {
         GLES30.glBindVertexArray(vao)
         var next = 1 - curStat
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, statFbo[next])
-        GLES30.glViewport(0, 0, 4, 2)
         GLES30.glUseProgram(statProgram)
         fun stat(name: String) = GLES30.glGetUniformLocation(statProgram, name)
         place(statProgram, rig)
@@ -208,11 +207,10 @@ internal class AlignRenderer {
         bind(3, statTex[curStat], stat("uStats"))
         bind(3, statTex[curStat], stat("uStatPrev"))
         GLES30.glUniform1f(stat("uStatRate"), rate)
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        CameraShader.match(statProgram) { GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4) }
         curStat = next
         next = 1 - curSeam
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, seamFbo[next])
-        GLES30.glViewport(0, 0, 4, CameraShader.SEAM_BINS)
         GLES30.glUseProgram(seamProgram)
         fun seam(name: String) = GLES30.glGetUniformLocation(seamProgram, name)
         place(seamProgram, rig)
@@ -220,7 +218,7 @@ internal class AlignRenderer {
         bind(3, statTex[curStat], seam("uStats"))
         bind(4, seamTex[curSeam], seam("uSeamPrev"))
         GLES30.glUniform1f(seam("uSeamRate"), rate)
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        CameraShader.even(seamProgram) { GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4) }
         curSeam = next
     }
 

@@ -347,6 +347,34 @@ internal object CameraShader {
     val matching: String get() = "out vec4 o;\nconst vec3 LUM = vec3(0.299, 0.587, 0.114);\n" + RealityThread.STAT_FS
     /** GLSL: the pass that measures what is left between the cameras along each seam into a 4×[SEAM_BINS] texture, stitch's uSeam (D190). After [source] and a bowlH(). */
     val evening: String get() = "out vec4 o;\nconst vec3 LUM = vec3(0.299, 0.587, 0.114);\n" + RealityThread.SEAM_FS
+    /**
+     * Runs [matching]'s pass: each of its 4×2 cells is its own drawing, told which it is by
+     * uniforms. A shader that picks a camera from gl_FragCoord asks neighbouring pixels for
+     * different cameras, and some graphics libraries (the CI emulator's) then give them all the
+     * same one: nothing was matched there (D191).
+     */
+    fun match(program: Int, draw: () -> Unit) {
+        val camera = GLES30.glGetUniformLocation(program, "uStatCam")
+        val row = GLES30.glGetUniformLocation(program, "uStatRow")
+        for (y in 0..1) {
+            for (x in 0..3) {
+                GLES30.glViewport(x, y, 1, 1)
+                GLES30.glUniform1i(camera, x)
+                GLES30.glUniform1i(row, y)
+                draw()
+            }
+        }
+    }
+
+    /** Runs [evening]'s pass, one corner (a column) a drawing, for the same reason. */
+    fun even(program: Int, draw: () -> Unit) {
+        val corner = GLES30.glGetUniformLocation(program, "uSeamCorner")
+        for (k in 0..3) {
+            GLES30.glViewport(k, 0, 1, SEAM_BINS)
+            GLES30.glUniform1i(corner, k)
+            draw()
+        }
+    }
     /** Where the seam runs, as a share of its range, and the heights the surround fades into the sky between. */
     const val SEAM_AT = RealityThread.SEAM_AT
     const val SEAM_BINS = RealityThread.SEAM_BINS
@@ -1031,7 +1059,7 @@ private class RealityThread(
         rig(statProg, grade = false, placed = placed)
         statProg.sample("uStatPrev", TexUnit.PREVIOUS, statTex[curStat])
         statProg.float("uStatRate", rate)
-        tri()
+        CameraShader.match(statProg.id) { tri() }
         curStat = next
         statsReady = true
         logStats()
@@ -1069,7 +1097,7 @@ private class RealityThread(
         seamProg.sample("uSeamPrev", TexUnit.PREVIOUS, seamTex[curSeam])
         seamProg.float("uSeamRate", rate)
         setShape(seamProg)
-        tri()
+        CameraShader.even(seamProg.id) { tri() }
         curSeam = next
     }
 
@@ -2648,8 +2676,9 @@ void main() {
         val SEAM_FS = """
 uniform sampler2D uSeamPrev;
 uniform float uSeamRate;
+uniform int uSeamCorner; // the column being drawn (CameraShader.even)
 void main() {
-    int k = int(gl_FragCoord.x);
+    int k = uSeamCorner;
     int row = int(gl_FragCoord.y);
     float sx = (k == 0 || k == 2) ? -1.0 : 1.0;
     float sy = k < 2 ? 1.0 : -1.0;
@@ -2758,11 +2787,13 @@ vec4 smoothed(int k, vec4 now) {
     if (uStatRate < 0.99 && now.a < 0.1) return was;
     return mix(was, now, uStatRate);
 }
+uniform int uStatCam; // the cell being drawn (CameraShader.match)
+uniform int uStatRow;
 void main() {
-    int i = int(gl_FragCoord.x);
+    int i = uStatCam;
     vec3 seen = vec3(0.0);
     float count = 0.0;
-    if (gl_FragCoord.y < 1.0) { o = smoothed(i, corner(i, seen, count)); return; }
+    if (uStatRow == 0) { o = smoothed(i, corner(i, seen, count)); return; }
     // Row 1. The four corners go round the car (front, left, rear, right, front), so their
     // differences should add to nothing; what is left over is shared out, more to the corners
     // that saw less. Then the four gains are centred, so matching changes no overall brightness.
