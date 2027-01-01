@@ -343,6 +343,10 @@ internal object CameraShader {
     val source: String get() = RealityThread.CAMS
     /** GLSL: stitched(), what the 3D views show at a point of their surface; after [source]. */
     val stitch: String get() = RealityThread.STITCH
+    /** GLSL: the pass that matches the four cameras' colours into a 4×2 texture, grade()'s uStats (D165). After [source]. */
+    val matching: String get() = "out vec4 o;\nconst vec3 LUM = vec3(0.299, 0.587, 0.114);\n" + RealityThread.STAT_FS
+    /** GLSL: the pass that measures the exposure step left at each corner's seam into a 4×1 texture (D130). After [source] and a bowlH(). */
+    val evening: String get() = "out vec4 o;\n" + RealityThread.SEAM_FS
     /** Where the seam runs, as a share of its range, and the heights the surround fades into the sky between. */
     const val SEAM_AT = RealityThread.SEAM_AT
     const val BOWL_SOFT_M = RealityThread.BOWL_SOFT_M

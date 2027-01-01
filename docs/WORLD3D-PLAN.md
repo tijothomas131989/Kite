@@ -185,6 +185,8 @@ Controls: play, pause, timeline, speed. Layers: boxes, names, map beyond the spl
 | People, animals | hardest: a simple soft figure first, better later | 6b | present and in the right place; never missing while near |
 | Far hills and buildings | the offline map, not splats | 5e | lines up with the splats |
 
+Until stage 6, Studio shows moving and parked things as plain solid shapes of their real size (D188).
+
 **"Photorealistic" is measured, not felt.** Every 8th frame is kept away from training; the world is drawn from that camera's place and compared. Also: drive one stretch twice, build from the first, compare with the second (the honest test of new viewpoints).
 
 Proposed marks, to be reset after Stage 2 shows what is possible: road PSNR 24 dB or more; whole still world 23 dB or more; structural match (SSIM) 0.80 or more; and the owner's eye test, side by side, with no holes or floating blobs within 3 m of the path. (PSNR: a number for how close two pictures are; higher is closer.)

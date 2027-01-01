@@ -21,7 +21,7 @@ os.environ.setdefault("MAX_JOBS", str(min(os.cpu_count() or 2, 4)))
 os.environ["TERM"] = "dumb"
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kite_studio import frames, movers, poses, report, rig, train  # noqa: E402
+from kite_studio import colour, frames, movers, poses, report, rig, things, train  # noqa: E402
 
 
 def build_renderer(log, every=60):
@@ -75,7 +75,6 @@ def main(argv=None, render=train.gsplat_render, device=None):
         build_renderer(log)
 
     calibration = rig.load()
-    views = rig.make_views(calibration)
     found = frames.drives(frames.videos(args.video))
     for number, group in enumerate(found, 1):
         log(f"drive {number}: " + ", ".join(os.path.basename(f) for f in group))
@@ -88,13 +87,22 @@ def main(argv=None, render=train.gsplat_render, device=None):
         log(f"only part of the drive: from second {args.start:g}, " + (f"{args.seconds:g} seconds" if args.seconds else "to the end"))
     kept = frames.select(files, step=args.move, limit=args.moments, start=args.start, seconds=args.seconds)
     log(f"{len(kept)} moments where the car had moved")
-    hidden, hidden_share = {}, 0.0
+    # First, so that everything after sees the four cameras as one.
+    kept, calibration, colour_gains = colour.match(calibration, kept, log=log)
+    views = rig.make_views(calibration)
+    hidden, hidden_share, sighted = {}, 0.0, {}
+
+    def seen(view, number, picture, boxes):
+        sighted.setdefault(number, []).extend(things.sight(view, number, picture, boxes, movers.KINDS))
+
     if not args.keep_moving:
         detector = movers.Detector(movers.fetch(work))
-        hidden, hidden_share = movers.find(views, kept, detector, rig.render_view, log=log)
+        hidden, hidden_share = movers.find(views, kept, detector, rig.render_view, log=log, seen=seen)
         log(f"left out {100 * hidden_share:.1f}% of the picture area: people, vehicles and animals")
     scene = poses.spaced(poses.solve(work, views, kept, log=log, hidden=hidden))
     log(f"pictures used from {scene.report['moments_used']} moments, at least 0.6 m apart")
+    around = things.build(sighted, scene.car_path)
+    log("placed as solid shapes: " + (", ".join(f"{n} x {k}" for k, n in things.counts(around).items()) or "nothing"))
 
     learn, test = train.load_samples(scene, views, kept, device, hidden)
     settings = train.Settings.for_drive(len(learn), scene.report["path_length_m"], args.steps)
@@ -107,20 +115,21 @@ def main(argv=None, render=train.gsplat_render, device=None):
 
     log("comparing with the pictures it never saw")
     numbers = report.compare(trainer, test, args.out)
-    numbers.update({"splats": len(trainer.params["means"]), "steps": settings.steps, "left_out_percent": round(100 * hidden_share, 1), "camera_path": scene.report})
+    numbers.update({"splats": len(trainer.params["means"]), "steps": settings.steps, "left_out_percent": round(100 * hidden_share, 1), "colour_gains": colour_gains, "things": things.counts(around), "camera_path": scene.report})
     report.save_ply(trainer.params, os.path.join(args.out, "splats.ply"))
     log("making the videos")
     report.replay(trainer, scene, views, kept, args.out)
-    report.fly_through(trainer, scene, args.out)
-    report.chase(trainer, scene, calibration["body"], args.out)
-    report.around(trainer, scene, kept, calibration, args.out)
+    report.fly_through(trainer, scene, args.out, objects=around)
+    report.chase(trainer, scene, calibration["body"], args.out, objects=around)
+    report.around(trainer, scene, kept, calibration, args.out, objects=around)
+    report.road_from_above(trainer, scene, args.out, objects=around)
     numbers["minutes"] = round((time.time() - started) / 60, 1)
     report.write(os.path.join(args.out, "report.json"), numbers)
     shutil.rmtree(work, ignore_errors=True)
     log("done")
     # One small file to fetch on a phone: everything but the splats.
     with zipfile.ZipFile(os.path.join(args.out, "results.zip"), "w") as z:
-        for name in ("compare.jpg", "report.json", "log.txt", "replay.mp4", "free.mp4", "car.mp4", "around.mp4"):
+        for name in ("compare.jpg", "road.jpg", "report.json", "log.txt", "replay.mp4", "free.mp4", "car.mp4", "around.mp4"):
             z.write(os.path.join(args.out, name), name)
     print(json.dumps(numbers, indent=1))
     return numbers

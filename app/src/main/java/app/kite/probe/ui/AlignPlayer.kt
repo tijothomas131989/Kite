@@ -37,6 +37,8 @@ internal data class PlayerAsk(
 /** The result is drawn at most this wide, and scaled up: it is drawn anew for every frame. */
 private const val PLAYER_MAX_W = 640
 /** The most video passed over without drawing between two pictures, seconds. */
+/** While playing, how much of a frame's colour matching is taken, as the 3D views ease it. */
+private const val PLAYING_EASE = 0.12f
 private const val MAX_SKIP_S = 0.5
 
 /**
@@ -74,7 +76,7 @@ internal suspend fun playResult(
             val view = a.view
             if (lens == null && view == null) return
             val picture = into(w, h)
-            val shot = AlignShot(rig, 0b1111, 0, view = view?.copy(mpp = view.mpp / scale), lens = lens)
+            val shot = AlignShot(rig, 0b1111, 0, view = view?.copy(mpp = view.mpp / scale), lens = lens, ease = if (a.playing) PLAYING_EASE else 1f)
             if (renderer.draw(shot, picture)) show(picture) else renderer.failure?.let(failed)
         }
 

@@ -53,6 +53,8 @@ internal data class AlignShot(
     val view: TopView? = null,
     val lens: Pinhole? = null,
     val overlap: Boolean = false,
+    /** How much of a new frame's colour matching is taken: 1 for a still, less while a video plays. */
+    val ease: Float = 1f,
 )
 
 /**
@@ -139,6 +141,15 @@ internal class AlignRenderer {
     private var targetH = 0
     private var pixels: ByteBuffer? = null
     private var hasFrame = false
+    private var statProgram = 0
+    private var seamProgram = 0
+    private val statTex = IntArray(2); private val statFbo = IntArray(2)
+    private val seamTex = IntArray(2); private val seamFbo = IntArray(2)
+    private var curStat = 0
+    private var curSeam = 0
+    /** True once a new frame came in; [matched] is the placing the cameras were last matched for. */
+    private var newFrame = false
+    private var matched: ManualAlign.Rig? = null
 
     /** The frame the next drawings show, with our own car's pixels ([mask], 640×360). */
     suspend fun setFrame(frame: Bitmap, mask: ByteArray) = onThread {
@@ -148,6 +159,69 @@ internal class AlignRenderer {
         GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, frame, 0)
         setMask(mask)
         hasFrame = true
+        newFrame = true
+        matched = null
+    }
+
+    /** The frame, our car's mask and the cameras as [rig] places them, for the program in use. */
+    private fun place(program: Int, rig: ManualAlign.Rig) {
+        fun loc(name: String) = GLES30.glGetUniformLocation(program, name)
+        GLES30.glUniform4fv(loc("uCamA"), 4, CameraShader.lensA, 0)
+        GLES30.glUniform4fv(loc("uCamB"), 4, CameraShader.lensB, 0)
+        GLES30.glUniform3fv(loc("uCamD"), 4, rig.d, 0)
+        GLES30.glUniform3fv(loc("uCamR"), 4, rig.r, 0)
+        GLES30.glUniform3fv(loc("uCamU"), 4, rig.u, 0)
+        GLES30.glUniform1f(loc("uFlat"), if (rig.fisheye) 1f else 0f)
+        if (rig.fisheye) GLES30.glUniformMatrix3fv(loc("uRaw"), 4, true, rig.raw, 0)
+        GLES30.glUniform1f(loc("uHasMask"), 1f)
+        GLES30.glUniform1f(loc("uOcclOn"), 0f)
+        bind(0, frameTex, loc("uFrame"))
+        bind(1, maskTex, loc("uMask"))
+        bind(2, bendTex, loc("uBend"))
+        val bend = rig.bend
+        if (bend != null && rig !== bent) {
+            CameraShader.upload(bend)
+            bent = rig
+        }
+        GLES30.glUniform1f(loc("uBent"), if (bend != null) 1f else 0f)
+    }
+
+    private fun bind(unit: Int, texture: Int, sampler: Int) {
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + unit)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture)
+        GLES30.glUniform1i(sampler, unit)
+    }
+
+    /**
+     * The 3D views' two matching passes on the frame: what each camera is to be multiplied by
+     * (D165), then the step left across each seam (D130). [rate]: how much of the new measure.
+     */
+    private fun match(rig: ManualAlign.Rig, rate: Float) {
+        GLES30.glBindVertexArray(vao)
+        var next = 1 - curStat
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, statFbo[next])
+        GLES30.glViewport(0, 0, 4, 2)
+        GLES30.glUseProgram(statProgram)
+        fun stat(name: String) = GLES30.glGetUniformLocation(statProgram, name)
+        place(statProgram, rig)
+        GLES30.glUniform1f(stat("uGrade"), 0f)
+        bind(3, statTex[curStat], stat("uStats"))
+        bind(3, statTex[curStat], stat("uStatPrev"))
+        GLES30.glUniform1f(stat("uStatRate"), rate)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        curStat = next
+        next = 1 - curSeam
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, seamFbo[next])
+        GLES30.glViewport(0, 0, 4, 1)
+        GLES30.glUseProgram(seamProgram)
+        fun seam(name: String) = GLES30.glGetUniformLocation(seamProgram, name)
+        place(seamProgram, rig)
+        GLES30.glUniform1f(seam("uGrade"), 1f)
+        bind(3, statTex[curStat], seam("uStats"))
+        bind(4, seamTex[curSeam], seam("uSeamPrev"))
+        GLES30.glUniform1f(seam("uSeamRate"), rate)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        curSeam = next
     }
 
     private fun setMask(mask: ByteArray) {
@@ -229,6 +303,7 @@ internal class AlignRenderer {
             GLES30.glBindVertexArray(vao)
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
             hasFrame = true
+            newFrame = true
             return true
         }
 
@@ -243,6 +318,12 @@ internal class AlignRenderer {
     suspend fun draw(shot: AlignShot, into: Bitmap): Boolean = onThread {
         if (!hasFrame) return@onThread false
         val w = into.width; val h = into.height
+        // The cameras are matched to each other as in the 3D views, once for a frame and a placing.
+        if (newFrame || shot.rig !== matched) {
+            match(shot.rig, if (shot.rig !== matched) 1f else shot.ease)
+            matched = shot.rig
+            newFrame = false
+        }
         sizeTarget(w, h)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo)
         GLES30.glViewport(0, 0, w, h)
@@ -251,31 +332,10 @@ internal class AlignRenderer {
         val active = if (lens != null) bowlProgram else program
         GLES30.glUseProgram(active)
         fun loc(name: String) = GLES30.glGetUniformLocation(active, name)
-        GLES30.glUniform4fv(loc("uCamA"), 4, CameraShader.lensA, 0)
-        GLES30.glUniform4fv(loc("uCamB"), 4, CameraShader.lensB, 0)
-        GLES30.glUniform3fv(loc("uCamD"), 4, shot.rig.d, 0)
-        GLES30.glUniform3fv(loc("uCamR"), 4, shot.rig.r, 0)
-        GLES30.glUniform3fv(loc("uCamU"), 4, shot.rig.u, 0)
-        GLES30.glUniform1f(loc("uFlat"), if (shot.rig.fisheye) 1f else 0f)
-        if (shot.rig.fisheye) GLES30.glUniformMatrix3fv(loc("uRaw"), 4, true, shot.rig.raw, 0)
-        GLES30.glUniform1f(loc("uHasMask"), 1f)
-        GLES30.glUniform1f(loc("uGrade"), 0f)
-        GLES30.glUniform1f(loc("uOcclOn"), 0f)
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, frameTex)
-        GLES30.glUniform1i(loc("uFrame"), 0)
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, maskTex)
-        GLES30.glUniform1i(loc("uMask"), 1)
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bendTex)
-        val bend = shot.rig.bend
-        if (bend != null && shot.rig !== bent) {
-            CameraShader.upload(bend)
-            bent = shot.rig
-        }
-        GLES30.glUniform1i(loc("uBend"), 2)
-        GLES30.glUniform1f(loc("uBent"), if (bend != null) 1f else 0f)
+        place(active, shot.rig)
+        GLES30.glUniform1f(loc("uGrade"), 1f)
+        bind(3, statTex[curStat], loc("uStats"))
+        bind(4, seamTex[curSeam], loc("uSeam"))
         if (lens != null) {
             fun vec(name: String, v: Point3) = GLES30.glUniform3f(loc(name), v.x, v.y, v.z)
             vec("uEye", lens.eye)
@@ -341,9 +401,12 @@ internal class AlignRenderer {
         surface = EGL14.eglCreatePbufferSurface(display, configs[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
         check(surface != EGL14.EGL_NO_SURFACE && EGL14.eglMakeCurrent(display, surface, surface, context)) { "no drawing surface" }
 
-        val surface = HEAD + "#define FRAME_TOP_FIRST\n" + CameraShader.source + CameraShader.stitch + SURFACE
+        val cameras = HEAD + "#define FRAME_TOP_FIRST\n" + CameraShader.source
+        val surface = cameras + CameraShader.stitch + SURFACE
         program = link(HEAD + VS, surface + TOP_FS)
         bowlProgram = link(HEAD + VS, surface + BOWL_FS)
+        statProgram = link(HEAD + VS, cameras + CameraShader.matching)
+        seamProgram = link(HEAD + VS, cameras + BOWL_H + CameraShader.evening)
         val ids = IntArray(1)
         GLES30.glGenVertexArrays(1, ids, 0); vao = ids[0]
         GLES30.glBindVertexArray(vao)
@@ -359,6 +422,14 @@ internal class AlignRenderer {
         bendTex = texture()
         CameraShader.storage()
         GLES30.glGenFramebuffers(1, ids, 0); fbo = ids[0]
+        for (i in 0..1) {
+            statTex[i] = texture()
+            statFbo[i] = small(statTex[i], 4, 2)
+            seamTex[i] = texture()
+            seamFbo[i] = small(seamTex[i], 4, 1)
+        }
+        newFrame = true
+        matched = null
     }
 
     private fun texture(): Int {
@@ -369,6 +440,19 @@ internal class AlignRenderer {
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        return ids[0]
+    }
+
+    /** A framebuffer drawing into [tex], made [w]×[h] and cleared to "no difference". */
+    private fun small(tex: Int, w: Int, h: Int): Int {
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex)
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, w, h, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+        val ids = IntArray(1)
+        GLES30.glGenFramebuffers(1, ids, 0)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, ids[0])
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, tex, 0)
+        GLES30.glClearColor(0.5f, 0.5f, 0.5f, 0.5f)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
         return ids[0]
     }
 
@@ -434,27 +518,31 @@ internal class AlignRenderer {
 layout(location = 0) in vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
 """
-        // The surface the 3D views paint (their bowlH, D129) and what they paint on it (D178).
-        val SURFACE = """
-uniform vec2 uSize;
-uniform vec4 uShow;
-uniform int uFocus;
-uniform float uOverlap;
-out vec4 o;
-const vec3 BACK = vec3(0.07, 0.08, 0.1);
-
+        // The surface the 3D views paint (their bowlH, D129): flat, then the gentle bowl (D178).
+        val BOWL_H = """
 float bowlH(vec2 xy) {
     float rr = length(max(abs(xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y}), 0.0));
     float far = max(rr - ${SurroundShape.FLAT_M}, 0.0);
     return ${SurroundShape.BOWL_RISE} * far * far;
 }
+"""
+        val SURFACE = """
+uniform vec2 uSize;
+uniform sampler2D uSeam;
+uniform vec4 uShow;
+uniform int uFocus;
+uniform float uOverlap;
+out vec4 o;
+const vec3 BACK = vec3(0.07, 0.08, 0.1);
+$BOWL_H
 // The colour of the surface at p: as the 3D view stitches the cameras; where our car stands, its
 // shade; up where the view goes into the sky, dark. With uOverlap the selected camera lies half
 // over the rest wherever it sees, so the two show double where they do not fit.
 vec3 painted(vec3 p) {
     vec2 q = abs(p.xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y});
     if (q.x < 0.0 && q.y < 0.0) return vec3(0.16, 0.17, 0.2);
-    vec4 c = stitched(p, ${CameraShader.SEAM_AT}, vec3(0.0), uShow);
+    vec4 sm = texelFetch(uSeam, ivec2((p.x < 0.0 ? 0 : 1) + (p.y > 0.0 ? 0 : 2), 0), 0);
+    vec4 c = stitched(p, sm.r, (sm.gba * 2.0 - 1.0) * 0.5, uShow);
     vec3 col = mix(BACK, c.rgb, smoothstep(0.0, mix(0.2, 0.9, smoothstep(0.4, 1.8, p.z)), c.a));
     if (uOverlap > 0.5 && uFocus >= 0) {
         vec2 uv; float edge; float len; float th;

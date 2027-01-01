@@ -53,6 +53,9 @@ could not be moved up on the left camera; the outline covered only a small part 
   dots not saved. **Edit this moment** takes the editing view to the time on show. **Bigger**
   gives either view the whole space.
 
+Both the editing view and the result view match the four cameras' colours and even out the seams
+as the 3D views do (D187).
+
 ## While the car moves
 
 The park message covers the editor (rule 4). The editor is not closed: when the car stands

@@ -30,8 +30,13 @@ Videos of your own stay private: never add them to this repository.
 About a minute of driving is the most that stays sharp. For a longer video, build one part:
 `--start 70 --seconds 30` takes 30 seconds from 1:10. Choose slow, quiet road in even light.
 
+**A whole video:** in the notebook write its name in `OWN` (for example `OWN = "Drive1"`). It is
+built in 30-second parts, one world and one `…-results.zip` each. Each part takes about 40 to 50
+minutes, so 3 minutes take about 4 to 5 hours.
+
 A drive of about a minute takes around an hour. **Output → trial → results.zip** holds the
-pictures, numbers and videos (`car.mp4` is the drive seen from behind a see-through car; in `around.mp4` the
+pictures, numbers and videos (`road.jpg` is the road from straight above, where a painted line or a
+kerb should run straight across the cameras; `car.mp4` is the drive seen from behind a see-through car; in `around.mp4` the
 camera circles the car at three places, with the real camera's picture in the corner); `splats.ply` is the 3D world itself and is large.
 
 ## Several videos in one run
@@ -46,7 +51,7 @@ if it would not finish before `--hours` (11; Kaggle stops a run at 12).
 
 ## What it does
 
-`run.py` → moments while the car moves, every second frame, later thinned to 0.6 m apart (`frames.py`, `poses.py`) → eight flat views of each (`rig.py`, the
+`run.py` → moments while the car moves, every second frame, later thinned to 0.6 m apart (`frames.py`, `poses.py`) → the four cameras brought to one colour from the road two of them see, as the app does it (`colour.py`) → eight flat views of each (`rig.py`, the
 calibration in `calibration/quad-rig.json`, the same numbers as the app's `QuadRig.kt`) → camera
 path with COLMAP (global mapper), the four cameras held as one rig, scale read from the road (`poses.py`) → splat
 training with gsplat (`train.py`) → comparison pictures, numbers, videos, `.ply` (`report.py`).
@@ -54,6 +59,10 @@ training with gsplat (`train.py`) → comparison pictures, numbers, videos, `.pl
 One pretrained network (`movers.py`): a detector that finds people, vehicles and animals, which are
 then left out, parked ones too (`--keep-moving` turns this off). Otherwise the loss compares pixels
 and the start points come from geometry.
+
+What is left out comes back in the videos as solid shapes of its real size, where it stood or
+moved, in the colour the camera saw (`things.py`). They are stand-ins: no camera sees their far
+side, and their distance is only as good as the road is flat.
 
 ## Tests (no graphics card needed)
 

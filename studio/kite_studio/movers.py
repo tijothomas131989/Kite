@@ -98,16 +98,21 @@ def cover(shape, boxes):
     return out
 
 
-def find(views, kept, detector, render, log=print, every=200):
+def find(views, kept, detector, render, log=print, every=200, seen=None):
     """{(view name, frame number): True where something that can move is}, and the share of the
-    usable picture that this takes away."""
+    usable picture that this takes away. seen(view, frame number, picture, boxes) is told of each
+    picture with something in it."""
     hidden, taken, usable = {}, 0, 0
     total = len(views) * len(kept)
     log(f"looking for people, vehicles and animals in {total} pictures")
     done = 0
     for number, frame in kept:
         for view in views:
-            mask = cover(view.valid.shape, detector(render(view, frame)))
+            picture = render(view, frame)
+            boxes = detector(picture)
+            if seen is not None and len(boxes):
+                seen(view, number, picture, boxes)
+            mask = cover(view.valid.shape, boxes)
             if mask.any():
                 hidden[(view.name, number)] = mask
             taken += int((mask & view.valid).sum())
