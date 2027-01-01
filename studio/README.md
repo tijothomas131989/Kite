@@ -51,7 +51,7 @@ if it would not finish before `--hours` (11; Kaggle stops a run at 12).
 
 ## What it does
 
-`run.py` → moments while the car moves, every second frame, later thinned to 0.6 m apart (`frames.py`, `poses.py`) → the four cameras brought to one colour from the road two of them see, as the app does it (`colour.py`) → eight flat views of each (`rig.py`, the
+`run.py` → moments while the car moves, every second frame, later thinned to 0.6 m apart (`frames.py`, `poses.py`) → the four cameras brought to one colour from the road two of them see, then shaded along each seam for what changes with distance, as the app does it (`colour.py`, D190) → eight flat views of each (`rig.py`, the
 calibration in `calibration/quad-rig.json`, the same numbers as the app's `QuadRig.kt`) → camera
 path with COLMAP (global mapper), the four cameras held as one rig, scale read from the road (`poses.py`) → splat
 training with gsplat (`train.py`) → comparison pictures, numbers, videos, `.ply` (`report.py`).

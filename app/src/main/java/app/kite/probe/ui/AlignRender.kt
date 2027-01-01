@@ -212,7 +212,7 @@ internal class AlignRenderer {
         curStat = next
         next = 1 - curSeam
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, seamFbo[next])
-        GLES30.glViewport(0, 0, 4, 1)
+        GLES30.glViewport(0, 0, 4, CameraShader.SEAM_BINS)
         GLES30.glUseProgram(seamProgram)
         fun seam(name: String) = GLES30.glGetUniformLocation(seamProgram, name)
         place(seamProgram, rig)
@@ -426,7 +426,7 @@ internal class AlignRenderer {
             statTex[i] = texture()
             statFbo[i] = small(statTex[i], 4, 2)
             seamTex[i] = texture()
-            seamFbo[i] = small(seamTex[i], 4, 1)
+            seamFbo[i] = small(seamTex[i], 4, CameraShader.SEAM_BINS)
         }
         newFrame = true
         matched = null
@@ -528,7 +528,6 @@ float bowlH(vec2 xy) {
 """
         val SURFACE = """
 uniform vec2 uSize;
-uniform sampler2D uSeam;
 uniform vec4 uShow;
 uniform int uFocus;
 uniform float uOverlap;
@@ -541,8 +540,7 @@ $BOWL_H
 vec3 painted(vec3 p) {
     vec2 q = abs(p.xy) - vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y});
     if (q.x < 0.0 && q.y < 0.0) return vec3(0.16, 0.17, 0.2);
-    vec4 sm = texelFetch(uSeam, ivec2((p.x < 0.0 ? 0 : 1) + (p.y > 0.0 ? 0 : 2), 0), 0);
-    vec4 c = stitched(p, sm.r, (sm.gba * 2.0 - 1.0) * 0.5, uShow);
+    vec4 c = stitched(p, ${CameraShader.SEAM_AT}, uShow);
     vec3 col = mix(BACK, c.rgb, smoothstep(0.0, mix(0.2, 0.9, smoothstep(0.4, 1.8, p.z)), c.a));
     if (uOverlap > 0.5 && uFocus >= 0) {
         vec2 uv; float edge; float len; float th;

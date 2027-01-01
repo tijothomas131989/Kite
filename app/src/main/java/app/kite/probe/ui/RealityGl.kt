@@ -345,10 +345,11 @@ internal object CameraShader {
     val stitch: String get() = RealityThread.STITCH
     /** GLSL: the pass that matches the four cameras' colours into a 4×2 texture, grade()'s uStats (D165). After [source]. */
     val matching: String get() = "out vec4 o;\nconst vec3 LUM = vec3(0.299, 0.587, 0.114);\n" + RealityThread.STAT_FS
-    /** GLSL: the pass that measures the exposure step left at each corner's seam into a 4×1 texture (D130). After [source] and a bowlH(). */
-    val evening: String get() = "out vec4 o;\n" + RealityThread.SEAM_FS
+    /** GLSL: the pass that measures what is left between the cameras along each seam into a 4×[SEAM_BINS] texture, stitch's uSeam (D190). After [source] and a bowlH(). */
+    val evening: String get() = "out vec4 o;\nconst vec3 LUM = vec3(0.299, 0.587, 0.114);\n" + RealityThread.SEAM_FS
     /** Where the seam runs, as a share of its range, and the heights the surround fades into the sky between. */
     const val SEAM_AT = RealityThread.SEAM_AT
+    const val SEAM_BINS = RealityThread.SEAM_BINS
     const val BOWL_SOFT_M = RealityThread.BOWL_SOFT_M
     const val BOWL_TOP_M = RealityThread.BOWL_TOP_M
     /** uCamA: each camera's quarter of the frame and its lens centre. */
@@ -691,7 +692,7 @@ private class RealityThread(
         scratchTex = colorTex(SCRATCH, SCRATCH); scratchFbo = fbo(scratchTex)
         for (i in 0..1) {
             statTex[i] = colorTex(4, 2, GLES30.GL_NEAREST); statFbo[i] = fbo(statTex[i])
-            seamTex[i] = colorTex(4, 1, GLES30.GL_NEAREST); seamFbo[i] = fbo(seamTex[i])
+            seamTex[i] = colorTex(4, SEAM_BINS); seamFbo[i] = fbo(seamTex[i])
             clear(seamFbo[i], 0.5f)
             envTex[i] = colorTex(ENV_W, ENV_H); envFbo[i] = fbo(envTex[i]); repeatS(envTex[i])
             obsTex[i] = colorTex(OBS_N, 1); obsFbo[i] = fbo(obsTex[i]); repeatS(obsTex[i])
@@ -1059,10 +1060,10 @@ private class RealityThread(
         AppLog.i("reality", "Colour matching $statPasses: gains $gains; pictures $middles; gl 0x${Integer.toHexString(error)}")
     }
 
-    /** The exposure across the seam at each corner (D130); the seam itself stays put (D171). */
+    /** What is left between the cameras along each corner's seam (D190); the seam itself stays put (D171). */
     private fun seams(rate: Float) {
         val next = 1 - curSeam
-        target(seamFbo[next], 4, 1)
+        target(seamFbo[next], 4, SEAM_BINS)
         seamProg.use()
         rig(seamProg)
         seamProg.sample("uSeamPrev", TexUnit.PREVIOUS, seamTex[curSeam])
@@ -1999,6 +2000,11 @@ void main() {
         const val SEAM_AT = Bowl.SEAM_AT
         /** Points a side of the ground two cameras share at a corner (stats pass, D165). */
         const val STAT_SIDE = 6
+        /** The seam measure (D190): rows by distance from the corner, the nearest and the ratio between rows (m), and the log range it holds. */
+        const val SEAM_BINS = 16
+        const val SEAM_NEAR = 0.13f
+        const val SEAM_STEP = 1.3f
+        const val SEAM_RANGE = 1.4f
         const val WALL_DETAIL1 = 0.3f
         /** A live mesh moment is drawn while the car is within this of where it was built (m). */
         const val MESH_NEAR_M = 8f
@@ -2235,9 +2241,37 @@ float clearSplat(vec2 uv, float len) { return clearBy(uv, len, ${OCCL_SPLAT_M}, 
 // systems stitch (D130). Mixing two cameras over a wide wedge drew every standing thing twice (they
 // see it from places metres apart). Camera order: front, rear, left, right. Where the camera of
 // that direction cannot see p, the others fill in. [frac]: where the seam runs, as a share of its
-// range; [gain]: the end cameras' colour minus the side ones' there, to even out exposure; [use]:
-// 1 for each camera drawn. rgb, and a = how clearly it is seen.
-vec4 stitched(vec3 p, float frac, vec3 gain, vec4 use) {
+// range; [use]: 1 for each camera drawn. rgb, and a = how clearly it is seen.
+
+// What is still different between the two cameras of each corner after grade(), along its seam
+// (D190): column = corner (front left, front right, rear left, rear right), row = distance from
+// it (${SEAM_NEAR} m × ${SEAM_STEP} per row), rgb = natural log(end ÷ side) / ${SEAM_RANGE} + 0.5.
+uniform sampler2D uSeam;
+vec3 seamStep(int k, vec2 p) {
+    vec2 corner = vec2((k == 0 || k == 2) ? -1.0 : 1.0, k < 2 ? 1.0 : -1.0) * vec2(${QuadRig.BODY_X}, ${QuadRig.BODY_Y});
+    float row = clamp(log(max(distance(p, corner), ${SEAM_NEAR}) / ${SEAM_NEAR}) / log(${SEAM_STEP}), 0.0, ${SEAM_BINS}.0 - 1.0);
+    return (textureLod(uSeam, vec2((float(k) + 0.5) / 4.0, (row + 0.5) / ${SEAM_BINS}.0), 0.0).rgb - 0.5) * ${SEAM_RANGE};
+}
+// What camera i's colour at p is multiplied by so that it meets its neighbour at both its seams:
+// each of the two takes half of the difference there, sliding from one seam's to the other's
+// across the camera's sector. So no step is left at any seam, near or far.
+vec3 evenOf(int i, vec2 p, float seam) {
+    float t = tan(seam);
+    if (i < 2) {
+        float left = clamp(0.5 - 0.5 * p.x / (${QuadRig.BODY_X} + max(abs(p.y) - ${QuadRig.BODY_Y}, 0.0) * t), 0.0, 1.0);
+        int k = i == 0 ? 0 : 2;
+        vec3 one = seamStep(k + 1, p);
+        vec3 two = seamStep(k, p);
+        return exp(-0.5 * mix(one, two, left));
+    }
+    float front = clamp(0.5 + 0.5 * p.y / (${QuadRig.BODY_Y} + max(abs(p.x) - ${QuadRig.BODY_X}, 0.0) / t), 0.0, 1.0);
+    int k = i == 2 ? 0 : 1;
+    vec3 one = seamStep(k + 2, p);
+    vec3 two = seamStep(k, p);
+    return exp(0.5 * mix(one, two, front));
+}
+
+vec4 stitched(vec3 p, float frac, vec4 use) {
     float dx = max(abs(p.x) - ${QuadRig.BODY_X}, 0.0);
     float dy = max(abs(p.y) - ${QuadRig.BODY_Y}, 0.0);
     // 0 straight ahead or behind, 90° straight to the side, seen from the nearest corner.
@@ -2246,8 +2280,6 @@ vec4 stitched(vec3 p, float frac, vec3 gain, vec4 use) {
     // Up high, where the two cameras see quite different things, the seam is wide (D133).
     float band = mix(${SEAM_RAD}, ${SEAM_HIGH_RAD}, smoothstep(0.5, 1.8, p.z));
     float ends = 1.0 - smoothstep(seam - band, seam + band, a);
-    // Exposure evened out across the seam, fading away from it.
-    vec3 even = gain * (1.0 - smoothstep(0.0, 0.6, abs(a - seam)));
     float sector[4];
     sector[0] = p.y > 0.0 ? ends : 0.0;
     sector[1] = p.y > 0.0 ? 0.0 : ends;
@@ -2271,7 +2303,7 @@ vec4 stitched(vec3 p, float frac, vec3 gain, vec4 use) {
         // The same wide edge where one camera takes over from another up there.
         float w = sector[i] * edge * (0.02 + 0.98 * soft) + 1e-3 * edge * edge * edge;
         vec3 seen = pick(uFrame, uv);
-        s += (grade(i, lens(seen, th)) + (i < 2 ? -even : even)) * w;
+        s += grade(i, lens(seen, th)) * evenOf(i, p.xy, seam) * w;
         ws += w;
         cover = max(cover, edge * soft * (1.0 - smoothstep(mix(1.20, 0.95, high), 1.55, th)));
     }
@@ -2618,33 +2650,52 @@ uniform sampler2D uSeamPrev;
 uniform float uSeamRate;
 void main() {
     int k = int(gl_FragCoord.x);
+    int row = int(gl_FragCoord.y);
     float sx = (k == 0 || k == 2) ? -1.0 : 1.0;
     float sy = k < 2 ? 1.0 : -1.0;
     int ci = sy > 0.0 ? 0 : 1;
     int cj = sx < 0.0 ? 2 : 3;
-    vec4 prev = texelFetch(uSeamPrev, ivec2(k, 0), 0);
-    float a = mix(${SEAM_MIN}, ${SEAM_MAX}, ${SEAM_AT});
-    vec2 dir = vec2(sx * sin(a), sy * cos(a));
-    vec3 ds = vec3(0.0);
-    float dn = 0.0;
-    float t = 0.25;
-    for (int n = 0; n < 12; n++) {
-        vec2 xy = vec2(sx * ${QuadRig.BODY_X}, sy * ${QuadRig.BODY_Y}) + dir * t;
-        vec3 p = vec3(xy, bowlH(xy));
-        t *= 1.35;
-        vec2 uv; float edge; float len; float th;
-        if (!see(ci, p, uv, edge, len, th)) continue;
-        vec3 c1 = grade(ci, lens(pick(uFrame, uv), th));
-        if (!see(cj, p, uv, edge, len, th)) continue;
-        vec3 c2 = grade(cj, lens(pick(uFrame, uv), th));
-        // Where the two show different things, that says nothing about exposure.
-        if (dot(abs(c1 - c2), vec3(1.0 / 3.0)) < 0.2) { ds += c1 - c2; dn += 1.0; }
+    vec3 prev = texelFetch(uSeamPrev, ivec2(k, row), 0).rgb;
+    float seam = mix(${SEAM_MIN}, ${SEAM_MAX}, ${SEAM_AT});
+    float mid = ${SEAM_NEAR} * pow(${SEAM_STEP}, float(row));
+    vec3 s1 = vec3(0.0);
+    vec3 s2 = vec3(0.0);
+    float n = 0.0;
+    // The road both see round this distance along the seam: two areas' colours, not two points',
+    // which are a little out of line with each other. A small patch, so that the match follows the
+    // cameras closely; where they see too little of it, a wider one, so no distance is left out.
+    for (int wider = 0; wider < 3 && n < 4.0; wider++) {
+        s1 = vec3(0.0);
+        s2 = vec3(0.0);
+        n = 0.0;
+        float reach = 0.4 * float(1 + 2 * wider);
+        for (int j = 0; j < 20; j++) {
+            float t = mid * pow(${SEAM_STEP}, (float(j / 5) - 1.5) * reach);
+            float a = seam + (float(j - 5 * (j / 5)) - 2.0) * 0.04 * float(1 + wider);
+            vec2 xy = vec2(sx * ${QuadRig.BODY_X}, sy * ${QuadRig.BODY_Y}) + vec2(sx * sin(a), sy * cos(a)) * t;
+            vec3 p = vec3(xy, bowlH(xy));
+            vec2 uv; float edge; float len; float th;
+            if (!see(ci, p, uv, edge, len, th)) continue;
+            vec3 seen1 = pick(uFrame, uv);
+            vec3 c1 = grade(ci, lens(seen1, th));
+            if (!see(cj, p, uv, edge, len, th)) continue;
+            vec3 seen2 = pick(uFrame, uv);
+            vec3 c2 = grade(cj, lens(seen2, th));
+            // Black, burnt out, or two different things: none says anything about the cameras.
+            float l1 = dot(c1, LUM);
+            float l2 = dot(c2, LUM);
+            if (min(l1, l2) < 0.04 || max(l1, l2) > 0.96 || dot(abs(c1 - c2), vec3(1.0 / 3.0)) > 0.35) continue;
+            s1 += c1;
+            s2 += c2;
+            n += 1.0;
+        }
     }
-    vec3 gain = dn > 0.0 ? clamp(ds / dn, -0.15, 0.15) * 0.5 + 0.5 : prev.gba;
-    vec3 want = gain - prev.gba;
+    vec3 want = prev;
+    if (n >= 4.0) want = clamp(log((s1 / n + 0.02) / (s2 / n + 0.02)), -0.6, 0.6) / ${SEAM_RANGE} + 0.5;
+    vec3 d = want - prev;
     // At least one step of the 8-bit texture towards it, or a slow easing would stop short.
-    vec3 move = sign(want) * min(abs(want), max(abs(want) * uSeamRate, vec3(1.0 / 255.0)));
-    o = vec4(${SEAM_AT}, prev.gba + move);
+    vec3 move = sign(d) * min(abs(d), max(abs(d) * uSeamRate, vec3(1.0 / 255.0)));
+    o = vec4(prev + move, 1.0);
 }
 """
 
@@ -3282,7 +3333,6 @@ uniform vec2 uHalf;
 uniform float uSplatsOn;
 // 1: the surround bowl (D129), 0: the measured 3D world.
 uniform float uBowl;
-uniform sampler2D uSeam;
 ${VIEW_DEPTH}
 
 // The surround bowl (D129): flat road out to ${SurroundShape.FLAT_M} m from our car's sides (nearer
@@ -3325,8 +3375,7 @@ float bowlHit(vec3 e, vec3 d) {
 // What the bowl shows at p: the shared stitching, with the seam's measured exposure.
 ${STITCH}
 vec4 bowlSee(vec3 p) {
-    vec4 sm = texelFetch(uSeam, ivec2((p.x < 0.0 ? 0 : 1) + (p.y > 0.0 ? 0 : 2), 0), 0);
-    return stitched(p, sm.r, (sm.gba * 2.0 - 1.0) * 0.5, vec4(1.0));
+    return stitched(p, ${SEAM_AT}, vec4(1.0));
 }
 
 // What shows where no lens reaches, up above (D133): a sky, pale in the measured horizon colour

@@ -304,6 +304,38 @@ class ColourTest(unittest.TestCase):
         self.assertGreater(found["front"][0], 1.15)
         self.assertLess(found["left"][2], found["left"][0])  # its blue turned down most
 
+    def test_a_step_that_changes_with_distance_is_shaded_away(self):
+        calibration = rig.load()
+        calibration["lens_gain"] = {"a": 0.0, "b": 0.0, "max": 1.0}
+        frame = np.full((720, 1280, 3), 110, np.uint8)
+        # the front camera: brighter near the top of its picture (far off) than at the bottom
+        frame[:360, :640] = np.linspace(180, 60, 360).astype(np.uint8)[:, None, None]
+        samples, lens, one = colour.seam_samples(calibration), colour.lens_map(calibration), np.ones((4, 3))
+        before, known = colour.seam_ratios(frame, lens, one, samples)
+        done, after, _ = colour.match(calibration, [(0, frame)], log=lambda _: None)
+        left, _ = colour.seam_ratios(done[0][1], colour.lens_map(after), one, samples)
+        self.assertGreater(float(np.abs(before[:2][known[:2]]).max()), 0.15)
+        self.assertLess(float(np.abs(left[known]).max()), 0.08)
+
+    def test_the_shading_leaves_no_step_at_any_seam(self):
+        calibration = rig.load()
+        ratios = np.random.default_rng(1).uniform(-0.3, 0.3, (4, colour.SEAM_BINS, 3))
+        shade = colour.seam_gains(colour.seam_field(calibration), ratios)
+        body, slope = calibration["body"], np.tan(colour.SEAM_RAD)
+        for k, (end, side) in enumerate(colour.CORNERS):
+            sx, sy = (1 if end == 0 else -1), (1 if side == 2 else -1)
+            for row in (3, 5):
+                t = colour.SEAM_NEAR * colour.SEAM_STEP**row
+                spot = np.array([[sx * (body["x"] + t * np.cos(colour.SEAM_RAD)), sy * (body["y"] + t * np.cos(colour.SEAM_RAD) * slope), 0.0]])
+                got = []
+                for index in (end, side):
+                    cam = calibration["cameras"][index]
+                    u, v, _, ok = rig.project(calibration, cam, spot)
+                    self.assertTrue(ok[0])
+                    got.append(shade[index][int(v[0]) - cam["quarter"][1], int(u[0]) - cam["quarter"][0]])
+                # each side takes half: together they make up the whole difference
+                np.testing.assert_allclose(np.log(got[1] / got[0]), ratios[k, row], atol=0.03)
+
     def test_matched_frames_need_no_further_lens_correction(self):
         frame = np.full((720, 1280, 3), 100, np.uint8)
         _, after, _ = colour.match(rig.load(), [(0, frame)], log=lambda _: None)
