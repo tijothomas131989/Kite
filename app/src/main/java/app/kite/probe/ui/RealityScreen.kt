@@ -129,8 +129,10 @@ fun RealityScreen(onBack: () -> Unit) {
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(if (full) androidx.compose.foundation.layout.PaddingValues() else padding), contentAlignment = Alignment.TopCenter) {
             when {
-                // Rule 4: a video and a 3D view are not for the driver.
-                Drive.isMoving() -> Message(PARK_TITLE, PARK_WHY)
+                // Rule 4: a video and a 3D view are not for the driver. With the editor open the
+                // page stays as it is (paused, under the editor's park cover), so stopping brings
+                // back the same moment and view, and nothing is built anew (D182).
+                Drive.isMoving() && !adjusting -> Message(PARK_TITLE, PARK_WHY)
                 uri == null -> ChooseVideo()
                 else -> RealityBody(
                     uri, full,
