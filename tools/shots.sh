@@ -279,11 +279,17 @@ for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
       # Saving switches to the 3D view, which can take the phone emulator itself down: the saved
       # settings are read back on the car unit's size only.
       if [ "$KIND" = car853 ]; then
+        # The device log is kept as it comes: should the emulator die drawing the 3D view, it is all there is.
+        adb logcat -v time > /tmp/save-logcat.txt 2>&1 &
+        LOG_PID=$!
         tap "Save and use" && sleep 2
+        echo "after Save: $(timeout 10 adb shell echo device answers 2>&1)"
         timeout 30 adb shell am force-stop $PKG
         timeout 60 adb shell am start -W -n "$ACT" --es shot_screen REALITY --es shot_footage shot/footage.mp4 --ez shot_align true > /dev/null || echo "am start did not return"
         sleep 25
         tap "Right" && sleep 4 && grab 55-reality-align-reopened
+        kill "$LOG_PID" 2>/dev/null || true
+        grep -E "Kite|FATAL|AndroidRuntime|DEBUG  |libc  |EGL|GLES|emuglGLES|lowmemory|ANR in" /tmp/save-logcat.txt | grep -v "Colour matching" | tail -n 80
       fi
       echo "--- editor log"; timeout 15 adb logcat -d -s Kite/align:I | tail -n 60
       timeout 15 adb logcat -d -s Kite/reality:I | tail -n 20
