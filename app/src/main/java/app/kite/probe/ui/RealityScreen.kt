@@ -116,7 +116,7 @@ fun RealityScreen(onBack: () -> Unit) {
     var alignment by remember { mutableStateOf(store.load()) }
     var adjusting by rememberSaveable { mutableStateOf(false) }
     var showPlaced by remember { mutableIntStateOf(0) }
-    if (Drive.isMoving() || uri == null) adjusting = false
+    if (uri == null) adjusting = false
     val shotAlign = ScreenshotHook.alignEditor
     LaunchedEffect(shotAlign) { shotAlign?.let { adjusting = it; ScreenshotHook.alignEditor = null } }
     Scaffold(
@@ -130,7 +130,7 @@ fun RealityScreen(onBack: () -> Unit) {
         Box(Modifier.fillMaxSize().padding(if (full) androidx.compose.foundation.layout.PaddingValues() else padding), contentAlignment = Alignment.TopCenter) {
             when {
                 // Rule 4: a video and a 3D view are not for the driver.
-                Drive.isMoving() -> Message("Park to use the reality view", "It plays a video and a 3D view, so it waits until the car stands still.")
+                Drive.isMoving() -> Message(PARK_TITLE, PARK_WHY)
                 uri == null -> ChooseVideo()
                 else -> RealityBody(
                     uri, full,
@@ -152,6 +152,30 @@ fun RealityScreen(onBack: () -> Unit) {
             adjusting = false
             alignment = store.load()
             if (saved) showPlaced++
+        }
+        // Rule 4: while the car moves the editor is covered, not closed, so nothing placed is lost (D182).
+        if (Drive.isMoving()) ParkCover(onBack)
+    }
+}
+
+private const val PARK_TITLE = "Park to use the reality view"
+private const val PARK_WHY = "It plays a video and a 3D view, so it waits until the car stands still."
+
+/** The park message laid over the editor; Back leaves the page, and the dots wait in their draft. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ParkCover(onBack: () -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Adjust cameras", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+            )
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            Message(PARK_TITLE, "$PARK_WHY Your dots are kept.")
         }
     }
 }

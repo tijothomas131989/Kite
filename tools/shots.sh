@@ -268,6 +268,14 @@ for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
       tap "Copy" && sleep 3; grab 57b-reality-align-export
       for _ in 1 2 3; do timeout 20 adb shell input swipe $((W - 40)) $((H * 2 / 5)) $((W - 40)) $((H * 9 / 10)) 300; sleep 1; done
       tap "Top view" && sleep 4
+      # A drive seen by GPS covers the editor, and stopping brings it back as it was (D182).
+      if [ "$KIND" = car853 ]; then
+        for i in $(seq 1 14); do timeout 10 adb emu geo fix 19.2600 "$(python3 -c "print(42.4400 + $i * 0.0001)")" 50 8 14 > /dev/null; sleep 1; done
+        grab 57c-reality-align-moving
+        for _ in $(seq 1 8); do timeout 10 adb emu geo fix 19.2600 42.4414 50 8 0 > /dev/null; sleep 1; done
+        grab 57d-reality-align-stopped
+        timeout 15 adb logcat -d -s Kite/drive:I | tail -n 10
+      fi
       # Saving switches to the 3D view, which can take the phone emulator itself down: the saved
       # settings are read back on the car unit's size only.
       if [ "$KIND" = car853 ]; then

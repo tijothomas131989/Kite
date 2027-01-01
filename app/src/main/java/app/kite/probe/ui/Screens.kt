@@ -55,6 +55,7 @@ import app.kite.probe.domain.model.LampKind
 import app.kite.probe.domain.model.ProfileDecision
 import app.kite.probe.domain.model.ScreenLayoutChoice
 import app.kite.probe.domain.model.UiProfile
+import app.kite.probe.domain.usecase.DemoCar
 import app.kite.probe.log.SessionLog
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.ObdState
@@ -360,15 +361,17 @@ private fun SettingsGridPage(
         // The pairing helper sits next to the OBD card.
         add(indexOfFirst { it.title == "OBD-II adapter" } + 1, SettingCard("OBD setup helper", "find, pair and test", Icons.Filled.Search) { onOpen(Screen.OBD_HELPER) })
     }
-    val appCards = listOf(
+    val appCards = listOfNotNull(
         SettingCard("Diagnostics", problemNote, Icons.Filled.Warning) { onOpen(Screen.DIAGNOSTICS) },
         SettingCard("Privacy policy", "works offline", Icons.Filled.Lock) { onOpen(Screen.PRIVACY) },
         SettingCard("Open-source licences", "who built the parts", Icons.AutoMirrored.Filled.List) { onOpen(Screen.LICENCES) },
         SettingCard("Send feedback", "by email", Icons.Filled.Email) { sendFeedback(context) },
         if (ObdManager.isDemo) {
             SettingCard("Demo car", "on · tap to stop", Icons.Filled.PlayArrow, enabled = !moving, valueColor = DashColors.warn) { ObdManager.disconnect() }
-        } else {
+        } else if (DemoCar.OFFERED) {
             SettingCard("Demo car", "sample data, no car needed", Icons.Filled.PlayArrow, enabled = !moving) { ObdManager.connectDemo(context) }
+        } else {
+            null
         },
         SettingCard("Delete all my data", if (deleting) "deleting…" else "asks first", Icons.Filled.Delete, enabled = !moving && !deleting, danger = true) { askDelete = true },
     )
@@ -414,7 +417,7 @@ private fun AppSection(problemNote: String, onOpen: (Screen) -> Unit) {
     AppRow("Send feedback", "by email") { sendFeedback(context) }
     if (ObdManager.isDemo) {
         AppRow("Demo car", "on · tap to stop", enabled = !moving) { ObdManager.disconnect() }
-    } else {
+    } else if (DemoCar.OFFERED) {
         AppRow("Demo car", "sample data, no car needed", enabled = !moving) { ObdManager.connectDemo(context) }
     }
     PlainText("Delete all data removes papers, files you added, expenses, car settings, cars you added, your profile and photo, the family list, downloaded maps, reminders, recordings, logs and report copies. Backup files you saved elsewhere stay.", muted = true)

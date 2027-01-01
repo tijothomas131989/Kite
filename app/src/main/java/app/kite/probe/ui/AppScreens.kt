@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import app.kite.probe.AutoStart
 import app.kite.probe.BuildConfig
 import app.kite.probe.R
+import app.kite.probe.domain.usecase.DemoCar
 import app.kite.probe.export.Exporter
 import app.kite.probe.log.AppLog
 import app.kite.probe.obd.ObdManager
@@ -160,15 +161,17 @@ fun WelcomeScreen() {
                 PlainText("Every permission is optional. You can say no and allow it later from the screen that needs it.", muted = true)
                 if (moving) PlainText("The car is moving. Park first, then continue.")
                 BigButton("Continue", enabled = !moving) { launcher.launch(welcomePermissions()) }
-                OutlinedButton(
-                    onClick = {
-                        WelcomeStore.finish(context)
-                        AutoStart.run(context)
-                        ObdManager.connectDemo(context)
-                    },
-                    enabled = !moving,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                ) { Text("Try the demo car first (no permissions)") }
+                if (DemoCar.OFFERED) {
+                    OutlinedButton(
+                        onClick = {
+                            WelcomeStore.finish(context)
+                            AutoStart.run(context)
+                            ObdManager.connectDemo(context)
+                        },
+                        enabled = !moving,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    ) { Text("Try the demo car first (no permissions)") }
+                }
                 TextButton(onClick = { openLink(context, AppLinks.PRIVACY_URL) }) { Text("Privacy policy") }
             }
         }

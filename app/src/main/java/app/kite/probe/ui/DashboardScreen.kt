@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kite.probe.core.CarPapers
+import app.kite.probe.domain.usecase.DemoCar
 import app.kite.probe.location.GpsMonitor
 import app.kite.probe.obd.ObdManager
 import app.kite.probe.obd.ObdState
@@ -151,7 +152,7 @@ private fun ConnectionBanner(onObd: () -> Unit) {
         }
         ObdManager.state == ObdState.OFF -> Banner("No OBD connection (${ObdManager.statusText.removeSuffix(".")}). Speed comes from GPS only.", DashColors.cold) {
             BannerAction("Connect", onObd)
-            BannerAction("Demo", { ObdManager.connectDemo(context) })
+            if (DemoCar.OFFERED) BannerAction("Demo", { ObdManager.connectDemo(context) })
         }
         ObdManager.state == ObdState.RETRYING || ObdManager.state == ObdState.FAILED -> Banner(ObdManager.statusText, DashColors.warn) {
             BannerAction("Details", onObd)

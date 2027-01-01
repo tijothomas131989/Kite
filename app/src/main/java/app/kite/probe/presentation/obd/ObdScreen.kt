@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.kite.probe.core.Show
+import app.kite.probe.domain.usecase.DemoCar
 import app.kite.probe.domain.usecase.ObdLinkView
 import app.kite.probe.domain.usecase.PidGrid
 import app.kite.probe.presentation.profile.LocalAppContainer
@@ -104,8 +105,10 @@ fun ObdScreen(onBack: () -> Unit, onHelper: () -> Unit = {}, onDashboard: () -> 
                 }
                 extra.usbList.forEach { a -> BigButton("Connect over USB: ${a.label} (${a.ids})") { vm.connectUsb(a) } }
                 extra.usbNote?.let { PlainText(it) }
-                OutlinedButton(onClick = vm::demo, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 4.dp)) {
-                    Text("Use the demo car (simulated, no adapter needed)", fontSize = 16.sp)
+                if (DemoCar.OFFERED) {
+                    OutlinedButton(onClick = vm::demo, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 4.dp)) {
+                        Text("Use the demo car (simulated, no adapter needed)", fontSize = 16.sp)
+                    }
                 }
             } else {
                 if (view.connected) BigButton("Open the car dashboard", onClick = onDashboard)

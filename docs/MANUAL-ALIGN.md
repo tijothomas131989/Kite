@@ -40,6 +40,11 @@ could not be moved up on the left camera; the outline covered only a small part 
 - **Reach:** a dot can go wherever the lens still sees what it holds, also past the old edge of the
   picture. In Fisheye view a camera ends at its own height.
 
+## While the car moves
+
+The park message covers the editor (rule 4). The editor is not closed: when the car stands
+again it is as it was, and the dots are also kept as a draft on the device.
+
 ## Where to put dots
 
 A dot moves a piece of the picture, and a piece of picture is a line of sight, not a place. It is
