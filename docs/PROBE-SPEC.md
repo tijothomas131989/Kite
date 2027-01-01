@@ -67,6 +67,7 @@ One session folder with these files, all timestamped with both the monotonic clo
 - [x] Settings → Diagnostics shows the numbers and charts behind the records and shares, saves or copies them as a report (D173), compact with four cards to a row (D177).
 - [x] Reality view → Adjust cameras places each camera by hand with dots, shown as the 3D views paint it, with the joins and each camera's outline (D168–D180). *(Checked on the emulator; still to confirm on the car unit.)*
 - [x] Adjust cameras saves each dot by itself, and plays the result beside the editing view with no dots (D184, D185). *(Checked on the emulator; still to confirm on the car unit.)*
+- [x] The four cameras meet in one colour in the 3D views and in Adjust cameras: each matched to the others, and each seam shaded by distance from the car (D187, D190, D191). *(Checked on the emulator; still to confirm on the car unit.)*
 - [x] Car check: one button runs every automatic test and builds the report; a test that closes the app is named at the next start.
 - Keep memory flat: write through buffered streams and reuse buffers. No per-sample object churn in the logging loops.
 
