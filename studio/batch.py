@@ -104,6 +104,7 @@ def main(argv=None, run=run_studio, clock=time.time):
     ap.add_argument("--seconds", type=float, default=15.0, help="how much of each video to build")
     ap.add_argument("--out", default="out")
     ap.add_argument("--hours", type=float, default=11.0, help="Kaggle stops a run at 12")
+    ap.add_argument("--cameras", choices=("fitted", "measured"), default="fitted", help="passed on to run.py")
     args = ap.parse_args(argv)
 
     os.makedirs(args.out, exist_ok=True)
@@ -144,7 +145,8 @@ def main(argv=None, run=run_studio, clock=time.time):
         shutil.rmtree(out, ignore_errors=True)
         print(f"=== {label}: {', '.join(os.path.basename(f) for f in files)}, from second {start:g}", flush=True)
         began = clock()
-        code = run([sys.executable, RUN, *files, "--start", f"{start:g}", "--seconds", f"{long:g}", "--out", out])
+        # the Adjust cameras export, if one was uploaded with the videos, is found under the same folder
+        code = run([sys.executable, RUN, *files, "--start", f"{start:g}", "--seconds", f"{long:g}", "--align", args.root, "--cameras", args.cameras, "--out", out])
         longest = max(longest, clock() - began)
         shutil.rmtree(os.path.join(out, "work"), ignore_errors=True)  # large, and left behind by a failure
         results = os.path.join(out, "results.zip")

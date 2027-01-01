@@ -20,7 +20,7 @@ sys.path.insert(0, HERE)
 
 import batch  # noqa: E402
 import slow_raster  # noqa: E402
-from kite_studio import colour, frames, movers, poses, report, rig, things, train  # noqa: E402
+from kite_studio import align, colour, frames, movers, poses, report, rig, things, train  # noqa: E402
 
 KOTLIN = os.path.join(HERE, "..", "..", "app", "src", "main", "java", "app", "kite", "probe", "domain", "usecase", "QuadRig.kt")
 
@@ -47,6 +47,99 @@ class CalibrationTest(unittest.TestCase):
         for name, direction in want.items():
             d, _, _ = rig.basis(cameras[name]["yaw_left_deg"], cameras[name]["pitch_down_deg"])
             self.assertGreater(float(d[:2] @ direction), 0.3, name)
+
+
+def painted(calibration, road, seed=0):
+    """A quad frame of what these cameras see of a flat road painted with `road`, 1 cm a pixel."""
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    for cam in calibration["cameras"]:
+        u, v = np.meshgrid(np.arange(640) + 0.5, np.arange(360) + 0.5)
+        ray = rig.rays(calibration, cam, u, v)
+        far = cam["position"][2] / np.maximum(-ray[..., 2], 0.02)
+        x = cam["position"][0] + ray[..., 0] * far
+        y = cam["position"][1] + ray[..., 1] * far
+        col, row = [((v / 0.01 + road.shape[0] / 2) % road.shape[0]).astype(np.float32) for v in (x, y)]
+        seen = cv2.remap(road, col, row, cv2.INTER_LINEAR)
+        seen[ray[..., 2] > -0.02] = 128
+        ox, oy = cam["quarter"]
+        frame[oy : oy + 360, ox : ox + 640] = seen
+    return frame
+
+
+class AlignTest(unittest.TestCase):
+    # What the app's own code reads for the dots of app_alignment.json: camera, a place round the
+    # car (x right, y ahead, z up), the pixel of the quad picture it paints that place with.
+    APP = [
+        (0, -5.1, 4.95, 0.0, 141.3367, 158.9951),
+        (0, -1.7, 3.75, 0.9, 192.8568, 99.8592),
+        (0, 1.7, 4.2, 0.9, 463.9312, 109.0918),
+        (0, 5.1, 3.15, 0.0, 582.2656, 182.4378),
+        (1, -5.1, -3.0, 0.0, 1231.4839, 225.9963),
+        (1, -1.36, -4.8, 0.9, 1064.4629, 109.6796),
+        (1, 2.04, -4.65, 0.0, 859.1618, 157.5553),
+        (1, 5.1, -4.2, 0.0, 764.7467, 159.4812),
+        (2, -5.1, -3.0, 0.0, 141.3317, 452.9126),
+        (2, -3.57, -0.75, 0.0, 190.0192, 463.5125),
+        (2, -2.04, 1.5, 0.0, 362.7334, 523.6716),
+        (2, 0.85, 4.35, 0.0, 566.1337, 679.6818),
+        (3, -0.51, 4.8, 0.0, 673.59, 596.1585),
+        (3, 2.04, -5.25, 0.0, 1222.4626, 582.1166),
+        (3, 3.57, -1.05, 0.0, 1099.6326, 482.245),
+        (3, 5.1, 3.15, 0.0, 880.8273, 410.2744),
+    ]
+
+    def test_the_owners_dots_are_read_as_the_app_reads_them(self):
+        calibration = rig.load()
+        name, data = align.find(os.path.join(HERE, "app_alignment.json"))
+        dotted, moved, notes = align.dots(calibration, data)
+        self.assertEqual((["front", "rear", "left", "right"], []), (moved, notes))
+        for index, x, y, z, u, v in self.APP:
+            px, py, _, _ = rig.project(dotted, dotted["cameras"][index], np.array([[y, -x, z]]))
+            self.assertAlmostEqual(u, float(px[0]), delta=0.1)
+            self.assertAlmostEqual(v, float(py[0]), delta=0.1)
+
+    def test_dots_left_where_they_start_change_nothing(self):
+        start = {key: {n: " ".join(f"{x},{y}" for x, y in q) for n, q in zip(align.NAMES, align.START)} for key in ("corrected", "fisheye")}
+        _, moved, notes = align.dots(rig.load(), {"format": 2, **start})
+        self.assertEqual(([], []), (moved, notes))
+
+    def test_a_pixel_and_its_direction_are_one_with_every_correction(self):
+        calibration = rig.load()
+        _, data = align.find(HERE)
+        dotted, _, _ = align.dots(calibration, data)
+        params = np.tile([0.02, -0.01, 0.015, 0.02], 4)
+        both = align.moved_by(dotted, params)
+        u, v = np.meshgrid(np.linspace(200, 440, 5), np.linspace(190, 300, 4))
+        for cam in both["cameras"]:
+            points = np.array(cam["position"]) + rig.rays(both, cam, u, v) * 4.0
+            px, py, _, _ = rig.project(both, cam, points)
+            np.testing.assert_allclose(px - cam["quarter"][0], u, atol=0.05)
+            np.testing.assert_allclose(py - cam["quarter"][1], v, atol=0.05)
+
+    def test_a_camera_that_has_turned_is_brought_back_by_the_road(self):
+        rng = np.random.default_rng(1)
+        road = cv2.GaussianBlur(rng.integers(0, 255, (2400, 2400), np.uint8), (0, 0), 2.5)
+        road = cv2.cvtColor(cv2.normalize(road, None, 0, 255, cv2.NORM_MINMAX), cv2.COLOR_GRAY2BGR)
+        calibration = rig.load()
+        really = np.zeros(16)
+        really[2 * 4 + 2] = np.radians(2.0)  # the left camera sits 2 degrees round from its figures
+        truth = align.moved_by(calibration, really)
+        kept = [(n, painted(truth, np.roll(road, n * 37, axis=1))) for n in range(12)]
+        chosen, report = align.correct(calibration, kept, log=lambda _: None)
+        gaps = report["road_apart_cm"]
+        self.assertGreater(gaps["as measured"], 5.0)
+        self.assertLess(gaps["as measured, corrected"], 2.0)
+        self.assertEqual("as measured, corrected", report["using"])
+        left, report = align.correct(calibration, kept, log=lambda _: None, fit=False)
+        self.assertEqual("as measured", report["using"])
+        self.assertNotIn("turn", left["cameras"][2])
+
+    def test_a_road_with_nothing_to_see_moves_no_camera(self):
+        calibration = rig.load()
+        flat = [(n, np.full((720, 1280, 3), 120, np.uint8)) for n in range(4)]
+        chosen, report = align.correct(calibration, flat, log=lambda _: None)
+        self.assertFalse(report["road_checked"])
+        self.assertNotIn("turn", chosen["cameras"][0])
 
 
 class ViewsTest(unittest.TestCase):
@@ -413,6 +506,31 @@ class ThingsTest(unittest.TestCase):
         self.assertGreater(y, things.OUR_HALF_WIDTH + things.SIZES["car"][1] / 2)
         self.assertAlmostEqual(x, 10, delta=0.4)
         self.assertAlmostEqual(heading, 0.0)
+
+    def test_only_a_surely_parked_vehicle_is_built_from_the_pictures(self):
+        path = driving(40)
+        found = {}
+        for f in sorted(path):
+            parked, walker = seen_at(path, f, (12, 4)), seen_at(path, f, (8 + 0.1 * f, -3), "person")
+            parked.view, parked.box = "front_l", (10.0, 10.0, 60.0, 40.0)
+            walker.view, walker.box = "front_r", (70.0, 10.0, 90.0, 60.0)
+            found[f] = [parked, walker]
+        got = things.build(found, path)
+        self.assertEqual({"car": True, "person": False}, {t.kind: t.parked for t in got})
+        shown = things.parked_boxes(got)
+        self.assertEqual({("front_l", f) for f in path}, set(shown))
+        # its boxes are learned from again, but not where another thing stands before it
+        detections = {("front_l", 0): [(10.0, 10.0, 60.0, 40.0, 0.9, 2), (40.0, 10.0, 55.0, 70.0, 0.9, 0)]}
+        hidden = {key: movers.cover((336, 448), boxes) for key, boxes in detections.items()}
+        after = movers.unhide(hidden, detections, shown)[("front_l", 0)]
+        self.assertFalse(after[20, 20])
+        self.assertTrue(after[20, 45])
+
+    def test_a_car_barely_passed_stays_a_stand_in(self):
+        path = driving(3)
+        (car,) = things.build({f: [seen_at(path, f, (6, 4))] for f in sorted(path)}, path)
+        self.assertTrue(car.still)
+        self.assertFalse(car.parked)
 
     def test_the_shapes_have_the_size_of_their_kind(self):
         for kind, (length, width, height) in things.SIZES.items():

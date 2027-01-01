@@ -189,11 +189,7 @@ def seam_field(rig):
     out = []
     for index, cam in enumerate(rig["cameras"]):
         gx, gy = np.meshgrid(np.arange(qw) + 0.5 - cam["centre"][0], cam["centre"][1] - np.arange(qh) - 0.5)
-        theta = np.minimum(np.hypot(gx, gy) / cam["focal"], rig["max_theta"])
-        phi = np.arctan2(gy, gx)
-        d, r, u = rigs.basis(cam["yaw_left_deg"], cam["pitch_down_deg"], cam["roll_deg"])
-        ray = np.sin(theta)[..., None] * (np.cos(phi)[..., None] * r + np.sin(phi)[..., None] * u)
-        ray = ray + np.cos(theta)[..., None] * d
+        ray = rigs.rays(rig, cam, gx + cam["centre"][0], cam["centre"][1] - gy)
         # where the ray meets the road; what is level or above it counts as far away
         down = ray[..., 2] < -0.02
         flat = np.maximum(np.linalg.norm(ray[..., :2], axis=-1), 1e-6)

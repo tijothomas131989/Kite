@@ -13,6 +13,8 @@ import threading
 import time
 import zipfile
 
+import cv2
+import numpy as np
 import torch
 
 # gsplat builds its renderer with 10 compilers at once unless told otherwise; use one a core.
@@ -21,7 +23,7 @@ os.environ.setdefault("MAX_JOBS", str(min(os.cpu_count() or 2, 4)))
 os.environ["TERM"] = "dumb"
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kite_studio import colour, frames, movers, poses, report, rig, things, train  # noqa: E402
+from kite_studio import align, colour, frames, movers, poses, report, rig, things, train  # noqa: E402
 
 
 def build_renderer(log, every=60):
@@ -54,6 +56,9 @@ def main(argv=None, render=train.gsplat_render, device=None):
     ap.add_argument("--start", type=float, default=0.0, help="begin this many seconds into the drive")
     ap.add_argument("--keep-moving", action="store_true", help="do not leave out people, vehicles and animals")
     ap.add_argument("--seconds", type=float, help="use only this much of it; all of it when left out")
+    ap.add_argument("--align", help="the Adjust cameras export from the app, or a folder that holds it")
+    ap.add_argument("--cameras", choices=("fitted", "measured"), default="fitted",
+                    help="fitted: correct each camera's angles from the road; measured: leave them")
     args = ap.parse_args(argv)
 
     if device is None:
@@ -87,12 +92,19 @@ def main(argv=None, render=train.gsplat_render, device=None):
         log(f"only part of the drive: from second {args.start:g}, " + (f"{args.seconds:g} seconds" if args.seconds else "to the end"))
     kept = frames.select(files, step=args.move, limit=args.moments, start=args.start, seconds=args.seconds)
     log(f"{len(kept)} moments where the car had moved")
-    # First, so that everything after sees the four cameras as one.
+    # First, where the cameras really look: everything after is built on it.
+    measured = calibration
+    calibration, cameras = align.correct(calibration, kept, path=args.align, log=log, fit=args.cameras == "fitted")
+    middle = kept[len(kept) // 2][1]
+    joins = [align.seen_from_above(c, middle) for c in (measured, calibration)]
+    cv2.imwrite(os.path.join(args.out, "joins.jpg"), np.hstack([joins[0], np.full((len(joins[0]), 12, 3), 255, np.uint8), joins[1]]))
+    # Then the colour, so that everything after sees the four cameras as one.
     kept, calibration, colour_gains = colour.match(calibration, kept, log=log)
     views = rig.make_views(calibration)
-    hidden, hidden_share, sighted = {}, 0.0, {}
+    hidden, hidden_share, sighted, detections = {}, 0.0, {}, {}
 
     def seen(view, number, picture, boxes):
+        detections[(view.name, number)] = boxes
         sighted.setdefault(number, []).extend(things.sight(view, number, picture, boxes, movers.KINDS))
 
     if not args.keep_moving:
@@ -102,7 +114,11 @@ def main(argv=None, render=train.gsplat_render, device=None):
     scene = poses.spaced(poses.solve(work, views, kept, log=log, hidden=hidden))
     log(f"pictures used from {scene.report['moments_used']} moments, at least 0.6 m apart")
     around = things.build(sighted, scene.car_path)
-    log("placed as solid shapes: " + (", ".join(f"{n} x {k}" for k, n in things.counts(around).items()) or "nothing"))
+    log("found: " + (", ".join(f"{n} x {k}" for k, n in things.counts(around).items()) or "nothing"))
+    # What surely stayed parked is built from the pictures, paint and shape; the rest are stand-ins.
+    hidden = movers.unhide(hidden, detections, things.parked_boxes(around))
+    stand_ins = [t for t in around if not t.parked]
+    log(f"{len(around) - len(stand_ins)} parked vehicle(s) built from the real pictures, {len(stand_ins)} thing(s) drawn as stand-ins")
 
     learn, test = train.load_samples(scene, views, kept, device, hidden)
     settings = train.Settings.for_drive(len(learn), scene.report["path_length_m"], args.steps)
@@ -115,21 +131,21 @@ def main(argv=None, render=train.gsplat_render, device=None):
 
     log("comparing with the pictures it never saw")
     numbers = report.compare(trainer, test, args.out)
-    numbers.update({"splats": len(trainer.params["means"]), "steps": settings.steps, "left_out_percent": round(100 * hidden_share, 1), "colour_gains": colour_gains, "things": things.counts(around), "camera_path": scene.report})
+    numbers.update({"splats": len(trainer.params["means"]), "steps": settings.steps, "left_out_percent": round(100 * hidden_share, 1), "colour_gains": colour_gains, "cameras": cameras, "things": things.counts(around), "parked_from_pictures": len(around) - len(stand_ins), "camera_path": scene.report})
     report.save_ply(trainer.params, os.path.join(args.out, "splats.ply"))
     log("making the videos")
     report.replay(trainer, scene, views, kept, args.out)
-    report.fly_through(trainer, scene, args.out, objects=around)
-    report.chase(trainer, scene, calibration["body"], args.out, objects=around)
-    report.around(trainer, scene, kept, calibration, args.out, objects=around)
-    report.road_from_above(trainer, scene, args.out, objects=around)
+    report.fly_through(trainer, scene, args.out, objects=stand_ins)
+    report.chase(trainer, scene, calibration["body"], args.out, objects=stand_ins)
+    report.around(trainer, scene, kept, calibration, args.out, objects=stand_ins)
+    report.road_from_above(trainer, scene, args.out, objects=stand_ins)
     numbers["minutes"] = round((time.time() - started) / 60, 1)
     report.write(os.path.join(args.out, "report.json"), numbers)
     shutil.rmtree(work, ignore_errors=True)
     log("done")
     # One small file to fetch on a phone: everything but the splats.
     with zipfile.ZipFile(os.path.join(args.out, "results.zip"), "w") as z:
-        for name in ("compare.jpg", "road.jpg", "report.json", "log.txt", "replay.mp4", "free.mp4", "car.mp4", "around.mp4"):
+        for name in ("compare.jpg", "road.jpg", "joins.jpg", "report.json", "log.txt", "replay.mp4", "free.mp4", "car.mp4", "around.mp4"):
             z.write(os.path.join(args.out, name), name)
     print(json.dumps(numbers, indent=1))
     return numbers

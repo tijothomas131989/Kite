@@ -32,22 +32,66 @@ def basis(yaw_left_deg, pitch_down_deg, roll_deg=0.0):
     return d, right * np.cos(r) + up * np.sin(r), up * np.cos(r) - right * np.sin(r)
 
 
+# How far outside a camera's picture the dots' bend reaches, as in the app (PinWarp).
+BEND_REACH = 240.0
+
+
+def bend(cam, x, y):
+    """How far the owner's dots move the place read at pixel (x, y) of a camera's picture (D175)."""
+    px, py, wx, wy = cam["bend"]
+    r = np.hypot(np.asarray(x)[..., None] - px, np.asarray(y)[..., None] - py) / BEND_REACH
+    f = np.where(r < 1.0, (1.0 - np.minimum(r, 1.0)) ** 4 * (4.0 * r + 1.0), 0.0)
+    return f @ wx, f @ wy
+
+
 def project(rig, cam, points):
     """Car-frame points (..., 3) to pixels in the 1280x720 frame.
 
-    Returns u, v, the angle off the lens axis, and where the pixel is usable.
+    Returns u, v, the angle off the lens axis, and where the pixel is usable. A camera may carry
+    corrections (align.py): "turn", a small turn of the whole camera; "warp", the owner's corner
+    dots; "bend", the dots added inside its picture.
     """
     d, r, u = basis(cam["yaw_left_deg"], cam["pitch_down_deg"], cam["roll_deg"])
     v = points - np.array(cam["position"])
+    if "turn" in cam:
+        v = v @ cam["turn"]  # the turn undone, point by point
+    if "warp" in cam:
+        v = v @ cam["warp"].T
     a, b, z = v @ r, v @ u, v @ d
     theta = np.arctan2(np.hypot(a, b), z)
     phi = np.arctan2(b, a)
     radius = cam["focal"] * theta
     x = cam["centre"][0] + radius * np.cos(phi)
     y = cam["centre"][1] - radius * np.sin(phi)
+    if "bend" in cam:
+        sx, sy = bend(cam, x, y)
+        x, y = x + sx, y + sy
     qw, qh = rig["quarter"]
     ok = (theta < rig["max_theta"]) & (x >= 1) & (x < qw - 2) & (y >= 1) & (y < qh - 2) & (radius < rig["max_radius"])
     return x + cam["quarter"][0], y + cam["quarter"][1], theta, ok
+
+
+def rays(rig, cam, x, y):
+    """project the other way round: unit car-frame directions of pixels (x, y) of a camera's own
+    640x360 picture."""
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    if "bend" in cam:
+        px, py = x, y
+        for _ in range(12):  # where p + bend(p) is the pixel asked about
+            sx, sy = bend(cam, px, py)
+            px, py = x - sx, y - sy
+        x, y = px, py
+    ex, ey = x - cam["centre"][0], cam["centre"][1] - y
+    radius = np.maximum(np.hypot(ex, ey), 1e-9)
+    theta = np.minimum(radius / cam["focal"], rig["max_theta"])
+    d, r, u = basis(cam["yaw_left_deg"], cam["pitch_down_deg"], cam["roll_deg"])
+    out = (np.sin(theta) * ex / radius)[..., None] * r + (np.sin(theta) * ey / radius)[..., None] * u
+    out = out + np.cos(theta)[..., None] * d
+    if "warp" in cam:
+        out = out @ np.linalg.inv(cam["warp"]).T
+    if "turn" in cam:
+        out = out @ cam["turn"].T
+    return out / np.linalg.norm(out, axis=-1, keepdims=True)
 
 
 def behind_body(rig, cam, points):

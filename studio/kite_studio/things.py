@@ -2,8 +2,11 @@
 
 The still world is built without them (movers.py), so they leave no smears in it. Here each one
 the detector found is put on the road where the foot of its box meets it, followed from moment to
-moment, given the size its kind has, and painted with the colour the camera saw. It is a
-stand-in, not a likeness: four fixed cameras never see its far side.
+moment, given the size and build its kind has, and painted with the colours the camera saw. It is
+a stand-in, not a likeness: four fixed cameras never see its far side.
+
+Vehicles that surely stayed where they were are not stand-ins: run.py builds them into the world
+from the real pictures (parked_boxes), which the cameras take of them from three sides.
 """
 
 import math
@@ -44,6 +47,10 @@ class Seen:
     colour: tuple  # BGR
     cut: bool  # its foot is below the picture, so it is really nearer than it looks
     camera: str = ""
+    lower: tuple = None  # a person's legs have their own colour
+    view: str = ""
+    box: tuple = ()  # x0, y0, x1, y1 in that view
+    also: list = field(default_factory=list)  # the same thing in other views at the same moment
 
 
 @dataclass
@@ -52,6 +59,9 @@ class Thing:
     colour: tuple
     still: bool
     poses: dict = field(default_factory=dict)  # frame -> (x, y, z of the road, heading), world
+    lower: tuple = None
+    parked: bool = False  # surely stayed put: can be built from the pictures
+    boxes: list = field(default_factory=list)  # (view, frame, box) of every sighting of it
 
 
 def ground_spot(view, u, v):
@@ -80,11 +90,16 @@ def sight(view, number, picture, boxes, names):
         # the foot is its near side: the middle of it is half its width further on
         away = at - view.position[:2]
         at = at + away / max(np.linalg.norm(away), 1e-6) * SIZES[name][1] / 2
-        w, h = right - left, bottom - top
-        middle = picture[top + h * 3 // 10 : bottom - h * 3 // 10, left + w * 3 // 10 : right - w * 3 // 10]
-        colour = tuple(int(c) for c in np.median(middle.reshape(-1, 3), 0))
         cut = y1 >= rigs.VIEW_H - 3
-        out.append(Seen(number, name, at, float(score), colour, cut, view.camera))
+        w, h = right - left, bottom - top
+
+        def middle(above, below):
+            piece = picture[top + int(h * above) : top + max(int(h * below), int(h * above) + 1), left + w * 3 // 10 : right - w * 3 // 10]
+            return tuple(int(c) for c in np.median(piece.reshape(-1, 3), 0))
+
+        person = name == "person"
+        colour = middle(0.22, 0.48) if person else middle(0.3, 0.7)
+        out.append(Seen(number, name, at, float(score), colour, cut, view.camera, middle(0.58, 0.85) if person else None, view.name, (x0, y0, x1, y1)))
     return out
 
 
@@ -105,8 +120,12 @@ def once(seen):
     """One moment's sightings with each thing once: two views often see the same one."""
     kept = []
     for s in sorted(seen, key=lambda s: (s.cut, np.linalg.norm(s.at), -s.score)):  # the nearer is judged better
-        if not any(_same(k, s) for k in kept):
+        same = next((k for k in kept if _same(k, s)), None)
+        if same is None:
+            s.also = []
             kept.append(s)
+        else:
+            same.also.append(s)
     return kept
 
 
@@ -156,7 +175,7 @@ def _follow(moments):
     return done + open_tracks
 
 
-def _standing_spot_fits(track, xy, seen):
+def _standing_spot_fits(track, xy, seen, bearing=5.0):
     """Could it have stood on one spot all along? Then some point lies in the direction of every
     sighting, about as far off as each one put it.
 
@@ -180,7 +199,7 @@ def _standing_spot_fits(track, xy, seen):
     far = np.maximum(np.linalg.norm(to, axis=1), 1e-6)
     off = np.degrees(np.arccos(np.clip((to * np.array(ways)).sum(1) / far, -1, 1)))
     wrong = np.abs(np.log(far / np.array([max(track[i][5], 1e-6) for i in seen])))
-    return np.median(off) < 5.0 and np.median(wrong) < 0.3
+    return np.median(off) < bearing and np.median(wrong) < 0.3
 
 
 def _moves(kind, track, xy, best):
@@ -218,13 +237,17 @@ def _thing(track):
     whole = np.array([not e[4].cut for e in track])
     near = ranges <= np.percentile(ranges, 60) + 2.0
     best = [i for i in range(len(track)) if near[i] and whole[i]] or [i for i in range(len(track)) if near[i]]
-    thing = Thing(kind, colour, not _moves(kind, track, xy, best))
+    lows = [e[4].lower for e in track if e[4].lower is not None]
+    lower = tuple(int(c) for c in np.median(lows, 0)) if lows else None
+    thing = Thing(kind, colour, not _moves(kind, track, xy, best), lower=lower)
     if thing.still:
         closest = sorted(best, key=lambda i: ranges[i])[: max(3, len(best) // 3)]
         at = np.median(xy[closest], 0)
         heading = track[min(closest)][3]  # build() turns it the way the road runs beside it
         for frame in frames:
             thing.poses[frame] = (float(at[0]), float(at[1]), float(np.median(z)), heading)
+        thing.parked = _surely_parked(kind, track, xy, best)
+        thing.boxes = [(s.view, s.frame, tuple(float(v) for v in s.box[:4])) for e in track for s in (e[4], *e[4].also) if s.box != ()]
         return thing
     window = 6
     smooth = np.array([
@@ -237,6 +260,34 @@ def _thing(track):
             heading = math.atan2(b[1] - a[1], b[0] - a[0])
         thing.poses[frame] = (float(smooth[n][0]), float(smooth[n][1]), float(z[n]), heading)
     return thing
+
+
+def _surely_parked(kind, track, xy, best):
+    """A vehicle we went past, near, for a while, that one spot explains: only such a one is built
+    from the pictures. A doubt leaves it a stand-in, since a moving one would smear the world."""
+    if group(kind) not in ("vehicle", "two"):
+        return False
+    best = [i for i in best if track[i][5] <= JUDGE]
+    if len(best) < 5 or (track[best[-1]][0] - track[best[0]][0]) / FPS < 1.0:
+        return False
+    cars = []
+    for i in best:
+        _, world, _, heading, sighting, _ = track[i]
+        turn = np.array([[math.cos(heading), -math.sin(heading)], [math.sin(heading), math.cos(heading)]])
+        cars.append(world - turn @ sighting.at)
+    # We went far enough for a moving one to show itself. The middle of a big car seen from close
+    # by is a few degrees uncertain.
+    return float(np.linalg.norm(np.ptp(cars, 0))) >= 2.0 and _standing_spot_fits(track, xy, best, bearing=7.0)
+
+
+def parked_boxes(things):
+    """{(view name, frame number): the boxes there that show a surely parked vehicle}."""
+    out = {}
+    for thing in things:
+        if thing.parked:
+            for view, frame, box in thing.boxes:
+                out.setdefault((view, frame), set()).add(box)
+    return out
 
 
 def _again(t, o):
@@ -284,6 +335,8 @@ def build(found, car_path, least=3):
         if same is None:
             out.append(t)
         else:  # shown through all the moments either was seen
+            same.parked = same.parked or t.parked
+            same.boxes += t.boxes
             pose = next(iter(same.poses.values()))
             same.poses.update({f: pose for f in t.poses if f not in same.poses})
     # Two things cannot be in one place: where a "moving" one sits in a standing one, it was that one.
@@ -297,47 +350,91 @@ def build(found, car_path, least=3):
     return [t for t in out if t.still or len(t.poses) >= least]
 
 
-def _box(x0, x1, y0, y1, z0, z1, colour):
-    """The five seen faces of a box, each lit from above."""
-    low = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)]
-    high = [(x, y, z1) for x, y, _ in low]
-    sides = [([low[i], low[(i + 1) % 4], high[(i + 1) % 4], high[i]], shade) for i, shade in enumerate((0.62, 0.85, 0.74, 0.55))]
-    return [(corners, tuple(int(c * shade) for c in colour), 0.97) for corners, shade in sides + [(high, 1.0)]]
+def _lit(colour, shade):
+    return tuple(int(c * shade) for c in colour)
 
 
-def shape(kind, colour):
-    """The kind's shape in its own frame: x forward, y left, z up from the road."""
-    length, width, height = SIZES[kind]
+def _side(profile, y0, y1, colour, solid=0.97):
+    """A side view (x, z corners, going round) given thickness from y0 to y1: the faces of that
+    solid, each lit by the way it faces."""
+    turn = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(profile, profile[1:] + profile[:1]))
+    if turn < 0:
+        profile = profile[::-1]
+    out = [([(x, y, z) for x, z in profile], _lit(colour, shade), solid) for y, shade in ((y0, 0.62), (y1, 0.8))]
+    for (ax, az), (bx, bz) in zip(profile, profile[1:] + profile[:1]):
+        length = math.hypot(bx - ax, bz - az) or 1.0
+        up, ahead = -(bx - ax) / length, (bz - az) / length  # the outward side of this edge
+        out.append(([(ax, y0, az), (bx, y0, bz), (bx, y1, bz), (ax, y1, az)], _lit(colour, 0.68 + 0.32 * max(up, 0) + 0.08 * ahead), solid))
+    return out
+
+
+def _wheel(x, radius, y0, y1):
+    ring = [(x + radius * math.cos(a), radius + radius * math.sin(a)) for a in np.arange(10) * math.tau / 10 - math.pi / 2]
+    hub = [(x + 0.5 * radius * math.cos(a), radius + 0.5 * radius * math.sin(a)) for a in np.arange(8) * math.tau / 8]
+    outer = y1 if abs(y1) > abs(y0) else y0
+    return _side(ring, y0, y1, (35, 35, 35)) + [([(px, outer * 1.02, pz) for px, pz in hub], (150, 150, 150), 0.97)]
+
+
+def _wheels(x, radius, y, thick=0.22):
+    return [face for at in x for side in (1, -1) for face in _wheel(at, radius, side * (y - thick), side * (y + 0.01))]
+
+
+def shape(kind, colour, lower=None):
+    """The kind's shape in its own frame: x forward, y left, z up from the road. "rider" is a
+    person sitting on a bicycle or motorcycle."""
+    length, width, height = SIZES["person" if kind == "rider" else kind]
     x, y = length / 2, width / 2
-    dark, glass = (30, 30, 30), (95, 75, 55)
-    if kind in ("car", "bus", "truck"):
-        radius = 0.31 if kind == "car" else 0.5
-        wheels = []
-        for wx in (x - 2 * radius, radius * 2 - x):
-            for side in (1, -1):
-                wheels += _box(wx - radius, wx + radius, side * y - 0.2, side * y + 0.02, 0.0, 2 * radius, dark)
-        if kind == "car":
-            return (wheels + _box(-x, x, -y, y, 0.35, 0.95, colour)
-                    + _box(-0.32 * length, 0.14 * length, -y + 0.08, y - 0.08, 0.95, height - 0.08, glass)
-                    + _box(-0.30 * length, 0.08 * length, -y + 0.14, y - 0.14, height - 0.08, height, colour))
-        if kind == "bus":
-            return (wheels + _box(-x, x, -y, y, 0.5, 1.5, colour) + _box(-x + 0.05, x - 0.05, -y, y, 1.5, 2.4, glass)
-                    + _box(-x, x, -y, y, 2.4, height, colour))
-        return wheels + _box(x - 1.7, x, -y, y, 0.6, height - 0.4, colour) + _box(-x, x - 1.9, -y, y, 0.9, height, colour)
+    L, H = length, height
+    dark, glass, skin = (30, 30, 30), (95, 75, 55), (105, 135, 185)
+    red, lamp = (40, 40, 170), (180, 230, 240)
+    if kind == "car":  # a small hatchback: bonnet, sloped screen, short tail
+        body = [(-x, 0.34), (-x, 0.98), (-0.34 * L, 1.02), (0.20 * L, 0.98), (0.44 * L, 0.84), (x, 0.66), (x, 0.34)]
+        cabin = [(-0.46 * L, 1.0), (-0.36 * L, H - 0.08), (0.05 * L, H - 0.08), (0.22 * L, 0.98)]
+        roof = [(-0.36 * L, H - 0.08), (-0.30 * L, H), (0.0, H), (0.05 * L, H - 0.08)]
+        lights = [face for side in (1, -1) for face in (
+            _side([(-x - 0.01, 0.72), (-x - 0.01, 0.94), (-x + 0.03, 0.94), (-x + 0.03, 0.72)], side * (y - 0.32), side * (y - 0.06), red)
+            + _side([(x - 0.04, 0.5), (x - 0.04, 0.66), (x + 0.01, 0.66), (x + 0.01, 0.5)], side * (y - 0.4), side * (y - 0.1), lamp))]
+        return (_side(body, -y, y, colour) + _side(cabin, -y + 0.07, y - 0.07, glass) + _side(roof, -y + 0.1, y - 0.1, colour)
+                + lights + _wheels((-0.31 * L, 0.32 * L), 0.31, y))
+    if kind == "bus":
+        return (_side([(-x, 0.45), (-x, 1.5), (x, 1.5), (x, 0.45)], -y, y, colour)
+                + _side([(-x + 0.05, 1.5), (-x + 0.05, 2.4), (x - 0.15, 2.4), (x - 0.05, 1.5)], -y + 0.03, y - 0.03, glass)
+                + _side([(-x, 2.4), (-x, H), (x - 0.35, H), (x - 0.1, 2.4)], -y, y, colour) + _wheels((-x + 2.0, x - 1.4), 0.5, y))
+    if kind == "truck":
+        cab = [(x - 1.9, 0.6), (x - 1.9, H - 0.4), (x - 0.35, H - 0.4), (x, 1.7), (x, 0.6)]
+        screen = [(x - 0.36, H - 0.55), (x - 0.02, 1.75), (x + 0.02, 1.75), (x - 0.30, H - 0.55)]
+        return (_side(cab, -y, y, colour) + _side(screen, -y + 0.1, y - 0.1, glass)
+                + _side([(-x, 0.9), (-x, H), (x - 2.05, H), (x - 2.05, 0.9)], -y, y, _lit(colour, 0.85))
+                + _wheels((-x + 1.2, x - 1.1), 0.5, y))
     if group(kind) == "two":
-        return (_box(x - 0.55, x, -0.07, 0.07, 0.0, 0.6, dark) + _box(-x, -x + 0.55, -0.07, 0.07, 0.0, 0.6, dark)
-                + _box(-x + 0.25, x - 0.25, -y / 3, y / 3, 0.45, 0.85, colour) + _box(x - 0.45, x - 0.3, -y, y, 0.95, height, dark))
-    if kind == "person":
-        legs = tuple(int(c * 0.55) for c in colour)
-        return (_box(-0.11, 0.11, 0.03, 0.2, 0.0, 0.82, legs) + _box(-0.11, 0.11, -0.2, -0.03, 0.0, 0.82, legs)
-                + _box(-0.14, 0.14, -y, y, 0.82, 1.45, colour) + _box(-0.11, 0.11, -0.11, 0.11, 1.47, height, (110, 140, 185)))
-    legs = []
-    for lx in (x * 0.7, -x * 0.7):
-        for side in (1, -1):
-            legs += _box(lx - 0.07 * length / 2, lx + 0.07 * length / 2, side * y - side * 0.12 * width - 0.07 * width,
-                         side * y - side * 0.12 * width + 0.07 * width, 0.0, 0.45 * height, colour)
-    return (legs + _box(-x * 0.85, x * 0.65, -y, y, 0.45 * height, 0.85 * height, colour)
-            + _box(x * 0.65, x, -y * 0.55, y * 0.55, 0.65 * height, height, colour))
+        radius = 0.32
+        frame = [(-x + radius, radius), (-x + 0.35, 0.82), (0.05, 0.86), (x - 0.55, 0.98), (x - radius, radius), (0.0, 0.34)]
+        tank = [(-0.55, 0.72), (-0.45, 0.86), (0.35, 0.94), (0.5, 0.68), (0.2, 0.42), (-0.15, 0.42)]
+        body = _side(frame, -0.03, 0.03, dark) + (_side(tank, -0.16, 0.16, colour) if kind == "motorcycle" else [])
+        return (_wheel(-x + radius, radius, -0.05, 0.05) + _wheel(x - radius, radius, -0.05, 0.05) + body
+                + _side([(x - 0.5, 0.98), (x - 0.5, height - 0.05), (x - 0.42, height - 0.05), (x - 0.42, 0.98)], -y, y, dark))
+    if kind in ("person", "rider"):
+        legs = lower or _lit(colour, 0.55)
+        head = [(0.11 * math.cos(a), 0.12 * math.sin(a)) for a in np.arange(8) * math.tau / 8]
+        if kind == "rider":
+            seat = [(-0.35, 0.8), (-0.15, 0.94), (0.28, 0.8), (0.3, 0.35), (0.16, 0.35), (0.12, 0.66), (-0.3, 0.66)]
+            torso = [(-0.32, 0.86), (-0.12, 1.42), (0.14, 1.4), (-0.06, 0.86)]
+            return (_side(seat, -0.2, -0.06, legs) + _side(seat, 0.06, 0.2, legs) + _side(torso, -0.21, 0.21, colour)
+                    + _side([(px + 0.05, pz + 1.56) for px, pz in head], -0.1, 0.1, skin))
+        leg = [(-0.08, 0.0), (-0.07, 0.86), (0.07, 0.86), (0.08, 0.07), (0.15, 0.0)]
+        torso = [(-0.11, 0.84), (-0.13, 1.44), (0.11, 1.44), (0.10, 0.84)]
+        arms = [(-0.05, 0.82), (-0.07, 1.42), (0.05, 1.42), (0.05, 0.82)]
+        return (_side(leg, 0.03, 0.18, legs) + _side(leg, -0.18, -0.03, legs) + _side(torso, -y + 0.07, y - 0.07, colour)
+                + _side(arms, y - 0.07, y + 0.02, _lit(colour, 0.9)) + _side(arms, -y - 0.02, -y + 0.07, _lit(colour, 0.9))
+                + _side([(px, pz + H - 0.13) for px, pz in head], -0.1, 0.1, skin))
+    body = [(-0.42 * L, 0.5 * H), (-0.40 * L, 0.82 * H), (0.18 * L, 0.85 * H), (0.32 * L, 0.72 * H), (0.28 * L, 0.46 * H), (-0.3 * L, 0.44 * H)]
+    neck = [(0.18 * L, 0.85 * H), (0.32 * L, H), (0.40 * L, 0.94 * H), (0.32 * L, 0.72 * H)]
+    head = [(0.31 * L, 0.96 * H), (0.36 * L, H), (0.5 * L, 0.82 * H), (0.46 * L, 0.76 * H), (0.34 * L, 0.86 * H)]
+    tail = [(-0.41 * L, 0.80 * H), (-0.5 * L, 0.55 * H), (-0.46 * L, 0.53 * H), (-0.39 * L, 0.72 * H)]
+    legs = [face for lx in (0.22 * L, -0.34 * L) for side in (1, -1) for face in _side(
+        [(lx - 0.035 * L, 0.0), (lx - 0.045 * L, 0.52 * H), (lx + 0.055 * L, 0.52 * H), (lx + 0.035 * L, 0.0)],
+        side * (y * 0.45), side * (y * 0.85), _lit(colour, 0.85))]
+    return legs + _side(body, -y, y, colour) + _side(neck, -y * 0.4, y * 0.4, colour) + _side(head, -y * 0.5, y * 0.5, colour) + _side(tail, -y * 0.1, y * 0.1, colour)
 
 
 def faces(things, frame, around=None, reach=30.0):
@@ -353,7 +450,15 @@ def faces(things, frame, around=None, reach=30.0):
         if around is not None and math.hypot(x - around[0], y - around[1]) > reach:
             continue
         c, s = math.cos(heading), math.sin(heading)
-        for corners, colour, solid in shape(thing.kind, thing.colour):
+        kind = thing.kind
+        # someone on a motorcycle or bicycle sits on it
+        if kind == "person" and any(
+            group(o.kind) == "two" and math.dist(o.poses[min(o.poses, key=lambda f: abs(f - known))][:2], (x, y)) < 1.0
+            and abs(min(o.poses, key=lambda f: abs(f - known)) - known) <= FPS / 2
+            for o in things
+        ):
+            kind = "rider"
+        for corners, colour, solid in shape(kind, thing.colour, thing.lower):
             out.append(([(x + c * px - s * py, y + s * px + c * py, z + pz) for px, py, pz in corners], colour, solid))
     return out
 
