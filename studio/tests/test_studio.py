@@ -405,6 +405,15 @@ class ThingsTest(unittest.TestCase):
         self.assertAlmostEqual(got["person"].poses[30][3], 0.0, delta=0.1)  # walking the way we drive
         self.assertEqual({"car, standing": 1, "person, moving": 1}, things.counts(list(got.values())))
 
+    def test_a_parked_car_is_never_put_on_the_strip_we_drove_through(self):
+        path = driving(40)
+        found = {f: [seen_at(path, f, (10, 0.5))] for f in sorted(path)}
+        (car,) = things.build(found, path)
+        x, y, _, heading = car.poses[0]
+        self.assertGreater(y, things.OUR_HALF_WIDTH + things.SIZES["car"][1] / 2)
+        self.assertAlmostEqual(x, 10, delta=0.4)
+        self.assertAlmostEqual(heading, 0.0)
+
     def test_the_shapes_have_the_size_of_their_kind(self):
         for kind, (length, width, height) in things.SIZES.items():
             points = np.array([p for corners, _, _ in things.shape(kind, (100, 100, 100)) for p in corners])

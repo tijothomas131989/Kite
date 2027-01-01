@@ -15,7 +15,9 @@ from . import rig as rigs
 
 FPS = 25.0  # the car unit's recordings
 REACH = 25.0  # metres: further off, the foot of a box says too little about the distance
-STILL = 2.0  # metres: a thing whose place never spread further than this stands there
+
+JUDGE = 12.0  # metres: further off, a distance is too rough to say that a thing moved
+OUR_HALF_WIDTH = 0.85
 
 # kind: (length, width, height) in metres
 SIZES = {
@@ -122,9 +124,23 @@ def _follow(moments):
         for i, track in enumerate(open_tracks):
             last = track[-1]
             seconds = (frame - last[0]) / FPS
+            # where it should be by now: where it was last, and on at the speed it has shown
+            at, speed = np.median([e[1] for e in track[-3:]], 0), np.zeros(2)
+            earlier = [e for e in track if 0.4 <= (last[0] - e[0]) / FPS <= 1.2]
+            if earlier and len(track) >= 4:
+                speed = (last[1] - earlier[0][1]) / ((last[0] - earlier[0][0]) / FPS)
+                if np.linalg.norm(speed) > 2.0:
+                    at = last[1]
+                else:
+                    speed = np.zeros(2)
+            expected = at + speed * seconds
+            side = float((car[:3, :3].T @ (np.array([*expected, car[2, 3]]) - car[:3, 3]))[1])  # + left of us
             for j, entry in enumerate(here):
-                far = float(np.linalg.norm(entry[1] - last[1]))
-                if group(entry[4].kind) == group(last[4].kind) and far < 1.5 + 0.12 * entry[5] + 10.0 * seconds:
+                far = float(np.linalg.norm(entry[1] - expected))
+                # nothing gets from one side of our car to the other between two looks: two things
+                if side * entry[4].at[1] < 0 and abs(entry[4].at[1] - side) > 2.0:
+                    continue
+                if group(entry[4].kind) == group(last[4].kind) and far < 1.5 + 0.12 * entry[5] + 3.0 * seconds:
                     pairs.append((far, i, j))
         taken_tracks, taken = set(), set()
         for _, i, j in sorted(pairs):
@@ -140,6 +156,54 @@ def _follow(moments):
     return done + open_tracks
 
 
+def _standing_spot_fits(track, xy, seen):
+    """Could it have stood on one spot all along? Then some point lies in the direction of every
+    sighting, about as far off as each one put it.
+
+    A camera tells the direction of a thing far better than its distance, so this is asked first."""
+    rows, right, cars, ways = [], [], [], []
+    for i in seen:
+        frame, world, _, heading, sighting, away = track[i]
+        turn = np.array([[math.cos(heading), -math.sin(heading)], [math.sin(heading), math.cos(heading)]])
+        car = world - turn @ sighting.at
+        way = (world - car) / max(away, 1e-6)
+        across = np.array([-way[1], way[0]]) / max(away, 1.0)
+        rows.append(across)
+        right.append(across @ car)
+        cars.append(car)
+        ways.append(way)
+    # where the directions alone do not settle it (we hardly moved), lean to where it was seen
+    rows.extend(0.05 * np.eye(2))
+    right.extend(0.05 * np.median(xy[seen], 0))
+    spot = np.linalg.lstsq(np.array(rows), np.array(right), rcond=None)[0]
+    to = spot - np.array(cars)
+    far = np.maximum(np.linalg.norm(to, axis=1), 1e-6)
+    off = np.degrees(np.arccos(np.clip((to * np.array(ways)).sum(1) / far, -1, 1)))
+    wrong = np.abs(np.log(far / np.array([max(track[i][5], 1e-6) for i in seen])))
+    return np.median(off) < 5.0 and np.median(wrong) < 0.3
+
+
+def _moves(kind, track, xy, best):
+    """True when it went somewhere: steadily, one way, further than a wrong distance would take it.
+
+    A standing thing's place wobbles by metres (it is half out of a picture, or far), and that must
+    not read as driving. So: how far it got from the first third of the times it was seen well to
+    the last third, and whether it kept going that way, and that no one spot explains it."""
+    best = [i for i in best if track[i][5] <= JUDGE]
+    times = np.array([track[i][0] for i in best]) / FPS
+    if len(best) < 4 or times[-1] - times[0] < 0.8:
+        return False
+    third = len(best) // 3
+    went = np.median(xy[best[-third:]], 0) - np.median(xy[best[:third]], 0)
+    far = float(np.linalg.norm(went))
+    away = float(np.median([track[i][5] for i in best]))
+    big = group(kind) == "vehicle"
+    if far < max(3.0 if big else 1.2, (0.25 if big else 0.15) * away):
+        return False
+    along = (xy[best] - xy[best].mean(0)) @ (went / far)
+    return float(np.corrcoef(times, along)[0, 1]) > 0.8 and not _standing_spot_fits(track, xy, best)
+
+
 def _thing(track):
     votes = {}
     for entry in track:
@@ -149,22 +213,23 @@ def _thing(track):
     frames = [e[0] for e in track]
     xy = np.array([e[1] for e in track])
     z = np.array([e[2] for e in track])
+    # Judged where it was seen well: near, and with its foot in the picture.
+    ranges = np.array([e[5] for e in track])
+    whole = np.array([not e[4].cut for e in track])
+    near = ranges <= np.percentile(ranges, 60) + 2.0
+    best = [i for i in range(len(track)) if near[i] and whole[i]] or [i for i in range(len(track)) if near[i]]
+    thing = Thing(kind, colour, not _moves(kind, track, xy, best))
+    if thing.still:
+        closest = sorted(best, key=lambda i: ranges[i])[: max(3, len(best) // 3)]
+        at = np.median(xy[closest], 0)
+        heading = track[min(closest)][3]  # build() turns it the way the road runs beside it
+        for frame in frames:
+            thing.poses[frame] = (float(at[0]), float(at[1]), float(np.median(z)), heading)
+        return thing
     window = 6
     smooth = np.array([
         np.median(xy[[i for i in range(max(0, n - window), min(len(track), n + window + 1))]], 0) for n in range(len(track))
     ])
-    # Judged where it was seen well: a far thing's place wobbles by metres and would seem to drive.
-    ranges = np.array([e[5] for e in track])
-    best = [i for i, e in enumerate(track) if ranges[i] <= max(12.0, np.median(ranges)) and not e[4].cut]
-    best = best or list(range(len(track)))
-    thing = Thing(kind, colour, float(np.linalg.norm(np.ptp(smooth[best], axis=0))) < STILL)
-    if thing.still:
-        at = np.median(xy[best], 0)
-        # parked things stand along the road, which is the way we were heading
-        heading = track[best[0]][3]
-        for frame, height in zip(frames, z):
-            thing.poses[frame] = (float(at[0]), float(at[1]), float(np.median(z)), heading)
-        return thing
     heading = track[0][3]
     for n, frame in enumerate(frames):
         a, b = smooth[max(0, n - window)], smooth[min(len(frames) - 1, n + window)]
@@ -174,20 +239,62 @@ def _thing(track):
     return thing
 
 
+def _again(t, o):
+    """One parked thing found twice: lost and found, or seen from two places with its distance a
+    little wrong."""
+    if not (t.still and o.still and group(t.kind) == group(o.kind)):
+        return False
+    far = math.dist(next(iter(t.poses.values()))[:2], next(iter(o.poses.values()))[:2])
+    # two parked cars cannot stand closer than this
+    if far < max(1.5, 0.75 * SIZES[o.kind][0]):
+        return True
+    alike = max(abs(a - b) for a, b in zip(t.colour, o.colour)) < 35
+    return alike and far < 1.3 * SIZES[o.kind][0] and not set(t.poses) & set(o.poses)
+
+
+def _beside_the_road(thing, path):
+    """A standing thing where it can be: turned the way the road runs there, and not on the strip
+    our own car drove through (a distance a little wrong would put it there)."""
+    x, y, z, _ = next(iter(thing.poses.values()))
+    nearest = min(path, key=lambda p: (p[0] - x) ** 2 + (p[1] - y) ** 2)
+    px, py, heading = nearest
+    along = (x - px) * math.cos(heading) + (y - py) * math.sin(heading)
+    aside = -(x - px) * math.sin(heading) + (y - py) * math.cos(heading)
+    clear = OUR_HALF_WIDTH + SIZES[thing.kind][1] / 2 + 0.2
+    if abs(along) < 1.0 and abs(aside) < clear:  # not where the drive began or ended: we never drove there
+        aside = math.copysign(clear, aside)
+        x = px + along * math.cos(heading) - aside * math.sin(heading)
+        y = py + along * math.sin(heading) + aside * math.cos(heading)
+    thing.poses = {f: (float(x), float(y), z, heading) for f in thing.poses}
+
+
 def build(found, car_path, least=3):
     """found: {frame: [Seen]}. car_path: frame -> world_from_car. Returns the things seen at least
     `least` moments (one false find is not a thing)."""
     moments = [(f, car_path[f], once(found.get(f, []))) for f in sorted(car_path)]
     things = [_thing(t) for t in _follow(moments) if len(t) >= least]
-    # A parked thing lost from sight and found again is still the one thing.
+    path = [(m[0, 3], m[1, 3], math.atan2(m[1, 0], m[0, 0])) for _, m in sorted(car_path.items())]
+    for t in things:
+        if t.still:
+            _beside_the_road(t, path)
+    # A parked thing found twice is still the one thing.
     out = []
     for t in sorted(things, key=lambda t: -len(t.poses)):
-        if t.still:
-            x, y = next(iter(t.poses.values()))[:2]
-            if any(o.still and group(o.kind) == group(t.kind) and math.dist((x, y), next(iter(o.poses.values()))[:2]) < max(1.5, 0.6 * SIZES[o.kind][0]) for o in out):
-                continue
-        out.append(t)
-    return out
+        same = next((o for o in out if _again(t, o)), None)
+        if same is None:
+            out.append(t)
+        else:  # shown through all the moments either was seen
+            pose = next(iter(same.poses.values()))
+            same.poses.update({f: pose for f in t.poses if f not in same.poses})
+    # Two things cannot be in one place: where a "moving" one sits in a standing one, it was that one.
+    standing = [(group(o.kind), next(iter(o.poses.values()))[:2], 0.6 * SIZES[o.kind][0]) for o in out if o.still]
+    for t in out:
+        if not t.still:
+            t.poses = {
+                f: p for f, p in t.poses.items()
+                if not any(g == group(t.kind) and math.dist(p[:2], at) < near for g, at, near in standing)
+            }
+    return [t for t in out if t.still or len(t.poses) >= least]
 
 
 def _box(x0, x1, y0, y1, z0, z1, colour):
