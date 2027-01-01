@@ -26,14 +26,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -121,8 +122,11 @@ internal fun ResultPane(
         else v
         fitted = side
     }
-    SideEffect {
-        ask.value = PlayerAsk(rig, state.bowl, state.view, state.orbit, canvas.width, canvas.height, state.playing, state.seekMs, state.seekNo)
+    // Every change of what is asked reaches the player: the flow watches all that is read here.
+    val placed by rememberUpdatedState(rig)
+    LaunchedEffect(ask, state) {
+        snapshotFlow { PlayerAsk(placed, state.bowl, state.view, state.orbit, canvas.width, canvas.height, state.playing, state.seekMs, state.seekNo) }
+            .collect { ask.value = it }
     }
     DisposableEffect(Unit) {
         // A player that comes back goes on from where it was.
@@ -182,14 +186,14 @@ internal fun ResultPane(
             ) {}
             val note = failure ?: if (pictures.shown == null) "Reading the video…" else null
             note?.let { Text(it, color = Color.White, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center).padding(12.dp)) }
-            FlowRow(Modifier.align(Alignment.TopStart).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.align(Alignment.TopStart).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 PaneChip("Top view", !state.bowl) { state.bowl = false }
                 PaneChip("3D bowl", state.bowl) { state.bowl = true }
-                PaneChip("Whole car", false) {
+                PaneChip("Fit", false) {
                     if (state.bowl) state.orbit = OrbitView()
                     else if (canvas.width > 0) state.view = TopView.fitting(canvas.width.toFloat(), canvas.height.toFloat())
                 }
-                PaneChip(if (big) "Show both" else "Bigger", false, onBig)
+                PaneChip(if (big) "Both" else "Bigger", false, onBig)
             }
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 6.dp)) {
                 PaneChip("Edit this moment", false) {

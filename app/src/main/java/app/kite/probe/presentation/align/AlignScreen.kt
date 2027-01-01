@@ -12,6 +12,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -43,7 +44,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -93,6 +93,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -178,14 +179,19 @@ internal class Pictures {
 /** Which of the editor's two views is on the screen. */
 private enum class Panes { BOTH, EDIT, RESULT }
 
-/** A chip lying on a picture. */
+/** A small chip lying on a picture: four fit across one of two views side by side. */
 @Composable
 internal fun PaneChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) },
-        colors = FilterChipDefaults.filterChipColors(containerColor = Color.Black.copy(alpha = 0.55f), labelColor = Color.White),
+    val shape = RoundedCornerShape(8.dp)
+    Text(
+        label,
+        fontSize = 12.sp,
+        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else Color.White,
+        modifier = Modifier.padding(vertical = 3.dp).clip(shape)
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Black.copy(alpha = 0.55f))
+            .border(1.dp, Color.White.copy(alpha = 0.4f), shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
     )
 }
 
@@ -303,7 +309,7 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
     ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             val wide = landscape
-            val below = maxHeight * (if (panes == Panes.BOTH) 0.44f else 0.48f)
+            val below = maxHeight * 0.48f
             val picture: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier) {
                     Box(
@@ -332,21 +338,16 @@ fun AlignScreen(uri: Uri, startMs: Long, durationMs: Long, carMask: ByteArray?, 
                                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 10.dp, vertical = 6.dp),
                                 )
                             }
-                            FilterChip(
-                                selected = state.adding,
-                                onClick = { vm.adding(!state.adding) },
-                                label = { Text(if (state.adding) "Cancel" else "＋ Add dot") },
-                                colors = FilterChipDefaults.filterChipColors(containerColor = Color.Black.copy(alpha = 0.55f), labelColor = Color.White),
-                            )
+                            PaneChip(if (state.adding) "Cancel" else "＋ Add dot", state.adding) { vm.adding(!state.adding) }
                         }
-                        FlowRow(Modifier.align(Alignment.TopStart).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(Modifier.align(Alignment.TopStart).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             PaneChip("Top view", state.mode == AlignMode.TOP) { vm.mode(AlignMode.TOP) }
                             PaneChip("3D bowl", state.mode == AlignMode.BOWL) { vm.mode(AlignMode.BOWL) }
-                            PaneChip("Whole car", false) {
+                            PaneChip("Fit", false) {
                                 if (state.mode == AlignMode.BOWL) vm.orbit(OrbitView())
                                 else if (canvas.width > 0) vm.view(TopView.fitting(canvas.width.toFloat(), canvas.height.toFloat()))
                             }
-                            PaneChip(if (panes == Panes.EDIT) "Show both" else "Bigger", false) { panes = if (panes == Panes.EDIT) Panes.BOTH else Panes.EDIT }
+                            PaneChip(if (panes == Panes.EDIT) "Both" else "Bigger", false) { panes = if (panes == Panes.EDIT) Panes.BOTH else Panes.EDIT }
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp)) {
@@ -714,35 +715,36 @@ private fun Panel(state: AlignUiState, vm: AlignViewModel, close: ImageBitmap?, 
                     state.handle >= ManualAlign.HANDLES -> "added dot ${state.added.indexOf(state.pinIndex) + 1}"
                     else -> HANDLE_NAMES[state.handle]
                 }
-                Text("${CAMERA_NAMES[state.camera]} camera, $name", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                val stands = state.dot
+                val p = state.selected
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val stands = state.dot
-                    Text(
-                        when (stands) {
-                            DotState.SAVED -> "Saved ✓"
-                            DotState.UNSAVED -> "Not saved"
-                            DotState.FREE -> "Not held: it moves with the picture"
-                        },
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = when (stands) {
-                            DotState.SAVED -> DashColors.ok
-                            DotState.UNSAVED -> DashColors.warn
-                            DotState.FREE -> pal.muted.c()
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text("${CAMERA_NAMES[state.camera]} camera, $name", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            when (stands) {
+                                DotState.SAVED -> "Saved ✓"
+                                DotState.UNSAVED -> "Not saved"
+                                DotState.FREE -> "Not held: it moves with the picture"
+                            },
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = when (stands) {
+                                DotState.SAVED -> DashColors.ok
+                                DotState.UNSAVED -> DashColors.warn
+                                DotState.FREE -> pal.muted.c()
+                            },
+                        )
+                        Text(
+                            "${metres(abs(p.x))} m ${if (p.x < 0) "left" else "right"} · ${metres(abs(p.y))} m ${if (p.y < 0) "behind" else "ahead"}" +
+                                if (p.z > 0.001f) " · ${metres(p.z)} m up" else "",
+                            fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = pal.muted.c(),
+                        )
+                    }
                     val side = state.handle in ManualAlign.CORNERS until ManualAlign.HANDLES
                     Button(onClick = vm::saveDot, enabled = stands != DotState.SAVED) { Text(if (side) "Save side" else "Save dot") }
                 }
-                val p = state.selected
-                Text(
-                    "${metres(abs(p.x))} m ${if (p.x < 0) "left" else "right"} · ${metres(abs(p.y))} m ${if (p.y < 0) "behind" else "ahead"}" +
-                        if (p.z > 0.001f) " · ${metres(p.z)} m up" else "",
-                    fontSize = 14.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = pal.muted.c(),
-                )
                 // The close-up and its arrows side by side, so both are on the car unit's screen.
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                     Box(Modifier.size(156.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF12141A))) {

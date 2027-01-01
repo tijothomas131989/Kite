@@ -36,6 +36,8 @@ internal data class PlayerAsk(
 
 /** The result is drawn at most this wide, and scaled up: it is drawn anew for every frame. */
 private const val PLAYER_MAX_W = 640
+/** The most video passed over without drawing between two pictures, seconds. */
+private const val MAX_SKIP_S = 0.5
 
 /**
  * The editor's second view (D185): the video playing, placed by the dots as they stand, drawn as
@@ -107,8 +109,15 @@ internal suspend fun playResult(
                     started = System.nanoTime()
                     running = true
                 }
-                // Frames the clock has passed are not drawn, so the video keeps its own speed.
-                val due = from + (System.nanoTime() - started) / 1e9
+                // Frames the clock has passed are not drawn, so the video keeps its own speed. A device
+                // too slow for that plays slower: it never skips more at once, or it would fall ever
+                // further behind and stop showing anything.
+                var due = from + (System.nanoTime() - started) / 1e9
+                if (due > sec + MAX_SKIP_S) {
+                    due = sec + MAX_SKIP_S
+                    from = due
+                    started = System.nanoTime()
+                }
                 val got = d.next(null, notBefore = due - 0.02)
                 if (got < 0) {
                     ask.update { it.copy(playing = false) }
